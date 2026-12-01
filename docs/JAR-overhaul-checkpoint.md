@@ -2,11 +2,12 @@
 
 ## Current multiplayer status
 
-As of December 1, 2026, **1.353.0 is staged for review**. The latest local
+As of December 1, 2026, **1.354.0 is staged for review**. The latest local
 installation is 1.350.0. All 75 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
-visibility boundaries in 1.352.0, and adds bounce and speed gel in 1.353.0.
+visibility boundaries in 1.352.0, adds bounce and speed gel in 1.353.0,
+and fixes the invisible gel texture in 1.354.0.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include portal placement and orientation,
@@ -97,6 +98,11 @@ work for multiplayer. The earlier single-player rope hold still applies.
     [Multiplayer gel test](../scripts/mp_gel_smoke.py)
     In the 1.353.0 graphical check, Classic rejected the 160 by 160 texture
     shared by the coating and droplets. Paint affected movement but was invisible.
+    Rend2 had the same failure. With the corrected 256 by 256 texture, graphical
+    listen-server tests on Flatgrass showed blue paint, then orange paint on the
+    same ground. Cleanup restored the original ground in both renderers.
+    A second Classic client joining a local dedicated server saw both colors in
+    the same places as the painter and saw them disappear after cleanup.
 
 [November 17 multiplayer audit](JAR-multiplayer-audit-2026-11-17.md): verified release state, reproduced defects, test coverage, and recommended follow-up.
 

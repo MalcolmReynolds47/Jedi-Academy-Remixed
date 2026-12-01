@@ -1,6 +1,6 @@
 # Jedi Academy Remixed
 
-## Multiplayer Sandbox in 1.353.0
+## Multiplayer Gel Painter and Portal Gun
 
 **Q → Tools → Gel** equips the Gel Painter. Aim at a solid map surface.
 Left-click to paint blue gel that makes players bounce on impact. Right-click

@@ -1,6 +1,7 @@
 """Verify the packaged Sandbox aliases are byte-identical retail icons."""
 from pathlib import Path
 import argparse,hashlib,json,re,zipfile
+import struct
 parser=argparse.ArgumentParser();parser.add_argument('--game-data',type=Path,required=True);parser.add_argument('--pack',type=Path,required=True);args=parser.parse_args()
 root=Path(__file__).resolve().parents[2];sources={};shaders=[]
 with zipfile.ZipFile(args.pack) as packed:
@@ -38,7 +39,13 @@ with zipfile.ZipFile(args.pack) as packed:
  assert gel==(root/'assets/jar/shaders/gel.shader').read_bytes()
  assert b'gfx/jar/gel_coating' in gel and b'gfx/jar/gel_drop' in gel
  assert gel.count(b'clampmap gfx/jar/gel.png')==2
- assert packed.read('gfx/jar/gel.png')==(root/'assets/jar/gfx/gel.png').read_bytes()
+ paint_texture = packed.read('gfx/jar/gel.png')
+ assert paint_texture == (root/'assets/jar/gfx/gel.png').read_bytes()
+ assert paint_texture.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR')
+ width, height, depth, color_type = struct.unpack_from('>IIBB', paint_texture, 16)
+ # Both MP renderers require power-of-two PNGs. The paint uses its alpha channel.
+ assert all(n > 0 and (n & (n - 1)) == 0 for n in (width, height)), (width, height)
+ assert (depth, color_type) == (8, 6), (depth, color_type)
  speaker_cues=re.findall(r'"(sound/[^"\n]+)",(true|false)',(root/'code/qcommon/jar_sandbox_speaker.h').read_text())
  assert speaker_cues
  for path,loop in speaker_cues:

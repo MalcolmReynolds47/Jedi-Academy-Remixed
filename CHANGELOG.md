@@ -1,3 +1,7 @@
+# JA:R 1.354.0
+
+- Fixed invisible multiplayer gel. The Gel Painter now uses a texture that Classic and Rend2 can load for both the splash and the coating.
+
 # JA:R 1.353.0
 
 - In multiplayer Sandbox, open **Q → Tools → Gel**. Primary fire splashes blue bounce gel onto a map surface. Alternate fire paints orange gel that accelerates players running across it. The newest coat takes effect where splashes overlap. Undo reveals the coat beneath it.
