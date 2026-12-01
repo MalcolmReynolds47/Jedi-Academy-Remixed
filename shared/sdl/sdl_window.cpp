@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #endif
 #include "rd-common/tr_types.h"
 #include "sys/sys_local.h"
+#include "window_gamma.h"
 #ifdef JAR_SP_ICON
 #include "jar_icon.h"
 #else
@@ -70,39 +71,12 @@ cvar_t	*r_ignorehwgamma;
 cvar_t  *r_ext_multisample;
 cvar_t  *r_ext_multisample_default_fb;
 
-static Uint16 windowGamma[3][256];
-static bool windowGammaValid;
-static bool windowGammaPending;
-static bool windowGammaFirstFrame;
-static Uint32 windowGammaQueuedAt;
+static WindowGamma windowGamma;
 
 void WIN_QueueGammaRestore(unsigned int windowId)
 {
-	if (!windowGammaValid || !screen || SDL_GetWindowID(screen) != windowId)
-		return;
-	windowGammaPending = true;
-	windowGammaFirstFrame = true;
-	windowGammaQueuedAt = SDL_GetTicks();
-}
-
-static void WIN_ApplyPendingGamma()
-{
-	if (!windowGammaPending)
-		return;
-	const Uint32 flags = SDL_GetWindowFlags(screen);
-	if (!(flags & SDL_WINDOW_INPUT_FOCUS) || (flags & SDL_WINDOW_MINIMIZED))
-		return;
-
-	// Exclusive fullscreen can change display mode after the focus event.
-	// Restore after presenting, then once more after the transition settles.
-	constexpr Uint32 settleTimeMs = 250;
-	const bool settled = SDL_GetTicks() - windowGammaQueuedAt >= settleTimeMs;
-	if (!windowGammaFirstFrame && !settled)
-		return;
-	windowGammaFirstFrame = false;
-	windowGammaPending = !settled;
-	if (SDL_SetWindowGammaRamp(screen, windowGamma[0], windowGamma[1], windowGamma[2]) < 0)
-		Com_DPrintf("SDL_SetWindowGammaRamp() failed: %s\n", SDL_GetError());
+	if (screen && SDL_GetWindowID(screen) == windowId)
+		windowGamma.queueRestore();
 }
 
 /*
@@ -201,7 +175,7 @@ void WIN_Present( window_t *window )
 			}
 		}
 	}
-	WIN_ApplyPendingGamma();
+	windowGamma.update(screen);
 
 	if (r_fullscreen->modified) {
         // Windowed/exclusive/desktop are three states, not a boolean toggle.
@@ -801,6 +775,7 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 		}
 	}
 
+	windowGamma = {};
 	glConfig->deviceSupportsGamma =
 		(qboolean)(!r_ignorehwgamma->integer && SDL_SetWindowBrightness( screen, 1.0f ) >= 0);
 
@@ -839,8 +814,7 @@ GLimp_Shutdown
 */
 void WIN_Shutdown( void )
 {
-	windowGammaValid = false;
-	windowGammaPending = false;
+	windowGamma = {};
 	Cmd_RemoveCommand("modelist");
 	Cmd_RemoveCommand("minimize");
 
@@ -915,9 +889,7 @@ void WIN_SetGamma( glconfig_t *glConfig, byte red[256], byte green[256], byte bl
 		}
 	}
 
-	memcpy(windowGamma, table, sizeof(windowGamma));
-	windowGammaValid = true;
-	WIN_QueueGammaRestore(SDL_GetWindowID(screen));
+	windowGamma.set(table);
 }
 
 void *WIN_GL_GetProcAddress( const char *proc )
