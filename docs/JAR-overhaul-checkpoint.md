@@ -2,13 +2,14 @@
 
 ## Current multiplayer status
 
-As of December 1, 2026, **1.355.0 is staged for review**. The latest local
+As of December 1, 2026, **1.356.0 is staged for review**. The latest local
 installation is 1.350.0. All 75 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
 visibility boundaries in 1.352.0, adds bounce and speed gel in 1.353.0,
 and fixes the invisible gel texture in 1.354.0. In 1.355.0, attached pickups
 contribute to clearance when multiplayer players move a gun or ammo rack.
+In 1.356.0 the server also checks the relative motion of two simulated racks.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include portal placement and orientation,
@@ -44,11 +45,25 @@ meets a second obstruction partway through a 50 ms frame even though both
 endpoints are clear. The server checks each 120 Hz physics step. Removing
 just that rocket lets the rack follow the longer path around the corner.
 
-A separate two-rack test found an open case. Racks traveling in the same
-direction kept their clearance. When they crossed at right angles, the
-second frame moved about one unit into the first rack's blaster as the
-first rack stopped. Clearance between two moving racks still needs a
-relative-motion check.
+On 1.355.0, two racks crossing at right angles finished a physics step with
+one frame 1.016 units inside the other's blaster. In 1.356.0, the server
+sweeps the occupied shelves against the other frame as both move. Native
+tests exercise both spawn orders, contact partway between two clear endpoints,
+three racks approaching together and an empty frame moving into a frozen rack.
+A six-degree turn also catches a blaster that clips the other frame only in
+the middle of its arc. A neighboring clear turn and a turn away from contact
+both complete. The tests also check that racks can slide or pull apart.
+[Moving-rack tests](../tests/jar/mp_rack_peers.inc)
+
+On Flatgrass, a graphical client connected to a dedicated server recorded
+the same crossing in both spawn orders. With a full shelf the blaster cleared
+the passing frame by 0.002 units at the first contact. Collecting the blaster
+increased clearance to 1.3125 units. A separate native test put 27 empty
+frames together with a stocked rack elsewhere. An empty frame's local stock
+query examined one tree node and found no pickups in that group.
+If a moving rack would need more than 24 shelf-to-frame comparisons against
+distinct neighbors, the server holds it for that physics step. Distant racks
+continue moving.
 
 ## Multiplayer priority backlog
 
@@ -10559,7 +10574,7 @@ supported edit on the selected entity in the Context menu.
 | PHY-INPUT | Inverted wheel distance, right-click freeze, fling momentum | Implemented; owner accepted (15). |
 | PHY-ROT | Physgun left click + bound USE + mouse rotation | Implemented; owner accepted (16). |
 | PHY-VEHICLE | Keep native vehicle seats attached during Physgun motion | 1.188 checks the vehicle hull, pilot and droid sweeps as one move in SP and synchronizes the native steering angles. Horizontal throw momentum uses the native push drift. 1.189 adds server-side swept clearance for MP hulls, pilots, passengers and droids during Physgun drag and rotation. Gameplay confirmation remains open in both modes. |
-| PHY-RACK-STOCK | Keep suspended pickups with portable weapon and ammo racks | SP 1.269–1.271 checks attached stock during tool movement, flings and platform travel. Duplicate preserves depleted and detached slots. MP 1.355 checks occupied shelves on drags, turns and flings, and checks the destination of a Context move or Revert. A collected or pulled pickup frees its space. See [the multiplayer rack tests](#multiplayer-rack-clearance). |
+| PHY-RACK-STOCK | Keep suspended pickups with portable weapon and ammo racks | SP 1.269–1.271 checks attached stock during tool movement, flings and platform travel. Duplicate preserves depleted and detached slots. MP 1.355 checks occupied shelves on drags, turns, flings and Context moves. MP 1.356 handles two simultaneously moving racks. A collected or pulled pickup frees its space. See [the multiplayer rack tests](#multiplayer-rack-clearance). |
 | CTX-VEHICLE | Edit native single-player vehicle resources | 1.232 adds bounded hull armor, shields and installed gun/turret ammunition with conflict-aware Revert and native save fields. 1.231 preserves vehicle resources in Duplicate. 1.233 enforces shield recharge intervals and uses live shield values in the mounted HUD. 1.275 supports settled occupied hulls and makes C open the player's own vehicle resources while piloting. In-game editing, HUD, combat and full-save confirmation remain open. |
 | CTX-NPC-STATUS | Edit Sandbox NPC allegiance and armor | 1.281 adds editable native team, target team and armor with field-specific Apply and Revert. Native AI drops stale combat targets after allegiance changes. Editing is scoped to living owned NPCs and honors target locks. Native client saves and Duplicate carry the values. In-game combat and full-save confirmation remain open. |
 | CTX-NPC-FIRE | Edit an eligible Sandbox NPC's held-weapon ammo and fire mode | 1.282 edits the native ammo pool and alternate-fire setting, with a live weapon check and field-specific Apply and Revert. 1.283 adds a saved manual ammo supply mode and makes unlimited ammo work with native AI refills and charged attacks. Duplicate retains the supply mode. In-game firing and full-save confirmation remain open. |

@@ -1,3 +1,7 @@
+# JA:R 1.356.0
+
+- Two moving multiplayer racks now stop when a stocked shelf meets the other rack's frame, even if they cross between physics updates. Removing the obstructing pickup frees that space. Racks can slide alongside one another and pull apart after contact.
+
 # JA:R 1.355.0
 
 - Multiplayer gun and ammo racks now stop when a weapon or pickup still on the shelf would hit an obstacle. Taking an item frees the space it occupied. The Context menu checks the whole stocked rack at its requested destination.

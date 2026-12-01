@@ -20,7 +20,8 @@ static qboolean PhysicsSolid(int n){
 static int PhysicsMoveMask(const gentity_t*e){
  return JAR_MP_CrystalCrateRootState(&e->s)&&e->r.contents==CONTENTS_CORPSE?MASK_SOLID:MASK_PLAYERSOLID;
 }
-static void PhysicsReset(void){JointReset();JAR_RigidReset();memset(rigidRopes,0,sizeof(rigidRopes));rigidFailed=qfalse;memset(rigidBounds,0,sizeof(rigidBounds));memset(rigidFrames,0,sizeof(rigidFrames));memset(rigidGeneration,0,sizeof(rigidGeneration));memset(animatedBounds,0,sizeof(animatedBounds));rigidEvict=0;}
+static void RackPairTreeReset(void);
+static void PhysicsReset(void){RackPairTreeReset();JointReset();JAR_RigidReset();memset(rigidRopes,0,sizeof(rigidRopes));rigidFailed=qfalse;memset(rigidBounds,0,sizeof(rigidBounds));memset(rigidFrames,0,sizeof(rigidFrames));memset(rigidGeneration,0,sizeof(rigidGeneration));memset(animatedBounds,0,sizeof(animatedBounds));rigidEvict=0;}
 static qboolean PhysicsModelBounds(int catalog,int frame,vec3_t mins,vec3_t maxs){
  if(catalog<1||catalog>JAR_MP_CATALOG_COUNT||frame<0||frame>65535||!CatalogBody(&jarMPCatalog[catalog-1]))return qfalse;
  unsigned slot=((unsigned)catalog*65599u+(unsigned)frame)%4096;jarRigidBounds_t*cache=NULL;
@@ -212,21 +213,15 @@ static jarMPPose_t PhysicsPose(int n){jarMPPose_t p;VectorCopy(g_entities[n].r.c
 static void PhysicsVelocity(int n,const vec3_t velocity){jarMPPose_t p;vec3_t low,high;if(JAR_RigidRead(n,&p,low,high)){VectorCopy(velocity,p.linear);JAR_RigidCorrect(n,&p);}}
 static void PhysicsStop(qboolean freeze){
  if(freeze)for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(PhysicsProp(n)){if(objects[n].heldBy)Drop(objects[n].heldBy-1,qtrue);objects[n].frozen=1;VectorClear(objects[n].velocity);VectorClear(objects[n].angular);VectorClear(g_entities[n].s.pos.trDelta);VectorClear(g_entities[n].s.apos.trDelta);}
- JAR_RigidReset();
+ RackPairTreeReset();JAR_RigidReset();
 }
 static void PhysicsFailure(const char*why){PhysicsStop(qtrue);rigidFailed=qtrue;trap->Cvar_Set("jar_mpBox3D","0");Tell(NULL,why);}
 static qboolean PhysicsPolygon(void*context,int count,const float*points,const float*normal){return JAR_RigidPolygon(count,points,normal)?qtrue:qfalse;}
-typedef struct {
- int number;
- unsigned epoch;
- vec3_t origin, angles;
-} jarMovingRack_t;
-static jarMovingRack_t movingRacks[MAX_GENTITIES];
-static int movingRackCount;
-static qboolean movingStock, rackCorrectionFailed;
+#include "g_jar_rack_pairs.inc"
 
 static qboolean PhysicsPrepare(void){
  movingRackCount=0;movingStock=qfalse;rackCorrectionFailed=qfalse;
+ qboolean movableRack=qfalse;
  trap->Cvar_Update(&rigidEnabled);if(!sandbox.integer||!rigidEnabled.integer){if(JAR_RigidActive())PhysicsStop(qtrue);if(!rigidEnabled.integer)rigidFailed=qfalse;return qfalse;}
  if(rigidFailed)return qfalse;int count=0;for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(PhysicsSolid(n))++count;if(!count)return JAR_RigidActive()?qtrue:qfalse;
  if(!JAR_RigidActive()){
@@ -244,13 +239,15 @@ static qboolean PhysicsPrepare(void){
   if(model)JAR_RigidModelHull(model,e->s.frame,PhysicsVisitModelHull,NULL,NULL,NULL);
   if(!JAR_RigidModelBody(n,PhysicsIdentity(n),half,center,&p,o->frozen,o->mass,o->heldBy||o->noGravity?0:1,model,e->s.frame)){PhysicsFailure("Rigid body could not be restored; props frozen in native mode.");return qfalse;}
   const jarRack_t *rack=RackRoot(n);
-  if(rack&&rack->positioned&&!o->frozen){
+  if(rack&&rack->positioned){
    jarMovingRack_t *entry=&movingRacks[movingRackCount++];
-   entry->number=n;entry->epoch=rack->epoch;
+   entry->number=n;entry->epoch=rack->epoch;entry->restCached=qfalse;
+   if(!o->frozen)movableRack=qtrue;
    VectorCopy(e->r.currentOrigin,entry->origin);VectorCopy(e->r.currentAngles,entry->angles);
    if(JAR_MP_RackSlotsRemaining(rack->kind,rack->consumed))movingStock=qtrue;
   }
  }
+ movingStock=movingStock&&movableRack;
  RopePrepare();memset(rigidRopes,0,sizeof(rigidRopes));JointClassify(qtrue);JAR_RigidBeginRopes();
  for(int r=MAX_CLIENTS;r<level.num_entities;++r)if(g_entities[r].inuse&&objects[r].owner&&g_entities[r].s.generic1==251){
   jarObject_t*o=&objects[r];int a=o->first-1,b=o->second-1;
@@ -263,7 +260,7 @@ static qboolean PhysicsPrepare(void){
  JAR_RigidEndRopes();return qtrue;
 }
 static qboolean PhysicsClipRackPose(gentity_t *prop, const vec3_t from, const vec3_t fromAngles,
-                                    jarMPPose_t *pose, vec3_t low, vec3_t high) {
+                                    jarMPPose_t *pose, vec3_t low, vec3_t high, float *fraction) {
  const int n = prop->s.number;
  const jarRack_t *rack = RackRoot(n);
  if (!rack || !JAR_MP_RackSlotsRemaining(rack->kind, rack->consumed) ||
@@ -279,6 +276,7 @@ static qboolean PhysicsClipRackPose(gentity_t *prop, const vec3_t from, const ve
  }
  trace_t hit;
  if (RackStockTrace(n, pose->position, pose->angles, pivot, qtrue, &hit, angles, from, fromAngles)) return qfalse;
+ if (fraction) *fraction = hit.fraction;
  VectorCopy(hit.endpos, pose->position);
  VectorCopy(angles, pose->angles);
  RackStopInto(&hit, pose->linear);
@@ -287,57 +285,56 @@ static qboolean PhysicsClipRackPose(gentity_t *prop, const vec3_t from, const ve
  return qtrue;
 }
 
-static qboolean PhysicsRackLive(const jarMovingRack_t *entry) {
- const jarRack_t *rack = RackRoot(entry->number);
- return rack && rack->epoch == entry->epoch;
-}
-
-static void PhysicsRackLink(gentity_t *e, const vec3_t origin, const vec3_t angles,
-                            const vec3_t low, const vec3_t high) {
- if (!e->r.linked || (VectorCompare(e->r.currentOrigin, origin) && VectorCompare(e->r.currentAngles, angles))) return;
- VectorCopy(origin, e->r.currentOrigin); VectorCopy(angles, e->r.currentAngles);
- VectorCopy(low, e->r.mins); VectorCopy(high, e->r.maxs);
- trap->LinkEntity((sharedEntity_t *)e);
-}
-
 static void PhysicsRackFixedStep(void) {
  if (rackCorrectionFailed) return;
- // Trace against the other moving racks at this fixed step. Only collision
- // links change here. Child entities and trajectories are published once per frame.
- if (movingRackCount > 1) for (int i = 0; i < movingRackCount; ++i) {
-  const jarMovingRack_t *entry = &movingRacks[i];
-  jarMPPose_t pose;
-  vec3_t low, high;
-  if (PhysicsRackLive(entry) && JAR_RigidRead(entry->number, &pose, low, high))
-   PhysicsRackLink(&g_entities[entry->number], pose.position, pose.angles, low, high);
+ int moving = 0;
+ for (int i = 0; i < movingRackCount; ++i) {
+  jarMovingRack_t *r = &movingRacks[i];
+  const jarRack_t *rack = RackRoot(r->number);
+  vec3_t lo, hi;
+  r->live = rack && rack->epoch == r->epoch && JAR_RigidRead(r->number, &r->goal, lo, hi);
+  r->moving = r->live && !objects[r->number].frozen &&
+   (!VectorCompare(r->origin, r->goal.position) || !VectorCompare(r->angles, r->goal.angles));
+  if (r->moving) ++moving;
+ }
+ if (!moving) return;
+ if (movingRackCount == 1) {
+  jarMovingRack_t *r = movingRacks;
+  vec3_t lo, hi;
+  if (PhysicsClipRackPose(&g_entities[r->number], r->origin, r->angles, &r->goal, lo, hi, NULL) &&
+      !JAR_RigidCorrect(r->number, &r->goal)) rackCorrectionFailed = qtrue;
+  VectorCopy(r->goal.position, r->origin); VectorCopy(r->goal.angles, r->angles);
+  return;
+ }
+ RackPairCandidates();
+ qboolean traceStock = qfalse;
+ for (int i = 0; i < movingRackCount; ++i)
+  if (movingRacks[i].moving && movingRacks[i].count) { traceStock = qtrue; break; }
+ // Peers use synchronized swept poses below. A native trace can skip only
+ // its own root; temporarily remove candidate roots to trace the world behind them.
+ for (int i = 0; i < movingRackCount; ++i) {
+  jarMovingRack_t *r = &movingRacks[i];
+  const gentity_t *native = &g_entities[r->number];
+  // An already separated peer can still be linked at its frame-start pose.
+  r->hide = traceStock && r->live && native->r.linked && (r->hide ||
+   !VectorCompare(r->origin, native->r.currentOrigin) || !VectorCompare(r->angles, native->r.currentAngles));
+  if (r->hide) trap->UnlinkEntity((sharedEntity_t *)&g_entities[r->number]);
  }
  for (int i = 0; i < movingRackCount; ++i) {
-  jarMovingRack_t *entry = &movingRacks[i];
-  const int n = entry->number;
-  jarMPPose_t pose;
-  vec3_t low, high;
-  if (!PhysicsRackLive(entry) || !JAR_RigidRead(n, &pose, low, high)) continue;
-  if (PhysicsClipRackPose(&g_entities[n], entry->origin, entry->angles, &pose, low, high)) {
-   if (!JAR_RigidCorrect(n, &pose)) { rackCorrectionFailed = qtrue; return; }
-   if (movingRackCount > 1) PhysicsRackLink(&g_entities[n], pose.position, pose.angles, low, high);
+  jarMovingRack_t *r = &movingRacks[i];
+  if (!r->moving) continue;
+  jarMPPose_t clipped = r->goal;
+  vec3_t lo, hi;
+  if (PhysicsClipRackPose(&g_entities[r->number], r->origin, r->angles, &clipped, lo, hi, &r->limit)) {
+   VectorCopy(clipped.linear, r->goal.linear); VectorCopy(clipped.angular, r->goal.angular);
+   r->corrected = qtrue;
   }
-  VectorCopy(pose.position, entry->origin); VectorCopy(pose.angles, entry->angles);
  }
-}
-
-static void PhysicsRackRestoreLinks(void) {
- if (movingRackCount < 2) return;
  for (int i = 0; i < movingRackCount; ++i) {
-  const jarMovingRack_t *entry = &movingRacks[i];
-  if (!PhysicsRackLive(entry)) continue;
-  gentity_t *e = &g_entities[entry->number];
-  const jarRack_t *rack = &racks[entry->number];
-  if (!VectorCompare(e->r.currentOrigin, rack->origin) || !VectorCompare(e->r.currentAngles, rack->angles)) {
-   vec3_t low, high;
-   PhysicsHull(e, rack->angles, low, high);
-   PhysicsRackLink(e, rack->origin, rack->angles, low, high);
-  }
+  jarMovingRack_t *r = &movingRacks[i];
+  if (r->hide) trap->LinkEntity((sharedEntity_t *)&g_entities[r->number]);
  }
+ RackPairResolve();
 }
 
 static void PhysicsActors(gentity_t*prop,const vec3_t oldOrigin,const vec3_t oldAngles,float dt){
@@ -380,7 +377,7 @@ static void PhysicsActors(gentity_t*prop,const vec3_t oldOrigin,const vec3_t old
  }
  if(corrected){
   jarMPPose_t p=PhysicsPose(prop->s.number);VectorCopy(velocity,p.linear);
-  if(PhysicsClipRackPose(prop,beforeActors,prop->r.currentAngles,&p,prop->r.mins,prop->r.maxs)){
+  if(PhysicsClipRackPose(prop,beforeActors,prop->r.currentAngles,&p,prop->r.mins,prop->r.maxs,NULL)){
    VectorCopy(p.position,prop->r.currentOrigin);VectorCopy(p.angles,prop->r.currentAngles);
    VectorCopy(p.angles,prop->s.apos.trBase);VectorCopy(p.angles,prop->s.angles);
    VectorClear(o->angular);VectorClear(prop->s.apos.trDelta);
@@ -477,7 +474,6 @@ static void PhysicsFrame(float dt){
  if(!JAR_RigidActive()||!PhysicsPrepareProxies())return;
  if(movingStock){
   JAR_RigidStepChecked(dt,g_gravity.value,PhysicsRackFixedStep);
-  PhysicsRackRestoreLinks();
   if(rackCorrectionFailed){PhysicsFailure("Rack collision correction failed; props frozen.");return;}
  }else JAR_RigidStep(dt,g_gravity.value);
  for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(PhysicsSolid(n)){gentity_t*e=&g_entities[n];jarMPPose_t p;vec3_t before,angles;VectorCopy(e->r.currentOrigin,before);VectorCopy(e->r.currentAngles,angles);
