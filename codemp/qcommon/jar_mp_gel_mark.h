@@ -10,3 +10,8 @@ static inline int JAR_MP_DecodeGelMark(int numPoints, int* capacity) {
 	*capacity = JAR_MP_GEL_MARK_POINTS;
 	return 1;
 }
+
+// A two-sided wall can be visible on the opposite side of its BSP face plane.
+static inline int JAR_MP_MarkFacingAllowed(float facing, int twoSidedGel) {
+	return facing <= -.5f || (twoSidedGel && facing >= .5f);
+}

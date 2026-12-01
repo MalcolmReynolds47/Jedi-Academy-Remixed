@@ -524,6 +524,7 @@ def main():
     from mp_listen_alerts import compare_alerts, exercise_alerts
     from mp_listen_camera_feeds import compare_feeds, exercise_feeds
     from mp_listen_portals import compare_portals, exercise_portals
+    from mp_listen_gel_wall import compare_gel_wall, exercise_gel_wall
     from mp_listen_follow import compare_follow, exercise_follow
     from mp_listen_platforms import compare_rides, compare_vehicle_lift, exercise_rides, exercise_vehicle_lift
     from mp_listen_targets import compare_targets, exercise_targets
@@ -535,6 +536,7 @@ def main():
     parser.add_argument('--reader', type=Path, help='jar_mp_snapshot_tests.exe for live scenarios')
     parser.add_argument('--results', type=Path, required=True)
     scenarios = parser.add_mutually_exclusive_group()
+    verify_wall = partial(compare_gel_wall, read_demo=read_demo)
     parser.set_defaults(scenario=(exercise, compare))
     scenarios.add_argument('--crowd-timedemo', type=Path, metavar='DEMO',
                            help='Benchmark a recorded crowd fight in the staged Classic client')
@@ -544,6 +546,9 @@ def main():
     scenarios.add_argument('--portal-screens', dest='scenario', action='store_const',
                            const=(partial(exercise_portals, player=Player, free_port=free_port), compare_portals),
                            help='Compare actual camera-panel pixels in Classic and Rend2 on a listen server')
+    scenarios.add_argument('--gel-wall', dest='scenario', action='store_const',
+                           const=(partial(exercise_gel_wall, player=Player, free_port=free_port), verify_wall),
+                           help='Check wall gel visibility, rebound and cleanup in Classic and Rend2')
     scenarios.add_argument('--npc-targets', dest='scenario', action='store_const',
                            const=(partial(exercise_targets, player=Player, free_port=free_port), compare_targets),
                            help='Check NPC target priority with hundreds of nearby props and two visible players')
@@ -607,7 +612,7 @@ def main():
     result['phases'] = phases
     result['module_sha256'] = {}
     modules = ['jar_mp.x86_64.exe', 'jampgamex86_64.dll', 'cgamex86_64.dll', 'rdjar-mp-vanilla_x86_64.dll']
-    if verify in (compare_portals, compare_feeds):
+    if verify in (compare_portals, compare_feeds, verify_wall):
         modules.append('rdjar-mp-rend2_x86_64.dll')
     for name in modules:
         with (package / name).open('rb') as src:

@@ -1,3 +1,7 @@
+# JA:R 1.357.0
+
+- Multiplayer gel now shows up on both visible sides of a two-sided map wall. In the lower brick hallway on Flatgrass, a blue coat could bounce players off a wall that still looked dry. This affected both Classic and Rend2.
+
 # JA:R 1.356.0
 
 - Two moving multiplayer racks now stop when a stocked shelf meets the other rack's frame, even if they cross between physics updates. Removing the obstructing pickup frees that space. Racks can slide alongside one another and pull apart after contact.

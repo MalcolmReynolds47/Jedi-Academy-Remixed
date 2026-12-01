@@ -132,7 +132,7 @@ R_BoxSurfaces_r
 
 =================
 */
-void R_BoxSurfaces_r(mnode_t *node, vec3_t mins, vec3_t maxs, surfaceType_t **list, int listsize, int *listlength, vec3_t dir) {
+static void R_BoxSurfaces_r(mnode_t *node, vec3_t mins, vec3_t maxs, surfaceType_t **list, int listsize, int *listlength, vec3_t dir, bool gel) {
 
 	int			s, c;
 	msurface_t	*surf;
@@ -146,7 +146,7 @@ void R_BoxSurfaces_r(mnode_t *node, vec3_t mins, vec3_t maxs, surfaceType_t **li
 		} else if (s == 2) {
 			node = node->children[1];
 		} else {
-			R_BoxSurfaces_r(node->children[0], mins, maxs, list, listsize, listlength, dir);
+			R_BoxSurfaces_r(node->children[0], mins, maxs, list, listsize, listlength, dir, gel);
 			node = node->children[1];
 		}
 	}
@@ -172,7 +172,8 @@ void R_BoxSurfaces_r(mnode_t *node, vec3_t mins, vec3_t maxs, surfaceType_t **li
 			s = BoxOnPlaneSide( mins, maxs, &surf->cullinfo.plane );
 			if (s == 1 || s == 2) {
 				*surfViewCount = tr.viewCount;
-			} else if (DotProduct(surf->cullinfo.plane.normal, dir) > -0.5) {
+			} else if (!JAR_MP_MarkFacingAllowed(DotProduct(surf->cullinfo.plane.normal, dir),
+				gel && surf->shader->cullType == CT_TWO_SIDED)) {
 			// don't add faces that make sharp angles with the projection direction
 				*surfViewCount = tr.viewCount;
 			}
@@ -320,7 +321,7 @@ int R_MarkFragments( int numPoints, const vec3_t *points, const vec3_t projectio
 	numPlanes = numPoints + 2;
 
 	numsurfaces = 0;
-	R_BoxSurfaces_r(tr.world->nodes, mins, maxs, surfaces, 64, &numsurfaces, projectionDir);
+	R_BoxSurfaces_r(tr.world->nodes, mins, maxs, surfaces, 64, &numsurfaces, projectionDir, gel);
 	//assert(numsurfaces <= 64);
 	//assert(numsurfaces != 64);
 
@@ -412,11 +413,6 @@ int R_MarkFragments( int numPoints, const vec3_t *points, const vec3_t projectio
 		else if (*surfaces[i] == SF_FACE) {
 
 			srfBspSurface_t *surf = ( srfBspSurface_t * ) surfaces[i];
-
-			// check the normal of this face
-			if (DotProduct(surf->cullPlane.normal, projectionDir) > -0.5) {
-				continue;
-			}
 
 			for(k = 0, tri = surf->indexes; k < surf->numIndexes; k += 3, tri += 3)
 			{

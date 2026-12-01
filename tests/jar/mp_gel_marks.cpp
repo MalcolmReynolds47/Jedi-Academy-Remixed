@@ -13,8 +13,74 @@ trGlobals_t tr{};
 static cvar_t triangleMarks{};
 cvar_t* r_marksOnTriangleMeshes = &triangleMarks;
 
+// A converted brick wall faces +X in the BSP and is visible from either side.
+// The player's trace approaches it from -X, against the reverse of the render normal.
+static void CheckTwoSidedWall(msurface_t& surface, shader_t& material) {
+	const vec3_t vertices[4] = {{384,-64,-64},{384,64,-64},{384,64,64},{384,-64,64}};
+	const int indices[] = {0,1,2,0,2,3};
+#ifdef JAR_TEST_REND2_MARKS
+	srfBspSurface_t face{};
+	srfVert_t verts[4]{};
+	std::remove_pointer_t<decltype(face.indexes)> elements[6]{};
+	std::copy(indices, indices + 6, elements);
+	face.verts = verts;
+	face.indexes = elements;
+	face.numVerts = 4;
+	face.numIndexes = 6;
+	for (int i = 0; i < 4; ++i) VectorCopy(vertices[i], verts[i].xyz);
+	cplane_t& plane = surface.cullinfo.plane;
+#else
+	struct {
+		srfSurfaceFace_t face;
+		float morePoints[3][VERTEXSIZE];
+		int elements[6];
+	} storage{};
+	auto& face = storage.face;
+	face.numPoints = 4;
+	face.numIndices = 6;
+	face.ofsIndices = (int)((byte*)storage.elements - (byte*)&face);
+	std::copy(indices, indices + 6, storage.elements);
+	VectorCopy(vertices[0], face.points[0]);
+	for (int i = 1; i < 4; ++i) VectorCopy(vertices[i], storage.morePoints[i-1]);
+	cplane_t& plane = face.plane;
+#endif
+	face.surfaceType = SF_FACE;
+	surface.data = &face.surfaceType;
+	VectorSet(plane.normal, 1, 0, 0);
+	plane.dist = 384;
+	plane.type = PlaneTypeForNormal(plane.normal);
+	SetPlaneSignbits(&plane);
+#ifdef JAR_TEST_REND2_MARKS
+	face.cullPlane = plane;
+#endif
+	const vec3_t corners[4] = {{384,-32,-32},{384,32,-32},{384,32,32},{384,-32,32}};
+	const vec3_t projection = {2,0,0};
+	vec3_t points[JAR_MP_GEL_MARK_POINTS]{};
+	markFragment_t fragments[4]{};
+	auto project = [&](int request) {
+		return R_MarkFragments(4, corners, projection, request, points[0], 4, fragments);
+	};
+	material.contentFlags = 0;
+	material.surfaceFlags = 0;
+	material.cullType = CT_FRONT_SIDED;
+	CHECK(project(JAR_MP_GEL_MARK_REQUEST) == 0);
+	material.cullType = CT_TWO_SIDED;
+	CHECK(project(JAR_MP_GEL_MARK_POINTS) == 0);
+	CHECK(project(JAR_MP_GEL_MARK_REQUEST) == 2);
+	for (const auto& fragment : fragments) {
+		for (int j = 0; j < fragment.numPoints; ++j) {
+			const float* p = points[fragment.firstPoint + j];
+			CHECK(p[0] == 384 && std::fabs(p[1]) <= 32.01f && std::fabs(p[2]) <= 32.01f);
+		}
+	}
+	for (int flag : {SURF_NOMARKS, SURF_NOIMPACT}) {
+		material.surfaceFlags = flag;
+		CHECK(project(JAR_MP_GEL_MARK_REQUEST) == 0);
+	}
+}
+
 int main() {
-	return RunTests("multiplayer gel projection onto a clipped triangle floor", [] {
+	return RunTests("multiplayer gel projection onto clipped floors and two-sided walls", [] {
 		static world_t world{};
 		mnode_t leaf{};
 		msurface_t surface{};
@@ -82,6 +148,7 @@ int main() {
 		material.surfaceFlags = 0;
 		material.contentFlags = CONTENTS_FOG;
 		CHECK(project(JAR_MP_GEL_MARK_REQUEST) == 0);
+		CheckTwoSidedWall(surface, material);
 #ifdef JAR_TEST_REND2_MARKS
 		// Simulate many tessellation batches with the same translucent decal
 		// key interleaved with other shader layers, as in the backend pass.

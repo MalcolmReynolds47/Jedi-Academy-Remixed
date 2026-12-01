@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-As of December 1, 2026, **1.356.0 is staged for review**. The latest local
+As of December 1, 2026, **1.357.0 is staged for review**. The latest local
 installation is 1.350.0. All 75 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
@@ -10,6 +10,8 @@ visibility boundaries in 1.352.0, adds bounce and speed gel in 1.353.0,
 and fixes the invisible gel texture in 1.354.0. In 1.355.0, attached pickups
 contribute to clearance when multiplayer players move a gun or ammo rack.
 In 1.356.0 the server also checks the relative motion of two simulated racks.
+In 1.357.0 Classic and Rend2 draw gel on either visible side of two-sided
+planar map surfaces.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include portal placement and orientation,
@@ -152,6 +154,13 @@ work for multiplayer. The earlier single-player rope hold still applies.
     same ground. Cleanup restored the original ground in both renderers.
     A second Classic client joining a local dedicated server saw both colors in
     the same places as the painter and saw them disappear after cleanup.
+    A lower hallway on Flatgrass exposed another case. Both renderers drew the
+    brick wall from its back while their decal code discarded paint placed on
+    that side. In 1.357.0 the blue splash is visible there. A graphical Classic
+    host and a connected Rend2 player each ran into the wall at an angle,
+    rebounded on the painted run, continued along the wall and stopped normally
+    after cleanup. Run the graphical regression with `--gel-wall`.
+    [Wall test](../scripts/mp_listen_gel_wall.py)
 
 [November 17 multiplayer audit](JAR-multiplayer-audit-2026-11-17.md): verified release state, reproduced defects, test coverage, and recommended follow-up.
 
