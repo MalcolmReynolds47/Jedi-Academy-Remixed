@@ -125,8 +125,9 @@ static qboolean JointProject(float dt,qboolean rigid,byte*blocked,qboolean advan
     if(peer>=0&&peer<ENTITYNUM_WORLD&&g_entities[peer].r.linked){unlinked[unlinkedCount++]=peer;trap->UnlinkEntity((sharedEntity_t*)&g_entities[peer]);}
    }
    trace_t tr;trap->Trace(&tr,e->r.currentOrigin,low,high,pose->position,n,MASK_PLAYERSOLID,qfalse,0,0);
+   const qboolean clear=!tr.startsolid&&!tr.allsolid&&RackStockClear(n,tr.endpos,pose->angles,NULL,qtrue);
    for(int p=0;p<unlinkedCount;++p)trap->LinkEntity((sharedEntity_t*)&g_entities[unlinked[p]]);
-   if(tr.startsolid||tr.allsolid){blocked[n]=1;progress=qtrue;continue;}
+   if(!clear){blocked[n]=1;progress=qtrue;continue;}
    VectorCopy(tr.endpos,pose->position);
    if(tr.fraction<1){
     blocked[n]=1;

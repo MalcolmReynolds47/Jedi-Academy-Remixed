@@ -278,6 +278,7 @@ static int Last(int client){unsigned newest=0;int result=-1;for(int i=MAX_CLIENT
 #include "mp_small_cargo.inc"
 #include "mp_gun_rack.inc"
 #include "mp_ammo_rack.inc"
+#include "mp_rack_clearance.inc"
 #include "mp_door_camera.inc"
 #include "mp_welder.inc"
 #include "mp_searchlight.inc"
@@ -435,6 +436,7 @@ int main(void){
  PortalCases();
  PortalGunCases();
  GelCases();
+ RackClearanceCases();
  TriggerTransportCases();TriggerVehicleTransportCases();TriggerPropCases();StationCases();UsableCases();BreakableCases();CargoBarrelCases();StockExplosiveCases();SmallCargoCases();GunRackCases();AmmoRackCases();DoorCameraCases();WelderCases();CrystalCrateCases();ShooterCases();EmplacedCases();PushPublicationCases();AnimatedCases();
  puts("MP production commands: ownership, rate limits, collision rejection, hold/release, rope deletion, physics, disconnect and fixed capacity persistence passed.");return 0;
 }

@@ -110,6 +110,146 @@ static void RackAngles(matrix3_t axis, vec3_t angles) {
  }
 }
 
+static void RackSlotOrigin(const jarRackSlot_t *slot, const vec3_t origin, matrix3_t axis, vec3_t result) {
+ // The second basis vector points left. Shelf offsets are measured to the right.
+ VectorMA(origin, -slot->right, axis[1], result);
+ VectorMA(result, slot->up, axis[2], result);
+}
+
+// An exact Context placement tests its destination. Physical motion sweeps each
+// attached item's native touch hull, including the arc about the aimed pivot.
+static void RackSweepPose(const vec3_t from, const vec3_t fromAngles, const vec3_t spin, const float *pivot,
+                          const jarMPGrip_t *grip, const vec3_t travel, float t, vec3_t center, vec3_t angles) {
+ JAR_AdvanceAngles(fromAngles, spin, t, angles);
+ if (pivot) {
+  vec3_t point;
+  VectorMA(pivot, t, travel, point);
+  JAR_GripOrigin(grip, point, angles, center);
+ } else {
+  VectorMA(from, t, travel, center);
+ }
+}
+
+static qboolean RackStockTrace(int n, const vec3_t origin, const vec3_t angles, const vec3_t pivot,
+                               qboolean sweep, trace_t *block, vec3_t safeAngles,
+                               const float *from, const float *fromAngles) {
+ const jarRack_t *rack = RackRoot(n);
+ if (!rack || !rack->positioned) return qtrue;
+ if (!from) { from = rack->origin; fromAngles = rack->angles; }
+ if (VectorCompare(origin, from) && VectorCompare(angles, fromAngles)) return qtrue;
+ const int count = JAR_MP_RackSlotCount(rack->kind);
+ if (rack->consumed == (1 << count) - 1) return qtrue;
+ const jarRackSlot_t *slots = rack->kind == JAR_AMMO_RACK_CONTROLLER ? ammoRackSlots : gunRackSlots;
+ const gentity_t *items[JAR_MP_AMMO_RACK_SLOTS] = {0};
+ vec3_t previous[JAR_MP_AMMO_RACK_SLOTS], padding[JAR_MP_AMMO_RACK_SLOTS] = {{0}};
+ vec3_t spin = {0}, axis = {0}, travel;
+ const float *startPivot = pivot ? pivot : from;
+ jarMPGrip_t grip;
+ float radians = 0;
+ int slices = 1;
+ VectorSubtract(origin, from, travel);
+ if (sweep && !VectorCompare(angles, fromAngles)) {
+  JAR_AngularVelocity(fromAngles, angles, 1, spin);
+  VectorCopy(spin, axis);
+  radians = VectorNormalize(axis);
+  slices = JAR_RotationSlices(radians);
+  if (pivot) {
+   vec3_t endPivot;
+   if (!JAR_GripBegin(&grip, from, fromAngles, startPivot, 0)) {
+    if (block) {
+     memset(block, 0, sizeof(*block));
+     block->allsolid = qtrue;
+     VectorCopy(from, block->endpos);
+     VectorCopy(fromAngles, safeAngles);
+    }
+    return qfalse;
+   }
+   JAR_GripPoint(&grip, origin, angles, endPivot);
+   VectorSubtract(endPivot, startPivot, travel);
+  }
+ }
+ matrix3_t oldBasis;
+ AnglesToAxis(fromAngles, oldBasis);
+ for (int slot = 0; slot < count; ++slot) {
+  const int child = rack->item[slot] - 1;
+  if (child < MAX_CLIENTS || child >= ENTITYNUM_WORLD || JAR_MP_RackParent(&g_entities[child]) != n) continue;
+  items[slot] = &g_entities[child];
+  RackSlotOrigin(&slots[slot], from, oldBasis, previous[slot]);
+  if (radians > 0)
+   JAR_RotationPadding(axis, radians / slices, Distance(previous[slot], startPivot), padding[slot]);
+ }
+ for (int step = 1; step <= slices; ++step) {
+  matrix3_t basis;
+  vec3_t center;
+  if (step == slices) {
+   VectorCopy(origin, center);
+   AnglesToAxis(angles, basis);
+  } else {
+   const float t = step / (float)slices;
+   vec3_t rotation;
+   RackSweepPose(from, fromAngles, spin, pivot, &grip, travel, t, center, rotation);
+   AnglesToAxis(rotation, basis);
+  }
+  trace_t first = {0};
+  first.fraction = 1;
+  for (int slot = 0; slot < count; ++slot) {
+   const gentity_t *item = items[slot];
+   if (!item) continue;
+   vec3_t end, low, high;
+   RackSlotOrigin(&slots[slot], center, basis, end);
+   VectorSubtract(item->r.mins, padding[slot], low);
+   VectorAdd(item->r.maxs, padding[slot], high);
+   // Stock is trigger-only. Ignore its own solid rack, keeping other
+   // solids and players in the trace without unlinking any entity.
+   trace_t hit = {0};
+   if (end[0] > MIN_WORLD_COORD && end[0] < MAX_WORLD_COORD &&
+       end[1] > MIN_WORLD_COORD && end[1] < MAX_WORLD_COORD &&
+       end[2] > MIN_WORLD_COORD && end[2] < MAX_WORLD_COORD)
+    trap->Trace(&hit, sweep ? previous[slot] : end, low, high, end, n, MASK_PLAYERSOLID, qfalse, 0, 0);
+   else hit.allsolid = qtrue;
+   if (hit.startsolid || hit.allsolid) hit.fraction = 0;
+   if (hit.fraction < 1 && !block) return qfalse;
+   if (hit.fraction < first.fraction) first = hit;
+   VectorCopy(end, previous[slot]);
+  }
+  if (first.fraction < 1) {
+   *block = first;
+   block->fraction = (step - 1 + first.fraction) / slices;
+   if (radians > 0) {
+    RackSweepPose(from, fromAngles, spin, pivot, &grip, travel, block->fraction, block->endpos, safeAngles);
+   } else {
+    VectorMA(from, block->fraction, travel, block->endpos);
+    VectorCopy(angles, safeAngles);
+   }
+   return qfalse;
+  }
+ }
+ return qtrue;
+}
+
+static qboolean RackStockClear(int n, const vec3_t origin, const vec3_t angles, const vec3_t pivot, qboolean sweep) {
+ return RackStockTrace(n, origin, angles, pivot, sweep, NULL, NULL, NULL, NULL);
+}
+
+// The root has already been traced. Shorten that move if a shelf reaches
+// something first and hand the actual impact plane to the movement response.
+static qboolean RackClipTranslation(int n, trace_t *rootHit) {
+ vec3_t angles;
+ trace_t hit;
+ if (RackStockTrace(n, rootHit->endpos, g_entities[n].r.currentAngles, NULL, qtrue, &hit, angles, NULL, NULL)) return qfalse;
+ hit.fraction *= rootHit->fraction;
+ *rootHit = hit;
+ return qtrue;
+}
+
+static void RackStopInto(const trace_t *hit, vec3_t velocity) {
+ if (hit->allsolid || hit->startsolid) VectorClear(velocity);
+ else {
+  const float inward = DotProduct(velocity, hit->plane.normal);
+  if (inward < 0) VectorMA(velocity, -inward, hit->plane.normal, velocity);
+ }
+}
+
 static void RackSync(int n) {
  jarRack_t *rack = RackRoot(n);
  if (!rack) return;
@@ -138,9 +278,7 @@ static void RackSync(int n) {
   if (child < MAX_CLIENTS || child >= ENTITYNUM_WORLD || JAR_MP_RackParent(&g_entities[child]) != n) continue;
   gentity_t *item = &g_entities[child];
   vec3_t origin;
-  // AnglesToAxis's second row is left, while stock shelf offsets use right.
-  VectorMA(rack->origin, -slots[slot].right, rootAxis[1], origin);
-  VectorMA(origin, slots[slot].up, rootAxis[2], origin);
+  RackSlotOrigin(&slots[slot], rack->origin, rootAxis, origin);
   G_SetOrigin(item, origin);
   VectorCopy(origin, item->s.origin);
   item->s.pos.trType = TR_INTERPOLATE;

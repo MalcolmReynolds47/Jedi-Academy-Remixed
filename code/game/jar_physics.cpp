@@ -863,7 +863,7 @@ void World::EndProxies(){
   impl->stats.proxyTriangles-=i->second.triangles;b3DestroyMesh(i->second.data);i=impl->proxyMeshes.erase(i);
  }else ++i;
 }
-void World::Step(float elapsed,float gravity){
+void World::Step(float elapsed,float gravity,void (*afterFixedStep)()){
  if(!Active()||!std::isfinite(elapsed)||!std::isfinite(gravity))return;
  impl->contacts.clear();impl->impacts.clear();impl->stats.stepMs=0;
  gravity=std::max(0.f,std::min(2000.f,gravity));
@@ -903,6 +903,9 @@ void World::Step(float elapsed,float gravity){
    if(!(a&0x80000000u))std::swap(a,b);
    if((a&0x80000000u) && b && !(b&0x80000000u) && impl->contacts.size()<1024)impl->contacts.push_back({uint32_t((a&0x7fffffffu)-1),uint32_t(b-1)});
   }
+  // Event data belongs to this completed step. Consume it before a native
+  // gameplay collision check can correct a body's transform for the next one.
+  if(afterFixedStep)afterFixedStep();
  }
  impl->accumulator=std::max(0.f,impl->accumulator);
 }

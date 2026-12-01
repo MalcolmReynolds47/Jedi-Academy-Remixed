@@ -1,3 +1,7 @@
+# JA:R 1.355.0
+
+- Multiplayer gun and ammo racks now stop when a weapon or pickup still on the shelf would hit an obstacle. Taking an item frees the space it occupied. The Context menu checks the whole stocked rack at its requested destination.
+
 # JA:R 1.354.0
 
 - Fixed invisible multiplayer gel. The Gel Painter now uses a texture that Classic and Rend2 can load for both the splash and the coating.

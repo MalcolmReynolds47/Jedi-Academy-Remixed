@@ -57,7 +57,7 @@ static qboolean ContextTransformApply(int n,const vec3_t origin,const vec3_t ang
  trace_t tr;trap->Trace(&tr,origin,lo,hi,origin,n,PhysicsMoveMask(e),qfalse,0,0);qboolean clear=!tr.startsolid&&!tr.allsolid;
  for(int i=0;i<count&&clear;++i){trap->Trace(&tr,destinations[i],seats[i]->r.mins,seats[i]->r.maxs,destinations[i],seats[i]->s.number,MASK_PLAYERSOLID,qfalse,0,0);clear=!tr.startsolid&&!tr.allsolid;}
  if(wasLinked)trap->LinkEntity((sharedEntity_t*)e);for(int i=0;i<count;++i)if(linked[i])trap->LinkEntity((sharedEntity_t*)seats[i]);
- if(!clear)return qfalse;
+ if(!clear||!RackStockClear(n,origin,angles,NULL,qfalse))return qfalse;
  const qboolean moved=!ContextNear(e->r.currentOrigin,origin);
  VectorCopy(lo,e->r.mins);VectorCopy(hi,e->r.maxs);VectorCopy(angles,e->r.currentAngles);VectorCopy(angles,e->s.angles);VectorCopy(angles,e->s.apos.trBase);e->s.apos.trType=TR_INTERPOLATE;
  Move(e,origin);

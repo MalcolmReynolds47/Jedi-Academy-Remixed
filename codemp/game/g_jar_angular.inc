@@ -144,7 +144,8 @@ static qboolean AngularRotate(gentity_t* deck,const vec3_t target){
   vec3_t pad;
   const float radius=Distance(before[i].origin,before[0].origin)+RadiusFromBounds(before[i].mins,before[i].maxs);
   VectorScale(arc,radius,pad);
-  if(!AngularSweep(&before[i],&after[i],pad)){clear=qfalse;break;}
+  if(!AngularSweep(&before[i],&after[i],pad)||
+     !RackStockClear(before[i].entity,after[i].origin,angles[i],before[0].origin,qtrue)){clear=qfalse;break;}
   const int n=before[i].entity;
   vec3_t unusedMin,unusedMax;
   jarMPPose_t pose;

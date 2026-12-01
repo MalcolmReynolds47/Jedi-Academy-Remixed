@@ -82,6 +82,7 @@ static void TrackTemporaryPickup(gentity_t*,int,unsigned);
 static qboolean RackInit(gentity_t*,int);
 static void RackState(int,jarControllerState_t*);
 static void RackSync(int);
+static qboolean RackStockClear(int, const vec3_t origin, const vec3_t angles, const vec3_t pivot, qboolean sweep);
 static void RackForget(int);
 static void RackReset(void);
 static qboolean DoorCameraInit(gentity_t*,const jarControllerState_t*);
@@ -1317,6 +1318,8 @@ static void PhysgunMoveNative(gentity_t*e,const jarMPGrip_t*grip,const vec3_t po
  const int n=e->s.number;
  qboolean vehicleMoved=qfalse;
  qboolean obstructed=qfalse;
+ trace_t shelfHit = {0};
+ qboolean shelfBlocked=qfalse;
  vec3_t before,contact,origin,spin;VectorCopy(e->r.currentOrigin,before);
  JAR_GripPoint(grip,before,e->r.currentAngles,contact);
  JAR_AngularVelocity(e->r.currentAngles,facing,1,spin);
@@ -1342,6 +1345,7 @@ static void PhysgunMoveNative(gentity_t*e,const jarMPGrip_t*grip,const vec3_t po
   }else{
    trace_t tr;
    trap->Trace(&tr,e->r.currentOrigin,e->r.mins,e->r.maxs,origin,n,PhysicsMoveMask(e),qfalse,0,0);
+   if(!tr.startsolid&&!tr.allsolid&&RackClipTranslation(n,&tr)){shelfBlocked=qtrue;shelfHit=tr;}
    obstructed=tr.startsolid||tr.allsolid||tr.fraction<1;
    if(!tr.startsolid&&!tr.allsolid)Move(e,tr.endpos);
   }
@@ -1351,6 +1355,7 @@ static void PhysgunMoveNative(gentity_t*e,const jarMPGrip_t*grip,const vec3_t po
   else{
    VectorSubtract(e->r.currentOrigin,before,objects[n].velocity);
    if(dt>0)VectorScale(objects[n].velocity,1/dt,objects[n].velocity);
+   if(shelfBlocked)RackStopInto(&shelfHit,objects[n].velocity);
   }
   const float speed=VectorLength(objects[n].velocity);
   if(speed>1500)VectorScale(objects[n].velocity,1500/speed,objects[n].velocity);
@@ -1412,6 +1417,9 @@ void JAR_MP_Frame(void){
   float left=dt;while(left>0){float step=fminf(left,1.f/120);vec3_t next;trace_t tr;left-=step;o->velocity[2]+=-(o->noGravity?0:g_gravity.value)*step;VectorMA(e->r.currentOrigin,step,o->velocity,next);
    trap->Trace(&tr,e->r.currentOrigin,e->r.mins,e->r.maxs,next,n,PhysicsMoveMask(e),qfalse,0,0);if(tr.startsolid||tr.allsolid){VectorClear(o->velocity);break;}
    if(CullFallenObject(e,tr.endpos,e->r.maxs[2]))break;
+   if(RackClipTranslation(n,&tr)){
+    Move(e,tr.endpos);RackStopInto(&tr,o->velocity);break;
+   }
    Move(e,tr.endpos);
    if(tr.fraction<1){float impact=DotProduct(o->velocity,tr.plane.normal);
     if(impact<-100&&level.time>=o->nextImpact){G_Sound(e,CHAN_BODY,G_SoundIndex("sound/movers/objects/objectHit.wav"));o->nextImpact=level.time+180;}

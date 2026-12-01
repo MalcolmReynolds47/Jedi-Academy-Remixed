@@ -92,6 +92,7 @@ static void RopeRecover(int n,const jarMPPose_t*pose){
  vec3_t sweepLo,sweepHi;const qboolean rotated=!VectorCompare(pose->angles,e->r.currentAngles);float radius=fmaxf(RopeRadius(lo,hi),RopeRadius(e->r.mins,e->r.maxs));
  for(int a=0;a<3;++a){sweepLo[a]=rotated?-radius:fminf(lo[a],e->r.mins[a]);sweepHi[a]=rotated?radius:fmaxf(hi[a],e->r.maxs[a]);}
  trace_t tr;trap->Trace(&tr,e->r.currentOrigin,sweepLo,sweepHi,pose->position,n,MASK_PLAYERSOLID,qfalse,0,0);if(tr.startsolid||tr.allsolid||tr.fraction<1)return;
+ if(!RackStockClear(n,pose->position,pose->angles,NULL,qtrue))return;
  if(PhysicsSolid(n)&&JAR_RigidActive()&&!JAR_RigidCorrect(n,pose))return;
  Move(e,pose->position);VectorCopy(pose->angles,e->r.currentAngles);VectorCopy(pose->angles,e->s.angles);VectorCopy(pose->angles,e->s.apos.trBase);VectorCopy(lo,e->r.mins);VectorCopy(hi,e->r.maxs);
  if(e->client){SetClientViewAngle(e,pose->angles);VehicleOrientation(e);}else PhysicsPublish(e);trap->LinkEntity((sharedEntity_t*)e);

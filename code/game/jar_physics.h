@@ -137,7 +137,7 @@ public:
  bool AddProxyMesh(unsigned model,const std::vector<Vec>& triangles);
  bool MeshProxy(uint32_t entity,uint32_t identity,unsigned model,const Pose&);
  void EndProxies();
- void Step(float elapsedSeconds,float gravity);
+ void Step(float elapsedSeconds,float gravity,void (*afterFixedStep)() = nullptr);
  Stats Statistics() const;
  const std::vector<Contact>& Contacts() const;
  const std::vector<Impact>& Impacts() const;

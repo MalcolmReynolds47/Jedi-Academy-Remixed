@@ -9,7 +9,8 @@ static jarLiftBody_t LiftBody(const gentity_t* e){
 static int LiftClear(const jarLiftBody_t* body,const vec3_t destination){
  trace_t tr;
  trap->Trace(&tr,body->origin,body->mins,body->maxs,destination,body->entity,MASK_PLAYERSOLID|CONTENTS_CORPSE,qfalse,0,0);
- return !tr.startsolid&&!tr.allsolid&&tr.fraction>=1;
+ return !tr.startsolid&&!tr.allsolid&&tr.fraction>=1&&
+  RackStockClear(body->entity,destination,g_entities[body->entity].r.currentAngles,NULL,qtrue);
 }
 static void LiftLinked(int number,int link){
  sharedEntity_t* e=(sharedEntity_t*)&g_entities[number];
@@ -26,6 +27,7 @@ static void LiftPlaceNative(int number,const vec3_t destination,int deck){
 }
 static void LiftPlace(int number,const vec3_t destination,int deck){
  LiftPlaceNative(number,destination,deck);
+ RackSync(number);
  if(PhysicsSolid(number)&&JAR_RigidActive()){
   const jarMPPose_t pose=PhysicsPose(number);JAR_RigidCorrect(number,&pose);
  }

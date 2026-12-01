@@ -144,6 +144,7 @@ int JAR_RigidAddProxyMesh(unsigned model){const bool ok=world.AddProxyMesh(model
 int JAR_RigidMeshProxy(unsigned n,unsigned id,unsigned model,const jarMPPose_t*p){return world.MeshProxy(n,id,model,PoseOf(*p));}
 void JAR_RigidEndProxies(){world.EndProxies();}
 void JAR_RigidStep(float dt,float gravity){world.Step(dt,gravity);}
+void JAR_RigidStepChecked(float dt,float gravity,void (*afterFixedStep)(void)){world.Step(dt,gravity,afterFixedStep);}
 int JAR_RigidImpact(int index,unsigned*n,float*speed){const auto&events=world.Impacts();if(index<0||unsigned(index)>=events.size())return 0;*n=events[index].prop;*speed=events[index].speed;return 1;}
 int JAR_RigidImpulse(unsigned n,const float*impulse,const float*point){return world.Impulse(n,V(impulse),V(point));}
 int JAR_RigidSweepActor(const float*before,const float*after,const float*mins,const float*maxs,const float*actorMin,const float*actorMax,float*normal,float*depth){// Native coordinates can round a resting boundary slightly inside the hull.

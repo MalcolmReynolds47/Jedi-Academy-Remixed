@@ -47,6 +47,7 @@ int JAR_RigidAddProxyMesh(unsigned model);
 int JAR_RigidMeshProxy(unsigned entity,unsigned identity,unsigned model,const jarMPPose_t*pose);
 void JAR_RigidEndProxies(void);
 void JAR_RigidStep(float seconds,float gravity);
+void JAR_RigidStepChecked(float seconds,float gravity,void (*afterFixedStep)(void));
 int JAR_RigidImpact(int index,unsigned*entity,float*speed);
 int JAR_RigidImpulse(unsigned entity,const float*impulse,const float*point);
 int JAR_RigidSweepActor(const float*before,const float*after,const float*mins,const float*maxs,const float*actorMin,const float*actorMax,float*normal,float*depth);
