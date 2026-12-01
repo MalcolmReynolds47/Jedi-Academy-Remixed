@@ -1142,38 +1142,7 @@ void R_SetupProjectionOrtho(viewParms_t *dest, const vec3_t viewBounds[2])
 	dest->flags |= VPF_FARPLANEFRUSTUM;
 }
 
-/*
-=================
-R_MirrorPoint
-=================
-*/
-void R_MirrorPoint (vec3_t in, orientation_t *surface, orientation_t *camera, vec3_t out) {
-	int		i;
-	vec3_t	local;
-	vec3_t	transformed;
-	float	d;
-
-	VectorSubtract( in, surface->origin, local );
-
-	VectorClear( transformed );
-	for ( i = 0 ; i < 3 ; i++ ) {
-		d = DotProduct(local, surface->axis[i]);
-		VectorMA( transformed, d, camera->axis[i], transformed );
-	}
-
-	VectorAdd( transformed, camera->origin, out );
-}
-
-void R_MirrorVector (vec3_t in, orientation_t *surface, orientation_t *camera, vec3_t out) {
-	int		i;
-	float	d;
-
-	VectorClear( out );
-	for ( i = 0 ; i < 3 ; i++ ) {
-		d = DotProduct(in, surface->axis[i]);
-		VectorMA( out, d, camera->axis[i], out );
-	}
-}
+#include "../rd-common/tr_portal_clipped.inc"
 
 
 /*
@@ -1235,7 +1204,7 @@ qboolean R_GetPortalOrientations(const msurface_t *surf, int entityNum,
 		const auto* poly=reinterpret_cast<const srfPoly_t*>(surf->data);
 		if(poly->jarPortal){
 			jar::portal::Orientations(*poly->jarPortal,*surface,*camera,pvsOrigin);
-			*mirror=poly->jarPortal->mirror?qtrue:qfalse;
+			*mirror=jar::portal::IsMirror(*poly->jarPortal)?qtrue:qfalse;
 			return qtrue;
 		}
 	}
@@ -1358,7 +1327,7 @@ static qboolean IsMirror( const msurface_t *surface, int entityNum )
 {
 	if(surface->data&&*surface->data==SF_POLY){
 		const auto* poly=reinterpret_cast<const srfPoly_t*>(surface->data);
-		if(poly->jarPortal)return poly->jarPortal->mirror?qtrue:qfalse;
+		if(poly->jarPortal)return jar::portal::IsMirror(*poly->jarPortal)?qtrue:qfalse;
 	}
 	int			i;
 	cplane_t	originalPlane, plane;
@@ -1554,7 +1523,7 @@ qboolean R_MirrorViewBySurface (msurface_t *surface, int entityNum, int monitorS
 
 	const auto* panel = *surface->data == SF_POLY ?
 		reinterpret_cast<const srfPoly_t*>(surface->data)->jarPortal : nullptr;
-	const bool monitor = panel && !panel->mirror;
+	const bool monitor = panel && panel->mirror == JAR_PORTABLE_MONITOR;
 	if (r_noportals->integer || (monitor ? !tr.portalMonitorFbos[monitorSlot] : r_fastsky->integer == 1))
 		return qfalse;
 
@@ -1576,7 +1545,7 @@ qboolean R_MirrorViewBySurface (msurface_t *surface, int entityNum, int monitorS
 		return qfalse;		// bad portal, no portalentity
 	}
 
-	if (newParms.isMirror)
+	if (newParms.isMirror || (panel && panel->mirror == JAR_PORTABLE_LINKED))
 		newParms.flags |= VPF_NOVIEWMODEL;
 
 	// Calculate window coordinates of this surface to get tight fitting scissor rectangle
@@ -1649,11 +1618,7 @@ qboolean R_MirrorViewBySurface (msurface_t *surface, int entityNum, int monitorS
 		jar::portal::MonitorView(*panel, newParms.ori, newParms.pvsOrigin, newParms.fovX, newParms.fovY);
 	} else
 	{
-		R_MirrorPoint(oldParms.ori.origin, &surfaceOri, &camera, newParms.ori.origin);
-		VectorSubtract(vec3_origin, camera.axis[0], newParms.portalPlane.normal);
-		newParms.portalPlane.dist = DotProduct(camera.origin, newParms.portalPlane.normal);
-		for (int i = 0; i < 3; ++i)
-			R_MirrorVector(oldParms.ori.axis[i], &surfaceOri, &camera, newParms.ori.axis[i]);
+		R_ClippedPortalView(surfaceOri, camera, oldParms, newParms);
 	}
 
 

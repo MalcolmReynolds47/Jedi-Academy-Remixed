@@ -7,6 +7,7 @@
 #include "../../shared/qcommon/jar_logic_marker.h"
 #include "../../shared/qcommon/jar_sandbox_menu.h"
 #include "g_jar_sandbox.h"
+#include "jar_mp_portalgun.h"
 #include "bg_jar_physgun_input.h"
 #include "jar_mp_catalog.h"
 #include "jar_mp_section_admission.h"
@@ -38,6 +39,9 @@ static jarObject_t objects[MAX_GENTITIES];
 static struct { unsigned order; int owner; } thrustCreation[MAX_GENTITIES];
 static int thrusterVisual[MAX_GENTITIES];
 static jarPlayer_t players[MAX_CLIENTS];
+static int portalGunSlots[MAX_CLIENTS][2], portalGunCount;
+static int portalGunLastExit[MAX_CLIENTS], portalGunExitUntil[MAX_CLIENTS];
+static void PortalGunForget(int entity);
 static vmCvar_t sandbox,sharedEditing,cleanupDisconnect,playerTools,mapEditing,worldEditing,worldLoad,worldAutoSave,worldAutoLoad,rigidEnabled;
 static unsigned order;
 static qboolean spawnStatsDirty;
@@ -293,6 +297,7 @@ static void Drop(int client,qboolean freeze){
 #include "g_jar_location.inc"
 void JAR_MP_Forget(int entity){
  if(entity<0||entity>=MAX_GENTITIES)return;
+ PortalGunForget(entity);
  thrustCreation[entity].order=0;
  if(JAR_MP_EmplacedState(&g_entities[entity].s))JAR_MP_NativeEmplacedDetach(&g_entities[entity]);
  int visual=thrusterVisual[entity]-1;thrusterVisual[entity]=0;
@@ -310,6 +315,8 @@ void JAR_MP_Forget(int entity){
  for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(g_entities[n].inuse&&objects[n].owner&&(objects[n].first==entity+1||objects[n].second==entity+1))G_FreeEntity(&g_entities[n]);
 }
 void JAR_MP_Disconnect(int client){
+ memset(portalGunSlots[client],0,sizeof(portalGunSlots[client]));
+ portalGunLastExit[client]=portalGunExitUntil[client]=0;
  for(int n=0;n<level.num_entities;++n)if(thrustCreation[n].owner==client+1)thrustCreation[n].order=0;
  ++controllerClientEpoch[client];byte retain[MAX_GENTITIES]={0};CopyReset(client);JAR_MP_ClientReset(client);
  for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].owner==client+1&&objects[n].copyPending&&g_entities[n].inuse&&!CopyBusyExcept(client+1,objects[n].order,client))G_FreeEntity(&g_entities[n]);
@@ -321,6 +328,9 @@ void JAR_MP_Disconnect(int client){
  memset(&players[client],0,sizeof(players[client]));players[client].tool=7;players[client].held=players[client].first=players[client].beam=players[client].selected=ENTITYNUM_NONE;
 }
 void JAR_MP_Init(void){
+ memset(portalGunSlots,0,sizeof(portalGunSlots));
+ memset(portalGunLastExit,0,sizeof(portalGunLastExit));memset(portalGunExitUntil,0,sizeof(portalGunExitUntil));
+ portalGunCount=0;
  memset(thrustCreation,0,sizeof(thrustCreation));
  spawnStatsDirty=qtrue;spawnStatsPhysics=0;
  memset(locationOwners,0,sizeof(locationOwners));
@@ -807,7 +817,9 @@ static void SettingsDefaults(jarPlayer_t*p){
  p->ropeSlack=1.1f;p->thrustForce=JAR_THRUSTER_DEFAULT;p->rotationStep=15;p->settingsInitialized=qtrue;
 }
 static void SettingsEcho(gentity_t*p){jarPlayer_t*c=&players[p->s.number];SettingsDefaults(c);trap->SendServerCommand(p->s.number,va("jarsettings %.9g %.9g %d %d %.9g",c->ropeSlack,c->thrustForce,c->linkOutput,c->thrustReverse,c->rotationStep));trap->SendServerCommand(p->s.number,va("jartool %d 0",c->tool));StatsEcho(p);}
+#include "g_jar_portalgun.inc"
 static void ToolTarget(gentity_t*p,qboolean alt,const trace_t*target){
+ if(players[p->s.number].tool==JAR_MP_PORTALGUN_MODE){PortalGunPlace(p,alt,target);return;}
  jarPlayer_t*cl=&players[p->s.number];SettingsDefaults(cl);trace_t tr=*target;int n=tr.entityNum=SectionToolTarget(tr.entityNum);
  if(cl->tool==4||cl->tool==5||cl->tool==6||cl->tool==12){if(cl->firstTool!=cl->tool)cl->first=ENTITYNUM_NONE;cl->firstTool=cl->tool;}
  if(cl->tool==11){ControllerActivate(p,n,alt);return;}
@@ -986,7 +998,9 @@ static void PhysgunAim(gentity_t*p,trace_t*tr){
  }
  NonsolidToolAim(p,from,tr);
 }
-static void Tool(gentity_t*p,qboolean alt){trace_t tr;PhysgunAim(p,&tr);Beam(p,tr.endpos,qtrue);G_Sound(p,CHAN_WEAPON,G_SoundIndex(JAR_TOOLGUN_SOUND));ToolTarget(p,alt,&tr);}
+static void Tool(gentity_t*p,qboolean alt){trace_t tr;
+ if(players[p->s.number].tool==JAR_MP_PORTALGUN_MODE)Aim(p,&tr,JAR_TOOL_AIM_RANGE);else PhysgunAim(p,&tr);
+ Beam(p,tr.endpos,qtrue);G_Sound(p,CHAN_WEAPON,G_SoundIndex(JAR_TOOLGUN_SOUND));ToolTarget(p,alt,&tr);}
 static qboolean ContextTool(gentity_t*p,const char*action){
  jarPlayer_t*cl=&players[p->s.number];int n=cl->selected,mode=-1;
  if(!strcmp(action,"refresh")){SelectionEcho(p);return qtrue;}
@@ -1101,7 +1115,7 @@ qboolean JAR_MP_Command(gentity_t*p,const char*command){
   else if(!strcmp(arg,"output_subject"))cl->linkOutput=JAR_DISTANCE_SUBJECT;
   SettingsEcho(p);
  }
- else if(!Q_stricmp(command,"jar_tool")){if(JAR_MP_ParseId(arg,&id)&&id<13){
+ else if(!Q_stricmp(command,"jar_tool")){if(JAR_MP_ParseId(arg,&id)&&id<=JAR_MP_PORTALGUN_MODE){
   for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)if(!strcmp(jarMPCatalog[i].name,"weapon_toolgun")){
    if(EquipWeapon(p,jarMPCatalog[i].id)){if(cl->tool!=(int)id)cl->first=ENTITYNUM_NONE;cl->tool=(int)id;trap->SendServerCommand(p->s.number,va("jartool %d 1",cl->tool));}break;
   }

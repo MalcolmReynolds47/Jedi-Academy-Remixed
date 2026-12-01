@@ -65,6 +65,16 @@ work for multiplayer. The earlier single-player rope hold still applies.
     gunfire also alerts hostile NPCs independently of the first player slot.
     In 1.347.0 nearby props no longer truncate the NPC's search for targets.
 
+11. **Multiplayer Portal Gun.** Player-placed paired openings, front-face traversal,
+    momentum through the exit, and a player-relative view in Classic and Rend2.
+    An automated dedicated-server test with three clients verified placement,
+    replacement, late joining, a blocked exit, traversal by the owner and a
+    guest, Undo, and cleanup.
+    The renderers can draw one directly visible through-portal view per player
+    view. Hands-on testing of orientation and placement feel remains open.
+12. **Multiplayer gel.** The requested behavior is a splash that coats a
+    surface and changes how players move when they touch it.
+
 [November 17 multiplayer audit](JAR-multiplayer-audit-2026-11-17.md): verified release state, reproduced defects, test coverage, and recommended follow-up.
 
 ## Multiplayer NPCs following around scenery

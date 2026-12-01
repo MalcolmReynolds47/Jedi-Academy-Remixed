@@ -54,6 +54,8 @@ qboolean JAR_MP_AutonomousNPC(const gentity_t *entity);
 gentity_t *JAR_MP_NPCLeader(const gentity_t *entity);
 void JAR_MP_ApplyMovementGravity(gentity_t *entity);
 void JAR_MP_DirectionalCrossings(gentity_t *actor, int teleportBit);
+qboolean JAR_MP_PortalGunCrossing(gentity_t *actor, const vec3_t start, const vec3_t preMoveVelocity,
+    const vec3_t mins, const vec3_t maxs, int previousTeleportBit);
 int JAR_MP_SpaceGravity(gentity_t *actor);
 void JAR_MP_SpaceFrame(gentity_t *actor);
 void JAR_MP_ClientReset(int client);

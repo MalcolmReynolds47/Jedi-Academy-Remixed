@@ -1,3 +1,7 @@
+# JA:R 1.351.0
+
+- In multiplayer Sandbox, open **Q → Tools → Portal Gun**. Primary fire places a blue opening and alternate fire places an orange opening. Players can enter either end of the pair.
+
 # JA:R 1.350.0
 
 - The Classic multiplayer renderer takes less time to draw animated crowds. It resolves each bone once per mesh surface and processes vertex transforms and diffuse lighting in parallel on supported CPUs. Models keep their existing detail, animation and visibility.

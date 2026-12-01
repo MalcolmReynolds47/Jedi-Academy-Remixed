@@ -213,6 +213,9 @@ static qboolean WorldCaptureMode(jarWorld_t*w,jarAutoCapture_t*automatic){
   // BSP furniture is instantiated on map load. Journal only player-created
   // objects, including any furniture copied with the Duplicate tool.
   if(o->transientPickup||NativeMapProp(n))continue;
+  // Portal Gun shots belong to equipped players for this map session.
+  // They are still undoable and removable through ordinary sandbox cleanup.
+  if(JAR_MP_PortalGunEndpoint(&e->s)){if(automatic)++automatic->transient;continue;}
   if(o->copyPending||(!automatic&&(o->heldBy||CopyOccupied(e)))){Tell(NULL,"Release held objects, dismount and wait for NPC initialization before saving.");return qfalse;}
   if(!o->catalog){if(e->s.generic1==251)continue;Tell(NULL,"An owned entity has no persistent catalog definition; nothing saved.");return qfalse;}
   if(o->catalog<1||o->catalog>JAR_MP_CATALOG_COUNT||(e->client&&(!e->NPC||e->health<=0||(e->s.eFlags&EF_NODRAW)))){Tell(NULL,"A catalog member is unavailable, dead or not initialized; nothing saved.");return qfalse;}

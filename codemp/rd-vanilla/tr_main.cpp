@@ -595,38 +595,7 @@ void R_SetupFrustum (void) {
 }
 
 
-/*
-=================
-R_MirrorPoint
-=================
-*/
-void R_MirrorPoint (vec3_t in, orientation_t *surface, orientation_t *camera, vec3_t out) {
-	int		i;
-	vec3_t	local;
-	vec3_t	transformed;
-	float	d;
-
-	VectorSubtract( in, surface->origin, local );
-
-	VectorClear( transformed );
-	for ( i = 0 ; i < 3 ; i++ ) {
-		d = DotProduct(local, surface->axis[i]);
-		VectorMA( transformed, d, camera->axis[i], transformed );
-	}
-
-	VectorAdd( transformed, camera->origin, out );
-}
-
-void R_MirrorVector (vec3_t in, orientation_t *surface, orientation_t *camera, vec3_t out) {
-	int		i;
-	float	d;
-
-	VectorClear( out );
-	for ( i = 0 ; i < 3 ; i++ ) {
-		d = DotProduct(in, surface->axis[i]);
-		VectorMA( out, d, camera->axis[i], out );
-	}
-}
+#include "../rd-common/tr_portal_clipped.inc"
 
 
 /*
@@ -688,7 +657,7 @@ qboolean R_GetPortalOrientations( drawSurf_t *drawSurf, int entityNum,
 		const auto* poly=reinterpret_cast<const srfPoly_t*>(drawSurf->surface);
 		if(poly->jarPortal){
 			jar::portal::Orientations(*poly->jarPortal,*surface,*camera,pvsOrigin);
-			*mirror=poly->jarPortal->mirror?qtrue:qfalse;
+			*mirror=jar::portal::IsMirror(*poly->jarPortal)?qtrue:qfalse;
 			return qtrue;
 		}
 	}
@@ -812,7 +781,7 @@ static qboolean IsMirror( const drawSurf_t *drawSurf, int entityNum )
 {
 	if(drawSurf->surface&&*drawSurf->surface==SF_POLY){
 		const auto* poly=reinterpret_cast<const srfPoly_t*>(drawSurf->surface);
-		if(poly->jarPortal)return poly->jarPortal->mirror?qtrue:qfalse;
+		if(poly->jarPortal)return jar::portal::IsMirror(*poly->jarPortal)?qtrue:qfalse;
 	}
 	int			i;
 	cplane_t	originalPlane, plane;
@@ -1003,7 +972,7 @@ qboolean R_MirrorViewBySurface (drawSurf_t *drawSurf, int entityNum, int monitor
 
 	const auto* panel = *drawSurf->surface == SF_POLY ?
 		reinterpret_cast<const srfPoly_t*>(drawSurf->surface)->jarPortal : nullptr;
-	const bool monitor = panel && !panel->mirror;
+	const bool monitor = panel && panel->mirror == JAR_PORTABLE_MONITOR;
 	if (r_noportals->integer || (monitor ? !R_PortalMonitorReady(monitorSlot) : r_fastsky->integer == 1))
 		return qfalse;
 
@@ -1032,14 +1001,7 @@ qboolean R_MirrorViewBySurface (drawSurf_t *drawSurf, int entityNum, int monitor
 		return qtrue;
 	}
 
-	R_MirrorPoint (oldParms.ori.origin, &surface, &camera, newParms.ori.origin );
-
-	VectorSubtract( vec3_origin, camera.axis[0], newParms.portalPlane.normal );
-	newParms.portalPlane.dist = DotProduct( camera.origin, newParms.portalPlane.normal );
-
-	R_MirrorVector (oldParms.ori.axis[0], &surface, &camera, newParms.ori.axis[0]);
-	R_MirrorVector (oldParms.ori.axis[1], &surface, &camera, newParms.ori.axis[1]);
-	R_MirrorVector (oldParms.ori.axis[2], &surface, &camera, newParms.ori.axis[2]);
+	R_ClippedPortalView(surface, camera, oldParms, newParms);
 
 	// OPTIMIZE: restrict the viewport on the mirrored view
 

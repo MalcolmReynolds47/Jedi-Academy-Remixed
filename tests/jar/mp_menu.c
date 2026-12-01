@@ -29,7 +29,7 @@ void CG_PrevWeapon_f(void){++previous;}void CG_NextWeapon_f(void){++next;}
 void CG_FillRect(float x,float y,float w,float h,const float*c){}
 void CG_DrawPic(float x,float y,float w,float h,qhandle_t s){}
 void CG_Text_Paint(float x,float y,float scale,vec4_t c,const char*s,float a,int l,int style,int font){
- if(x==278&&y>=108&&y<=360&&scale==.53f)++leftList;
+ if(x==278&&y>=108&&y<383&&scale==.53f)++leftList;
  if(x==390&&(strstr(s,"Thrust (N):")||strstr(s,"Thrust:")))++rightProperties;
  if(x==16&&y==12)++help;
  if(x==16&&y==12)Q_strncpyz(hoverText,s,sizeof(hoverText));
@@ -180,11 +180,11 @@ int main(void){
  args[1]="5";CG_JAR_Equip();assert(cg.weaponSelect==5&&registeredWeapon==5&&cg.weaponSelectTime==cg.time);
  args[1]="999";CG_JAR_Equip();assert(cg.weaponSelect==5);args[1]="5;quit";CG_JAR_Equip();assert(cg.weaponSelect==5);
  // Every shared tool row uses server acknowledgement before changing active tool.
- for(int mode=0;mode<JAR_MENU_TOOLS;++mode){int old=tool,sent=requests;Click(280,108+(mode+2)*18);
+ for(int mode=0;mode<JAR_MENU_TOOLS;++mode){int old=tool,sent=requests;jarMenuRect_t row=JAR_MenuRect(JM_TOOL,mode+2);assert(row.y+row.h<=JAR_MenuRect(JM_UNDO,0).y);Click(280,row.y+2);
   assert(tool==old);if(jarMenuTools[mode].mp<0){assert(requests==sent&&strstr(menuStatus,"being ported"));continue;}
   assert(!strcmp(request,va("jar_tool %d",jarMenuTools[mode].mp)));char value[8];snprintf(value,sizeof(value),"%d",jarMenuTools[mode].mp);args[1]=value;args[2]="1";CG_JAR_Tool();assert(tool==jarMenuTools[mode].mp&&cg.weaponSelect==WP_TOOLGUN);
  }
- assert(tool==12);args[1]="2";args[2]="1";CG_JAR_Tool();Click(450,285);assert(!strcmp(request,"jar_setting force_more")&&thrustForce==5000);
+ assert(tool==JAR_MP_PORTALGUN_MODE);args[1]="2";args[2]="1";CG_JAR_Tool();Click(450,285);assert(!strcmp(request,"jar_setting force_more")&&thrustForce==5000);
  args[1]="1.4";args[2]="6000";CG_JAR_Settings();assert(ropeSlack==1.4f&&thrustForce==6000);
  Click(400,312);assert(!strcmp(request,"jar_setting thrust_out")&&!thrustReverse);
  args[4]="1";CG_JAR_Settings();Click(400,312);assert(!strcmp(request,"jar_setting thrust_in")&&thrustReverse);
@@ -195,7 +195,7 @@ int main(void){
  Click(420,261);assert(toolEditing==2&&menuPinned);ContextType("+-2e+Z;");CG_JAR_Key(A_ENTER,qtrue);
  assert(requests==sent&&toolEditing==2&&!strcmp(toolInput,"+2e+"));
  ContextType("5");CG_JAR_Key(A_ENTER,qtrue);assert(!strcmp(request,"jar_setting force_200000")&&!toolEditing);
- menuPinned=qfalse;CG_JAR_Draw();assert(leftList==15&&rightProperties==2&&help==1);
+ menuPinned=qfalse;CG_JAR_Draw();assert(leftList==JAR_MENU_TOOLS+2&&rightProperties==2&&help==1);
  args[1]="4";args[2]="1";CG_JAR_Tool();Click(395,285);assert(!strcmp(request,"jar_setting slack_less"));
  Click(280,390);assert(!strcmp(request,"jar_undo"));Click(400,390);assert(!strcmp(request,"jar_cleanup"));
  Click(280,110);assert(!strncmp(request,"jar_equip ",10));

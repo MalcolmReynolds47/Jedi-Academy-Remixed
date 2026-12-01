@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "server.h"
 #include "qcommon/cm_public.h"
 #include "game/jar_mp_portal.h"
+#include "game/jar_mp_portalgun.h"
 
 /*
 =============================================================================
@@ -456,6 +457,16 @@ static void SV_AddEntitiesVisibleFromPoint( vec3_t origin, clientSnapshot_t *fra
 
 		// if its a portal entity, add everything visible from its camera position
 		if ( ent->r.svFlags & SVF_PORTAL ) {
+			if (JAR_MP_PortalGunEndpoint(&ent->s)) {
+				// A linked aperture renders one peer view. Its generic1 is a type tag.
+				if (!portal) {
+					vec3_t normal, eye;
+					AngleVectors(ent->s.angles2, normal, nullptr, nullptr);
+					VectorMA(ent->s.origin2, 4.0f, normal, eye);
+					SV_AddEntitiesVisibleFromPoint(eye, frame, eNums, qtrue);
+				}
+				continue;
+			}
 			if ( ent->s.generic1 ) {
 				vec3_t dir;
 				VectorSubtract(ent->s.origin, origin, dir);

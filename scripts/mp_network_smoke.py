@@ -1453,7 +1453,7 @@ class LocalPureArchives:
 def check_network_clients(port, executable, run, protocol, light_ids=None, music_id=None, pure_game_data=None,
                           section_ids=None, *, map_name='mp/ffa3', physgun_id=None, section_save=None,
                           movement_markers=False, directional_trigger=False, searchlight=False, portals=False, angular=False,
-                          console_npcs=False, space_volume=False, crowd_session=False):
+                          console_npcs=False, space_volume=False, crowd_session=False, portal_gun=False):
     assert Path(executable).is_file(), f'Missing native wire probe: {executable}'
     clients = []
     lights = {}
@@ -1512,6 +1512,25 @@ def check_network_clients(port, executable, run, protocol, light_ids=None, music
         if crowd_session:
             from mp_crowd_session import check_crowd
             check_crowd(clients, section_save, crowd, run)
+        def join_late():
+            name = 'JARWireLate'
+            sock, probe, state = open_wire_client(stack, port, executable, run, protocol, name, map_name=map_name)
+            if local_paks:
+                proof, verification = local_paks.proof(probe, map_name)
+                assert verification['checksum_feed'] == pure_evidence['checksum_feed']
+                client_proofs[name] = verification
+                sock.send(probe.packet('pure ' + proof))
+            sock.send(probe.packet('enter'))
+            entered = await_state(sock, probe, 'snapshot')
+            assert int(entered[2]) == state['slot'] and int(entered[4]) > 0
+            client = (name, sock, probe, state)
+            extra_clients.append(client)
+            return client
+
+        if portal_gun:
+            from mp_portal_gun_smoke import check_portal_gun
+            result = check_portal_gun(clients, join_late)
+            (run / 'portal-gun.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
         if movement_markers:
             result = check_movement_markers(clients)
             (run / 'movement-markers.json').write_text(json.dumps(result, indent=2)+'\n', encoding='utf-8')
@@ -1537,22 +1556,7 @@ def check_network_clients(port, executable, run, protocol, light_ids=None, music
             furniture = check_construct_furniture(clients[0], clients[1], physgun_id)
             ladder = check_construct_ladder(clients[0], clients[1])
 
-            def join_construct_late():
-                name = 'JARWireLate'
-                sock, probe, state = open_wire_client(stack, port, executable, run, protocol, name, map_name=map_name)
-                if local_paks:
-                    proof, verification = local_paks.proof(probe, map_name)
-                    assert verification['checksum_feed'] == pure_evidence['checksum_feed']
-                    client_proofs[name] = verification
-                    sock.send(probe.packet('pure ' + proof))
-                sock.send(probe.packet('enter'))
-                entered = await_state(sock, probe, 'snapshot')
-                assert int(entered[2]) == state['slot'] and int(entered[4]) > 0
-                client = (name, sock, probe, state)
-                extra_clients.append(client)
-                return client
-
-            room_switch = check_construct_switch(clients[0], clients[1], join_construct_late)
+            room_switch = check_construct_switch(clients[0], clients[1], join_late)
             room_mirror = check_construct_mirror(clients[0], clients[1])
         if section:
             check_section_late_join_and_undo(clients[0], clients[1], section, section_save)

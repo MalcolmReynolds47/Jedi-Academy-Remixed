@@ -6,7 +6,11 @@
 #define JAR_MENU_TABS 6
 #define JAR_MENU_MAP_SECTIONS 5
 #define JAR_MENU_CARDS 12
+#ifdef JAR_MENU_MP_PORTALGUN
+#define JAR_MENU_TOOLS 14
+#else
 #define JAR_MENU_TOOLS 13
+#endif
 #define JAR_MENU_PANEL_COLOR .025f,.04f,.065f,.94f
 #define JAR_MENU_CARD_COLOR .08f,.12f,.18f,1.f
 #define JAR_MENU_TEXT_COLOR .88f,.92f,.96f,1.f
@@ -30,7 +34,10 @@ static const jarMenuTool_t jarMenuTools[JAR_MENU_TOOLS]={
  {"Rope","rope","Choose two anchor points","Cancel first anchor",4},
  {"Thruster","thruster","Attach / toggle thruster","Remove thruster",2},
  {"Activate","activate","Fire / toggle entity","Inspect entity",11},
- {"Link","link","Choose source then target","Cancel source selection",12}
+ {"Link","link","Choose source then target","Cancel source selection",12},
+#ifdef JAR_MENU_MP_PORTALGUN
+ {"Portal Gun","portal","Place blue portal","Place orange portal",JAR_MENU_MP_PORTALGUN}
+#endif
 };
 static int JAR_MenuToolIndex(int mp){int i;for(i=0;i<JAR_MENU_TOOLS;++i)if(jarMenuTools[i].mp==mp)return i;return 0;}
 typedef enum {JM_PANEL,JM_TITLE,JM_HOLD,JM_TAB,JM_SEARCH,JM_CLEAR,JM_TOOLS,JM_CARD,JM_ICON,JM_PREVIOUS,JM_PAGE,JM_NEXT,JM_TOOL,JM_PROPERTIES,JM_DETAIL,JM_VALUE,JM_LESS,JM_MORE,JM_THRUST_DIRECTION,JM_UNDO,JM_CLEANUP,JM_PHYSICS,JM_COUNT,JM_STATUS} jarMenuPart_t;
@@ -51,7 +58,7 @@ static jarMenuRect_t JAR_MenuRect(jarMenuPart_t part,int i){
  case JM_PREVIOUS:r.x=26;r.y=365;r.w=90;r.h=19;r.scale=.55f;break;
  case JM_PAGE:r.x=107;r.y=365;r.w=100;r.h=19;r.scale=.55f;break;
  case JM_NEXT:r.x=211;r.y=365;r.w=65;r.h=19;r.scale=.55f;break;
- case JM_TOOL:r.x=278;r.y=106+18.f*i;r.w=96;r.h=18;r.scale=.53f;break;
+ case JM_TOOL:r.x=278;r.h=(383-106)/(JAR_MENU_TOOLS+2);r.y=106+r.h*i;r.w=96;r.scale=.53f;break;
  case JM_PROPERTIES:r.x=390;r.y=108;r.w=220;r.scale=.7f;break;
  case JM_DETAIL:r.x=390;r.y=144+20.f*i;r.w=220;r.scale=.52f;break;
  case JM_VALUE:r.x=390;r.y=254;r.w=220;r.scale=.53f;break;

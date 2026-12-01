@@ -90,6 +90,7 @@ Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.p
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration), '--network-directional')
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration), '--network-searchlight')
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration), '--network-portals')
+Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration), '--network-portal-gun')
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration), '--network-angular')
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration), '--network-console-npcs')
 # A fresh, verified staging path prevents the previous flat runtime layout

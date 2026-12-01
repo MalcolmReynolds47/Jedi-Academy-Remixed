@@ -1,3 +1,13 @@
+gfx/jar/portal_gun_frame
+{
+    cull none
+    surfaceparm nomarks
+    {
+        map $whiteimage
+        rgbGen vertex
+    }
+}
+
 gfx/jar/portal_panel
 {
     portal

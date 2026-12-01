@@ -4,6 +4,6 @@
 
 void RE_AddPortalToScene(const jar::portal::View* view) {
  R_SubmitPortablePortal(view, [](const jar::portal::View& v) {
-  return JAR_MP_PortalSizeValid(v.width,v.height) && jar::portal::ValidPose(v);
+  return JAR_MP_PortalSizeValid(v.width,v.height) && jar::portal::ValidPose(v,true);
  });
 }

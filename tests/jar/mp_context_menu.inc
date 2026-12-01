@@ -2,6 +2,15 @@ static void ContextType(const char*text){for(;*text;++text)CG_JAR_Key(*text|K_CH
 static jarPortablePortalView_t portalView;
 static int portalDraws;
 static void PortalViewCapture(const jarPortablePortalView_t* view){portalView=*view;++portalDraws;}
+static int portalFrameQuads;
+static void PortalFrameCapture(qhandle_t shader,int count,const polyVert_t* verts,int polys){
+ assert(shader&&count==4&&polys==1);
+ for(int i=0;i<4;++i){
+  assert(verts[i].xyz[0]==48.f);
+  assert(verts[i].modulate[2]>verts[i].modulate[0]);
+ }
+ ++portalFrameQuads;
+}
 static void PortalMenuCases(void){
  args[1]="81";CG_JAR_ContextDown();args[1]="64";args[2]=args[3]="0";args[4]="99";args[5]="1";args[6]="88142876";
  args[7]="4096";args[8]=args[9]="0";args[10]="80";args[11]=args[12]="0";CG_JAR_Selection();
@@ -37,6 +46,20 @@ static void PortalMenuCases(void){
  cent.currentState.eventParm=192;
  cent.currentState.speed=WORLD_SIZE+1;
  assert(CG_JAR_Entity(&cent)&&portalDraws==4);
+ cent.currentState.bolt2=JAR_MP_PORTALGUN_BLUE;
+ cent.currentState.otherEntityNum=ENTITYNUM_NONE;
+ VectorSet(cent.currentState.pos.trBase,48,0,0);
+ VectorClear(cent.currentState.apos.trBase);
+ void (*oldPolys)(qhandle_t,int,const polyVert_t*,int)=imports.R_AddPolysToScene;
+ imports.R_AddPolysToScene=PortalFrameCapture;
+ assert(CG_JAR_Entity(&cent)&&portalFrameQuads==5&&portalDraws==4);
+ cent.currentState.otherEntityNum=MAX_CLIENTS+1;
+ VectorSet(cent.currentState.origin2,24,64,80);
+ VectorSet(cent.currentState.angles2,0,90,0);
+ assert(CG_JAR_Entity(&cent)&&portalFrameQuads==9&&portalDraws==5);
+ assert(portalView.mirror==JAR_PORTABLE_LINKED&&portalView.width==64&&portalView.height==104);
+ assert(portalView.origin[0]==48&&portalView.cameraOrigin[1]==64&&fabsf(portalView.cameraAxis[0][1]-1)<.001f);
+ imports.R_AddPolysToScene=oldPolys;
  imports.R_AddPortalToScene=NULL;
 }
 static void SearchlightMenuCases(void){

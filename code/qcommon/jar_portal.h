@@ -30,8 +30,9 @@ inline bool Basis(const float a[3][3]){
  const float cross[3]={a[0][1]*a[1][2]-a[0][2]*a[1][1],a[0][2]*a[1][0]-a[0][0]*a[1][2],a[0][0]*a[1][1]-a[0][1]*a[1][0]};
  return cross[0]*a[2][0]+cross[1]*a[2][1]+cross[2]*a[2][2]>.998f;
 }
-inline bool ValidPose(const View&v){
- if(v.mirror<0||v.mirror>1||!Basis(v.axis)||!Basis(v.cameraAxis))return false;
+inline bool IsMirror(const View& v){return v.mirror==JAR_PORTABLE_MIRROR;}
+inline bool ValidPose(const View&v,bool allowLinked=false){
+ if(v.mirror<JAR_PORTABLE_MONITOR||v.mirror>(allowLinked?JAR_PORTABLE_LINKED:JAR_PORTABLE_MIRROR)||!Basis(v.axis)||!Basis(v.cameraAxis))return false;
  for(int i=0;i<3;++i)if(!std::isfinite(v.origin[i])||!std::isfinite(v.cameraOrigin[i])||std::fabs(v.origin[i])>65535||std::fabs(v.cameraOrigin[i])>65535)return false;return true;
 }
 inline bool Valid(const View&v){
@@ -122,9 +123,19 @@ template<class Orientation> inline void MonitorView(const View& view, Orientatio
  fovX=std::atan(halfTangent*(view.width/longest))*degreesFromHalfRadians;
  fovY=std::atan(halfTangent*(view.height/longest))*degreesFromHalfRadians;
 }
-template<class Orientation> inline void Orientations(const View&v,Orientation&surface,Orientation&camera,float*pvs){
- for(int i=0;i<3;++i){surface.origin[i]=v.origin[i];camera.origin[i]=v.mirror?v.origin[i]:v.cameraOrigin[i];pvs[i]=camera.origin[i];
-  for(int j=0;j<3;++j){surface.axis[i][j]=v.axis[i][j];camera.axis[i][j]=v.mirror?(i==0?-v.axis[i][j]:v.axis[i][j]):(i<2?-v.cameraAxis[i][j]:v.cameraAxis[i][j]);}}
+template<class Orientation> inline void Orientations(const View& view,Orientation& surface,Orientation& camera,float* pvs){
+ const bool mirror=IsMirror(view);
+ for(int i=0;i<3;++i){
+  surface.origin[i]=view.origin[i];
+  camera.origin[i]=mirror?view.origin[i]:view.cameraOrigin[i];
+  // The virtual eye is behind the exit wall. Sample visibility inside the exit room.
+  pvs[i]=camera.origin[i]+(view.mirror==JAR_PORTABLE_LINKED?4.f*view.cameraAxis[0][i]:0.f);
+  for(int j=0;j<3;++j){
+   surface.axis[i][j]=view.axis[i][j];
+   camera.axis[i][j]=mirror?(i==0?-view.axis[i][j]:view.axis[i][j]):
+       (i<2?-view.cameraAxis[i][j]:view.cameraAxis[i][j]);
+  }
+ }
 }
 }}
 #endif

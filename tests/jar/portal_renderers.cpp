@@ -18,6 +18,13 @@ qhandle_t RE_RegisterShader(const char*s){
 }
 void RE_AddPolyToScene(qhandle_t shader,int count,const polyVert_t*v,int polys){CHECK(count==4&&polys==1);if(refusePoly||r_numpolys==132)return;auto&p=storage.polys[r_numpolys++];p={};p.hShader=shader;std::copy(v,v+4,p.verts);}
 #include "rd-common/tr_portal_submit.inc"
+#define R_SubmitPortablePortal R_SubmitMPPortablePortal
+#define RE_AddPortalToScene RE_AddMPPortalToScene
+#include "../../codemp/rd-common/tr_portal_submit.inc"
+#undef RE_AddPortalToScene
+#undef R_SubmitPortablePortal
+struct viewParms_t { orientation_t ori{}; cplane_t portalPlane{}; };
+#include "../../codemp/rd-common/tr_portal_clipped.inc"
 enum { SS_BAD, SS_PORTAL, SS_OPAQUE };
 struct shader_t{unsigned sortedIndex;int sort;const char* name;};
 shader_t shaders[]={{0,SS_PORTAL,"authored"},{11,SS_PORTAL,"mirror"},{200,SS_OPAQUE,"black"},
@@ -68,7 +75,68 @@ qboolean R_MirrorViewBySurface(drawSurf_t* draw,int entity,int slot=0){
  return std::find(classicVisible.begin(),classicVisible.end(),draw->surface)!=classicVisible.end()?qtrue:qfalse;
 }
 #include "rd-common/tr_portal_sort.inc"
+
+static void CheckLinkedPortal() {
+ jar::portal::View panel;
+ panel.mirror=JAR_PORTABLE_LINKED;
+ panel.width=64; panel.height=104;
+ // An east-facing wall looks through a floor aperture facing straight up.
+ const vec3_t entryAngles={0,0,0},exitAngles={-90,0,0};
+ AnglesToAxis(entryAngles,panel.axis);
+ AnglesToAxis(exitAngles,panel.cameraAxis);
+ VectorSet(panel.origin,100,200,300);
+ VectorSet(panel.cameraOrigin,500,600,700);
+ CHECK(!jar::portal::IsMirror(panel));
+ CHECK(!jar::portal::Valid(panel));
+ CHECK(jar::portal::ValidPose(panel,true));
+ RE_AddPortalToScene(&panel);
+ CHECK(r_numpolys==0);
+ RE_AddMPPortalToScene(&panel);
+ CHECK(r_numpolys==1&&storage.polys[0].hShader==1);
+ CHECK(storage.polys[0].jarPortal->mirror==JAR_PORTABLE_LINKED);
+ panel.mirror=3;
+ RE_AddMPPortalToScene(&panel);
+ CHECK(r_numpolys==1);
+ panel.mirror=JAR_PORTABLE_LINKED;
+ r_numpolys=0;
+ storage.numJarPortals=0;
+
+ orientation_t entry{},exit{};
+ vec3_t pvs;
+ jar::portal::Orientations(panel,entry,exit,pvs);
+ viewParms_t player,through;
+ const vec3_t playerAngles={0,180,0};
+ AnglesToAxis(playerAngles,player.ori.axis);
+ const auto near=[](const float* actual,float x,float y,float z){
+  CHECK(std::fabs(actual[0]-x)<.001f&&std::fabs(actual[1]-y)<.001f&&std::fabs(actual[2]-z)<.001f);
+ };
+ auto project=[](const float* point,float* clip){
+  VectorSet4(clip,(point[1]-200)/64,(point[2]-300)/104,0,1);
+ };
+ VectorSet(player.ori.origin,124,206,310);
+ CHECK(jar::portal::PanelVisible(panel,player.ori.origin,project));
+ R_ClippedPortalView(entry,exit,player,through);
+ near(through.ori.origin,490,594,676);
+ near(through.ori.axis[0],0,0,1);
+ near(through.ori.axis[1],0,1,0);
+ near(through.ori.axis[2],-1,0,0);
+ CHECK(jar::portal::Basis(through.ori.axis));
+ near(through.portalPlane.normal,0,0,1);
+ CHECK(std::fabs(through.portalPlane.dist-700)<.001f);
+ near(pvs,500,600,704);
+ VectorSet(player.ori.origin,112,192,298);
+ R_ClippedPortalView(entry,exit,player,through);
+ near(through.ori.origin,502,608,688);
+ const vec3_t turned={0,90,0};
+ AnglesToAxis(turned,player.ori.axis);
+ R_ClippedPortalView(entry,exit,player,through);
+ near(through.ori.axis[0],0,-1,0);
+ VectorSet(player.ori.origin,99,200,300);
+ CHECK(!jar::portal::PanelVisible(panel,player.ori.origin,project));
+}
+
 int main(){return RunTests("portable portal renderer geometry and scene ownership",[]{
+ CheckLinkedPortal();
  jar::portal::View v;vec3_t a={25,40,60},b={-10,120,15};AnglesToAxis(a,v.axis);AnglesToAxis(b,v.cameraAxis);VectorSet(v.origin,100,200,300);VectorSet(v.cameraOrigin,900,800,700);CHECK(jar::portal::Valid(v));
  float points[4][3];jar::portal::Corners(v,points);vec4_t plane;CHECK(PlaneFromPoints(plane,points[0],points[1],points[2]));for(int j=0;j<3;++j)CHECK(std::fabs(plane[j]-v.axis[0][j])<.0001f);CHECK(std::fabs(plane[3]-DotProduct(v.origin,v.axis[0]))<.001f);
  vec3_t edge;VectorSubtract(points[1],points[0],edge);CHECK(std::fabs(VectorLength(edge)-v.height)<.001f);VectorSubtract(points[2],points[1],edge);CHECK(std::fabs(VectorLength(edge)-v.width)<.001f);
@@ -187,4 +255,17 @@ int main(){return RunTests("portable portal renderer geometry and scene ownershi
  R_AddPortableMonitors(draws,Count);
  for(int i=Offscreen;i<Mirror;++i)
   CHECK(polys[i].jarMonitorShader==prioritized[i]);
+
+ // Both backends route a linked aperture into their native clipped pass.
+ panels[Mirror].mirror=JAR_PORTABLE_LINKED;
+ trRefdef_t linkedRef{1,&polys[Mirror]};
+ rend2Slots.clear();
+ CHECK(R_AddPortablePortalView(&linkedRef));
+ CHECK(polys[Mirror].jarSelected&&polys[Mirror].jarMonitorShader==0&&rend2Slots.empty());
+ drawSurf_t linkedDraw{other|(uint64_t(11)<<QSORT_SHADERNUM_SHIFT),&polys[Mirror].surfaceType};
+ classicVisible.push_back(linkedDraw.surface);
+ CHECK(R_SelectPortal(&linkedDraw,1)==linkedDraw.surface);
+ classicSlots.clear();
+ R_AddPortableMonitors(&linkedDraw,1);
+ CHECK(classicSlots.empty());
  });}

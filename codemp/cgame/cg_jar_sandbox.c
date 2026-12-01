@@ -12,6 +12,8 @@
 #include "../game/jar_mp_policy.h"
 #include "../../shared/qcommon/jar_rope_path_mesh.h"
 #include "../../shared/qcommon/jar_spawn_click.h"
+#include "../game/jar_mp_portalgun.h"
+#define JAR_MENU_MP_PORTALGUN JAR_MP_PORTALGUN_MODE
 #include "../../shared/qcommon/jar_sandbox_menu.h"
 #include "../../shared/cgame/jar_logic_marker_sprite.h"
 #include "cg_jar_props.inc"
@@ -190,6 +192,11 @@ extern void CG_CalcEntityLerpPositions(centity_t *cent);
 
 qboolean CG_JAR_Entity(centity_t*cent){
  TriggerOutline(cent);
+ const entityState_t* state=&cent->currentState;
+ if(JAR_MP_PortalGunEndpoint(state)){
+  PortalGunDraw(state);
+  return qtrue;
+ }
  if(JAR_MP_PortalSurface(&cent->currentState)){PortalDraw(cent);return qtrue;}
  if(JAR_MP_Searchlight(&cent->currentState))SearchlightDraw(cent);
  if(cent->currentState.eType==ET_GENERAL&&cent->currentState.generic1==250&&

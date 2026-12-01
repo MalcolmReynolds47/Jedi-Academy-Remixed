@@ -24,6 +24,8 @@ asset packs to see the same models and custom hilts.
 
 ## Controls and hosting
 
+**Portal Gun.** Hold Q and choose **Portal Gun** in the tools list. Aim at a flat map wall, floor or ceiling with room for the opening. Primary fire places blue and alternate fire places orange. Firing the same color again moves that end. Walk or fall into the open face to travel with your momentum. A blocked exit prevents traversal. Each player can place one pair. Undo removes the last portal you created, and Cleanup removes both. Portals are temporary equipment for the current map session.
+
 Open **Controls** from the multiplayer main menu, the Escape menu
 during a match, or **JA:R Settings**. Use **Back** or **Escape**
 to return after editing your bindings.

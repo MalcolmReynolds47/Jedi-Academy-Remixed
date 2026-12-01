@@ -4,6 +4,7 @@
 #include "../../codemp/game/jar_mp_prop.h"
 #include "../../codemp/game/jar_mp_searchlight.h"
 #include "../../codemp/game/jar_mp_portal.h"
+#include "../../codemp/game/jar_mp_portalgun.h"
 #include "../../codemp/game/jar_mp_section_scenery.h"
 #include <algorithm>
 #include <array>
@@ -76,6 +77,7 @@ static int NetworkProbe(){
  unsigned selectedIdentity=0,selectedCatalog=0;
  float selectedMass=0;
  int equippedWeapon=0;
+ int activeTool=-1;
  int forwardCrossings=0,reverseCrossings=0;
  int searchlightNotices=0;
  int sandboxOwned=-1;
@@ -116,10 +118,10 @@ static int NetworkProbe(){
    if(hex.empty()||hex.size()%8||hex.size()>MAX_MSGLEN*2||hex.find_first_not_of("0123456789abcdef")!=std::string::npos)return 2;
    for(size_t i=0;i<hex.size();i+=2)output[i/2]=static_cast<byte>(std::stoi(hex.substr(i,2),nullptr,16));
    std::cout<<"blockchecksum "<<Com_BlockChecksum(output.data(),static_cast<int>(hex.size()/2))<<std::endl;
-  }else if(action=="prime"||action=="enter"||action=="aim"||action=="disconnect"||action=="spawn"||action=="undo"||action=="follow"||action=="select"||action=="activate"||action=="pure"||action=="setviewpos"||action=="equip"||action=="physgun"||action=="move"||action=="use"||action=="npcspawn"||action=="cleanup"||action=="space_height"||action=="notarget"){
+  }else if(action=="prime"||action=="enter"||action=="aim"||action=="disconnect"||action=="spawn"||action=="undo"||action=="follow"||action=="select"||action=="activate"||action=="pure"||action=="setviewpos"||action=="equip"||action=="physgun"||action=="move"||action=="use"||action=="npcspawn"||action=="cleanup"||action=="space_height"||action=="notarget"||action=="portaltool"||action=="portalshot"){
    byte data[1024]{};msg_t message;MSG_Init(&message,data,sizeof data);
    MSG_WriteLong(&message,serverId);MSG_WriteLong(&message,clc.netchan.incomingSequence);MSG_WriteLong(&message,clc.serverCommandSequence);
-   if(action=="enter"||action=="aim"||action=="physgun"||action=="move"||action=="use"){
+   if(action=="enter"||action=="aim"||action=="physgun"||action=="move"||action=="use"||action=="portalshot"){
     if(!serverId)return 2;
     usercmd_t zero{},idle{};idle.weapon=WP_SABER;
     if(action=="aim"){
@@ -151,13 +153,16 @@ static int NetworkProbe(){
      angles[PITCH]-=lift;
      for(int a=0;a<3;++a)idle.angles[a]=ANGLE2SHORT(angles[a])-latestPlayer.delta_angles[a];
     }
-    if(action=="use"){
+    if(action=="use"||action=="portalshot"){
      vec3_t target,eye,direction,angles;
+     int trigger=0;
+     if(action=="portalshot"&&(!(request>>trigger)||trigger<0||trigger>2))return 2;
      if(!snapshotTime||!(request>>target[0]>>target[1]>>target[2])||
         !std::all_of(target,target+3,[](float value){return std::isfinite(value);}))return 2;
      VectorCopy(latestPlayer.origin,eye);eye[2]+=latestPlayer.viewheight;
      VectorSubtract(target,eye,direction);vectoangles(direction,angles);
-     idle.weapon=latestPlayer.weapon;idle.serverTime=snapshotTime;idle.buttons=BUTTON_USE;
+     idle.weapon=action=="portalshot"?WP_TOOLGUN:latestPlayer.weapon;idle.serverTime=snapshotTime;
+     idle.buttons=action=="use"?BUTTON_USE:trigger==1?BUTTON_ATTACK:trigger==2?BUTTON_ALT_ATTACK:0;
      for(int a=0;a<3;++a)idle.angles[a]=ANGLE2SHORT(angles[a])-latestPlayer.delta_angles[a];
     }
     if(action=="move"){
@@ -177,6 +182,7 @@ static int NetworkProbe(){
    }else if(action!="prime"){
     std::string text=action=="undo"?"jar_undo":"disconnect";
     if(action=="cleanup")text="jar_cleanup";
+    if(action=="portaltool")text="jar_tool "+std::to_string(JAR_MP_PORTALGUN_MODE);
     if(action=="npcspawn")text="npc spawn stormtrooper2";
     if(action=="notarget")text="notarget";
     if(action=="spawn"){
@@ -249,6 +255,7 @@ static int NetworkProbe(){
       if(!strcmp(text,"cp \"Searchlight detected you\""))++searchlightNotices;
       if(!strncmp(text,"jarstats ",9))sandboxOwned=atoi(text+9);
       if(!strncmp(text,"jarequip ",9))equippedWeapon=atoi(text+9);
+      if(!strncmp(text,"jartool ",8))activeTool=atoi(text+8);
       if(!strncmp(text,"disconnect ",11))dropReason=text;
       if(!strncmp(text,"cs ",3)){
        std::istringstream fields(text+3);int index;
@@ -310,7 +317,7 @@ static int NetworkProbe(){
      if(player.m_iVehicleNum){playerState_t vehicle{};MSG_ReadDeltaPlayerstate(&message,nullptr,&vehicle,qtrue);}
      int count=0,last=-1;
      std::string lights,props,sections,speakers,torches,unclassified,bobbers,brushes,furniture,lifts,pickups,scenery,dust,searchlights;
-     std::string constructMirror,portablePortals,angularMovers,sandboxActors;
+     std::string constructMirror,portablePortals,angularMovers,sandboxActors,gunEndpoints;
      std::vector<PropTarget> propTargets;
      for(;;){
       const int index=MSG_ReadBits(&message,GENTITYNUM_BITS);
@@ -318,6 +325,14 @@ static int NetworkProbe(){
       if(index<=last||index>=ENTITYNUM_WORLD)return 3;
       entityState_t current{};MSG_ReadDeltaEntity(&message,&baselines[index],&current,index);++count;last=index;
       const bool active=serverId&&!(flags&SNAPFLAG_NOT_ACTIVE);
+      if(sectionFixture&&active&&JAR_MP_PortalGunEndpoint(&current)){
+       if(!gunEndpoints.empty())gunEndpoints+=';';
+       gunEndpoints+=std::to_string(index)+','+std::to_string(current.bolt2)+','+std::to_string(current.otherEntityNum);
+       for(float coord:current.pos.trBase)gunEndpoints+=','+std::to_string(coord);
+       for(float coord:current.origin2)gunEndpoints+=','+std::to_string(coord);
+       for(float angle:current.apos.trBase)gunEndpoints+=','+std::to_string(angle);
+       for(float angle:current.angles2)gunEndpoints+=','+std::to_string(angle);
+      }
       const bool sectionRoot=current.eType==ET_MOVER&&current.generic1==255;
       const bool owned=current.otherEntityNum>=MAX_CLIENTS&&current.otherEntityNum<ENTITYNUM_WORLD;
       const bool speaker=current.eType==ET_SPEAKER&&owned;
@@ -508,6 +523,7 @@ static int NetworkProbe(){
       }
       if(sectionFixture)response+=' '+(portablePortals.empty()?"-":portablePortals)+' '+(angularMovers.empty()?"-":angularMovers);
       if(sectionFixture)response+=' '+std::to_string(sandboxOwned)+' '+(sandboxActors.empty()?"-":sandboxActors);
+      if(sectionFixture)response+=' '+(gunEndpoints.empty()?"-":gunEndpoints)+' '+std::to_string((player.eFlags&EF_TELEPORT_BIT)!=0)+' '+std::to_string(activeTool);
      }
      continue;
     }

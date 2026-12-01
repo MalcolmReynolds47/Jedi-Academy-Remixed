@@ -9,7 +9,7 @@ void CG_JAR_Stats(void){
  if(*actorCount&&!SelectionNumber(actorCount,0,owned,&actors))return;
  menuOwned=owned;menuProps=props;menuPhysics=physics;menuActors=actors;
 }
-void CG_JAR_Tool(void){int mode,equip;if(!SelectionNumber(CG_Argv(1),0,12,&mode)||!SelectionNumber(CG_Argv(2),0,1,&equip))return;if(tool!=mode)toolEditing=0;tool=mode;if(equip){CG_RegisterWeapon(WP_TOOLGUN);cg.weaponSelect=WP_TOOLGUN;cg.weaponSelectTime=cg.time;}}
+void CG_JAR_Tool(void){int mode,equip;if(!SelectionNumber(CG_Argv(1),0,JAR_MP_PORTALGUN_MODE,&mode)||!SelectionNumber(CG_Argv(2),0,1,&equip))return;if(tool!=mode)toolEditing=0;tool=mode;if(equip){CG_RegisterWeapon(WP_TOOLGUN);cg.weaponSelect=WP_TOOLGUN;cg.weaponSelectTime=cg.time;}}
 static void SelectTool(int mode){trap->SendClientCommand(va("jar_tool %d",mode));}
 static void MenuWeapon(int weapon){for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)if(jarMPCatalog[i].tab==2&&jarMPCatalog[i].kind==4&&!strcmp(jarMPCatalog[i].name,weapon==WP_PHYSGUN?"weapon_physgun":"weapon_toolgun")){trap->SendClientCommand(va("jar_equip %u",jarMPCatalog[i].id));return;}}
 static void Widget(jarMenuPart_t part,int index,const char*text,qboolean focused){
@@ -81,9 +81,15 @@ static void DrawSandbox(void){
  if(page>0)Widget(JM_PREVIOUS,0,"< Previous",Hit(JM_PREVIOUS,0));Widget(JM_PAGE,0,va("%d / %d (%d)",page+1,(total?total-1:0)/JAR_MENU_CARDS+1,total),qfalse);if((page+1)*JAR_MENU_CARDS<total)Widget(JM_NEXT,0,"Next >",Hit(JM_NEXT,0));
  for(int row=0;row<JAR_MENU_TOOLS+2;++row)Widget(JM_TOOL,row,row<2?(row?"Toolgun":"Physgun"):jarMenuTools[row-2].name,row==mode+2||Hit(JM_TOOL,row));
  Widget(JM_PROPERTIES,0,spec->name,qfalse);Widget(JM_DETAIL,0,va("Left: %s",spec->left),qfalse);Widget(JM_DETAIL,1,va("Right: %s",spec->right),qfalse);
+ if(tool==JAR_MP_PORTALGUN_MODE){
+  Widget(JM_DETAIL,2,"Aim at a flat map surface.",qfalse);
+  Widget(JM_DETAIL,3,"Enter either portal to travel.",qfalse);
+  Widget(JM_DETAIL,4,"Fire again to move that color.",qfalse);
+ }else{
  Widget(JM_DETAIL,2,mode==10?"Aim at a face to mount":mode==5?"Keeps the current relative pose":mode==6?"Pivot / axis: first aimed face":"Physgun: hold left to move",qfalse);
  Widget(JM_DETAIL,3,mode==10?"Direction applies to new mounts":mode==5||mode==6?"Frozen / movers / world: anchors":"Wheel: distance / Right: freeze",qfalse);
  Widget(JM_DETAIL,4,mode==10?"Visible jet points opposite thrust":mode==5||mode==6?"Player tools require consent":"Release left to fling",qfalse);
+ }
  if(tool==2||tool==4||tool==8){
   const char *label=tool==2?"Thrust (N)":tool==4?"Rope slack":"Rotation (degrees)";
   const float value=tool==2?thrustForce:tool==4?ropeSlack:rotationStep;
