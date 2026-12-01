@@ -1,5 +1,20 @@
 # Jedi Academy Remixed
 
+## Multiplayer Sandbox in 1.353.0
+
+**Q → Tools → Gel** equips the Gel Painter. Aim at a solid map surface.
+Left-click to paint blue gel that makes players bounce on impact. Right-click
+to paint orange gel that makes players accelerate while running across it.
+The newest coat controls an overlap. Press **Z** after painting to remove
+your last splash and expose the surface beneath it.
+
+**Q → Tools → Portal Gun** equips the portal tool. Aim at a flat map surface.
+Left-click to place the blue portal and right-click to place the orange one.
+Walk into either opening to travel through the pair. Fire again to move that color.
+
+See the [multiplayer checkpoint](docs/JAR-overhaul-checkpoint.md#current-multiplayer-status)
+for test coverage and outstanding playtests.
+
 In the **Q** menu, select **Thruster** and click the direction setting
 to choose whether new mounts push into or away from the aimed surface.
 Changing the setting affects the next mount. Existing thrusters keep
@@ -219,7 +234,7 @@ to start or pause it. In **C**, choose a local axis and set the Spinner's
 rate or the Pendulum's swing and cycle length. The mover carries riders
 and loose cargo while frozen, and pauses if the path is blocked.
 
-## Latest installed release (1.146.0, 2026-11-12)
+## Installation record for 1.146.0 (2026-11-12)
 
 Build `20261112-164436-ae5979b3` installed at `2026-11-12T16:52:38.4685683-05:00`.
 All 155 automated suites and 8 headless two-client checks passed.
