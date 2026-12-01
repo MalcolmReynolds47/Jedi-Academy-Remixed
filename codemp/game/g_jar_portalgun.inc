@@ -138,16 +138,98 @@ static void PortalGunVector(const vec3_t vector, const vec3_t from[3], const vec
     VectorMA(result, DotProduct(vector, from[2]), to[2], result);
 }
 
+static qboolean PortalGunCanTravel(gentity_t *actor) {
+    return portalGunCount >= 2 && sandbox.integer && Alive(actor) && !actor->client->noclip &&
+        !actor->client->ps.emplacedIndex && actor->client->ps.pm_type == PM_NORMAL && !JAR_MP_ActorControlled(actor);
+}
+
+static gentity_t *PortalGunExitFor(int player, const gentity_t *entry) {
+    if (!entry) return NULL;
+    const int n = entry->s.number;
+    if (portalGunLastExit[player] == n && level.time < portalGunExitUntil[player]) return NULL;
+    if (objects[n].owner != player + 1 && (!playerTools.integer || players[player].noTools ||
+        level.time < players[player].noGrabUntil)) return NULL;
+    gentity_t *exit = PortalGunEndpoint(entry->s.otherEntityNum);
+    return exit && exit->s.otherEntityNum == n ? exit : NULL;
+}
+
+static void PortalGunHull(const vec3_t mins, const vec3_t maxs, vec3_t half, vec3_t offset) {
+    for (int i = 0; i < 3; ++i) {
+        half[i] = (maxs[i] - mins[i]) * .5f;
+        offset[i] = (maxs[i] + mins[i]) * .5f;
+    }
+}
+
+static qboolean PortalGunFits(const vec3_t axis[3], const vec3_t half, float lateral, float vertical) {
+    return fabsf(lateral) + PortalGunExtent(axis[1], half) <= JAR_MP_PORTALGUN_HALF_WIDTH &&
+           fabsf(vertical) + PortalGunExtent(axis[2], half) <= JAR_MP_PORTALGUN_HALF_HEIGHT;
+}
+
+// The opening sits one unit in front of the BSP face. Account for the native
+// trace stopping slightly short of that face when testing the hull's support.
+static qboolean PortalGunAtFace(const vec3_t local, const vec3_t normal, const vec3_t half) {
+    const float gap = DotProduct(local, normal) - PortalGunExtent(normal, half);
+    return gap >= -2.f && gap <= .2f;
+}
+
+static int JAR_MP_PortalGunImpactEndpoint(int player, const trace_t *hit, const vec3_t mins, const vec3_t maxs) {
+    if (player < 0 || player >= MAX_CLIENTS || !PaintableWorldFace(hit)) return 0;
+    vec3_t half, offset, center, contact;
+    PortalGunHull(mins, maxs, half, offset);
+    VectorAdd(hit->endpos, offset, center);
+    VectorMA(center, -PortalGunExtent(hit->plane.normal, half), hit->plane.normal, contact);
+    int hits[MAX_GENTITIES];
+    const int count = trap->EntitiesInBox(contact, contact, hits, MAX_GENTITIES);
+    for (int i = 0; i < count; ++i) {
+        const gentity_t *entry = PortalGunEndpoint(hits[i]);
+        const gentity_t *exit = PortalGunExitFor(player, entry);
+        if (!exit) continue;
+        vec3_t a[3], b[3], local;
+        AnglesToAxis(entry->r.currentAngles, a);
+        VectorSubtract(center, entry->r.currentOrigin, local);
+        if (DotProduct(a[0], hit->plane.normal) < .995f || !PortalGunAtFace(local, a[0], half)) continue;
+        const float lateral = DotProduct(local, a[1]), vertical = DotProduct(local, a[2]);
+        if (!PortalGunFits(a, half, lateral, vertical)) continue;
+        AnglesToAxis(exit->r.currentAngles, b);
+        if (PortalGunFits(b, half, lateral, vertical)) return entry->s.number;
+    }
+    return 0;
+}
+
+void JAR_MP_PreparePortalGunMove(gentity_t *actor, pmove_t *movement) {
+    movement->portalAtImpact = PortalGunCanTravel(actor) ? JAR_MP_PortalGunImpactEndpoint : NULL;
+}
+
+static qboolean PortalGunSweptContact(gentity_t *actor, const vec3_t normal, const vec3_t local,
+                                      const vec3_t delta, const vec3_t preMoveVelocity, const vec3_t half,
+                                      vec3_t cross) {
+    const float before = DotProduct(local, normal) - PortalGunExtent(normal, half);
+    const float approach = DotProduct(delta, normal);
+    if (before < -2 || before + approach > .2f || approach > .01f) return qfalse;
+    if (approach >= -.001f && DotProduct(preMoveVelocity, normal) >= -1 &&
+        !(normal[2] > .7f && actor->client->ps.groundEntityNum == ENTITYNUM_WORLD)) {
+        // A flush wall can completely clip the first step from rest.
+        const usercmd_t *cmd = &actor->client->pers.cmd;
+        vec3_t yaw = {0, actor->client->ps.viewangles[YAW], 0}, forward, right;
+        AngleVectors(yaw, forward, right, NULL);
+        const float into = cmd->forwardmove * DotProduct(forward, normal) +
+            cmd->rightmove * DotProduct(right, normal) + cmd->upmove * normal[2];
+        if (into >= -1) return qfalse;
+    }
+    const float fraction = approach < -.001f ? fmaxf(0, fminf(1, -before/approach)) : 0;
+    VectorMA(local, fraction, delta, cross);
+    return qtrue;
+}
+
 qboolean JAR_MP_PortalGunCrossing(gentity_t *actor, const vec3_t start, const vec3_t preMoveVelocity,
-                                   const vec3_t mins, const vec3_t maxs, int previousTeleportBit) {
-    if (portalGunCount < 2 || !sandbox.integer || !Alive(actor) || actor->client->noclip ||
-        actor->client->ps.emplacedIndex || JAR_MP_ActorControlled(actor)) return qfalse;
+                                   const vec3_t mins, const vec3_t maxs, int previousTeleportBit,
+                                   const jarPortalImpact_t *impact) {
+    if (!PortalGunCanTravel(actor)) return qfalse;
     playerState_t *ps = &actor->client->ps;
-    if ((ps->eFlags & EF_TELEPORT_BIT) != previousTeleportBit || ps->pm_type != PM_NORMAL) return qfalse;
+    if ((ps->eFlags & EF_TELEPORT_BIT) != previousTeleportBit) return qfalse;
     vec3_t half, offset, startCenter, endCenter, delta, low, high;
+    PortalGunHull(mins, maxs, half, offset);
     for (int a = 0; a < 3; ++a) {
-        half[a] = (maxs[a] - mins[a]) * .5f;
-        offset[a] = (maxs[a] + mins[a]) * .5f;
         startCenter[a] = start[a] + offset[a];
         endCenter[a] = ps->origin[a] + offset[a];
         low[a] = fminf(startCenter[a], endCenter[a]) - half[a] - 3;
@@ -155,42 +237,44 @@ qboolean JAR_MP_PortalGunCrossing(gentity_t *actor, const vec3_t start, const ve
     }
     VectorSubtract(endCenter, startCenter, delta);
     if (VectorLengthSquared(delta) > 1024.f * 1024.f) return qfalse;
-    int hits[MAX_GENTITIES];
-    const int count = trap->EntitiesInBox(low, high, hits, MAX_GENTITIES);
+    // A genuine contact takes precedence over the chord between the command's
+    // endpoints. Native step-slide can move the hull away again after impact.
+    int hits[MAX_GENTITIES + 1];
+    const int recorded = impact && impact->endpoint && DistanceSquared(start, impact->origin) <= 1024.f * 1024.f;
+    if (recorded) hits[0] = impact->endpoint;
+    const int count = recorded + trap->EntitiesInBox(low, high, hits + recorded, MAX_GENTITIES);
     const int player = actor->s.number;
     for (int i = 0; i < count; ++i) {
         gentity_t *entry = PortalGunEndpoint(hits[i]);
-        if (!entry || (portalGunLastExit[player] == hits[i] && level.time < portalGunExitUntil[player])) continue;
-        gentity_t *exit = PortalGunEndpoint(entry->s.otherEntityNum);
-        if (!exit || exit->s.otherEntityNum != hits[i]) continue;
-        if (objects[hits[i]].owner != player+1 && (!playerTools.integer || players[player].noTools ||
-            level.time < players[player].noGrabUntil)) continue;
-        vec3_t a[3], b[3], local, cross;
+        gentity_t *exit = PortalGunExitFor(player, entry);
+        if (!exit) continue;
+        vec3_t a[3], b[3], cross, velocity;
         AnglesToAxis(entry->r.currentAngles, a);
         AnglesToAxis(exit->r.currentAngles, b);
-        VectorSubtract(startCenter, entry->r.currentOrigin, local);
-        const float support = PortalGunExtent(a[0], half);
-        const float before = DotProduct(local, a[0]) - support;
-        const float approach = DotProduct(delta, a[0]);
-        if (before < -2 || before + approach > .2f || approach > .01f) continue;
-        if (approach >= -.001f && DotProduct(preMoveVelocity, a[0]) >= -1 &&
-            !(a[0][2] > .7f && ps->groundEntityNum == ENTITYNUM_WORLD)) {
-            // A flush wall can completely clip the very first step from rest.
-            // Looking at it or walking sideways alone must not trigger travel.
-            const usercmd_t *cmd = &actor->client->pers.cmd;
-            vec3_t yaw = {0, ps->viewangles[YAW], 0}, forward, right;
-            AngleVectors(yaw, forward, right, NULL);
-            const float into = cmd->forwardmove * DotProduct(forward, a[0]) +
-                cmd->rightmove * DotProduct(right, a[0]) + cmd->upmove * a[0][2];
-            if (into >= -1) continue;
+        if (i < recorded) {
+            vec3_t impactHalf, impactOffset, center;
+            PortalGunHull(impact->mins, impact->maxs, impactHalf, impactOffset);
+            VectorAdd(impact->origin, impactOffset, center);
+            VectorSubtract(center, entry->r.currentOrigin, cross);
+            if (!PortalGunAtFace(cross, a[0], impactHalf) || DotProduct(impact->velocity, a[0]) >= 0) continue;
+            const float x = DotProduct(cross, a[1]), y = DotProduct(cross, a[2]);
+            if (!PortalGunFits(a, impactHalf, x, y) || !PortalGunFits(b, impactHalf, x, y)) continue;
+            VectorCopy(impact->velocity, velocity);
+        } else {
+            vec3_t local;
+            VectorSubtract(startCenter, entry->r.currentOrigin, local);
+            if (!PortalGunSweptContact(actor, a[0], local, delta, preMoveVelocity, half, cross)) continue;
+            // The player can reach the opening before hitting the BSP behind it.
+            // Keep any inward speed still present, including braking this tick.
+            VectorCopy(ps->velocity, velocity);
+            const float clipped = DotProduct(velocity, a[0]), incoming = DotProduct(preMoveVelocity, a[0]);
+            if (clipped >= -.001f && incoming < clipped) VectorMA(velocity, incoming - clipped, a[0], velocity);
         }
-        const float fraction = approach < -.001f ? fmaxf(0, fminf(1, -before/approach)) : 0;
-        VectorMA(local, fraction, delta, cross);
         const float lateral = DotProduct(cross, a[1]), vertical = DotProduct(cross, a[2]);
-        if (fabsf(lateral) + PortalGunExtent(a[1], half) > JAR_MP_PORTALGUN_HALF_WIDTH ||
-            fabsf(vertical) + PortalGunExtent(a[2], half) > JAR_MP_PORTALGUN_HALF_HEIGHT ||
-            fabsf(lateral) + PortalGunExtent(b[1], half) > JAR_MP_PORTALGUN_HALF_WIDTH ||
-            fabsf(vertical) + PortalGunExtent(b[2], half) > JAR_MP_PORTALGUN_HALF_HEIGHT) continue;
+        if (!PortalGunFits(a, half, lateral, vertical) || !PortalGunFits(b, half, lateral, vertical)) {
+            if (i < recorded) return qfalse;
+            continue;
+        }
         vec3_t arrival;
         VectorMA(exit->r.currentOrigin, -lateral, b[1], arrival);
         VectorMA(arrival, vertical, b[2], arrival);
@@ -198,12 +282,13 @@ qboolean JAR_MP_PortalGunCrossing(gentity_t *actor, const vec3_t start, const ve
         VectorSubtract(arrival, offset, arrival);
         trace_t clear;
         trap->Trace(&clear, arrival, mins, maxs, arrival, player, MASK_PLAYERSOLID, qfalse, 0, 0);
-        if (clear.startsolid || clear.allsolid || clear.fraction < 1) continue;
-        vec3_t velocity, forward, mapped, facing;
-        VectorCopy(ps->velocity, velocity);
-        // Pmove clips the inward component at a BSP face. Recover that component from before contact.
-        const float clipped = DotProduct(velocity, a[0]), incoming = DotProduct(preMoveVelocity, a[0]);
-        if (incoming < clipped) VectorMA(velocity, incoming - clipped, a[0], velocity);
+        if (clear.startsolid || clear.allsolid || clear.fraction < 1) {
+            // The actual exit point is blocked. An end-of-command estimate
+            // at a different offset must not let the player pass the blocker.
+            if (i < recorded) return qfalse;
+            continue;
+        }
+        vec3_t forward, mapped, facing;
         PortalGunVector(velocity, a, b, ps->velocity);
         AngleVectors(ps->viewangles, forward, NULL, NULL);
         PortalGunVector(forward, a, b, mapped);
@@ -219,7 +304,7 @@ qboolean JAR_MP_PortalGunCrossing(gentity_t *actor, const vec3_t start, const ve
         if (players[player].held != ENTITYNUM_NONE) Drop(player, qfalse);
         SetClientViewAngle(actor, facing);
         if (ps->fd.forceJumpZStart)
-            ps->fd.forceJumpZStart += arrival[2] - ps->origin[2];
+            ps->fd.forceJumpZStart += arrival[2] - (i < recorded ? impact->origin[2] : ps->origin[2]);
         VectorCopy(arrival, ps->origin);
         ps->groundEntityNum = ENTITYNUM_NONE;
         ps->eFlags ^= EF_TELEPORT_BIT;

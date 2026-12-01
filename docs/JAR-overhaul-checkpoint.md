@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-As of December 1, 2026, **1.359.0 is staged for review**. The latest local
+As of December 1, 2026, **1.360.0 is staged for review**. The latest local
 installation is 1.350.0. All 75 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
@@ -15,7 +15,8 @@ planar map surfaces. In 1.358.0 the server and the player's movement
 prediction both follow the outline of the coating texture. Version 1.358.1
 restores brightness after Windows focus and display resets. In 1.359.0 Classic
 and Rend2 give the multiplayer live portal view to the opening with the
-largest area inside the viewport.
+largest area inside the viewport. In 1.360.0 multiplayer portal travel uses
+the position and velocity at which the player's collision hull hits the entrance.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include portal placement and orientation,
@@ -151,14 +152,20 @@ work for multiplayer. The earlier single-player rope hold still applies.
     after previously drawing solid black when a second opening occupied
     0.12%. On both renderers, the sky behind the bomber still uses the
     entrance camera's direction, so it shows grass where the direct view
-    shows blue sky. A native movement test also found that an exit can lose
-    speed gained during the movement command that hits the entrance.
-    From rest, a 25 ms step reached a wall at 62.5
-    units per second and emerged from a floor at zero. A live jump into a
-    ceiling portal also hit the ceiling at 297 units per second, but the
-    step-slide code moved the player back before the portal check. Capturing
-    those contacts and their speeds remains open, along with hands-on
-    placement and orientation.
+    shows blue sky.
+
+    In 1.360.0 native movement records the hull position and incoming
+    velocity at a portal. Previously a 25 ms step could hit a wall at 62.5
+    units per second and emerge from a floor at zero. A ceiling jump could
+    also hit the entrance and fall back because the stair solver moved the
+    player away again. The server now checks both openings and the exit
+    clearance at the recorded position. Across Classic and Rend2, 12 of 12
+    centered ceiling jumps at 30, 60 and 90 FPS emerged from the wall,
+    up from 3 of 12 in 1.359.0. Exit speeds ranged from 263 to 292 units per
+    second. A second connected client saw the crossings. Off-center jumps,
+    occupied exits and sideways-only movement stayed on the entrance side.
+    Tests also cover braking, crouching and rejected stair steps. Hands-on
+    placement and orientation feedback remains open.
 12. **Multiplayer gel.** Blue splashes rebound players on impact. Orange
     splashes accelerate players running across the coating. The packaged
     dedicated-server test compared dry and painted surfaces. A fall at 240

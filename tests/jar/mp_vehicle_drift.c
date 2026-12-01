@@ -38,8 +38,10 @@ static void Reset(vehicleType_t type){
  wall=100000;impacts=touches=traces=0;move.cmd.forwardmove=127;move.cmd.rightmove=64;move.cmd.buttons=BUTTON_ATTACK;ps.vehOrientation[YAW]=45;
 }
 #include "mp_gel_movement.inc"
+#include "mp_portal_impact.inc"
 int main(void){
  GelMovementCases();
+ PortalImpactCases();
  const vehicleType_t types[]={VH_SPEEDER,VH_FIGHTER,VH_ANIMAL,VH_WALKER};
  for(int type=0;type<4;++type){
   Reset(types[type]);VectorSet(ps.velocity,300,100,0);VectorSet(ps.jarVehicleDrift,0,100,0);usercmd_t command=move.cmd;

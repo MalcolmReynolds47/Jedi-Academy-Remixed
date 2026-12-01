@@ -1,3 +1,7 @@
+# JA:R 1.360.0
+
+- Multiplayer Portal Gun travel now uses the point and speed of impact with the entrance. Jumping into a ceiling portal can carry you out of the other end even when movement collision pushes you back from the ceiling. Accelerating or braking on the way into a wall carries that change of speed through the exit.
+
 # JA:R 1.359.0
 
 - When several multiplayer portals or portable mirrors are in view, Classic and Rend2 show the live view in the opening that covers the most screen space. An opening entirely outside the screen can no longer leave the portal in front of the player black.

@@ -1,6 +1,23 @@
 // Native OpenJK step/slide movement shared by the game and prediction. GPL-2.0-only.
 #include "bg_jar_gel_movement.h"
 #define	MAX_CLIP_PLANES	5
+
+static void PM_RecordPortalImpact(const trace_t *trace, const vec3_t velocity) {
+	if (!pm->portalAtImpact || pm->portalImpact.endpoint || trace->startsolid ||
+	    pm->ps->pm_type != PM_NORMAL || pm->ps->clientNum < 0 || pm->ps->clientNum >= MAX_CLIENTS ||
+	    pm->ps->m_iVehicleNum || pm->ps->emplacedIndex || DotProduct(velocity, trace->plane.normal) >= 0)
+		return;
+	const int endpoint = pm->portalAtImpact(pm->ps->clientNum, trace, pm->mins, pm->maxs);
+	if (endpoint) {
+		jarPortalImpact_t *impact = &pm->portalImpact;
+		impact->endpoint = endpoint;
+		VectorCopy(trace->endpos, impact->origin);
+		VectorCopy(pm->mins, impact->mins);
+		VectorCopy(pm->maxs, impact->maxs);
+		VectorCopy(velocity, impact->velocity);
+	}
+}
+
 qboolean	PM_SlideMove( qboolean gravity ) {
 	int			bumpcount, numbumps;
 	vec3_t		dir;
@@ -103,12 +120,12 @@ qboolean	PM_SlideMove( qboolean gravity ) {
 
 		time_left -= time_left * trace.fraction;
 
-		if (pm->gelAt && trace.entityNum == ENTITYNUM_WORLD) {
+		if ((pm->gelAt || pm->portalAtImpact) && trace.entityNum == ENTITYNUM_WORLD) {
 			vec3_t impactVelocity;
 			VectorCopy(pm->ps->velocity, impactVelocity);
 			if (gravity)
 				impactVelocity[2] = endVelocity[2] + pm->ps->gravity * time_left;
-			if (PM_GelRebound(&trace, impactVelocity)) {
+			if (pm->gelAt && PM_GelRebound(&trace, impactVelocity)) {
 				VectorCopy(impactVelocity, pm->ps->velocity);
 				VectorCopy(impactVelocity, endVelocity);
 				if (gravity) {
@@ -120,6 +137,7 @@ qboolean	PM_SlideMove( qboolean gravity ) {
 				numplanes = 0;
 				continue;
 			}
+			PM_RecordPortalImpact(&trace, impactVelocity);
 		}
 
 		if (numplanes >= MAX_CLIP_PLANES) {
@@ -333,6 +351,9 @@ void PM_StepSlideMove( qboolean gravity ) {
 	}
 
 	stepSize = trace.endpos[2] - start_o[2];
+	// The direct sweep reached any recorded aperture before the stair solver
+	// tried an elevated route. Discard new contacts if that retry is reverted.
+	const int directPortal = pm->portalImpact.endpoint;
 	// try slidemove from this position
 	VectorCopy (trace.endpos, pm->ps->origin);
 	VectorCopy (start_v, pm->ps->velocity);
@@ -415,6 +436,7 @@ void PM_StepSlideMove( qboolean gravity ) {
 	{
 		if ( pm->stepSlideFix )
 		{
+			pm->portalImpact.endpoint = directPortal;
 			VectorCopy (down_o, pm->ps->origin);
 			VectorCopy (down_v, pm->ps->velocity);
 		}
@@ -425,6 +447,11 @@ void PM_StepSlideMove( qboolean gravity ) {
 			PM_ClipVelocity( pm->ps->velocity, trace.plane.normal, pm->ps->velocity, OVERCLIP );
 		}
 	}
+	// On a flat floor the elevated retry can hit a higher part of the wall
+	// and drop right back to the ordinary slide. That probe was never a step.
+	if (!directPortal && pm->portalImpact.endpoint &&
+	    DistanceSquared(pm->ps->origin, down_o) <= .125f * .125f)
+		pm->portalImpact.endpoint = 0;
 
 #if 0
 	// if the down trace can trace back to the original position directly, don't step

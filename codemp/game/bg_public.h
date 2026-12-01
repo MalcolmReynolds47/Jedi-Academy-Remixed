@@ -499,6 +499,13 @@ typedef struct bgEntity_s
 	} bgEntity_t;
 #endif
 
+// Server movement result for one command. The first accepted portal contact
+// survives internal PmoveSingle substeps and is never sent in a snapshot.
+typedef struct {
+	int endpoint;
+	vec3_t origin, mins, maxs, velocity;
+} jarPortalImpact_t;
+
 typedef struct pmove_s {
 	// state (in / out)
 	playerState_t	*ps;
@@ -553,6 +560,8 @@ typedef struct pmove_s {
 	void		(*trace)( trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int passEntityNum, int contentMask );
 	int			(*pointcontents)( const vec3_t point, int passEntityNum );
 	int			(*gelAt)(int clientNum, const vec3_t contact, const vec3_t normal);
+	int			(*portalAtImpact)(int clientNum, const trace_t *trace, const vec3_t mins, const vec3_t maxs);
+	jarPortalImpact_t portalImpact;
 
 	int			checkDuelLoss;
 
