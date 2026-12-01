@@ -4,6 +4,51 @@
 #include "../../codemp/game/jar_mp_teleport_volume.h"
 #include "../../codemp/game/bg_jar_physgun_input.h"
 #include "../../shared/qcommon/jar_galak_surfaces.h"
+#include "../../codemp/server/sv_entity_visibility.h"
+
+int RetailVisibilityCase(const char* bsp, const char* map);
+
+static void EntityVisibilityCases() {
+	SVEntityVisibility visibility;
+	byte row[32]{};
+	assert(!visibility.Visible(row, sizeof(row)));
+	for (int cluster = 23; cluster >= 8; --cluster) {
+		visibility.AddCluster(cluster);
+		visibility.AddCluster(cluster);
+	}
+	// The final overflow cluster can be zero; neither storage order nor a
+	// gap between two occupied clusters says anything about visibility.
+	for (int cluster : {124, 180, 65, -1, 65, 0, 124, 999})
+		visibility.AddCluster(cluster);
+	visibility.Finish();
+	for (int cluster = 0; cluster < 256; ++cluster) {
+		row[cluster / 8] = 1u << (cluster & 7);
+		const bool expected = (cluster >= 8 && cluster <= 23) ||
+			cluster == 124 || cluster == 180 || cluster == 65 || cluster == 0;
+		assert(visibility.Visible(row, sizeof(row)) == expected);
+		row[cluster / 8] = 0;
+	}
+	assert(!visibility.Visible(row, sizeof(row)));
+	row[180 / 8] = 1u << (180 & 7);
+	assert(!visibility.Visible(row, 180 / 8));
+	assert(!visibility.Visible(nullptr, sizeof(row)));
+
+	// Relinking the same slot discards old bits, including after more than
+	// 128 leaves in an order unrelated to their cluster indices.
+	for (int link = 0; link < 3; ++link) {
+		visibility.Clear();
+		const int parity = link & 1;
+		for (int leaf = 0; leaf < 400; ++leaf)
+			visibility.AddCluster(2 * ((leaf * 29) % 128) + parity);
+		visibility.Finish();
+		assert(visibility.Visible(row, sizeof(row)) == (parity == 0));
+	}
+	visibility.Release();
+	assert(!visibility.Visible(row, sizeof(row)));
+	visibility.AddCluster(180);
+	visibility.Finish();
+	assert(visibility.Visible(row, sizeof(row)));
+}
 
 static void TeleportPilotSnapshotCases() {
     entityState_t grant{};
@@ -137,6 +182,8 @@ static void TeleportPilotSnapshotCases() {
 }
 
 int main(int argc, char **argv){
+    if (argc == 4 && !strcmp(argv[1], "--retail-visibility"))
+        return RetailVisibilityCase(argv[2], argv[3]);
     if (argc == 3 && !strcmp(argv[1], "--alert-demo"))
         return ReadCrowdDemo(argv[2], DemoView::Alert);
     if (argc == 3 && !strcmp(argv[1], "--crowd-demo"))
@@ -173,6 +220,7 @@ int main(int argc, char **argv){
         JAR_RestorePhysgunCommandView(&holding,&decoded);
         assert(decoded.buttons==BUTTON_ATTACK&&decoded.angles[ROLL]==ANGLE2SHORT(15)-11);
     }
+ EntityVisibilityCases();
  CapacitySnapshotCases();
  byte data[32768];msg_t message;playerState_t baseline{},sent{},received{};
  for(int weapon=WP_PHYSGUN;weapon<=WP_TOOLGUN;++weapon){

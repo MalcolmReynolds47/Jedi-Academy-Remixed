@@ -34,16 +34,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define	PERS_SCORE				0		// !!! MUST NOT CHANGE, SERVER AND
 										// GAME BOTH REFERENCE !!!
 
-#define	MAX_ENT_CLUSTERS	16
-
 typedef struct svEntity_s {
 	struct worldSector_s *worldSector;
 	struct svEntity_s *nextEntityInWorldSector;
 
 	entityState_t	baseline;		// for delta compression of initial sighting
-	int			numClusters;		// if -1, use headnode instead
-	int			clusternums[MAX_ENT_CLUSTERS];
-	int			lastCluster;		// if all the clusters don't fit in clusternums
 	int			areanum, areanum2;
 	int			snapshotCounter;	// used to prevent double adding from portal views
 } svEntity_t;
@@ -408,6 +403,8 @@ void BotImport_DebugPolygonDelete(int id);
 //
 
 void SV_ClearWorld (void);
+void SV_ClearEntityVisibility();
+bool SV_EntityVisibleInPVS(int entityNum, const byte* pvs, int rowBytes);
 // called after the world model has been loaded, before linking any entities
 
 void SV_UnlinkEntity( sharedEntity_t *ent );

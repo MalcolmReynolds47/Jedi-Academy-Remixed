@@ -70,6 +70,7 @@ Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_resourc
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_bsp_lighting.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_bsp_fogs.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_bsp_admission.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
+Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_mp_visibility.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-vehicle-variants.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-droids.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-yt1300.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))

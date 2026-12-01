@@ -298,6 +298,7 @@ Ghoul2 Insert Start
  void SV_InitSV(void)
 {
 	// clear out most of the sv struct
+	SV_ClearEntityVisibility();
 	memset(&sv, 0, (sizeof(sv)));
 	sv.mLocalSubBSPIndex = -1;
 }

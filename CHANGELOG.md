@@ -1,3 +1,7 @@
+# JA:R 1.352.0
+
+- Fixed multiplayer visibility for large map objects that touch many BSP clusters. The server could hide a visible breakable or send an entirely hidden one to a client.
+
 # JA:R 1.351.0
 
 - In multiplayer Sandbox, open **Q → Tools → Portal Gun**. Primary fire places a blue opening and alternate fire places an orange opening. Players can enter either end of the pair.

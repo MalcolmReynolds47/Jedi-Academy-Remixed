@@ -141,32 +141,52 @@ CM_BoxLeafnums
 Fills in a list of all the leafs touched
 =============
 */
-void CM_BoxLeafnums_r( leafList_t *ll, int nodenum ) {
+template<class Visit>
+static void CM_WalkBoxLeafs(vec3_t mins, vec3_t maxs, int nodenum, const Visit& visit) {
 	cplane_t	*plane;
 	cNode_t		*node;
 	int			s;
 
 	while (1) {
 		if (nodenum < 0) {
-			ll->storeLeafs( ll, nodenum );
+			visit(nodenum);
 			return;
 		}
 
 		node = &cmg.nodes[nodenum];
 		plane = node->plane;
 
-		s = BoxOnPlaneSide( ll->bounds[0], ll->bounds[1], plane );
+		s = BoxOnPlaneSide( mins, maxs, plane );
 		if (s == 1) {
 			nodenum = node->children[0];
 		} else if (s == 2) {
 			nodenum = node->children[1];
 		} else {
 			// go down both
-			CM_BoxLeafnums_r( ll, node->children[0] );
+			CM_WalkBoxLeafs(mins, maxs, node->children[0], visit);
 			nodenum = node->children[1];
 		}
 
 	}
+}
+
+void CM_BoxLeafnums_r(leafList_t* ll, int nodenum) {
+	CM_WalkBoxLeafs(ll->bounds[0], ll->bounds[1], nodenum, [ll](int leaf) {
+		ll->storeLeafs(ll, leaf);
+	});
+}
+
+// Visit every touched leaf while it is available, including leaves beyond
+// the fixed output buffers used by the ordinary collision query.
+void CM_VisitBoxLeafs(const vec3_t mins, const vec3_t maxs,
+                      void (*visit)(void*, int, int), void* context) {
+	vec3_t bounds[2];
+	VectorCopy(mins, bounds[0]);
+	VectorCopy(maxs, bounds[1]);
+	CM_WalkBoxLeafs(bounds[0], bounds[1], 0, [visit, context](int nodenum) {
+		const auto& leaf = cmg.leafs[-1 - nodenum];
+		visit(context, leaf.cluster, leaf.area);
+	});
 }
 
 /*
@@ -310,6 +330,10 @@ byte	*CM_ClusterPVS (int cluster) {
 	}
 
 	return cmg.visibility + cluster * cmg.clusterBytes;
+}
+
+int CM_ClusterPVSBytes() {
+	return cmg.clusterBytes;
 }
 
 /*

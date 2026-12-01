@@ -24,10 +24,24 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // world.c -- world query functions
 
 #include "server.h"
+#include "sv_entity_visibility.h"
 #include "ghoul2/ghoul2_shared.h"
 #include "qcommon/cm_public.h"
 #include "../game/jar_mp_prop.h"
 #include "qcommon/jar_mp_hull_trace.h"
+
+// The engine clears server_t with memset. Keep the owning containers outside
+// that structure and reuse their storage as entities move between world sectors.
+static SVEntityVisibility svEntityVisibility[MAX_GENTITIES];
+
+void SV_ClearEntityVisibility() {
+	for (auto& visibility : svEntityVisibility)
+		visibility.Release();
+}
+
+bool SV_EntityVisibleInPVS(int entityNum, const byte* pvs, int rowBytes) {
+	return svEntityVisibility[entityNum].Visible(pvs, rowBytes);
+}
 
 void SV_JAR_PickGhoul(CGhoul2Info_v&,const vec3_t origin,const vec3_t angles,vec3_t scale,
 	const vec3_t start,const vec3_t end,float& fraction,vec3_t normal);
@@ -210,15 +224,9 @@ SV_LinkEntity
 
 ===============
 */
-#define MAX_TOTAL_ENT_LEAFS		128
 void SV_LinkEntity( sharedEntity_t *gEnt ) {
 	worldSector_t	*node;
-	int			leafs[MAX_TOTAL_ENT_LEAFS];
-	int			cluster;
-	int			num_leafs;
 	int			i, j, k;
-	int			area;
-	int			lastLeaf;
 	float		*origin, *angles;
 	svEntity_t	*ent;
 
@@ -294,57 +302,39 @@ void SV_LinkEntity( sharedEntity_t *gEnt ) {
 	gEnt->r.absmax[1] += 1;
 	gEnt->r.absmax[2] += 1;
 
-	// link to PVS leafs
-	ent->numClusters = 0;
-	ent->lastCluster = 0;
+	// Use the exact cluster membership, even when this box crosses many leaves.
+	auto& visibility = svEntityVisibility[gEnt->s.number];
+	visibility.Clear();
 	ent->areanum = -1;
 	ent->areanum2 = -1;
-
-	//get all leafs, including solids
-	num_leafs = CM_BoxLeafnums( gEnt->r.absmin, gEnt->r.absmax,
-		leafs, MAX_TOTAL_ENT_LEAFS, &lastLeaf );
-
-	// if none of the leafs were inside the map, the
-	// entity is outside the world and can be considered unlinked
-	if ( !num_leafs ) {
+	struct LinkState {
+		SVEntityVisibility& visibility;
+		svEntity_t& entity;
+		sharedEntity_t& gameEntity;
+		bool visited;
+	} link{visibility, *ent, *gEnt, false};
+	CM_VisitBoxLeafs(gEnt->r.absmin, gEnt->r.absmax, [](void* context, int cluster, int area) {
+		auto& link = *static_cast<LinkState*>(context);
+		link.visited = true;
+		link.visibility.AddCluster(cluster);
+		if (area == -1)
+			return;
+		auto& entity = link.entity;
+		if (entity.areanum == -1 || entity.areanum == area) {
+			entity.areanum = area;
+			return;
+		}
+		// Doors may straddle two areas. Keep both endpoints for area portal state.
+		if (entity.areanum2 != -1 && entity.areanum2 != area && sv.state == SS_LOADING) {
+			const auto& game = link.gameEntity;
+			Com_DPrintf("Object %i touching 3 areas at %f %f %f\n", game.s.number,
+			            game.r.absmin[0], game.r.absmin[1], game.r.absmin[2]);
+		}
+		entity.areanum2 = area;
+	}, &link);
+	if (!link.visited)
 		return;
-	}
-
-	// set areas, even from clusters that don't fit in the entity array
-	for (i=0 ; i<num_leafs ; i++) {
-		area = CM_LeafArea (leafs[i]);
-		if (area != -1) {
-			// doors may legally straggle two areas,
-			// but nothing should evern need more than that
-			if (ent->areanum != -1 && ent->areanum != area) {
-				if (ent->areanum2 != -1 && ent->areanum2 != area && sv.state == SS_LOADING) {
-					Com_DPrintf ("Object %i touching 3 areas at %f %f %f\n",
-					gEnt->s.number,
-					gEnt->r.absmin[0], gEnt->r.absmin[1], gEnt->r.absmin[2]);
-				}
-				ent->areanum2 = area;
-			} else {
-				ent->areanum = area;
-			}
-		}
-	}
-
-	// store as many explicit clusters as we can
-	ent->numClusters = 0;
-	for (i=0 ; i < num_leafs ; i++) {
-		cluster = CM_LeafCluster( leafs[i] );
-		if ( cluster != -1 ) {
-			ent->clusternums[ent->numClusters++] = cluster;
-			if ( ent->numClusters == MAX_ENT_CLUSTERS ) {
-				break;
-			}
-		}
-	}
-
-	// store off a last cluster if we need to
-	if ( i != num_leafs ) {
-		ent->lastCluster = CM_LeafCluster( lastLeaf );
-	}
+	visibility.Finish();
 
 	gEnt->r.linkcount++;
 

@@ -46,6 +46,7 @@ void		CM_BoxTrace ( trace_t *results, const vec3_t start, const vec3_t end, cons
 void		CM_TransformedBoxTrace( trace_t *results, const vec3_t start, const vec3_t end, const vec3_t mins, const vec3_t maxs, clipHandle_t model, int brushmask, const vec3_t origin, const vec3_t angles, int capsule );
 
 byte		*CM_ClusterPVS (int cluster);
+int			CM_ClusterPVSBytes();
 
 int			CM_PointLeafnum( const vec3_t p );
 
@@ -57,6 +58,8 @@ int			CM_BoxLeafnums( const vec3_t mins, const vec3_t maxs, int *boxList,
 
 int			CM_LeafCluster (int leafnum);
 int			CM_LeafArea (int leafnum);
+void		CM_VisitBoxLeafs(const vec3_t mins, const vec3_t maxs,
+				void (*visit)(void* context, int cluster, int area), void* context);
 
 void		CM_AdjustAreaPortalState( int area1, int area2, qboolean open );
 qboolean	CM_AreasConnected( int area1, int area2 );
