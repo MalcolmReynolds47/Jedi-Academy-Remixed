@@ -34,7 +34,7 @@ static void GelPlace(gentity_t *player, qboolean speed, const trace_t *hit) {
     // The collision trace stops a fraction short of its BSP face.
     VectorMA(hit->endpos, hit->plane.dist / length - DotProduct(hit->endpos, normal), normal, center);
     // At edges the renderer clips paint to the BSP. Pmove queries only actual
-    // collision contacts, so unsupported portions of this disc cannot propel anyone.
+    // collision contacts, so unsupported parts of this coating cannot propel anyone.
     if (!Room() || gelSerial == INT_MAX) { Tell(player, "No space available for another gel patch."); return; }
     gentity_t *patch = G_TrySpawn();
     if (!patch) { Tell(player, "No space available for another gel patch."); return; }
@@ -48,9 +48,10 @@ static void GelPlace(gentity_t *player, qboolean speed, const trace_t *hit) {
     G_SetOrigin(patch, center);
     VectorCopy(normal, patch->s.origin2);
     patch->r.contents = 0;
+    const float radius = JAR_MP_GEL_RADIUS * sqrtf(JAR_MP_GEL_OUTER_SQUARED);
     for (int i = 0; i < 3; ++i) {
         // Axis-aligned support of a disc in the paint plane, plus contact slop.
-        patch->r.maxs[i] = JAR_MP_GEL_RADIUS * sqrtf(fmaxf(0, 1 - normal[i] * normal[i])) + 1;
+        patch->r.maxs[i] = radius * sqrtf(fmaxf(0, 1 - normal[i] * normal[i])) + 1;
         patch->r.mins[i] = -patch->r.maxs[i];
     }
     GelPublishPermissions(patch, GelGuestMask());
@@ -66,7 +67,7 @@ int JAR_MP_GelAt(int clientNum, const vec3_t contact, const vec3_t normal) {
     const int count = trap->EntitiesInBox(contact, contact, found, MAX_GENTITIES);
     for (int i = 0; i < count; ++i) {
         const entityState_t *patch = &g_entities[found[i]].s;
-        if (JAR_MP_GelCovers(patch, contact, normal) && JAR_MP_GelNewer(patch, best)) best = patch;
+        if (JAR_MP_GelNewer(patch, best) && JAR_MP_GelCovers(patch, contact, normal)) best = patch;
     }
     return JAR_MP_GelAllows(best, clientNum) ? best->bolt2 : 0;
 }

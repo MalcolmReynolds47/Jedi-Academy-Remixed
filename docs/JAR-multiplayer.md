@@ -26,7 +26,7 @@ asset packs to see the same models and custom hilts.
 
 **Portal Gun.** Hold Q and choose **Portal Gun** in the tools list. Aim at a flat map wall, floor or ceiling with room for the opening. Primary fire places blue and alternate fire places orange. Firing the same color again moves that end. Walk or fall into the open face to travel with your momentum. A blocked exit prevents traversal. Each player can place one pair. Undo removes the last portal you created, and Cleanup removes both. Portals are temporary equipment for the current map session.
 
-**Gel.** Choose **Gel** under Q → Tools. Primary fire paints blue gel that bounces you on impact. Alternate fire paints orange gel that accelerates you when you run over it. Splashes stay on the map surface for the session. Painting over an existing coat changes the effect there. Undo removes your latest splash and exposes any older paint beneath it.
+**Gel.** Choose **Gel** under Q → Tools. Primary fire paints blue gel that bounces you on impact. Alternate fire paints orange gel that accelerates you when you run over it. Splashes stay on the map surface for the session. Where colors overlap, the color covering your point of contact determines the effect. Gaps in a newer splash expose the coat beneath. Undo removes your latest splash.
 
 Open **Controls** from the multiplayer main menu, the Escape menu
 during a match, or **JA:R Settings**. Use **Back** or **Escape**

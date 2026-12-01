@@ -6,9 +6,9 @@ static const entityState_t* cg_gelPatches[MAX_ENTITIES_IN_SNAPSHOT];
 
 static int CG_GelAt(int clientNum, const vec3_t contact, const vec3_t normal) {
 	const entityState_t* best = NULL;
-	for (int i = 0; i < cg_numGelPatches; ++i) {
+	for (int i = cg_numGelPatches - 1; i >= 0; --i) {
 		const entityState_t* patch = cg_gelPatches[i];
-		if (JAR_MP_GelCovers(patch, contact, normal) && JAR_MP_GelNewer(patch, best))
+		if (JAR_MP_GelNewer(patch, best) && JAR_MP_GelCovers(patch, contact, normal))
 			best = patch;
 	}
 	return JAR_MP_GelAllows(best, clientNum) ? JAR_MP_GelPatch(best) : 0;

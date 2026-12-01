@@ -1,9 +1,11 @@
 """Verify the packaged Sandbox aliases are byte-identical retail icons."""
 from pathlib import Path
 import argparse,hashlib,json,re,zipfile
-import struct
+import struct,sys
 parser=argparse.ArgumentParser();parser.add_argument('--game-data',type=Path,required=True);parser.add_argument('--pack',type=Path,required=True);args=parser.parse_args()
 root=Path(__file__).resolve().parents[2];sources={};shaders=[]
+sys.path.insert(0, str(root/'scripts'))
+from jar_gel_mask import mask_header
 with zipfile.ZipFile(args.pack) as packed:
  records=json.loads(packed.read('jar/icons/provenance.json'))
  wanted={r['source'].lower() for r in records}
@@ -41,6 +43,7 @@ with zipfile.ZipFile(args.pack) as packed:
  assert gel.count(b'clampmap gfx/jar/gel.png')==2
  paint_texture = packed.read('gfx/jar/gel.png')
  assert paint_texture == (root/'assets/jar/gfx/gel.png').read_bytes()
+ assert (root/'codemp/game/jar_mp_gel_mask.h').read_text(encoding='ascii') == mask_header(paint_texture), 'Rebuild the gel mask with scripts/jar_gel_mask.py'
  assert paint_texture.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR')
  width, height, depth, color_type = struct.unpack_from('>IIBB', paint_texture, 16)
  # Both MP renderers require power-of-two PNGs. The paint uses its alpha channel.

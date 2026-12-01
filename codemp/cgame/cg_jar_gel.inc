@@ -43,18 +43,11 @@ static const byte *GelColor(int kind) {
     return kind == JAR_MP_GEL_BOUNCE ? bounce : speed;
 }
 
-static void GelBasis(const entityState_t *state, vec3_t tangent, vec3_t across) {
-    vec3_t base;
-    PerpendicularVector(base, state->origin2);
-    RotatePointAroundVector(tangent, state->origin2, base, (float)(state->time % 360));
-    CrossProduct(tangent, state->origin2, across);
-}
-
 static void GelBuildMesh(const entityState_t *state, gelMesh_t *mesh) {
-    vec3_t tangent, across, corners[4], projection, points[GEL_MESH_POINTS];
+    vec3_t corners[4], projection, points[GEL_MESH_POINTS];
     markFragment_t pieces[GEL_MESH_FRAGMENTS];
     static const int x[] = {-1,1,1,-1}, y[] = {-1,-1,1,1};
-    GelBasis(state, tangent, across);
+    const jarMPGelBasis_t *basis = JAR_MP_GelBasis(state);
     GelReleaseMesh(mesh);
     mesh->valid = qtrue;
     mesh->order = state->time;
@@ -62,8 +55,8 @@ static void GelBuildMesh(const entityState_t *state, gelMesh_t *mesh) {
     VectorCopy(state->pos.trBase, mesh->center);
     VectorCopy(state->origin2, mesh->normal);
     for (int i = 0; i < 4; ++i) {
-        VectorMA(mesh->center, x[i] * JAR_MP_GEL_RADIUS, tangent, corners[i]);
-        VectorMA(corners[i], y[i] * JAR_MP_GEL_RADIUS, across, corners[i]);
+        VectorMA(mesh->center, x[i] * JAR_MP_GEL_RADIUS, basis->tangent, corners[i]);
+        VectorMA(corners[i], y[i] * JAR_MP_GEL_RADIUS, basis->across, corners[i]);
     }
     VectorScale(mesh->normal, -2.f, projection);
     mesh->fragments = trap->R_MarkFragments(4, (const vec3_t*)corners, projection,
@@ -96,23 +89,21 @@ static void GelBuildMesh(const entityState_t *state, gelMesh_t *mesh) {
             }
             polyVert_t *v = &mesh->vertices[k];
             VectorCopy(points[k], v->xyz);
-            v->st[0] = .5f + DotProduct(delta, tangent) / (2 * JAR_MP_GEL_RADIUS);
-            v->st[1] = .5f + DotProduct(delta, across) / (2 * JAR_MP_GEL_RADIUS);
+            JAR_MP_GelUV(delta, basis, v->st);
             memcpy(v->modulate, GelColor(mesh->kind), sizeof(v->modulate));
         }
     }
 }
 
 static void GelSplash(const entityState_t *state, int age) {
-    vec3_t tangent, across;
-    GelBasis(state, tangent, across);
+    const jarMPGelBasis_t *basis = JAR_MP_GelBasis(state);
     const float t = age / 260.f;
     for (int i = 0; i < 7; ++i) {
         refEntity_t drop = {0};
         const float angle = 2.f * M_PI * i / 7;
         const float spread = (35 + (13*i % 21)) * t;
-        VectorMA(state->pos.trBase, cosf(angle)*spread, tangent, drop.origin);
-        VectorMA(drop.origin, sinf(angle)*spread, across, drop.origin);
+        VectorMA(state->pos.trBase, cosf(angle)*spread, basis->tangent, drop.origin);
+        VectorMA(drop.origin, sinf(angle)*spread, basis->across, drop.origin);
         VectorMA(drop.origin, 2 + (38 + i % 4 * 8)*4*t*(1-t), state->origin2, drop.origin);
         drop.reType = RT_SPRITE;
         drop.customShader = gelDropShader;

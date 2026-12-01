@@ -5,8 +5,9 @@
 **Q → Tools → Gel** equips the Gel Painter. Aim at a solid map surface.
 Left-click to paint blue gel that makes players bounce on impact. Right-click
 to paint orange gel that makes players accelerate while running across it.
-The newest coat controls an overlap. Press **Z** after painting to remove
-your last splash and expose the surface beneath it.
+Where splashes overlap, the top color visible at your point of contact
+controls movement. Gaps leave the older coat exposed. Press **Z** after
+painting to remove your last splash.
 
 **Q → Tools → Portal Gun** equips the portal tool. Aim at a flat map surface.
 Left-click to place the blue portal and right-click to place the orange one.

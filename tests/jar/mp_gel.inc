@@ -12,6 +12,23 @@ static void GelTestShot(int owner, qboolean speed, const vec3_t point, const vec
     ToolTarget(&g_entities[owner], speed, &hit);
 }
 
+// Check the original mesh projection independently of the contact sampler.
+static void GelEdgeSamples(const entityState_t *state) {
+    vec3_t perpendicular, tangent, across;
+    PerpendicularVector(perpendicular, state->origin2);
+    RotatePointAroundVector(tangent, state->origin2, perpendicular, (float)(state->time % 360));
+    CrossProduct(tangent, state->origin2, across);
+    // Transparent notch, neighboring painted rim, and a covered texel corner beyond radius 96.
+    const float pixels[][2] = {{164.5f,239.5f}, {112.5f,13.5f}, {82.125f,247.875f}};
+    for (int i = 0; i < 3; ++i) {
+        vec3_t contact;
+        VectorMA(state->pos.trBase, (pixels[i][0] - 128) * .75f, tangent, contact);
+        VectorMA(contact, (pixels[i][1] - 128) * .75f, across, contact);
+        assert(JAR_MP_GelAt(0, contact, state->origin2) == (i ? state->bolt2 : 0));
+    }
+}
+
+
 static void GelCases(void) {
     RigidFixture();
     imports.Trace = PortalTestTrace;
@@ -33,6 +50,7 @@ static void GelCases(void) {
     assert(gelCount == 1 && VectorCompare(state->pos.trBase, floor) && VectorCompare(state->origin2, up));
     assert(state->time2 == level.time && state->time == 1 && state->otherEntityNum == 0);
     assert(JAR_MP_GelAt(31, floor, up) == JAR_MP_GEL_BOUNCE);
+    GelEdgeSamples(state);
     assert(!JAR_MP_GelAt(1, (float[3]){256, 120, 66}, up));
     assert(!JAR_MP_GelAt(1, (float[3]){256, 217, 64}, up));
     assert(!JAR_MP_GelAt(1, floor, left));
@@ -56,6 +74,7 @@ static void GelCases(void) {
     assert(!JAR_MP_GelAt(1, floor, up));
     GelTestShot(0, qtrue, wall, left, 0);
     assert(JAR_MP_GelAt(0, wall, left) == JAR_MP_GEL_SPEED && !JAR_MP_GelAt(0, wall, up));
+    GelEdgeSamples(&g_entities[Last(0)].s);
 
     static jarWorld_t saved;
     assert(WorldCapture(&saved) && !saved.copy.count);
@@ -67,5 +86,5 @@ static void GelCases(void) {
     assert(JAR_MP_GelAt(1, floor, up) == JAR_MP_GEL_BOUNCE);
     assert(WorldClear() && !gelCount && !JAR_MP_GelAt(1, floor, up));
     imports.Trace = RigidTrace;
-    puts("MP gel: placement, radial contact, overpaint, client consent, undo, retention and world journal passed.");
+    puts("MP gel: placement, painted contour, overpaint, client consent, undo, retention and world journal passed.");
 }

@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-As of December 1, 2026, **1.357.0 is staged for review**. The latest local
+As of December 1, 2026, **1.358.0 is staged for review**. The latest local
 installation is 1.350.0. All 75 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
@@ -11,7 +11,8 @@ and fixes the invisible gel texture in 1.354.0. In 1.355.0, attached pickups
 contribute to clearance when multiplayer players move a gun or ammo rack.
 In 1.356.0 the server also checks the relative motion of two simulated racks.
 In 1.357.0 Classic and Rend2 draw gel on either visible side of two-sided
-planar map surfaces.
+planar map surfaces. In 1.358.0 the server and the player's movement
+prediction both follow the outline of the coating texture.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include portal placement and orientation,
@@ -161,6 +162,16 @@ work for multiplayer. The earlier single-player rope hold still applies.
     rebounded on the painted run, continued along the wall and stopped normally
     after cleanup. Run the graphical regression with `--gel-wall`.
     [Wall test](../scripts/mp_listen_gel_wall.py)
+    In 1.358.0 the server and client sample the same rotated paint outline.
+    A texel counts as painted when its opacity reaches one half. The package
+    test compares the collision data against the exact shipped artwork.
+    Classic and Rend2 each passed seven floor-drop tests with a local
+    dedicated server. Bare ground and a
+    clear notch in a blue splash produced ordinary landings. The blue rim
+    produced a rebound. Placing orange over blue preserved the rebound where
+    the blue still showed through, and an opaque orange spot gave an ordinary
+    landing. An earlier build bounced on the dry notch and suppressed the
+    rebound beneath the clear part of the orange splash.
 
 [November 17 multiplayer audit](JAR-multiplayer-audit-2026-11-17.md): verified release state, reproduced defects, test coverage, and recommended follow-up.
 

@@ -1,3 +1,7 @@
+# JA:R 1.358.0
+
+- Gel now affects movement along the painted outline of each splash. A dry notch stays dry, and blue gel showing through a gap in a newer orange coat still bounces the player. The multiplayer server and client use the same outline.
+
 # JA:R 1.357.0
 
 - Multiplayer gel now shows up on both visible sides of a two-sided map wall. In the lower brick hallway on Flatgrass, a blue coat could bounce players off a wall that still looked dry. This affected both Classic and Rend2.
