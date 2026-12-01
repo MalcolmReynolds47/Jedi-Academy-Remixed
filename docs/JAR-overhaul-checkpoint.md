@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-As of December 1, 2026, **1.358.0 is staged for review**. The latest local
+As of December 1, 2026, **1.359.0 is staged for review**. The latest local
 installation is 1.350.0. All 75 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
@@ -12,7 +12,10 @@ contribute to clearance when multiplayer players move a gun or ammo rack.
 In 1.356.0 the server also checks the relative motion of two simulated racks.
 In 1.357.0 Classic and Rend2 draw gel on either visible side of two-sided
 planar map surfaces. In 1.358.0 the server and the player's movement
-prediction both follow the outline of the coating texture.
+prediction both follow the outline of the coating texture. Version 1.358.1
+restores brightness after Windows focus and display resets. In 1.359.0 Classic
+and Rend2 give the multiplayer live portal view to the opening with the
+largest area inside the viewport.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include portal placement and orientation,
@@ -137,9 +140,25 @@ work for multiplayer. The earlier single-player rope hold still applies.
     momentum through the exit, and a player-relative view in Classic and Rend2.
     An automated dedicated-server test with three clients verified placement,
     replacement, late joining, a blocked exit, traversal by the owner and a
-    guest, Undo, and cleanup.
+    guest, Undo, and cleanup. Recorded gameplay on Classic and Rend2 also
+    verified floor-to-wall, wall-to-wall and wall-to-ceiling travel. Across
+    all six crossings the measured exit facing agreed with the expected
+    rotation to within 0.006 degrees.
     The renderers can draw one directly visible through-portal view per player
-    view. Hands-on testing of orientation and placement feel remains open.
+    view. In 1.359.0 a small or completely offscreen endpoint no longer takes
+    this view from a larger on-screen opening. On Flatgrass, a centered
+    opening covering 12.08% of the screen showed a TIE bomber at the exit
+    after previously drawing solid black when a second opening occupied
+    0.12%. On both renderers, the sky behind the bomber still uses the
+    entrance camera's direction, so it shows grass where the direct view
+    shows blue sky. A native movement test also found that an exit can lose
+    speed gained during the movement command that hits the entrance.
+    From rest, a 25 ms step reached a wall at 62.5
+    units per second and emerged from a floor at zero. A live jump into a
+    ceiling portal also hit the ceiling at 297 units per second, but the
+    step-slide code moved the player back before the portal check. Capturing
+    those contacts and their speeds remains open, along with hands-on
+    placement and orientation.
 12. **Multiplayer gel.** Blue splashes rebound players on impact. Orange
     splashes accelerate players running across the coating. The packaged
     dedicated-server test compared dry and painted surfaces. A fall at 240

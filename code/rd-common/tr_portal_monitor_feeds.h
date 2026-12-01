@@ -4,11 +4,16 @@
 
 #include <algorithm>
 
+enum class PortablePortalOrder { Submission, ScreenArea };
+
 template<class Surface>
-class PortableMonitorCandidates {
+class PortablePanelCandidates {
 public:
+	explicit PortablePanelCandidates(PortablePortalOrder order = PortablePortalOrder::ScreenArea)
+		: order(order) {}
+
 	void Add(Surface& surface, const jar::portal::View& panel) {
-		const float coverage = R_PortablePanelCoverage(panel);
+		const float coverage = order == PortablePortalOrder::ScreenArea ? R_PortablePanelCoverage(panel) : 1.f;
 		if (coverage > 0 && count < candidates.size()) {
 			candidates[count] = {&surface, coverage, count};
 			++count;
@@ -16,15 +21,28 @@ public:
 	}
 
 	template<class Visit>
-	void VisitLargestFirst(Visit visit) {
+	Surface* FirstAvailable(Visit visit) {
 		auto end = candidates.begin() + count;
-		std::sort(candidates.begin(), end, [](const Candidate& a, const Candidate& b) {
-			if (a.coverage != b.coverage)
-				return a.coverage > b.coverage;
-			return a.order < b.order;
+		if (order == PortablePortalOrder::ScreenArea) {
+			std::sort(candidates.begin(), end, [](const Candidate& a, const Candidate& b) {
+				if (a.coverage != b.coverage)
+					return a.coverage > b.coverage;
+				return a.order < b.order;
+			});
+		}
+		for (auto current = candidates.begin(); current != end; ++current) {
+			if (visit(*current->surface))
+				return current->surface;
+		}
+		return nullptr;
+	}
+
+	template<class Visit>
+	void VisitAll(Visit visit) {
+		FirstAvailable([&](Surface& surface) {
+			visit(surface);
+			return false;
 		});
-		for (auto current = candidates.begin(); current != end; ++current)
-			visit(*current->surface);
 	}
 
 private:
@@ -35,6 +53,7 @@ private:
 	};
 	std::array<Candidate, jar::portal::frameLimit> candidates;
 	unsigned count = 0;
+	PortablePortalOrder order;
 };
 
 class PortableMonitorFeeds {

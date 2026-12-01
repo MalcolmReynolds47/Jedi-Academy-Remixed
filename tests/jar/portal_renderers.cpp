@@ -36,8 +36,19 @@ struct trRefdef_t{int numPolys=0;srfPoly_t*polys=nullptr;};
 int rend2Resets=0;
 std::vector<int> rend2Slots;
 void R_SetupViewParms(const trRefdef_t*){++rend2Resets;}
-bool R_PortablePanelVisible(const jar::portal::View& panel){return panel.origin[0]!=-500;}
+// A player 128 units above the floor looks straight down with a square 90-degree view.
+const vec3_t floorEye={0,0,128};
+bool useFloorView=false;
+const jar::portal::View* unavailableAperture=nullptr;
+void ProjectFloorPoint(const float* point,float* clip){
+ VectorSet4(clip,point[0],point[1],0,floorEye[2]-point[2]);
+}
+bool R_PortablePanelVisible(const jar::portal::View& panel){
+ if(useFloorView)return jar::portal::PanelVisible(panel,floorEye,ProjectFloorPoint);
+ return panel.origin[0]!=-500;
+}
 float R_PortablePanelCoverage(const jar::portal::View& panel){
+ if(useFloorView)return jar::portal::PanelCoverage(panel,floorEye,ProjectFloorPoint);
  return R_PortablePanelVisible(panel)?panel.origin[2]/1000.f:0;
 }
 bool MonitorCanRender(const jar::portal::View& panel){
@@ -46,7 +57,8 @@ bool MonitorCanRender(const jar::portal::View& panel){
 qboolean R_MirrorViewBySurface(msurface_t*s,int entity,int slot=0){
  CHECK(entity==REFENTITYNUM_WORLD&&s->data);
  const auto* poly=reinterpret_cast<const srfPoly_t*>(s->data);
- if(poly->jarPortal->mirror)return qtrue;
+ if(poly->jarPortal->mirror)
+  return poly->jarPortal!=unavailableAperture&&R_PortablePanelVisible(*poly->jarPortal)?qtrue:qfalse;
  CHECK(s->shader==&shaders[3]&&slot>=0&&slot<JAR_PORTAL_CAMERA_FEEDS);
  rend2Slots.push_back(slot);
  return MonitorCanRender(*poly->jarPortal)?qtrue:qfalse;
@@ -75,6 +87,62 @@ qboolean R_MirrorViewBySurface(drawSurf_t* draw,int entity,int slot=0){
  return std::find(classicVisible.begin(),classicVisible.end(),draw->surface)!=classicVisible.end()?qtrue:qfalse;
 }
 #include "rd-common/tr_portal_sort.inc"
+
+static void CheckLinkedApertureOrder(){
+ useFloorView=true;
+ jar::portal::View endpoint{};
+ endpoint.mirror=JAR_PORTABLE_LINKED;
+ endpoint.width=64;
+ endpoint.height=104;
+ // The diagonal frustum corner conservatively accepts both angled quads.
+ // Two separate, axis-aligned quads fit entirely inside the viewport and tie.
+ struct Placement {float diagonal,yaw,coverage;};
+ const Placement placements[]={{170,45,0},{157,45,.0018422f},{66,0,.1015625f}};
+ auto check=[&](const Placement& placement,bool centerFirst,bool centerUnavailable){
+  const vec3_t angles={-90,placement.yaw,0};
+  AnglesToAxis(angles,endpoint.axis);
+  AnglesToAxis(angles,endpoint.cameraAxis);
+  storage.numJarPortals=r_numpolys=0;
+  classicVisible.clear();
+  drawSurf_t draws[2];
+  const int center=centerFirst?0:1;
+  const int edge=1-center;
+  for(int i=0;i<2;++i){
+   const float position=i==edge?placement.diagonal:0;
+   VectorSet(endpoint.origin,position,position,0);
+   RE_AddMPPortalToScene(&endpoint);
+   CHECK(r_numpolys==i+1);
+   auto& poly=storage.polys[i];
+   CHECK(R_PortablePanelVisible(*poly.jarPortal));
+   draws[i]={uint64_t(shaders[1].sortedIndex)<<QSORT_SHADERNUM_SHIFT,&poly.surfaceType};
+   if(i!=center||!centerUnavailable)classicVisible.push_back(draws[i].surface);
+  }
+  const float edgeCoverage=R_PortablePanelCoverage(*storage.polys[edge].jarPortal);
+  const float centerCoverage=R_PortablePanelCoverage(*storage.polys[center].jarPortal);
+  CHECK(std::fabs(edgeCoverage-placement.coverage)<.00001f&&centerCoverage>.10f);
+  if(placement.coverage==0)CHECK(edgeCoverage==0);
+  if(placement.yaw==0)CHECK(edgeCoverage==centerCoverage);
+  unavailableAperture=centerUnavailable?storage.polys[center].jarPortal:nullptr;
+  int expected=edgeCoverage==centerCoverage?0:center;
+  if(centerUnavailable)expected=edgeCoverage>0?edge:-1;
+  trRefdef_t ref{2,storage.polys};
+  CHECK(bool(R_AddPortablePortalView(&ref,PortablePortalOrder::ScreenArea))==(expected>=0));
+  for(int i=0;i<2;++i)CHECK(storage.polys[i].jarSelected==(i==expected));
+  const auto* selected=R_SelectPortal(draws,2,PortablePortalOrder::ScreenArea);
+  CHECK(selected==(expected>=0?draws[expected].surface:nullptr));
+  R_PortablePortalShaders(draws,2,selected,true);
+  for(const auto& draw:draws)
+   CHECK((draw.sort>>QSORT_SHADERNUM_SHIFT)==shaders[draw.surface==selected?1:2].sortedIndex);
+ };
+ for(const auto& placement:placements)
+  for(bool centerFirst:{false,true})
+   for(bool centerUnavailable:{false,true})
+    check(placement,centerFirst,centerUnavailable);
+ storage.numJarPortals=r_numpolys=0;
+ unavailableAperture=nullptr;
+ classicVisible.clear();
+ useFloorView=false;
+}
 
 static void CheckLinkedPortal() {
  jar::portal::View panel;
@@ -268,4 +336,5 @@ int main(){return RunTests("portable portal renderer geometry and scene ownershi
  classicSlots.clear();
  R_AddPortableMonitors(&linkedDraw,1);
  CHECK(classicSlots.empty());
+ CheckLinkedApertureOrder();
  });}

@@ -1,3 +1,7 @@
+# JA:R 1.359.0
+
+- When several multiplayer portals or portable mirrors are in view, Classic and Rend2 show the live view in the opening that covers the most screen space. An opening entirely outside the screen can no longer leave the portal in front of the player black.
+
 # JA:R 1.358.1
 
 - Brightness now recovers when Windows resets it after Alt+Tab, including delayed resets in fullscreen. This applies to Classic and Rend2 in multiplayer and single-player.

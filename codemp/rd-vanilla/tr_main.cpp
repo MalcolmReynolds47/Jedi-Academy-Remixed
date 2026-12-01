@@ -1087,7 +1087,8 @@ void R_SortDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	// sort the drawsurfs by sort type, then orientation, then shader
 	R_RadixSort( drawSurfs, numDrawSurfs );
 
-	const auto* chosenPortal = tr.viewParms.isPortal ? nullptr : R_SelectPortal(drawSurfs, numDrawSurfs);
+	const auto* chosenPortal = tr.viewParms.isPortal ? nullptr :
+		R_SelectPortal(drawSurfs, numDrawSurfs, PortablePortalOrder::ScreenArea);
 	if (chosenPortal && r_portalOnly->integer)
 		return;
 

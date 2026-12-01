@@ -6,7 +6,7 @@ static const jar::portal::View* R_PortablePanel(const surfaceType_t* surface){
 
 // Fixed cameras render offscreen and do not claim the mirror view.
 static void R_AddPortableMonitors(drawSurf_t* drawSurfs, int numDrawSurfs){
- PortableMonitorCandidates<drawSurf_t> candidates;
+ PortablePanelCandidates<drawSurf_t> candidates;
  for(int i=0;i<numDrawSurfs;++i){
   auto& draw=drawSurfs[i];
   const auto* panel=R_PortablePanel(draw.surface);
@@ -16,7 +16,7 @@ static void R_AddPortableMonitors(drawSurf_t* drawSurfs, int numDrawSurfs){
   candidates.Add(draw,*panel);
  }
  PortableMonitorFeeds feeds;
- candidates.VisitLargestFirst([&](drawSurf_t& draw){
+ candidates.VisitAll([&](drawSurf_t& draw){
   auto& poly=*const_cast<srfPoly_t*>(reinterpret_cast<const srfPoly_t*>(draw.surface));
   poly.jarMonitorShader=feeds.Select(*poly.jarPortal,[&](int slot){
    return R_MirrorViewBySurface(&draw,REFENTITYNUM_WORLD,slot);
@@ -24,12 +24,18 @@ static void R_AddPortableMonitors(drawSurf_t* drawSurfs, int numDrawSurfs){
  });
 }
 
-static const surfaceType_t* R_SelectPortal(drawSurf_t* drawSurfs, int numDrawSurfs){
+static const surfaceType_t* R_SelectPortal(drawSurf_t* drawSurfs, int numDrawSurfs,
+                                          PortablePortalOrder order = PortablePortalOrder::Submission){
+ PortablePanelCandidates<drawSurf_t> directViews(order);
  for(int i=0;i<numDrawSurfs;++i){
   auto& draw=drawSurfs[i];
   const auto* panel=R_PortablePanel(draw.surface);
-  if(panel&&panel->mirror&&R_MirrorViewBySurface(&draw,REFENTITYNUM_WORLD))return draw.surface;
+  if(panel&&panel->mirror)directViews.Add(draw,*panel);
  }
+ const auto* chosen=directViews.FirstAvailable([](drawSurf_t& draw){
+  return R_MirrorViewBySurface(&draw,REFENTITYNUM_WORLD);
+ });
+ if(chosen)return chosen->surface;
  for(int i=0;i<numDrawSurfs;++i){
   auto& draw=drawSurfs[i];
   shader_t* shader;

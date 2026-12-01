@@ -2486,7 +2486,7 @@ qboolean R_AddPortalView(const trRefdef_t *refdef)
 		return qfalse;
 
 	// Queue camera feeds and give a visible portable mirror priority over authored portals.
-	if (R_AddPortablePortalView(refdef))
+	if (R_AddPortablePortalView(refdef, PortablePortalOrder::ScreenArea))
 		return qtrue;
 
 	for (int i = 0; i < tr.world->numWorldSurfaces; i++)
