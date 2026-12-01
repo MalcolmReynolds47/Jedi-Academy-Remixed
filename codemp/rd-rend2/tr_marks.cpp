@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // tr_marks.c -- polygon projection on the world polygons
 
 #include "tr_local.h"
+#include "../qcommon/jar_mp_gel_mark.h"
 //#include "assert.h"
 
 #define MAX_VERTS_ON_POLY		64
@@ -279,6 +280,9 @@ int R_MarkFragments( int numPoints, const vec3_t *points, const vec3_t projectio
 		return 0;
 	}
 
+	const bool gel = JAR_MP_DecodeGelMark(numPoints, &maxPoints) != 0;
+	if (numPoints < 3 || maxPoints < 3 || maxFragments <= 0)
+		return 0;
 	//increment view count for double check prevention
 	tr.viewCount++;
 
@@ -433,7 +437,7 @@ int R_MarkFragments( int numPoints, const vec3_t *points, const vec3_t projectio
 				}
 			}
 		}
-		else if(*surfaces[i] == SF_TRIANGLES && r_marksOnTriangleMeshes->integer) {
+		else if(*surfaces[i] == SF_TRIANGLES && (gel || r_marksOnTriangleMeshes->integer)) {
 
 			srfBspSurface_t *surf = (srfBspSurface_t *) surfaces[i];
 

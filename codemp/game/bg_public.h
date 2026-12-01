@@ -552,6 +552,7 @@ typedef struct pmove_s {
 	// these will be different functions during game and cgame
 	void		(*trace)( trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int passEntityNum, int contentMask );
 	int			(*pointcontents)( const vec3_t point, int passEntityNum );
+	int			(*gelAt)(int clientNum, const vec3_t contact, const vec3_t normal);
 
 	int			checkDuelLoss;
 

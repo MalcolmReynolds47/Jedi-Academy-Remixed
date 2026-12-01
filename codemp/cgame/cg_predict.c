@@ -34,6 +34,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cg_jar_vehicle_prediction.inc"
 
 static	pmove_t		cg_pmove;
+#include "cg_jar_gel_prediction.inc"
 
 static	int			cg_numSolidEntities;
 static	centity_t	*cg_solidEntities[MAX_ENTITIES_IN_SNAPSHOT];
@@ -79,6 +80,7 @@ void CG_BuildSolidList( void ) {
 
 	cg_numSolidEntities = 0;
 	cg_numTriggerEntities = 0;
+	cg_gelSnapshot = NULL; // A snapshot buffer may have just been reused.
 
 	if ( cg.nextSnap && !cg.nextFrameTeleport && !cg.thisFrameTeleport ) {
 		snap = cg.nextSnap;
@@ -1050,6 +1052,7 @@ void CG_PredictPlayerState( void ) {
 			cg.predictedVehicleState = cg.nextSnap->vps;
 		}
 		cg.physicsTime = cg.nextSnap->serverTime;
+		CG_UseGelSnapshot(cg.nextSnap);
 	} else {
 		cg.snap->ps.slopeRecalcTime = cg.predictedPlayerState.slopeRecalcTime; //this is the only value we want to maintain seperately on server/client
 		cg.predictedPlayerState = cg.snap->ps;
@@ -1058,6 +1061,7 @@ void CG_PredictPlayerState( void ) {
 			cg.predictedVehicleState = cg.snap->vps;
 		}
 		cg.physicsTime = cg.snap->serverTime;
+		CG_UseGelSnapshot(cg.snap);
 	}
 
 	if ( pmove_msec.integer < 8 ) {

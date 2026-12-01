@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <stdarg.h>
 cg_t cg;static pmove_t cg_pmove;
+#include "cgame/cg_jar_gel_prediction.inc"
 static int cg_numTriggerEntities;static centity_t*cg_triggerEntities[MAX_ENTITIES_IN_SNAPSHOT];
 static cgameImport_t imports;cgameImport_t*trap=&imports;
 static int items,brushes,contacts;
@@ -64,7 +65,29 @@ static void VehiclePredictionCases(void){
 #include "mp_animated_presentation.inc"
 #include "mp_door_camera_presentation.inc"
 #include "mp_rack_item_presentation.inc"
+static void GelPredictionCases(void) {
+ snapshot_t* first=&cg.activeSnapshots[0];
+ snapshot_t* next=&cg.activeSnapshots[1];
+ const vec3_t contact={2,0,0}, normal={0,0,1};
+ first->numEntities=3;
+ entityState_t* old=&first->entities[0];
+ old->generic1=250;old->bolt2=JAR_MP_GEL_BOUNCE;old->time=2;old->origin2[2]=1;
+ old->trickedentindex=1;old->trickedentindex2=1u<<15;
+ entityState_t* newer=&first->entities[2];
+ *newer=*old;newer->bolt2=JAR_MP_GEL_SPEED;newer->time=3;newer->trickedentindex2=0;
+ CG_UseGelSnapshot(first);
+ assert(cg_numGelPatches==2 && cg_pmove.gelAt(0,contact,normal)==JAR_MP_GEL_SPEED);
+ assert(cg_pmove.gelAt(31,contact,normal)==0);
+ next->numEntities=1;next->entities[0]=*old;
+ CG_UseGelSnapshot(next);
+ assert(cg_pmove.gelAt(31,contact,normal)==JAR_MP_GEL_BOUNCE);
+ cg_gelSnapshot=NULL; // Normal BuildSolidList invalidation when a slot is reused.
+ next->numEntities=0;
+ CG_UseGelSnapshot(next);
+ assert(!cg_numGelPatches && !cg_pmove.gelAt);
+}
 int main(void){
+ GelPredictionCases();
  VehiclePredictionCases();
  imports.CM_InlineModel=Inline;imports.CM_Trace=Trace;Reset();entityState_t*s=&volume.currentState;playerState_t*p=&cg.predictedPlayerState;
  CG_TouchTriggerPrediction();assert(p->velocity[0]==1000&&!brushes);

@@ -37,7 +37,9 @@ static void Reset(vehicleType_t type){
  VectorSet(move.mins,-8,-8,-8);VectorSet(move.maxs,8,8,8);ent.s.eType=ET_NPC;ent.s.NPC_class=CLASS_VEHICLE;ent.m_pVehicle=&vehicle;vehicle.m_pVehicleInfo=&info;info.type=type;info.hoverHeight=type==VH_SPEEDER||type==VH_FIGHTER?32:0;
  wall=100000;impacts=touches=traces=0;move.cmd.forwardmove=127;move.cmd.rightmove=64;move.cmd.buttons=BUTTON_ATTACK;ps.vehOrientation[YAW]=45;
 }
+#include "mp_gel_movement.inc"
 int main(void){
+ GelMovementCases();
  const vehicleType_t types[]={VH_SPEEDER,VH_FIGHTER,VH_ANIMAL,VH_WALKER};
  for(int type=0;type<4;++type){
   Reset(types[type]);VectorSet(ps.velocity,300,100,0);VectorSet(ps.jarVehicleDrift,0,100,0);usercmd_t command=move.cmd;

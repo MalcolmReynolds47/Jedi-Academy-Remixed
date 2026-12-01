@@ -72,8 +72,9 @@ work for multiplayer. The earlier single-player rope hold still applies.
     guest, Undo, and cleanup.
     The renderers can draw one directly visible through-portal view per player
     view. Hands-on testing of orientation and placement feel remains open.
-12. **Multiplayer gel.** The requested behavior is a splash that coats a
-    surface and changes how players move when they touch it.
+12. **Multiplayer gel.** Blue splashes rebound players on impact. Orange
+    splashes accelerate players running across the coating. Clients receive
+    the surface position, color and paint order when they join.
 
 [November 17 multiplayer audit](JAR-multiplayer-audit-2026-11-17.md): verified release state, reproduced defects, test coverage, and recommended follow-up.
 

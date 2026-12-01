@@ -32,7 +32,7 @@ static void PortalGunForget(int n) {
     if (portalGunCount > 0) --portalGunCount;
 }
 
-static qboolean PortalGunWorldFace(const trace_t *hit) {
+static qboolean PaintableWorldFace(const trace_t *hit) {
     return !hit->startsolid && !hit->allsolid && hit->fraction < 1 && hit->entityNum == ENTITYNUM_WORLD &&
         (hit->contents & (CONTENTS_SOLID | CONTENTS_TERRAIN)) &&
         !(hit->surfaceFlags & (SURF_SKY | SURF_NODRAW | SURF_NOIMPACT | SURF_NOMARKS)) &&
@@ -73,7 +73,7 @@ static qboolean PortalGunOverlaps(int ignore, const vec3_t center, const vec3_t 
 }
 
 static void PortalGunPlace(gentity_t *p, qboolean orange, const trace_t *hit) {
-    if (!PortalGunWorldFace(hit)) { Tell(p, "Aim the Portal Gun at a solid map surface."); return; }
+    if (!PaintableWorldFace(hit)) { Tell(p, "Aim the Portal Gun at a solid map surface."); return; }
     vec3_t angles, axis[3], center, mins, maxs;
     vectoangles(hit->plane.normal, angles);
     if (fabsf(hit->plane.normal[2]) > .99999f)
@@ -95,7 +95,7 @@ static void PortalGunPlace(gentity_t *p, qboolean orange, const trace_t *hit) {
         VectorMA(sample, -3, axis[0], to);
         trace_t check;
         trap->Trace(&check, from, NULL, NULL, to, p->s.number, MASK_PLAYERSOLID, qfalse, 0, 0);
-        if (!PortalGunWorldFace(&check) || DotProduct(check.plane.normal, axis[0]) < .995f ||
+        if (!PaintableWorldFace(&check) || DotProduct(check.plane.normal, axis[0]) < .995f ||
             DistanceSquared(check.endpos, sample) > 1.f) {
             Tell(p, "The full portal needs a flat, unobstructed surface."); return;
         }

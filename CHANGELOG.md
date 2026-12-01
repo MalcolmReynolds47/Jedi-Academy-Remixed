@@ -1,3 +1,7 @@
+# JA:R 1.353.0
+
+- In multiplayer Sandbox, open **Q → Tools → Gel**. Primary fire splashes blue bounce gel onto a map surface. Alternate fire paints orange gel that accelerates players running across it. The newest coat takes effect where splashes overlap. Undo reveals the coat beneath it.
+
 # JA:R 1.352.0
 
 - Fixed multiplayer visibility for large map objects that touch many BSP clusters. The server could hide a visible breakable or send an entirely hidden one to a client.

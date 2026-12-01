@@ -30,6 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "ghoul2/G2.h"
 #include "../../shared/game/jar_ladder_clearance.h"
 #include "bg_jar_movement.h"
+#include "bg_jar_gel_movement.h"
 
 #ifdef _GAME
 	#include "g_local.h"
@@ -3408,6 +3409,7 @@ static void PM_WalkMove( void ) {
 		accelerate = pm_accelerate;
 	}
 
+	PM_GelGroundSpeed(&wishspeed, &accelerate);
 	PM_Accelerate (wishdir, wishspeed, accelerate);
 	/*
 	if (pm->ps->clientNum >= MAX_CLIENTS)
@@ -4142,6 +4144,12 @@ static void PM_GroundTrace( void ) {
 		pml.walking = qfalse;
 		return;
 	}
+
+	// A short ground probe can reach the floor just before the swept move.
+	// Rebound before the ordinary landing path generates falling damage.
+	if (pm->ps->groundEntityNum == ENTITYNUM_NONE && trace.plane.normal[2] >= minNormal &&
+	    PM_GelRebound(&trace, pm->ps->velocity))
+		return;
 
 	// check if getting thrown off the ground
 	if ( pm->ps->velocity[2] > 0 && DotProduct( pm->ps->velocity, trace.plane.normal ) > 10 ) {

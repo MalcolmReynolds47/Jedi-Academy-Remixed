@@ -7,7 +7,7 @@
 #define JAR_MENU_MAP_SECTIONS 5
 #define JAR_MENU_CARDS 12
 #ifdef JAR_MENU_MP_PORTALGUN
-#define JAR_MENU_TOOLS 14
+#define JAR_MENU_TOOLS 15
 #else
 #define JAR_MENU_TOOLS 13
 #endif
@@ -36,7 +36,8 @@ static const jarMenuTool_t jarMenuTools[JAR_MENU_TOOLS]={
  {"Activate","activate","Fire / toggle entity","Inspect entity",11},
  {"Link","link","Choose source then target","Cancel source selection",12},
 #ifdef JAR_MENU_MP_PORTALGUN
- {"Portal Gun","portal","Place blue portal","Place orange portal",JAR_MENU_MP_PORTALGUN}
+ {"Portal Gun","portal","Place blue portal","Place orange portal",JAR_MENU_MP_PORTALGUN},
+ {"Gel","gel","Splash bounce gel","Splash speed gel",JAR_MENU_MP_GEL}
 #endif
 };
 static int JAR_MenuToolIndex(int mp){int i;for(i=0;i<JAR_MENU_TOOLS;++i)if(jarMenuTools[i].mp==mp)return i;return 0;}

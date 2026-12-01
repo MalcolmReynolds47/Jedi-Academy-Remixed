@@ -23,6 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "tr_allocator.h"
 #include "glext.h"
 #include <algorithm>
+#include "tr_decal_order.h"
 
 backEndData_t	*backEndData;
 backEndState_t	backEnd;
@@ -1405,7 +1406,7 @@ static void RB_SubmitRenderPass(
 	uint32_t *sortKeys = renderPass.sortKeys;
 	std::sort(drawOrder, drawOrder + numDrawItems, [sortKeys]( uint32_t a, uint32_t b )
 	{
-		return sortKeys[a] < sortKeys[b];
+		return RB_DrawItemBefore(sortKeys, a, b);
 	});
 
 	RB_DrawItems(renderPass.numDrawItems, renderPass.drawItems, drawOrder);

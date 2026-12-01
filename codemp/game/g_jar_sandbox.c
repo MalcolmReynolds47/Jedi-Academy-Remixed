@@ -8,6 +8,8 @@
 #include "../../shared/qcommon/jar_sandbox_menu.h"
 #include "g_jar_sandbox.h"
 #include "jar_mp_portalgun.h"
+#include "jar_mp_gel.h"
+#include <limits.h>
 #include "bg_jar_physgun_input.h"
 #include "jar_mp_catalog.h"
 #include "jar_mp_section_admission.h"
@@ -42,6 +44,9 @@ static jarPlayer_t players[MAX_CLIENTS];
 static int portalGunSlots[MAX_CLIENTS][2], portalGunCount;
 static int portalGunLastExit[MAX_CLIENTS], portalGunExitUntil[MAX_CLIENTS];
 static void PortalGunForget(int entity);
+static unsigned gelSerial;
+static int gelCount;
+static void GelRefreshPermissions(void);
 static vmCvar_t sandbox,sharedEditing,cleanupDisconnect,playerTools,mapEditing,worldEditing,worldLoad,worldAutoSave,worldAutoLoad,rigidEnabled;
 static unsigned order;
 static qboolean spawnStatsDirty;
@@ -298,6 +303,7 @@ static void Drop(int client,qboolean freeze){
 void JAR_MP_Forget(int entity){
  if(entity<0||entity>=MAX_GENTITIES)return;
  PortalGunForget(entity);
+ if(JAR_MP_GelPatch(&g_entities[entity].s))--gelCount;
  thrustCreation[entity].order=0;
  if(JAR_MP_EmplacedState(&g_entities[entity].s))JAR_MP_NativeEmplacedDetach(&g_entities[entity]);
  int visual=thrusterVisual[entity]-1;thrusterVisual[entity]=0;
@@ -326,11 +332,13 @@ void JAR_MP_Disconnect(int client){
  for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].owner==client+1)retain[n]=!cleanupDisconnect.integer||CopyBusyExcept(client+1,objects[n].order,client);
  for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].owner==client+1&&g_entities[n].inuse){if(!retain[n])G_FreeEntity(&g_entities[n]);else {objects[n].owner=MAX_CLIENTS+1;spawnStatsDirty=qtrue;if(objects[n].thrustBy==client+1)objects[n].thrustBy=MAX_CLIENTS+1;}}
  memset(&players[client],0,sizeof(players[client]));players[client].tool=7;players[client].held=players[client].first=players[client].beam=players[client].selected=ENTITYNUM_NONE;
+ GelRefreshPermissions();
 }
 void JAR_MP_Init(void){
  memset(portalGunSlots,0,sizeof(portalGunSlots));
  memset(portalGunLastExit,0,sizeof(portalGunLastExit));memset(portalGunExitUntil,0,sizeof(portalGunExitUntil));
  portalGunCount=0;
+ gelSerial=0;gelCount=0;
  memset(thrustCreation,0,sizeof(thrustCreation));
  spawnStatsDirty=qtrue;spawnStatsPhysics=0;
  memset(locationOwners,0,sizeof(locationOwners));
@@ -818,8 +826,10 @@ static void SettingsDefaults(jarPlayer_t*p){
 }
 static void SettingsEcho(gentity_t*p){jarPlayer_t*c=&players[p->s.number];SettingsDefaults(c);trap->SendServerCommand(p->s.number,va("jarsettings %.9g %.9g %d %d %.9g",c->ropeSlack,c->thrustForce,c->linkOutput,c->thrustReverse,c->rotationStep));trap->SendServerCommand(p->s.number,va("jartool %d 0",c->tool));StatsEcho(p);}
 #include "g_jar_portalgun.inc"
+#include "g_jar_gel.inc"
 static void ToolTarget(gentity_t*p,qboolean alt,const trace_t*target){
  if(players[p->s.number].tool==JAR_MP_PORTALGUN_MODE){PortalGunPlace(p,alt,target);return;}
+ if(players[p->s.number].tool==JAR_MP_GEL_MODE){GelPlace(p,alt,target);return;}
  jarPlayer_t*cl=&players[p->s.number];SettingsDefaults(cl);trace_t tr=*target;int n=tr.entityNum=SectionToolTarget(tr.entityNum);
  if(cl->tool==4||cl->tool==5||cl->tool==6||cl->tool==12){if(cl->firstTool!=cl->tool)cl->first=ENTITYNUM_NONE;cl->firstTool=cl->tool;}
  if(cl->tool==11){ControllerActivate(p,n,alt);return;}
@@ -999,7 +1009,8 @@ static void PhysgunAim(gentity_t*p,trace_t*tr){
  NonsolidToolAim(p,from,tr);
 }
 static void Tool(gentity_t*p,qboolean alt){trace_t tr;
- if(players[p->s.number].tool==JAR_MP_PORTALGUN_MODE)Aim(p,&tr,JAR_TOOL_AIM_RANGE);else PhysgunAim(p,&tr);
+ const int mode=players[p->s.number].tool;
+ if(mode==JAR_MP_PORTALGUN_MODE||mode==JAR_MP_GEL_MODE)Aim(p,&tr,JAR_TOOL_AIM_RANGE);else PhysgunAim(p,&tr);
  Beam(p,tr.endpos,qtrue);G_Sound(p,CHAN_WEAPON,G_SoundIndex(JAR_TOOLGUN_SOUND));ToolTarget(p,alt,&tr);}
 static qboolean ContextTool(gentity_t*p,const char*action){
  jarPlayer_t*cl=&players[p->s.number];int n=cl->selected,mode=-1;
@@ -1073,9 +1084,9 @@ qboolean JAR_MP_Command(gentity_t*p,const char*command){
  if(!strcmp(command,"jar_setting")){char value[32];trap->Argv(1,value,sizeof(value));if(!strcmp(value,"show")){SettingsEcho(p);return qtrue;}}
  if(!strcmp(command,"jar_select")){char mode[16];trap->Argv(1,mode,sizeof(mode));if(!strcmp(mode,"close")){cl->contextOpen=0;cl->selected=ENTITYNUM_NONE;return qtrue;}}
  // A player can always revoke control of their own body, even while frozen.
- if(!strcmp(command,"jar_release")){VehicleRiderRelease(p);EndActor(p->s.number,qfalse);ForceDetach(p->s.number);cl->noGrabUntil=level.time+1000;return qtrue;}
+ if(!strcmp(command,"jar_release")){VehicleRiderRelease(p);EndActor(p->s.number,qfalse);ForceDetach(p->s.number);cl->noGrabUntil=level.time+1000;GelRefreshPermissions();return qtrue;}
  if(!strcmp(command,"jar_allowTools")){char value[8];trap->Argv(1,value,sizeof(value));
-  if(!strcmp(value,"0")||!strcmp(value,"1")){cl->noTools=value[0]=='0';if(cl->noTools){VehicleRiderRelease(p);EndActor(p->s.number,qfalse);ForceDetach(p->s.number);}Tell(p,cl->noTools?"Player tools disabled for you.":"Player tools allowed by you (subject to server policy).");}return qtrue;
+  if(!strcmp(value,"0")||!strcmp(value,"1")){cl->noTools=value[0]=='0';if(cl->noTools){VehicleRiderRelease(p);EndActor(p->s.number,qfalse);ForceDetach(p->s.number);}GelRefreshPermissions();Tell(p,cl->noTools?"Player tools disabled for you.":"Player tools allowed by you (subject to server policy).");}return qtrue;
  }
  if(!JAR_MP_RequestReady(level.time,&cl->nextRequest))return qtrue;
  char arg[MAX_STRING_CHARS];unsigned id;trap->Argv(1,arg,sizeof(arg));
@@ -1115,7 +1126,7 @@ qboolean JAR_MP_Command(gentity_t*p,const char*command){
   else if(!strcmp(arg,"output_subject"))cl->linkOutput=JAR_DISTANCE_SUBJECT;
   SettingsEcho(p);
  }
- else if(!Q_stricmp(command,"jar_tool")){if(JAR_MP_ParseId(arg,&id)&&id<=JAR_MP_PORTALGUN_MODE){
+ else if(!Q_stricmp(command,"jar_tool")){if(JAR_MP_ParseId(arg,&id)&&id<=JAR_MP_GEL_MODE){
   for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)if(!strcmp(jarMPCatalog[i].name,"weapon_toolgun")){
    if(EquipWeapon(p,jarMPCatalog[i].id)){if(cl->tool!=(int)id)cl->first=ENTITYNUM_NONE;cl->tool=(int)id;trap->SendServerCommand(p->s.number,va("jartool %d 1",cl->tool));}break;
   }
@@ -1350,6 +1361,7 @@ static void PhysgunMoveNative(gentity_t*e,const jarMPGrip_t*grip,const vec3_t po
 }
 void JAR_MP_Frame(void){
  trap->Cvar_Update(&sandbox);trap->Cvar_Update(&sharedEditing);trap->Cvar_Update(&cleanupDisconnect);trap->Cvar_Update(&playerTools);trap->Cvar_Update(&mapEditing);trap->Cvar_Update(&worldEditing);
+ const unsigned gelGuestMask=gelCount?GelGuestMask():0;
  if(!sandbox.integer)MusicReleaseAll();
  if(sandbox.integer){UpdateFallFloor();CullFallenObjects();}
  const qboolean firstWorldFrame = !worldTried;
@@ -1390,6 +1402,7 @@ void JAR_MP_Frame(void){
  if(rigid)PhysicsFrame(dt);
  // Native fallback for unsupported collision maps or an explicitly disabled solver.
  for(int n=MAX_CLIENTS;n<level.num_entities;++n){gentity_t*e=&g_entities[n];jarObject_t*o=&objects[n];if(!e->inuse||!o->owner)continue;
+  if(JAR_MP_GelPatch(&e->s)){GelPublishPermissions(e,gelGuestMask);continue;}
   if(e->s.generic1==251)continue;
   if(e->use==LightUse)LightSync(n);
   const int animated=JAR_MP_AnimatedTag(&e->s);

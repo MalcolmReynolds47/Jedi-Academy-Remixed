@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // tr_marks.c -- polygon projection on the world polygons
 
 #include "tr_local.h"
+#include "../qcommon/jar_mp_gel_mark.h"
 
 #define MAX_VERTS_ON_POLY		64
 
@@ -273,6 +274,9 @@ int R_MarkFragments( int numPoints, const vec3_t *points, const vec3_t projectio
 	vec3_t			v1, v2;
 	int				*indexes;
 
+	const bool gel = JAR_MP_DecodeGelMark(numPoints, &maxPoints) != 0;
+	if (numPoints < 3 || maxPoints < 3 || maxFragments <= 0)
+		return 0;
 	//increment view count for double check prevention
 	tr.viewCount++;
 
@@ -425,7 +429,7 @@ int R_MarkFragments( int numPoints, const vec3_t *points, const vec3_t projectio
 			}
 			continue;
 		}
-		else if(*surfaces[i] == SF_TRIANGLES && r_marksOnTriangleMeshes->integer) {
+		else if(*surfaces[i] == SF_TRIANGLES && (gel || r_marksOnTriangleMeshes->integer)) {
 
 			srfTriangles_t *surf = (srfTriangles_t *) surfaces[i];
 

@@ -1,4 +1,5 @@
-// Native OpenJK step/slide implementation, extracted unchanged for qualification. GPL-2.0-only.
+// Native OpenJK step/slide movement shared by the game and prediction. GPL-2.0-only.
+#include "bg_jar_gel_movement.h"
 #define	MAX_CLIP_PLANES	5
 qboolean	PM_SlideMove( qboolean gravity ) {
 	int			bumpcount, numbumps;
@@ -101,6 +102,25 @@ qboolean	PM_SlideMove( qboolean gravity ) {
 #endif
 
 		time_left -= time_left * trace.fraction;
+
+		if (pm->gelAt && trace.entityNum == ENTITYNUM_WORLD) {
+			vec3_t impactVelocity;
+			VectorCopy(pm->ps->velocity, impactVelocity);
+			if (gravity)
+				impactVelocity[2] = endVelocity[2] + pm->ps->gravity * time_left;
+			if (PM_GelRebound(&trace, impactVelocity)) {
+				VectorCopy(impactVelocity, pm->ps->velocity);
+				VectorCopy(impactVelocity, endVelocity);
+				if (gravity) {
+					endVelocity[2] -= pm->ps->gravity * time_left;
+					pm->ps->velocity[2] = .5f * (impactVelocity[2] + endVelocity[2]);
+				}
+				// Continue sweeping the remaining time along the rebound, including
+				// any other wall or ceiling. The incoming direction no longer clips it.
+				numplanes = 0;
+				continue;
+			}
+		}
 
 		if (numplanes >= MAX_CLIP_PLANES) {
 			// this shouldn't really happen
@@ -214,7 +234,7 @@ qboolean	PM_SlideMove( qboolean gravity ) {
 	}
 
 	// don't change velocity if in a timer (FIXME: is this correct?)
-	if ( pm->ps->pm_time ) {
+	if ( pm->ps->pm_time && !pml.gelBounced ) {
 		VectorCopy( primal_velocity, pm->ps->velocity );
 	}
 
@@ -247,7 +267,7 @@ void PM_StepSlideMove( qboolean gravity ) {
 		gravity = qfalse;
 	}
 
-	if ( PM_SlideMove( gravity ) == 0 ) {
+	if ( PM_SlideMove( gravity ) == 0 || pml.gelBounced ) {
 		return;		// we got exactly where we wanted to go first try
 	}
 
@@ -318,6 +338,8 @@ void PM_StepSlideMove( qboolean gravity ) {
 	VectorCopy (start_v, pm->ps->velocity);
 
 	PM_SlideMove( gravity );
+	if (pml.gelBounced)
+		return;
 
 	// push down the final amount
 	VectorCopy (pm->ps->origin, down);

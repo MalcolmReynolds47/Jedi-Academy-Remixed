@@ -9,7 +9,7 @@ void CG_JAR_Stats(void){
  if(*actorCount&&!SelectionNumber(actorCount,0,owned,&actors))return;
  menuOwned=owned;menuProps=props;menuPhysics=physics;menuActors=actors;
 }
-void CG_JAR_Tool(void){int mode,equip;if(!SelectionNumber(CG_Argv(1),0,JAR_MP_PORTALGUN_MODE,&mode)||!SelectionNumber(CG_Argv(2),0,1,&equip))return;if(tool!=mode)toolEditing=0;tool=mode;if(equip){CG_RegisterWeapon(WP_TOOLGUN);cg.weaponSelect=WP_TOOLGUN;cg.weaponSelectTime=cg.time;}}
+void CG_JAR_Tool(void){int mode,equip;if(!SelectionNumber(CG_Argv(1),0,JAR_MP_GEL_MODE,&mode)||!SelectionNumber(CG_Argv(2),0,1,&equip))return;if(tool!=mode)toolEditing=0;tool=mode;if(equip){CG_RegisterWeapon(WP_TOOLGUN);cg.weaponSelect=WP_TOOLGUN;cg.weaponSelectTime=cg.time;}}
 static void SelectTool(int mode){trap->SendClientCommand(va("jar_tool %d",mode));}
 static void MenuWeapon(int weapon){for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)if(jarMPCatalog[i].tab==2&&jarMPCatalog[i].kind==4&&!strcmp(jarMPCatalog[i].name,weapon==WP_PHYSGUN?"weapon_physgun":"weapon_toolgun")){trap->SendClientCommand(va("jar_equip %u",jarMPCatalog[i].id));return;}}
 static void Widget(jarMenuPart_t part,int index,const char*text,qboolean focused){
@@ -85,6 +85,10 @@ static void DrawSandbox(void){
   Widget(JM_DETAIL,2,"Aim at a flat map surface.",qfalse);
   Widget(JM_DETAIL,3,"Enter either portal to travel.",qfalse);
   Widget(JM_DETAIL,4,"Fire again to move that color.",qfalse);
+ }else if(tool==JAR_MP_GEL_MODE){
+  Widget(JM_DETAIL,2,"Aim at a solid map surface.",qfalse);
+  Widget(JM_DETAIL,3,"Blue rebounds on impact.",qfalse);
+  Widget(JM_DETAIL,4,"Run across orange to accelerate.",qfalse);
  }else{
  Widget(JM_DETAIL,2,mode==10?"Aim at a face to mount":mode==5?"Keeps the current relative pose":mode==6?"Pivot / axis: first aimed face":"Physgun: hold left to move",qfalse);
  Widget(JM_DETAIL,3,mode==10?"Direction applies to new mounts":mode==5||mode==6?"Frozen / movers / world: anchors":"Wheel: distance / Right: freeze",qfalse);

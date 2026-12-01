@@ -42,6 +42,7 @@ static void Error(int n,const char*s,...){abort();}static void Print(const char*
 void(*Com_Error)(int,const char*,...)=Error;void(*Com_Printf)(const char*,...)=Print;
 static void Click(int x,int y){CG_JAR_Mouse(x-(int)cursorX,y-(int)cursorY);assert(CG_JAR_Key(A_MOUSE1,qtrue));}
 #include "mp_context_menu.inc"
+#include "mp_gel_draw.inc"
 #include "mp_context_panel.inc"
 #include "mp_transport_menu.inc"
 #include "mp_media_menu.inc"
@@ -153,6 +154,7 @@ static void RopeClientCases(void){
  puts("MP rope client: server-chosen bends, full mesh, unresolved and malformed suppression, and unwrapping passed.");
 }
 int main(void){
+ GelDrawCases();
  imports.SendClientCommand=imports.SendConsoleCommand=Send;imports.Key_GetCatcher=Catcher;imports.Key_SetCatcher=Catch;imports.Key_IsDown=Down;imports.Cvar_Set=Set;imports.Cvar_Register=Register;imports.Cvar_VariableStringBuffer=Cvar;imports.R_RegisterShaderNoMip=Shader;
  imports.R_RegisterFont=Font;imports.R_Font_DrawString=FontDraw;imports.FX_AddLine=Line;imports.R_RegisterShader=Shader;
  cg.snap=&snapshot;centity_t beam={0};beam.currentState.generic1=252;CG_JAR_Entity(&beam);assert(beamWidth==1.4f&&beamLifetime==1&&!strcmp(lastShader,"gfx/effects/blueLine")&&beamColor[0]==.35f);
@@ -184,7 +186,7 @@ int main(void){
   assert(tool==old);if(jarMenuTools[mode].mp<0){assert(requests==sent&&strstr(menuStatus,"being ported"));continue;}
   assert(!strcmp(request,va("jar_tool %d",jarMenuTools[mode].mp)));char value[8];snprintf(value,sizeof(value),"%d",jarMenuTools[mode].mp);args[1]=value;args[2]="1";CG_JAR_Tool();assert(tool==jarMenuTools[mode].mp&&cg.weaponSelect==WP_TOOLGUN);
  }
- assert(tool==JAR_MP_PORTALGUN_MODE);args[1]="2";args[2]="1";CG_JAR_Tool();Click(450,285);assert(!strcmp(request,"jar_setting force_more")&&thrustForce==5000);
+ assert(tool==JAR_MP_GEL_MODE);args[1]="2";args[2]="1";CG_JAR_Tool();Click(450,285);assert(!strcmp(request,"jar_setting force_more")&&thrustForce==5000);
  args[1]="1.4";args[2]="6000";CG_JAR_Settings();assert(ropeSlack==1.4f&&thrustForce==6000);
  Click(400,312);assert(!strcmp(request,"jar_setting thrust_out")&&!thrustReverse);
  args[4]="1";CG_JAR_Settings();Click(400,312);assert(!strcmp(request,"jar_setting thrust_in")&&thrustReverse);

@@ -2842,6 +2842,7 @@ void ClientThink_real( gentity_t *ent ) {
 	}
 	pmove.trace = SV_PMTrace;
 	pmove.pointcontents = trap->PointContents;
+	pmove.gelAt = JAR_MP_GelAt;
 	pmove.debugLevel = g_debugMove.integer;
 	pmove.noFootsteps = (dmflags.integer & DF_NO_FOOTSTEPS) > 0;
 

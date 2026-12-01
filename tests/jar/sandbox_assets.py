@@ -34,6 +34,11 @@ with zipfile.ZipFile(args.pack) as packed:
   monitor=portal.split('gfx/jar/portal_monitor'+suffix+'\n',1)[1].split('gfx/jar/',1)[0]
   assert 'map $jarCamera'+suffix+'\n' in monitor and 'sort opaque' in monitor
  assert 'alphaGen portal' not in portal
+ gel=packed.read('shaders/jar_gel.shader')
+ assert gel==(root/'assets/jar/shaders/gel.shader').read_bytes()
+ assert b'gfx/jar/gel_coating' in gel and b'gfx/jar/gel_drop' in gel
+ assert gel.count(b'clampmap gfx/jar/gel.png')==2
+ assert packed.read('gfx/jar/gel.png')==(root/'assets/jar/gfx/gel.png').read_bytes()
  speaker_cues=re.findall(r'"(sound/[^"\n]+)",(true|false)',(root/'code/qcommon/jar_sandbox_speaker.h').read_text())
  assert speaker_cues
  for path,loop in speaker_cues:

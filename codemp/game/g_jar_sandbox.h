@@ -56,6 +56,7 @@ void JAR_MP_ApplyMovementGravity(gentity_t *entity);
 void JAR_MP_DirectionalCrossings(gentity_t *actor, int teleportBit);
 qboolean JAR_MP_PortalGunCrossing(gentity_t *actor, const vec3_t start, const vec3_t preMoveVelocity,
     const vec3_t mins, const vec3_t maxs, int previousTeleportBit);
+int JAR_MP_GelAt(int clientNum, const vec3_t contact, const vec3_t normal);
 int JAR_MP_SpaceGravity(gentity_t *actor);
 void JAR_MP_SpaceFrame(gentity_t *actor);
 void JAR_MP_ClientReset(int client);

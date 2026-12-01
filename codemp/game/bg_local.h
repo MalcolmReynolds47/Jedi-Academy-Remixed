@@ -44,6 +44,7 @@ typedef struct
 
 	qboolean	walking;
 	qboolean	groundPlane;
+	qboolean	gelBounced;
 	trace_t		groundTrace;
 
 	float		impactSpeed;

@@ -523,6 +523,18 @@ target_link_libraries(jar_bsp_section_tests PRIVATE box3d)
 set_property(TARGET jar_bsp_section_tests PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 
 # Load both native MP renderers without initializing SDL/OpenGL or loading maps.
+foreach(renderer IN ITEMS vanilla rend2)
+    set(mark_test jar_mp_${renderer}_gel_marks_tests)
+    add_executable(${mark_test} mp_gel_marks.cpp ${MPDir}/rd-${renderer}/tr_marks.cpp
+        ${SharedDir}/qcommon/q_math.c)
+    target_include_directories(${mark_test} PRIVATE ${MPDir}/rd-${renderer} ${MPDir}
+        ${SharedDir} ${CMAKE_BINARY_DIR}/shared ${GSLIncludeDirectory} ${OpenJKLibDir})
+    target_compile_definitions(${mark_test} PRIVATE ${SharedDefines} JAR_MP FINAL_BUILD)
+    if(renderer STREQUAL rend2)
+        target_compile_definitions(${mark_test} PRIVATE JAR_TEST_REND2_MARKS)
+    endif()
+    add_test(NAME ${mark_test} COMMAND ${mark_test})
+endforeach()
 if(WIN32 AND TARGET ${MPVanillaRenderer} AND TARGET ${MPRend2})
     add_executable(jar_mp_rend2_sky_tests rend2_sky.cpp ${MPDir}/rd-rend2/tr_sky.cpp
         ${MPDir}/rd-rend2/tr_allocator.cpp ${SharedDir}/qcommon/q_math.c ${SharedDir}/qcommon/q_string.c)

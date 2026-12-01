@@ -33,6 +33,9 @@ def main():
   put('shaders/jar_wasteland_snow.shader',(Path(__file__).resolve().parent.parent/'assets/jar/shaders/wasteland_snow.shader').read_bytes())
   put('shaders/jar_logic_marker.shader',(Path(__file__).resolve().parent.parent/'assets/jar/shaders/logic_marker.shader').read_bytes())
   put('shaders/jar_portal_panel.shader',(Path(__file__).resolve().parent.parent/'assets/jar/shaders/portal_panel.shader').read_bytes())
+  media=Path(__file__).resolve().parent.parent/'assets/jar'
+  put('shaders/jar_gel.shader',(media/'shaders/gel.shader').read_bytes())
+  put('gfx/jar/gel.png',(media/'gfx/gel.png').read_bytes())
   put('shaders/jar_saber_rgb.shader',(Path(__file__).resolve().parent.parent/'assets/jar/shaders/saber_rgb.shader').read_bytes())
   put('ext_data/sabers/jar_melee.sab',(Path(__file__).resolve().parent.parent/'assets/melee-definitions/jar_melee.sab').read_bytes())
   put('jar/icons/cursor.tga',(Path(__file__).resolve().parent.parent/'assets/jar/icons/cursor.tga').read_bytes())

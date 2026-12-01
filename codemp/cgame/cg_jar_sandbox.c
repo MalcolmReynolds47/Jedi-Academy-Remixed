@@ -13,7 +13,9 @@
 #include "../../shared/qcommon/jar_rope_path_mesh.h"
 #include "../../shared/qcommon/jar_spawn_click.h"
 #include "../game/jar_mp_portalgun.h"
+#include "../game/jar_mp_gel.h"
 #define JAR_MENU_MP_PORTALGUN JAR_MP_PORTALGUN_MODE
+#define JAR_MENU_MP_GEL JAR_MP_GEL_MODE
 #include "../../shared/qcommon/jar_sandbox_menu.h"
 #include "../../shared/cgame/jar_logic_marker_sprite.h"
 #include "cg_jar_props.inc"
@@ -37,6 +39,7 @@ static void ContextClear(void);
 static qboolean ContextInputKey(int);
 static void ContextClick(void);
 static void DrawContext(void);
+static void GelReset(void);
 static void Text(float x,float y,const char*s,float scale){vec4_t color=JAR_UI_TEXT;CG_Text_Paint(x,y,scale,color,s,0,0,0,FONT_MEDIUM);}
 static char probeStatus[80]="No active probes";
 static unsigned probeEpoch;
@@ -72,7 +75,7 @@ void CG_JAR_ReflectionProbes(void){
  Q_strncpyz(probeStatus,status,sizeof(probeStatus));
 }
 void CG_JAR_Init(void){for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)cardOrder[i]=(int)i;qsort(cardOrder,JAR_MP_CATALOG_COUNT,sizeof(cardOrder[0]),CardCompare);jarCursor=trap->R_RegisterShaderNoMip("jar/icons/cursor");jarMenuFont=trap->R_RegisterFont(JAR_MENU_FONT);ContextClear();PropViewsClear();poseEditing=qfalse;selectedEntity=-1;poseFrame=poseFrames=0;menu=context=menuPinned=qfalse;page=tab=linkOutput=thrustReverse=0;tool=7;memset(pages,0,sizeof(pages));searchText[0]=menuStatus[0]=0;searchEditing=qfalse;menuStatusUntil=menuOwned=menuProps=menuPhysics=0;trap->Cvar_Set("jar_mpMenuTyping","0");ropeSlack=1.1f;thrustForce=JAR_THRUSTER_DEFAULT;rotationStep=15;toolEditing=0;menuKey=-1;trap->Cvar_Set("jar_mpMenuOpen","0");
- undoStatusUntil=0;
+ GelReset();undoStatusUntil=0;
  menuActors=0;
  trap->Cvar_Register(NULL,"jar_mpBindings","0",CVAR_ARCHIVE);
  char bindings[16];trap->Cvar_VariableStringBuffer("jar_mpBindings",bindings,sizeof(bindings));if(atoi(bindings)==0){trap->SendConsoleCommand("exec jar-mp-controls.cfg\nseta jar_mpBindings 1\n");}
@@ -83,7 +86,7 @@ static void MenuClose(void){menuPinned=qfalse;searchEditing=qfalse;toolEditing=0
 static qboolean MenuTyping(void){return searchEditing||poseEditing||contextEditing||toolEditing;}
 static void KeepEditing(void){if(MenuTyping())menuPinned=qtrue;trap->Cvar_Set("jar_mpMenuTyping",MenuTyping()?"1":"0");}
 void CG_JAR_MenuUp(void){KeepEditing();if(!menuPinned)MenuClose();}
-void CG_JAR_Shutdown(void){CG_JAR_ClearReflectionProbes();PropViewsClear();MenuClose();}
+void CG_JAR_Shutdown(void){GelReset();CG_JAR_ClearReflectionProbes();PropViewsClear();MenuClose();}
 void CG_JAR_UndoFeedback(void){
  Q_strncpyz(undoStatus,menuStatus,sizeof(undoStatus));
  undoStatusUntil=cg.time+4500;
@@ -189,10 +192,12 @@ static void TriggerOutline(centity_t*cent){
 extern void CG_CalcEntityLerpPositions(centity_t *cent);
 #include "cg_jar_searchlight.inc"
 #include "cg_jar_portal.inc"
+#include "cg_jar_gel.inc"
 
 qboolean CG_JAR_Entity(centity_t*cent){
  TriggerOutline(cent);
  const entityState_t* state=&cent->currentState;
+ if(JAR_MP_GelPatch(state))return qtrue; // Draw coatings together in paint order.
  if(JAR_MP_PortalGunEndpoint(state)){
   PortalGunDraw(state);
   return qtrue;

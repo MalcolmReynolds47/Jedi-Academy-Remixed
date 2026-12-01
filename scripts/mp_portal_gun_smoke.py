@@ -1,7 +1,7 @@
 """Fire the tool and cross the linked floor portals on a real loopback server."""
 import math
 
-from mp_network_smoke import await_state
+from mp_network_smoke import player_origin, position, send, snapshot, step
 
 
 def endpoints(frame):
@@ -17,39 +17,15 @@ def endpoints(frame):
     return result
 
 
-def player_origin(frame):
-    return tuple(map(float, frame[19].split(',')[:3]))
-
-
-def send(client, command):
-    client[1].send(client[2].packet(command))
-
-
-def snapshot(client, predicate=lambda frame: True):
-    return await_state(client[1], client[2], 'snapshot', predicate)
-
-
-def step(client, frame, command):
-    send(client, command)
-    last_command = int(frame[29])
-    return snapshot(client, lambda new: int(new[29]) > last_command)
-
-
 def shoot(client, trigger, target, expected):
     coordinates = ' '.join(map(str, target))
     frame = snapshot(client)
-    frame = step(client, frame, f'portalshot 0 {coordinates}')
+    frame = step(client, frame, f'toolshot 0 {coordinates}')
     for _ in range(48):
-        frame = step(client, frame, f'portalshot {trigger} {coordinates}')
+        frame = step(client, frame, f'toolshot {trigger} {coordinates}')
         if expected(endpoints(frame)):
             return endpoints(frame)
     raise AssertionError(('portal shot failed', trigger, target, player_origin(frame), endpoints(frame)))
-
-
-def position(client, point):
-    x, y, z = (round(value) for value in point)
-    send(client, f'setviewpos {x} {y} {z} 0')
-    return snapshot(client, lambda frame: math.dist(player_origin(frame), (x, y, z + 1)) < 8)
 
 
 def drop(client, entrance, exit_point, blocker=None):
@@ -83,7 +59,7 @@ def drop(client, entrance, exit_point, blocker=None):
 
 def check_portal_gun(clients, join_late):
     owner, observer = clients
-    send(owner, 'portaltool')
+    send(owner, 'toolmode 13')
     snapshot(owner, lambda frame: int(frame[24]) > 0 and frame[46] == '13')
     blue, orange = 70, 71
     original_target = (180, -100, 0)

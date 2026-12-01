@@ -34,6 +34,7 @@ parser.add_argument('--network-space', action='store_true', help='Verify portabl
 parser.add_argument('--network-directional', action='store_true', help='Verify forward and reverse crossings from native client movement')
 parser.add_argument('--network-searchlight', action='store_true', help='Verify searchlight occlusion, private detection, and Undo on the native wire')
 parser.add_argument('--network-portals', action='store_true', help='Verify portable camera panel state and Undo on the native wire')
+parser.add_argument('--network-gel', action='store_true', help='Fire both gel coatings and compare actual player movement on dry and coated floors')
 parser.add_argument('--network-portal-gun', action='store_true', help='Place and traverse a Toolgun portal pair using native multiplayer user commands')
 parser.add_argument('--network-angular', action='store_true', help='Verify portable angular movers on the native wire')
 parser.add_argument('--network-crowd', action='store_true', help='Join a running 96-NPC fight with simulated props and compare client snapshots for 30 simulated seconds')
@@ -57,7 +58,7 @@ args = parser.parse_args()
 section_scenarios = (args.network_section, args.network_hazard_sections, args.network_city_section,
                      args.network_sentinel_section, args.network_hoth_section, args.network_rift_section,
                      args.network_shaft_section, args.network_korriban_section, args.network_yavin_section)
-interactive_scenarios = (args.network_directional, args.network_searchlight, args.network_portals, args.network_portal_gun,
+interactive_scenarios = (args.network_directional, args.network_searchlight, args.network_portals, args.network_portal_gun, args.network_gel,
                          args.network_console_npcs, args.network_space, args.network_crowd)
 section_interaction = (args.network_sentinel_section or args.network_shaft_section or args.network_rift_section or
                        args.network_korriban_section or args.network_yavin_section or any(interactive_scenarios))
@@ -86,7 +87,7 @@ if args.default_paths and not args.wire_probe:
 run = root / 'build' / ('mp-smoke-' + time.strftime('%Y%m%d-%H%M%S-') + secrets.token_hex(3))
 mod = run / 'JediAcademyRemixedMP'
 mod.mkdir(parents=True)
-if args.network_portal_gun:
+if args.network_portal_gun or args.network_gel:
     (mod / '.jar-test-runtime').touch()
 map_name = args.map or 'mp/ffa3'
 if section_fixture:
@@ -150,9 +151,12 @@ if args.network_clients:
     # The real first-connect profile menu normally leaves players spectating.
     # The wire-only probe has no UI to dismiss it, so use native auto-join.
     settings['g_teamAutoJoin'] = '1'
-if args.network_portal_gun:
-    # Only the wire clients supply usercmds. Keep the blocker stationary while the shooter falls.
+if args.network_portal_gun or args.network_gel:
+    # Only the wire clients supply usercmds. Keep idle players stationary between controlled movement steps.
     settings['g_forceClientUpdateRate'] = '0'
+if args.network_gel:
+    # Measure native landing damage from the first dry drop.
+    settings['g_spawnInvulnerability'] = '0'
 if section_interaction:
     # These private fixtures drive stock cheat teleports to precise test
     # positions. Test mover and pickup timing independently of chat flooding.
@@ -168,6 +172,7 @@ command += ['+devmap' if args.map == 'gm_construct' or section_interaction else 
 map_response = f'\\mapname\\{map_name}'.encode('ascii')
 response = b''
 shutdown_check = None
+network_client_count = 0
 def send(text):
     sock.sendto(b'\xff\xff\xff\xff' + text.encode() + b'\n', ('127.0.0.1', port))
 
@@ -290,11 +295,11 @@ with (run / 'stdout.log').open('wb') as log:
             if args.map == 'gm_construct':
                 catalog = (root/'codemp/game/jar_mp_catalog.h').read_text()
                 physgun = int(re.search(r'\{(\d+),4,2,"weapon_physgun",', catalog)[1])
-            check_network_clients(port, wire_probe.resolve(), run, protocol, lights, music, client_game_data, section,
+            network_client_count = check_network_clients(port, wire_probe.resolve(), run, protocol, lights, music, client_game_data, section,
                                   map_name=map_name, physgun_id=physgun,
                                   section_save=(rcon, mod / 'jar/worlds') if section_interaction else None,
                                   movement_markers=args.network_movement, directional_trigger=args.network_directional,
-                                  searchlight=args.network_searchlight, portals=args.network_portals, portal_gun=args.network_portal_gun,
+                                  searchlight=args.network_searchlight, portals=args.network_portals, portal_gun=args.network_portal_gun, gel=args.network_gel,
                                   angular=args.network_angular, console_npcs=args.network_console_npcs,
                                   space_volume=args.network_space, crowd_session=args.network_crowd)
             if args.network_sentinel_section:
@@ -374,7 +379,7 @@ with (run / 'stdout.log').open('wb') as log:
         (run / 'status.txt').write_bytes(response)
         (run / 'result.json').write_text(json.dumps(dict(protocol=protocol, map=map_name,
             capacity=args.capacity, sandbox=True, bot_clients=0 if section_fixture or args.map else 2, graphical_clients=0, loopback_only=True, default_install_paths=args.default_paths, pure_server=args.network_pure, vehicle_motion=args.vehicle_motion, map_spawner_aliases=args.aliases, vehicle_variants=args.vehicle_variants,
-            world_persistence=args.world or args.vehicles or args.forces or args.autosave or args.rigid or args.attachments or args.poses or args.skeletal or args.joints or args.aliases or args.curated_catalog or args.vehicle_variants, curated_catalog=args.curated_catalog, frozen_vehicle_families=args.vehicles, native_forces=args.forces, automatic_world_persistence=args.autosave, rigid_physics=args.rigid, mounted_attachments=args.attachments, decorative_poses=args.poses, skeletal_props=args.skeletal, weld_hinge=args.joints, old_protocol_rejected=True, udp_clients=2 if args.network_clients else 0), indent=2))
+            world_persistence=args.world or args.vehicles or args.forces or args.autosave or args.rigid or args.attachments or args.poses or args.skeletal or args.joints or args.aliases or args.curated_catalog or args.vehicle_variants, curated_catalog=args.curated_catalog, frozen_vehicle_families=args.vehicles, native_forces=args.forces, automatic_world_persistence=args.autosave, rigid_physics=args.rigid, mounted_attachments=args.attachments, decorative_poses=args.poses, skeletal_props=args.skeletal, weld_hinge=args.joints, old_protocol_rejected=True, udp_clients=network_client_count), indent=2))
         if args.autosave:
             generation = latest(mod / 'jar/worlds', auto_slot)[1]['generation']
             assert 'world cleared' in rcon('jar_world_clear')

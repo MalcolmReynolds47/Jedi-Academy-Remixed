@@ -65,7 +65,8 @@ static void ToolParityCases(void){
  g_weaponDisable.integer=1<<WP_TOOLGUN;players[0].tool=7;Command(0,"jar_tool","8");assert(players[0].tool==7);
  g_weaponDisable.integer=0;Command(0,"jar_tool","8");assert(players[0].tool==8&&clients[0].ps.weapon==WP_TOOLGUN);
  Command(0,"jar_tool","13");assert(players[0].tool==JAR_MP_PORTALGUN_MODE&&clients[0].ps.weapon==WP_TOOLGUN);
- Command(0,"jar_tool","14");assert(players[0].tool==JAR_MP_PORTALGUN_MODE);
- Command(0,"jar_tool","8;quit");assert(players[0].tool==JAR_MP_PORTALGUN_MODE);
+ Command(0,"jar_tool","14");assert(players[0].tool==JAR_MP_GEL_MODE&&clients[0].ps.weapon==WP_TOOLGUN);
+ Command(0,"jar_tool","15");assert(players[0].tool==JAR_MP_GEL_MODE);
+ Command(0,"jar_tool","8;quit");assert(players[0].tool==JAR_MP_GEL_MODE);
  puts("MP tool parity: Select, bidirectional Rotate/collision refusal, Gravity, Unlink, first-copy Duplicate, aimed-independent undo and server-gated selection passed.");
 }

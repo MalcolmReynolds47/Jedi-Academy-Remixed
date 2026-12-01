@@ -1450,10 +1450,34 @@ class LocalPureArchives:
                            general_archives=[qualified(name) for name in references])
 
 
+def player_origin(frame):
+    return tuple(map(float, frame[19].split(',')[:3]))
+
+
+def send(client, command):
+    client[1].send(client[2].packet(command))
+
+
+def snapshot(client, predicate=lambda frame: True):
+    return await_state(client[1], client[2], 'snapshot', predicate)
+
+
+def step(client, frame, command):
+    send(client, command)
+    last_command = int(frame[29])
+    return snapshot(client, lambda new: int(new[29]) > last_command)
+
+
+def position(client, point):
+    x, y, z = (round(value) for value in point)
+    send(client, f'setviewpos {x} {y} {z} 0')
+    return snapshot(client, lambda frame: math.dist(player_origin(frame), (x, y, z + 1)) < 8)
+
+
 def check_network_clients(port, executable, run, protocol, light_ids=None, music_id=None, pure_game_data=None,
                           section_ids=None, *, map_name='mp/ffa3', physgun_id=None, section_save=None,
                           movement_markers=False, directional_trigger=False, searchlight=False, portals=False, angular=False,
-                          console_npcs=False, space_volume=False, crowd_session=False, portal_gun=False):
+                          console_npcs=False, space_volume=False, crowd_session=False, portal_gun=False, gel=False):
     assert Path(executable).is_file(), f'Missing native wire probe: {executable}'
     clients = []
     lights = {}
@@ -1527,6 +1551,10 @@ def check_network_clients(port, executable, run, protocol, light_ids=None, music
             extra_clients.append(client)
             return client
 
+        if gel:
+            from mp_gel_smoke import check_gel
+            result = check_gel(clients, join_late)
+            (run / 'gel.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
         if portal_gun:
             from mp_portal_gun_smoke import check_portal_gun
             result = check_portal_gun(clients, join_late)
@@ -1612,7 +1640,7 @@ def check_network_clients(port, executable, run, protocol, light_ids=None, music
     evidence = dict(loopback_only=True, pure_server=bool(local_paks), graphical_clients=0,
                     native_codecs=True, native_client_executable=False, protocol=protocol,
                     wrong_protocol_rejected=True, wrong_challenge_rejected=True,
-                    reliable_disconnect=True, clients={name: values for name, _, _, values in clients},
+                    reliable_disconnect=True, clients={name: values for name, _, _, values in connected},
                     portable_lights=lights, portable_music=music)
     if section:
         evidence['portable_section'] = section
@@ -1632,7 +1660,7 @@ def check_network_clients(port, executable, run, protocol, light_ids=None, music
             assert client_proofs['JARWireB']['section_archives'] == ['base/assets0']
         evidence['pure_proof'] = pure_evidence
     (run / 'network-client-result.json').write_text(json.dumps(evidence, indent=2) + '\n', encoding='utf-8')
-    print(f'Two UDP clients passed compressed connect, native gamestate, active snapshots and disconnect: {run}')
+    print(f'{len(connected)} UDP clients passed compressed connect, native gamestate, active snapshots and disconnect: {run}')
     if first_light:
         print('Late-joining spectator received the existing light and both clients saw it removed after Undo.')
     if music:
@@ -1641,3 +1669,4 @@ def check_network_clients(port, executable, run, protocol, light_ids=None, music
         print('Pure dedicated server rejected the invalid archive proof and accepted both independently computed proofs.')
     if section:
         print('The late joiner received all BSP resources and their replicated children. Undo retained the resource slots.')
+    return len(connected)

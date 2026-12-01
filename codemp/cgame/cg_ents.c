@@ -3506,6 +3506,7 @@ void CG_AddPacketEntities( qboolean isPortal ) {
 									// no entities should be marked as interpolating
 	}
 	CG_CollectRiftAir();
+	CG_JAR_GelFrame();
 
 	// the auto-rotating items will all have the same axis
 	cg.autoAngles[0] = 0;
