@@ -1373,7 +1373,8 @@ const char *weaponToggleNamePrints[WP_NUM_WEAPONS] = {
 	"CONCUSSION",
 	"BRYAR OLD",
 	"EMPLACED GUN",
-	"TURRET"
+	"TURRET", "PHYSGUN", "TOOLGUN",
+	"PRISM CARBINE", "BANKSHOT PISTOL", "BLOOM LAUNCHER", "ARC RELAY", "VECTOR DRIVER", "GRAVITY MORTAR"
 };
 
 static void SV_WeaponToggle_f( void ) {
@@ -1412,7 +1413,7 @@ static void SV_WeaponToggle_f( void ) {
 		val = atoi(s);
 		if( val >= 0 && val < WP_NUM_WEAPONS) {
 			bits ^= (1 << val);
-			Cvar_SetValue(cvarStr, bits);
+			Cvar_Set(cvarStr, va("%d", bits));
 			Com_Printf( "%s %s^7\n", weaponToggleNamePrints[val], (bits & (1 << val)) ? "^2Enabled" : "^1Disabled" );
 		}
 		else {

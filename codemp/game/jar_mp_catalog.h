@@ -1136,6 +1136,12 @@ static const jarMPEntry_t jarMPCatalog[] = {
  {74009023,4,3,"team_CTF_blueflag","models/flags/b_flag.md3","gfx/hud/mpi_bflag",16.0,40.0,-24.0},
  {73557060,4,2,"weapon_physgun","models/weapons2/concussion/c_rifle_w.glm","gfx/hud/i_icon_ammodisp",16.0,40.0,-24.0},
  {74417838,4,2,"weapon_toolgun","models/weapons2/blaster_pistol/blaster_pistol_w.glm","gfx/hud/i_icon_ammodisp",16.0,40.0,-24.0},
+ {79400838,4,2,"weapon_prism_carbine","models/weapons2/bowcaster/bowcaster_w.glm","gfx/hud/w_icon_bowcaster",16.0,40.0,-24.0},
+ {70880082,4,2,"weapon_bankshot_pistol","models/weapons2/briar_pistol/briar_pistol_w.glm","gfx/hud/w_icon_briar",16.0,40.0,-24.0},
+ {74473034,4,2,"weapon_bloom_launcher","models/weapons2/golan_arms/golan_arms_w.glm","gfx/hud/w_icon_flechette",16.0,40.0,-24.0},
+ {68680024,4,2,"weapon_arc_relay","models/weapons2/demp2/demp2_w.glm","gfx/hud/w_icon_demp2",16.0,40.0,-24.0},
+ {68847860,4,2,"weapon_vector_driver","models/weapons2/concussion/c_rifle_w.glm","gfx/hud/w_icon_c_rifle",16.0,40.0,-24.0},
+ {72961300,4,2,"weapon_gravity_mortar","models/weapons2/heavy_repeater/heavy_repeater_w.glm","gfx/hud/w_icon_repeater",16.0,40.0,-24.0},
  {73222696,4,3,"item_bacta","models/map_objects/mp/bacta.md3","gfx/hud/i_icon_bacta",16.0,40.0,-24.0},
  {70995619,4,3,"item_la_goggles","models/items/binoculars.md3","gfx/hud/i_icon_zoom",16.0,40.0,-24.0},
  {83620958,4,3,"item_enviro","models/map_objects/mp/shield.md3","gfx/hud/i_icon_shieldwall",16.0,40.0,-24.0},
@@ -1268,8 +1274,16 @@ static const char *JAR_MPCatalogName(const jarMPEntry_t *entry) {
   case 3013: return "Phase Warden";
   case 4001: return "Swoop";
   case 4002: return "Tauntaun";
+  case 68680024: return "Arc Relay";
+  case 68847860: return "Vector Driver";
+  case 70880082: return "Bankshot Pistol";
   case 70995619: return "Binoculars";
+  case 72961300: return "Gravity Mortar";
   case 73222696: return "Bacta Canister";
+  case 73557060: return "Physgun";
+  case 74417838: return "Toolgun";
+  case 74473034: return "Bloom Launcher";
+  case 79400838: return "Prism Carbine";
   case 83620958: return "Portable Shield";
   case 86873624: return "Jabba door camera";
   case 87701002: return "Space volume";

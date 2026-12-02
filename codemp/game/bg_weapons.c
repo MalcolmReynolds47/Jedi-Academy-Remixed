@@ -47,6 +47,7 @@ vec3_t WP_MuzzlePoint[WP_NUM_WEAPONS] =
 	{12,	6,		-6	},	// WP_CONCUSSION
 	{12,	6,		-6	},	// WP_BRYAR_OLD,
  {0,0,0},{0,0,0},{12,6,-6},{12,6,-6},
+	{12,2,-6}, {12,6,-6}, {12,6,-6}, {12,6,-6}, {12,6,-6}, {12,4.5,-6},
 };
 
 weaponData_t weaponData[WP_NUM_WEAPONS] =
@@ -375,7 +376,13 @@ weaponData_t weaponData[WP_NUM_WEAPONS] =
 		0						//	int		altMaxCharge;		// above for secondary
 	},
  {AMMO_NONE,0,0,100,2048,0,100,2048,0,0,0,0,0,0},
- {AMMO_NONE,0,0,250,2048,0,250,2048,0,0,0,0,0,0}
+ {AMMO_NONE,0,0,250,2048,0,250,2048,0,0,0,0,0,0},
+	{ AMMO_POWERCELL, 10, 3, 380, 8192, 3, 450, 8192, 0, 0, 0, 0, 0, 0 }, // Prism Carbine
+	{ AMMO_BLASTER, 10, 1, 210, 8192, 3, 520, 8192, 0, 0, 0, 0, 0, 0 }, // Bankshot Pistol
+	{ AMMO_METAL_BOLTS, 10, 4, 760, 8192, 4, 760, 8192, 0, 0, 0, 0, 0, 0 }, // Bloom Launcher
+	{ AMMO_POWERCELL, 10, 5, 680, 8192, 4, 520, 8192, 0, 0, 0, 0, 0, 0 }, // Arc Relay
+	{ AMMO_POWERCELL, 10, 3, 550, 8192, 3, 550, 8192, 0, 0, 0, 0, 0, 0 }, // Vector Driver
+	{ AMMO_METAL_BOLTS, 10, 5, 840, 8192, 5, 840, 8192, 0, 0, 0, 0, 0, 0 }, // Gravity Mortar
 };
 
 ammoData_t ammoData[AMMO_MAX] =

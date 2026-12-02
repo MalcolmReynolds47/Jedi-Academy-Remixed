@@ -15,6 +15,7 @@
 #include "../game/jar_mp_portalgun.h"
 #include "../game/jar_mp_gel.h"
 #include "../game/jar_mp_play_tools.h"
+#include "../game/jar_mp_arsenal.h"
 #define JAR_MENU_MP_PORTALGUN JAR_MP_PORTALGUN_MODE
 #define JAR_MENU_MP_GEL JAR_MP_GEL_MODE
 #include "../../shared/qcommon/jar_sandbox_menu.h"
@@ -108,7 +109,7 @@ void CG_JAR_Settings(void){
  if(SelectionNumber(CG_Argv(3),0,JAR_DISTANCE_LINKS-1,&value))linkOutput=value;
  if(SelectionNumber(CG_Argv(4),0,1,&value))thrustReverse=value;
 }
-void CG_JAR_Equip(void){int weapon;if(!SelectionNumber(CG_Argv(1),WP_STUN_BATON,WP_TOOLGUN,&weapon))return;CG_RegisterWeapon(weapon);cg.weaponSelect=weapon;cg.weaponSelectTime=cg.time;}
+void CG_JAR_Equip(void){int weapon;if(!SelectionNumber(CG_Argv(1),WP_STUN_BATON,LAST_USEABLE_WEAPON,&weapon))return;CG_RegisterWeapon(weapon);cg.weaponSelect=weapon;cg.weaponSelectTime=cg.time;}
 static void ToolButton(float x,float y,float width,const char*text){vec4_t color=JAR_UI_PANEL;CG_FillRect(x,y,width,28,color);Text(x+8,y+19,text,.45f);}
 #include "cg_jar_context.inc"
 #include "cg_jar_menu.inc"
@@ -141,6 +142,7 @@ void CG_JAR_Draw(void){
   else if(menuStatusUntil>cg.time)help=menuStatus;
   else if(cg.snap->ps.weapon==WP_PHYSGUN)help="PHYSGUN: left holds | use + mouse rotates | right freezes / releases | wheel distance";
   else if(cg.snap->ps.weapon==WP_TOOLGUN)help=va("%s | Left: %s | Right: %s",spec->name,spec->left,spec->right);
+  else help=JAR_WeaponHelp(cg.snap->ps.weapon);
   if(help&&!undoPopup)Widget(JM_STATUS,0,help,qfalse);
  }else{
   KeepEditing();

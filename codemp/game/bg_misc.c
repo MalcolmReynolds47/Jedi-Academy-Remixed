@@ -265,7 +265,8 @@ int WeaponReadyAnim[WP_NUM_WEAPONS] =
 
 	//NOT VALID (e.g. should never really be used):
 	BOTH_STAND1,//WP_EMPLACED_GUN,
-	TORSO_WEAPONREADY1, TORSO_WEAPONREADY3, TORSO_WEAPONREADY2 //WP_TURRET, Physgun, Toolgun
+	TORSO_WEAPONREADY1, TORSO_WEAPONREADY3, TORSO_WEAPONREADY2, //WP_TURRET, Physgun, Toolgun
+	TORSO_WEAPONREADY3, TORSO_WEAPONREADY2, TORSO_WEAPONREADY3, TORSO_WEAPONREADY3, TORSO_WEAPONREADY3, TORSO_WEAPONREADY3
 };
 
 int WeaponReadyLegsAnim[WP_NUM_WEAPONS] =
@@ -291,7 +292,8 @@ int WeaponReadyLegsAnim[WP_NUM_WEAPONS] =
 
 	//NOT VALID (e.g. should never really be used):
 	BOTH_STAND1,//WP_EMPLACED_GUN,
-	BOTH_STAND1, BOTH_STAND1, BOTH_STAND1 //WP_TURRET, Physgun, Toolgun
+	BOTH_STAND1, BOTH_STAND1, BOTH_STAND1, //WP_TURRET, Physgun, Toolgun
+	BOTH_STAND1, BOTH_STAND1, BOTH_STAND1, BOTH_STAND1, BOTH_STAND1, BOTH_STAND1
 };
 
 int WeaponAttackAnim[WP_NUM_WEAPONS] =
@@ -317,7 +319,8 @@ int WeaponAttackAnim[WP_NUM_WEAPONS] =
 
 	//NOT VALID (e.g. should never really be used):
 	BOTH_STAND1,//WP_EMPLACED_GUN,
-	BOTH_ATTACK1, BOTH_ATTACK3, BOTH_ATTACK2 //WP_TURRET, Physgun, Toolgun
+	BOTH_ATTACK1, BOTH_ATTACK3, BOTH_ATTACK2, //WP_TURRET, Physgun, Toolgun
+	BOTH_ATTACK3, BOTH_ATTACK2, BOTH_ATTACK3, BOTH_ATTACK3, BOTH_ATTACK3, BOTH_ATTACK3
 };
 
 void BG_FixWeaponAttackAnim(void) {
@@ -1708,6 +1711,43 @@ Only in One Flag CTF games
 /* precache */ "",
 /* sounds */ "",
 		"Toolgun"				// description
+	},
+
+	{
+		"weapon_prism_carbine", "sound/weapons/w_pkup.wav",
+		{ "models/weapons2/bowcaster/bowcaster_w.glm", 0, 0, 0 },
+		"models/weapons2/bowcaster/bowcaster.md3", "gfx/hud/w_icon_bowcaster",
+		50, IT_WEAPON, WP_PRISM_CARBINE, "", "", "Prism Carbine"
+	},
+	{
+		"weapon_bankshot_pistol", "sound/weapons/w_pkup.wav",
+		{ "models/weapons2/briar_pistol/briar_pistol_w.glm", 0, 0, 0 },
+		"models/weapons2/briar_pistol/briar_pistol.md3", "gfx/hud/w_icon_briar",
+		50, IT_WEAPON, WP_BANKSHOT_PISTOL, "", "", "Bankshot Pistol"
+	},
+	{
+		"weapon_bloom_launcher", "sound/weapons/w_pkup.wav",
+		{ "models/weapons2/golan_arms/golan_arms_w.glm", 0, 0, 0 },
+		"models/weapons2/golan_arms/golan_arms.md3", "gfx/hud/w_icon_flechette",
+		50, IT_WEAPON, WP_BLOOM_LAUNCHER, "", "", "Bloom Launcher"
+	},
+	{
+		"weapon_arc_relay", "sound/weapons/w_pkup.wav",
+		{ "models/weapons2/demp2/demp2_w.glm", 0, 0, 0 },
+		"models/weapons2/demp2/demp2.md3", "gfx/hud/w_icon_demp2",
+		50, IT_WEAPON, WP_ARC_RELAY, "", "", "Arc Relay"
+	},
+	{
+		"weapon_vector_driver", "sound/weapons/w_pkup.wav",
+		{ "models/weapons2/concussion/c_rifle_w.glm", 0, 0, 0 },
+		"models/weapons2/concussion/c_rifle.md3", "gfx/hud/w_icon_c_rifle",
+		50, IT_WEAPON, WP_VECTOR_DRIVER, "", "", "Vector Driver"
+	},
+	{
+		"weapon_gravity_mortar", "sound/weapons/w_pkup.wav",
+		{ "models/weapons2/heavy_repeater/heavy_repeater_w.glm", 0, 0, 0 },
+		"models/weapons2/heavy_repeater/heavy_repeater.md3", "gfx/hud/w_icon_repeater",
+		50, IT_WEAPON, WP_GRAVITY_MORTAR, "", "", "Gravity Mortar"
 	},
 
 	// end of list marker

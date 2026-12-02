@@ -215,7 +215,9 @@ PROTOCOL
 ==============================================================
 */
 
-#define	PROTOCOL_VERSION	1051
+// 1052 uses a 27-bit inventory mask. The connect handshake and demo suffix
+// select the matching codec before decoding player snapshots.
+#define	PROTOCOL_VERSION	1052
 
 #define	UPDATE_SERVER_NAME			"updatejk3.ravensoft.com"
 #define MASTER_SERVER_NAME			"masterjk3.ravensoft.com"

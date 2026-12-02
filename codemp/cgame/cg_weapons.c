@@ -1369,7 +1369,7 @@ void CG_DrawWeaponSelect( void ) {
 		}
 		else
 		{
-			CG_DrawProportionalString(320, y+45+yOffset, cg_weapons[ cg.weaponSelect ].item->classname, UI_CENTER|UI_SMALLFONT, textColor);
+			CG_DrawProportionalString(320, y+45+yOffset, cg.weaponSelect >= WP_PRISM_CARBINE ? cg_weapons[cg.weaponSelect].item->description : cg_weapons[cg.weaponSelect].item->classname, UI_CENTER|UI_SMALLFONT, textColor);
 		}
 	}
 

@@ -1706,6 +1706,7 @@ void CG_ZoomDown_f( void );
 void CG_ZoomUp_f( void );
 void CG_AddBufferedSound( sfxHandle_t sfx);
 
+void CG_AddLightningBeam(vec3_t start, vec3_t end);
 void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demoPlayback );
 /*
 Ghoul2 Insert Start

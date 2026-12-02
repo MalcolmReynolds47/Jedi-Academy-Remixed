@@ -521,17 +521,18 @@ void CL_PlayDemo_f( void ) {
 		return;
 	}
 
-	// make sure a local server is killed
-	// 2 means don't force disconnect of local client
-	Cvar_Set( "sv_killserver", "2" );
-
-	// open the demo file
 	arg = Cmd_Argv(1);
-
-	CL_Disconnect( qtrue );
-
 	Com_sprintf(extension, sizeof(extension), ".dm_%d", PROTOCOL_VERSION);
-	if ( !Q_stricmp( arg + strlen(arg) - strlen(extension), extension ) ) {
+	const char *suffix = COM_GetExtension(arg);
+	if (!Q_stricmpn(suffix, "dm_", 3) && Q_stricmp(suffix, extension + 1)) {
+		Com_Printf("This demo uses %s. This build plays %s demos.\n", suffix, extension + 1);
+		return;
+	}
+
+	// 2 means don't force disconnect of local client.
+	Cvar_Set("sv_killserver", "2");
+	CL_Disconnect(qtrue);
+	if (COM_CompareExtension(arg, extension)) {
 		Com_sprintf (name, sizeof(name), "demos/%s", arg);
 	} else {
 		Com_sprintf (name, sizeof(name), "demos/%s.dm_%d", arg, PROTOCOL_VERSION);

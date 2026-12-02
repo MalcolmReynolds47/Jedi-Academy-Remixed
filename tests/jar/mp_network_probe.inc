@@ -56,6 +56,8 @@ static int NetworkProbe(){
  int serverId=0;
  int snapshotTime=0;
  playerState_t latestPlayer{};
+ std::string arsenalFrame;
+ bool inspectArsenal = false;
  std::string gameDir,music,pakNames,pakSums;
  std::array<std::string,MAX_SUB_BSP> bspModels;
  std::array<std::string,MAX_SOUNDS> sounds;
@@ -114,15 +116,18 @@ static int NetworkProbe(){
    if(!serverId)return 2;
    std::cout<<"pureinfo "<<pureServer<<' '<<static_cast<uint32_t>(clc.checksumFeed)<<' '
     <<ProbeValue(pakNames)<<' '<<ProbeValue(pakSums)<<std::endl;
+  }else if(action=="arsenal"){
+   inspectArsenal = true;
+   std::cout << "arsenal " << latestPlayer.weapon << ' ' << latestPlayer.stats[STAT_WEAPONS] << ' ' << (arsenalFrame.empty()?"-":arsenalFrame) << std::endl;
   }else if(action=="blockchecksum"){
    std::string hex;request>>hex;
    if(hex.empty()||hex.size()%8||hex.size()>MAX_MSGLEN*2||hex.find_first_not_of("0123456789abcdef")!=std::string::npos)return 2;
    for(size_t i=0;i<hex.size();i+=2)output[i/2]=static_cast<byte>(std::stoi(hex.substr(i,2),nullptr,16));
    std::cout<<"blockchecksum "<<Com_BlockChecksum(output.data(),static_cast<int>(hex.size()/2))<<std::endl;
-  }else if(action=="prime"||action=="enter"||action=="aim"||action=="disconnect"||action=="spawn"||action=="undo"||action=="follow"||action=="select"||action=="activate"||action=="pure"||action=="setviewpos"||action=="equip"||action=="physgun"||action=="move"||action=="use"||action=="npcspawn"||action=="cleanup"||action=="space_height"||action=="notarget"||action=="toolmode"||action=="toolshot"){
+  }else if(action=="prime"||action=="enter"||action=="aim"||action=="disconnect"||action=="spawn"||action=="undo"||action=="follow"||action=="select"||action=="activate"||action=="pure"||action=="setviewpos"||action=="equip"||action=="physgun"||action=="move"||action=="use"||action=="npcspawn"||action=="cleanup"||action=="space_height"||action=="notarget"||action=="toolmode"||action=="toolshot"||action=="gunshot"){
    byte data[1024]{};msg_t message;MSG_Init(&message,data,sizeof data);
    MSG_WriteLong(&message,serverId);MSG_WriteLong(&message,clc.netchan.incomingSequence);MSG_WriteLong(&message,clc.serverCommandSequence);
-   if(action=="enter"||action=="aim"||action=="physgun"||action=="move"||action=="use"||action=="toolshot"){
+   if(action=="enter"||action=="aim"||action=="physgun"||action=="move"||action=="use"||action=="toolshot"||action=="gunshot"){
     if(!serverId)return 2;
     usercmd_t zero{},idle{};idle.weapon=WP_SABER;
     if(action=="aim"){
@@ -154,15 +159,17 @@ static int NetworkProbe(){
      angles[PITCH]-=lift;
      for(int a=0;a<3;++a)idle.angles[a]=ANGLE2SHORT(angles[a])-latestPlayer.delta_angles[a];
     }
-    if(action=="use"||action=="toolshot"){
+    if(action=="use"||action=="toolshot"||action=="gunshot"){
      vec3_t target,eye,direction,angles;
      int trigger=0;
-     if(action=="toolshot"&&(!(request>>trigger)||trigger<0||trigger>2))return 2;
+     int slot = latestPlayer.weapon;
+     if(action=="gunshot" && (!(request>>slot) || slot<=WP_NONE || slot>=WP_NUM_WEAPONS))return 2;
+     if(action!="use"&&(!(request>>trigger)||trigger<0||trigger>2))return 2;
      if(!snapshotTime||!(request>>target[0]>>target[1]>>target[2])||
         !std::all_of(target,target+3,[](float value){return std::isfinite(value);}))return 2;
      VectorCopy(latestPlayer.origin,eye);eye[2]+=latestPlayer.viewheight;
      VectorSubtract(target,eye,direction);vectoangles(direction,angles);
-     idle.weapon=action=="toolshot"?WP_TOOLGUN:latestPlayer.weapon;idle.serverTime=snapshotTime;
+     idle.weapon=action=="toolshot"?WP_TOOLGUN:slot;idle.serverTime=snapshotTime;
      idle.buttons=action=="use"?BUTTON_USE:trigger==1?BUTTON_ATTACK:trigger==2?BUTTON_ALT_ATTACK:0;
      for(int a=0;a<3;++a)idle.angles[a]=ANGLE2SHORT(angles[a])-latestPlayer.delta_angles[a];
     }
@@ -323,12 +330,22 @@ static int NetworkProbe(){
      std::string lights,props,sections,speakers,torches,unclassified,bobbers,brushes,furniture,lifts,pickups,scenery,dust,searchlights;
      std::string constructMirror,portablePortals,angularMovers,sandboxActors,gunEndpoints,gelPatches;
      std::vector<PropTarget> propTargets;
+     if(inspectArsenal)arsenalFrame.clear();
      for(;;){
       const int index=MSG_ReadBits(&message,GENTITYNUM_BITS);
       if(index==ENTITYNUM_NONE)break;
       if(index<=last||index>=ENTITYNUM_WORLD)return 3;
       entityState_t current{};MSG_ReadDeltaEntity(&message,&baselines[index],&current,index);++count;last=index;
       const bool active=serverId&&!(flags&SNAPFLAG_NOT_ACTIVE);
+      if(inspectArsenal && active) {
+       const char *kind = current.eType==ET_PLAYER?"player":current.eType==ET_MISSILE?"missile":
+        current.eType==ET_ITEM?"item":current.eType==ET_EVENTS+EV_DISRUPTOR_MAIN_SHOT?"beam":NULL;
+       if(kind) {
+        if(!arsenalFrame.empty())arsenalFrame+=';';
+        arsenalFrame+=std::string(kind)+','+std::to_string(index)+','+std::to_string(current.weapon)+','+std::to_string(current.pos.trType)+','+std::to_string(current.modelindex);
+        for(float coord:current.pos.trBase)arsenalFrame+=','+std::to_string(coord);
+       }
+      }
       if(sectionFixture&&active&&JAR_MP_PortalGunEndpoint(&current)){
        if(!gunEndpoints.empty())gunEndpoints+=';';
        gunEndpoints+=std::to_string(index)+','+std::to_string(current.bolt2)+','+std::to_string(current.otherEntityNum);

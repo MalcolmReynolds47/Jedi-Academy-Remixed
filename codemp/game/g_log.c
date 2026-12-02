@@ -98,6 +98,7 @@ char *weaponNameFromIndex[WP_NUM_WEAPONS] =
 {
 	"No Weapon",
 	"Stun Baton",
+	"Melee",
 	"Saber",
 	"Bryar Pistol",
 	"Blaster",
@@ -110,8 +111,11 @@ char *weaponNameFromIndex[WP_NUM_WEAPONS] =
 	"Thermal",
 	"Tripmine",
 	"Detpack",
+	"Concussion",
+	"Old Bryar",
 	"Emplaced gun",
-	"Turret"
+	"Turret", "Physgun", "Toolgun",
+	"Prism Carbine", "Bankshot Pistol", "Bloom Launcher", "Arc Relay", "Vector Driver", "Gravity Mortar"
 };
 
 extern char	*modNames[];

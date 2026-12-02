@@ -50,6 +50,12 @@ typedef enum {
 	WP_TURRET,
 	WP_PHYSGUN,
 	WP_TOOLGUN,
+	WP_PRISM_CARBINE,
+	WP_BANKSHOT_PISTOL,
+	WP_BLOOM_LAUNCHER,
+	WP_ARC_RELAY,
+	WP_VECTOR_DRIVER,
+	WP_GRAVITY_MORTAR,
 
 //	WP_GAUNTLET,
 //	WP_MACHINEGUN,			// Bryar
@@ -63,7 +69,7 @@ typedef enum {
 } weapon_t;
 
 //anything > this will be considered not player useable
-#define LAST_USEABLE_WEAPON			WP_TOOLGUN
+#define LAST_USEABLE_WEAPON			WP_GRAVITY_MORTAR
 
 typedef enum //# ammo_e
 {

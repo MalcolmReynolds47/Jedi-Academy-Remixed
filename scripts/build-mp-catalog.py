@@ -138,7 +138,12 @@ for match in re.finditer(r'\{\s*"([^"]+)"\s*,(.*?)\b(IT_WEAPON|IT_AMMO|IT_HEALTH
     icon=next((s for s in strings if s.startswith('gfx/')), 'gfx/hud/i_icon_ammodisp')
     h=2166136261
     for b in name.encode():h=((h^b)*16777619)&0xffffffff
-    rows.append(((4<<24)|(h&0xffffff),4,2 if item_type=="IT_WEAPON" else 3,name,model,icon,16.,40.,-24.))
+    key = (4 << 24) | (h & 0xffffff)
+    rows.append((key,4,2 if item_type=="IT_WEAPON" else 3,name,model,icon,16.,40.,-24.))
+    if item_type == 'IT_WEAPON':
+        description = re.match(r'\s*WP_\w+\s*,\s*"[^"]*"\s*,\s*"[^"]*"\s*,\s*"([^"@]+)"\s*}', native_items[match.end():])
+        if description:
+            legacy_labels[key] = description[1]
 # Give the matching stock MP pickups the SP catalog IDs. Keep the original
 # MP IDs loadable for existing worlds and console requests.
 holdables = {

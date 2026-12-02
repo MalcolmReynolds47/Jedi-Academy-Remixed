@@ -2438,6 +2438,14 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 
 	case EV_DISRUPTOR_MAIN_SHOT:
 		DEBUGNAME("EV_DISRUPTOR_MAIN_SHOT");
+		if (es->weapon == WP_ARC_RELAY) {
+			CG_AddLightningBeam(es->origin2, cent->lerpOrigin);
+			break;
+		}
+		if (es->weapon == WP_VECTOR_DRIVER) {
+			FX_ConcAltShot(es->origin2, cent->lerpOrigin);
+			break;
+		}
 		if (cent->currentState.eventParm != cg.snap->ps.clientNum ||
 			cg.renderingThirdPerson)
 		{ //h4q3ry

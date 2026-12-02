@@ -4453,6 +4453,9 @@ FireWeapon
 */
 int BG_EmplacedView(vec3_t baseAngles, vec3_t angles, float *newYaw, float constraint);
 
+#include "jar_mp_arsenal.h"
+#include "g_jar_arsenal.inc"
+
 void FireWeapon( gentity_t *ent, qboolean altFire ) {
 	if(ent->client && (ent->client->ps.weapon==WP_PHYSGUN || ent->client->ps.weapon==WP_TOOLGUN)){JAR_MP_Fire(ent,altFire);return;}
 	// track shots taken for accuracy tracking. melee weapons are not tracked.
@@ -4540,6 +4543,14 @@ void FireWeapon( gentity_t *ent, qboolean altFire ) {
 
 		// fire the specific weapon
 		switch( ent->s.weapon ) {
+		case WP_PRISM_CARBINE:
+		case WP_BANKSHOT_PISTOL:
+		case WP_BLOOM_LAUNCHER:
+		case WP_ARC_RELAY:
+		case WP_VECTOR_DRIVER:
+		case WP_GRAVITY_MORTAR:
+			ArsenalFire(ent, altFire);
+			break;
 		case WP_STUN_BATON:
 			WP_FireStunBaton( ent, altFire );
 			break;
@@ -4624,7 +4635,7 @@ void FireWeapon( gentity_t *ent, qboolean altFire ) {
 	if (ent->s.number < level.maxclients && !(ent->flags & FL_NOTARGET))
 	{
 		int radius = 256;
-		switch (ent->s.weapon)
+		switch (JAR_WeaponAppearance(ent->s.weapon))
 		{
 		case WP_DISRUPTOR:
 			radius = 50;

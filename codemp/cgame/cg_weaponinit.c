@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 // cg_weaponinit.c -- events and effects dealing with weapons
 #include "cg_local.h"
+#include "../game/jar_mp_arsenal.h"
 #include "fx_local.h"
 
 
@@ -95,6 +96,8 @@ void CG_RegisterWeapon( int weaponNum) {
 //	strcat( path, "_flash.md3" );
 	weaponInfo->flashModel = 0;//trap->R_RegisterModel( path );
 
+	// The item retains its own inventory slot and borrows native audio and muzzle FX.
+	weaponNum = JAR_WeaponAppearance(weaponNum);
 	if (weaponNum == WP_DISRUPTOR ||
 		weaponNum == WP_FLECHETTE ||
 		weaponNum == WP_REPEATER ||
