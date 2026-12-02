@@ -1,3 +1,8 @@
+# JA:R 1.381.0
+
+- Multiplayer world saves can restore model props resting slightly into a supporting map surface. The prop and its attachments keep their saved positions.
+- When a model prop’s enclosing box touches map geometry, spawning and pasting now check whether the posed model itself fits.
+
 # JA:R 1.380.0
 
 - Choose Native, Primary or Alternate in **C → Loadout** for a gun-using humanoid. The NPC still chooses its targets and when to shoot. Native restores its own firing choice.
