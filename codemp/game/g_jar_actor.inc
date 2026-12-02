@@ -123,6 +123,14 @@ static qboolean ActorThrowEligible(gentity_t *e){
         (!e->next_roff_time||e->next_roff_time<level.time);
 }
 
+static void ActorStartThrow(gentity_t *e){
+ if(!ActorThrowEligible(e))return;
+ actors[e->s.number].thrown=qtrue;
+ e->client->ps.fd.forceJumpZStart=0;
+ e->client->ps.commandTime=level.time-JAR_NPC_COMMAND_TIME_OFFSET;
+ e->nextthink=level.time+1;
+}
+
 qboolean JAR_MP_NPCThrowCommand(gentity_t *e,usercmd_t *cmd){
  jarActor_t *actor=&actors[e->s.number];
  if(!actor->thrown)return qfalse;
@@ -163,12 +171,7 @@ static void EndActor(int n,qboolean fling){
   if(fling&&ActorAlive(e)){
    playerState_t *ps=&e->client->ps;
    VectorCopy(objects[n].velocity,ps->velocity);
-   if(ActorThrowEligible(e)){
-    actors[n].thrown=qtrue;
-    ps->fd.forceJumpZStart=0;
-    ps->commandTime=level.time-JAR_NPC_COMMAND_TIME_OFFSET;
-    e->nextthink=level.time+1;
-   }
+   ActorStartThrow(e);
   }
   else VectorClear(e->client->ps.velocity);
   // Vehicle dynamics resume from the released linear velocity, without old

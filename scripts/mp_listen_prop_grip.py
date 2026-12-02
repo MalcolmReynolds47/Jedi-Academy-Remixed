@@ -10,12 +10,12 @@ from mp_world_smoke import checksum, legacy_header
 
 
 def write_grip_scene(worlds, catalog=24888884, position=(-550., -490., 18.),
-                     bounds=(-23.25, -25.109375, 0., 23.25, 25.109375, 66.46875), *, other_positions=()):
+                     bounds=(-23.25, -25.109375, 0., 23.25, 25.109375, 66.46875), *, other_positions=(), loose=False):
     seed = legacy_header((worlds / 'seed.0.jrw').read_bytes())
     positions = (position, *other_positions)
     struct.pack_into('<2I', seed, 12, len(positions), 0)
     for origin in positions:
-        seed += struct.pack('<6I16f', catalog, 1, 1, 0, 0, 0, 400., *origin, 0., 0., 0.,
+        seed += struct.pack('<6I16f', catalog, int(not loose), int(not loose), 0, 0, 0, 400., *origin, 0., 0., 0.,
                             *bounds, 0., 0., 0.)
     seed += struct.pack('<I', checksum(seed))
     (worlds / 'grip.0.jrw').write_bytes(seed)

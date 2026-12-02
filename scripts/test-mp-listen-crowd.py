@@ -573,6 +573,7 @@ def main():
     from mp_listen_targets import compare_targets, exercise_targets
     from mp_listen_throws import compare_throws, exercise_throws
     from mp_listen_portal_travel import compare_crossings, exercise_crossings
+    from mp_listen_play_tools import compare_play_tools, exercise_play_tools
     from mp_listen_tool_pivot import compare_tool_pivot, exercise_tool_pivot
     from mp_listen_prop_grip import compare_grip, exercise_grip
     from mp_listen_galak import compare_galak, exercise_galak
@@ -624,6 +625,9 @@ def main():
     scenarios.add_argument('--physgun-rotation', dest='scenario', action='store_const',
                            const=(partial(exercise_turn, player=Player, free_port=free_port), compare_turn),
                            help='Replay relative mouse movement during and after a connected player’s Physgun USE gesture')
+    scenarios.add_argument('--play-tools', dest='scenario', action='store_const',
+                           const=(partial(exercise_play_tools, player=Player, free_port=free_port), compare_play_tools),
+                           help='Fire Arc Sling and both Gravity Pulse modes and compare host and guest body motion')
     scenarios.add_argument('--tool-pivot', dest='scenario', action='store_const',
                            const=(partial(exercise_tool_pivot, player=Player, free_port=free_port), compare_tool_pivot),
                            help='Check off-center primary and alternate Toolgun rotation on both players')

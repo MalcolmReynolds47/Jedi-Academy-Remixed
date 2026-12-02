@@ -8,6 +8,7 @@
 #include "../../shared/qcommon/jar_sandbox_menu.h"
 #include "g_jar_sandbox.h"
 #include "jar_mp_portalgun.h"
+#include "jar_mp_play_tools.h"
 #include "jar_mp_gel.h"
 #include <limits.h>
 #include "bg_jar_physgun_input.h"
@@ -325,6 +326,7 @@ void JAR_MP_Forget(int entity){
  for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(g_entities[n].inuse&&objects[n].owner&&(objects[n].first==entity+1||objects[n].second==entity+1))G_FreeEntity(&g_entities[n]);
 }
 void JAR_MP_Disconnect(int client){
+ for(int i=0;i<MAX_CLIENTS;++i)if(players[i].firstTool==JAR_MP_ARC_SLING_MODE&&players[i].first==client)players[i].first=ENTITYNUM_NONE;
  memset(portalGunSlots[client],0,sizeof(portalGunSlots[client]));
  portalGunLastExit[client]=portalGunExitUntil[client]=0;
  for(int n=0;n<level.num_entities;++n)if(thrustCreation[n].owner==client+1)thrustCreation[n].order=0;
@@ -335,7 +337,7 @@ void JAR_MP_Disconnect(int client){
  // used by an actor who will remain in the world.
  for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].owner==client+1)retain[n]=!cleanupDisconnect.integer||CopyBusyExcept(client+1,objects[n].order,client);
  for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].owner==client+1&&g_entities[n].inuse){if(!retain[n])G_FreeEntity(&g_entities[n]);else {objects[n].owner=MAX_CLIENTS+1;spawnStatsDirty=qtrue;if(objects[n].thrustBy==client+1)objects[n].thrustBy=MAX_CLIENTS+1;}}
- memset(&players[client],0,sizeof(players[client]));players[client].tool=7;players[client].held=players[client].first=players[client].beam=players[client].selected=ENTITYNUM_NONE;
+ memset(&players[client],0,sizeof(players[client]));players[client].tool=JAR_MP_ARC_SLING_MODE;players[client].held=players[client].first=players[client].beam=players[client].selected=ENTITYNUM_NONE;
  GelRefreshPermissions();
 }
 void JAR_MP_Init(void){
@@ -357,7 +359,7 @@ void JAR_MP_Init(void){
   if(end!=value&&!*end&&isfinite(bottom)&&bottom>=MIN_WORLD_COORD&&bottom<=MAX_WORLD_COORD)mapFallBottom=bottom;
  }
  fallFloor=JAR_FallFloor(mapFallBottom);
- for(int i=0;i<MAX_CLIENTS;++i){players[i].tool=7;players[i].held=players[i].first=players[i].beam=players[i].selected=ENTITYNUM_NONE;}
+ for(int i=0;i<MAX_CLIENTS;++i){players[i].tool=JAR_MP_ARC_SLING_MODE;players[i].held=players[i].first=players[i].beam=players[i].selected=ENTITYNUM_NONE;}
  trap->Cvar_Register(&sandbox,"jar_sandbox","1",CVAR_SERVERINFO|CVAR_ARCHIVE);
  trap->Cvar_Register(&sharedEditing,"jar_sharedEditing","1",CVAR_SERVERINFO|CVAR_ARCHIVE);
  trap->Cvar_Register(&cleanupDisconnect,"jar_cleanupDisconnect","0",CVAR_ARCHIVE);
@@ -831,11 +833,14 @@ static void SettingsDefaults(jarPlayer_t*p){
 static void SettingsEcho(gentity_t*p){jarPlayer_t*c=&players[p->s.number];SettingsDefaults(c);trap->SendServerCommand(p->s.number,va("jarsettings %.9g %.9g %d %d %.9g",c->ropeSlack,c->thrustForce,c->linkOutput,c->thrustReverse,c->rotationStep));trap->SendServerCommand(p->s.number,va("jartool %d 0",c->tool));StatsEcho(p);}
 #include "g_jar_portalgun.inc"
 #include "g_jar_gel.inc"
+#include "g_jar_play_tools.inc"
 static void ToolTarget(gentity_t*p,qboolean alt,const trace_t*target){
  if(players[p->s.number].tool==JAR_MP_PORTALGUN_MODE){PortalGunPlace(p,alt,target);return;}
  if(players[p->s.number].tool==JAR_MP_GEL_MODE){GelPlace(p,alt,target);return;}
  jarPlayer_t*cl=&players[p->s.number];SettingsDefaults(cl);trace_t tr=*target;int n=tr.entityNum=SectionToolTarget(tr.entityNum);
  if(cl->tool==4||cl->tool==5||cl->tool==6||cl->tool==12){if(cl->firstTool!=cl->tool)cl->first=ENTITYNUM_NONE;cl->firstTool=cl->tool;}
+ if(cl->tool==JAR_MP_ARC_SLING_MODE){ArcSling(p,alt,&tr);return;}
+ if(cl->tool==JAR_MP_GRAVITY_PULSE_MODE){GravityPulse(p,alt,&tr);return;}
  if(cl->tool==11){ControllerActivate(p,n,alt);return;}
  if(cl->tool==12){ControllerLink(p,n,alt);return;}
  if(cl->tool==3){if(alt||!copies[p->s.number].count)CopyAssembly(p,n);else PasteAssembly(p);return;}
@@ -1141,7 +1146,7 @@ qboolean JAR_MP_Command(gentity_t*p,const char*command){
   else if(!strcmp(arg,"output_subject"))cl->linkOutput=JAR_DISTANCE_SUBJECT;
   SettingsEcho(p);
  }
- else if(!Q_stricmp(command,"jar_tool")){if(JAR_MP_ParseId(arg,&id)&&id<=JAR_MP_GEL_MODE){
+ else if(!Q_stricmp(command,"jar_tool")){if(JAR_MP_ParseId(arg,&id)&&id<=JAR_MP_GRAVITY_PULSE_MODE){
   for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)if(!strcmp(jarMPCatalog[i].name,"weapon_toolgun")){
    if(EquipWeapon(p,jarMPCatalog[i].id)){if(cl->tool!=(int)id)cl->first=ENTITYNUM_NONE;cl->tool=(int)id;trap->SendServerCommand(p->s.number,va("jartool %d 1",cl->tool));}break;
   }

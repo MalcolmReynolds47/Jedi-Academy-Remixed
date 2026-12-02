@@ -10,7 +10,7 @@ static void ToolClickTrace(trace_t* hit,const vec3_t start,const vec3_t mins,con
 static void ToolParityCases(void){
  RigidFixture();gentity_t*p=&g_entities[0],*a=CopySpawn(1,0,100);int n=a->s.number;aimed=n;
  imports.Trace=ToolClickTrace;
- assert(players[0].tool==7);Tool(p,qfalse);assert(players[0].selected==n);
+ assert(players[0].tool==JAR_MP_ARC_SLING_MODE);players[0].tool=7;Tool(p,qfalse);assert(players[0].selected==n);
  players[1].tool=7;Tool(&g_entities[1],qtrue);assert(players[1].selected==ENTITYNUM_NONE);
  gentity_t* newer=CopySpawn(1,0,400);
  vec3_t oldOrigin,contact={92,4,100};
@@ -66,7 +66,7 @@ static void ToolParityCases(void){
  g_weaponDisable.integer=0;Command(0,"jar_tool","8");assert(players[0].tool==8&&clients[0].ps.weapon==WP_TOOLGUN);
  Command(0,"jar_tool","13");assert(players[0].tool==JAR_MP_PORTALGUN_MODE&&clients[0].ps.weapon==WP_TOOLGUN);
  Command(0,"jar_tool","14");assert(players[0].tool==JAR_MP_GEL_MODE&&clients[0].ps.weapon==WP_TOOLGUN);
- Command(0,"jar_tool","15");assert(players[0].tool==JAR_MP_GEL_MODE);
+ Command(0,"jar_tool","17");assert(players[0].tool==JAR_MP_GEL_MODE);
  Command(0,"jar_tool","8;quit");assert(players[0].tool==JAR_MP_GEL_MODE);
  puts("MP tool parity: Select, bidirectional Rotate/collision refusal, Gravity, Unlink, first-copy Duplicate, aimed-independent undo and server-gated selection passed.");
 }

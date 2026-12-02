@@ -9,7 +9,15 @@ void CG_JAR_Stats(void){
  if(*actorCount&&!SelectionNumber(actorCount,0,owned,&actors))return;
  menuOwned=owned;menuProps=props;menuPhysics=physics;menuActors=actors;
 }
-void CG_JAR_Tool(void){int mode,equip;if(!SelectionNumber(CG_Argv(1),0,JAR_MP_GEL_MODE,&mode)||!SelectionNumber(CG_Argv(2),0,1,&equip))return;if(tool!=mode)toolEditing=0;tool=mode;if(equip){CG_RegisterWeapon(WP_TOOLGUN);cg.weaponSelect=WP_TOOLGUN;cg.weaponSelectTime=cg.time;}}
+void CG_JAR_Tool(void){int mode,equip;if(!SelectionNumber(CG_Argv(1),0,JAR_MP_GRAVITY_PULSE_MODE,&mode)||!SelectionNumber(CG_Argv(2),0,1,&equip))return;if(tool!=mode)toolEditing=0;tool=mode;if(equip){CG_RegisterWeapon(WP_TOOLGUN);cg.weaponSelect=WP_TOOLGUN;cg.weaponSelectTime=cg.time;}}
+// Older console binds can still request the two tools retired from the Q menu.
+static const jarMenuTool_t *CurrentToolSpec(void){
+ static const jarMenuTool_t select={"Select","select","Select aimed entity","Select aimed entity",7};
+ static const jarMenuTool_t rotate={"Rotate","rotate","Turn clockwise around hit","Turn counterclockwise around hit",8};
+ if(tool==7)return &select;
+ if(tool==8)return &rotate;
+ return &jarMenuTools[JAR_MenuToolIndex(tool)];
+}
 static void SelectTool(int mode){trap->SendClientCommand(va("jar_tool %d",mode));}
 static void MenuWeapon(int weapon){for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)if(jarMPCatalog[i].tab==2&&jarMPCatalog[i].kind==4&&!strcmp(jarMPCatalog[i].name,weapon==WP_PHYSGUN?"weapon_physgun":"weapon_toolgun")){trap->SendClientCommand(va("jar_equip %u",jarMPCatalog[i].id));return;}}
 static void Widget(jarMenuPart_t part,int index,const char*text,qboolean focused){
@@ -71,7 +79,7 @@ static void MenuClick(void){
  MenuCard(qfalse);
 }
 static void DrawSandbox(void){
- const int mode=JAR_MenuToolIndex(tool);const jarMenuTool_t*spec=&jarMenuTools[mode];const char*hover=NULL;
+ const int mode=JAR_MenuToolIndex(tool);const jarMenuTool_t*spec=CurrentToolSpec();const char*hover=NULL;
  Widget(JM_PANEL,0,NULL,qfalse);Widget(JM_TITLE,0,"SANDBOX",qfalse);Widget(JM_HOLD,0,menuPinned?"Typing unlocked / Esc to close":"Hold Q to browse / release to play",qfalse);
  for(int t=0;t<JAR_MENU_TABS;++t)Widget(JM_TAB,t,jarMenuTabs[t],tab==t);
  // Tail scrolling keeps the caret visible without rendering over the tools.
@@ -79,9 +87,17 @@ static void DrawSandbox(void){
  Widget(JM_TOOLS,0,"TOOLS",qfalse);
  Cards();for(int i=0;i<cardCount;++i){const jarMPEntry_t*entry=&jarMPCatalog[cards[i]];char label[64];JAR_MenuLabel(JAR_MPCatalogName(entry),label,sizeof(label));Widget(JM_CARD,i,label,Hit(JM_CARD,i));jarMenuRect_t r=JAR_MenuRect(JM_ICON,i);CG_DrawPic(r.x,r.y,r.w,r.h,trap->R_RegisterShaderNoMip(entry->icon));if(Hit(JM_CARD,i))hover=JAR_MPCatalogName(entry);}
  if(page>0)Widget(JM_PREVIOUS,0,"< Previous",Hit(JM_PREVIOUS,0));Widget(JM_PAGE,0,va("%d / %d (%d)",page+1,(total?total-1:0)/JAR_MENU_CARDS+1,total),qfalse);if((page+1)*JAR_MENU_CARDS<total)Widget(JM_NEXT,0,"Next >",Hit(JM_NEXT,0));
- for(int row=0;row<JAR_MENU_TOOLS+2;++row)Widget(JM_TOOL,row,row<2?(row?"Toolgun":"Physgun"):jarMenuTools[row-2].name,row==mode+2||Hit(JM_TOOL,row));
+ for(int row=0;row<JAR_MENU_TOOLS+2;++row)Widget(JM_TOOL,row,row<2?(row?"Toolgun":"Physgun"):jarMenuTools[row-2].name,(row==mode+2&&jarMenuTools[mode].mp==tool)||Hit(JM_TOOL,row));
  Widget(JM_PROPERTIES,0,spec->name,qfalse);Widget(JM_DETAIL,0,va("Left: %s",spec->left),qfalse);Widget(JM_DETAIL,1,va("Right: %s",spec->right),qfalse);
- if(tool==JAR_MP_PORTALGUN_MODE){
+ if(tool==JAR_MP_ARC_SLING_MODE){
+  Widget(JM_DETAIL,2,"Mark a loose prop or actor.",qfalse);
+  Widget(JM_DETAIL,3,"Shoot the landing surface.",qfalse);
+  Widget(JM_DETAIL,4,"Allow headroom for the arc.",qfalse);
+ }else if(tool==JAR_MP_GRAVITY_PULSE_MODE){
+  Widget(JM_DETAIL,2,"Shoot the floor near a group.",qfalse);
+  Widget(JM_DETAIL,3,"Walls shield bodies from a pulse.",qfalse);
+  Widget(JM_DETAIL,4,"Freeze a prop to pin it in place.",qfalse);
+ }else if(tool==JAR_MP_PORTALGUN_MODE){
   Widget(JM_DETAIL,2,"Aim at a flat map surface.",qfalse);
   Widget(JM_DETAIL,3,"Enter either portal to travel.",qfalse);
   Widget(JM_DETAIL,4,"Fire again to move that color.",qfalse);

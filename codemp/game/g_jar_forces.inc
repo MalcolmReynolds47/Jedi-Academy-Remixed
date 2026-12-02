@@ -69,13 +69,7 @@ static float RopeInverseMass(int n,const vec3_t point,const vec3_t pull,float ma
  }
  return DotProduct(pull,pull)/mass;
 }
-static void ForceImpulseAt(int n,const vec3_t direction,float impulse,float mass,const vec3_t point){
- if(!mass||!isfinite(impulse)||impulse==0)return;
- if(point&&PhysicsSolid(n)&&JAR_RigidActive()){
-  vec3_t push,low,high;jarMPPose_t pose;VectorScale(direction,impulse,push);
-  if(JAR_RigidForce(n,push,point)&&JAR_RigidRead(n,&pose,low,high)){VectorCopy(pose.linear,objects[n].velocity);VectorCopy(pose.angular,objects[n].angular);}return;
- }
- vec3_t velocity;ForceVelocity(n,velocity);VectorMA(velocity,impulse/mass,direction,velocity);
+static void ForceSetVelocity(int n,vec3_t velocity){
  for(int a=0;a<3;++a)if(!isfinite(velocity[a]))return;
  gentity_t*e=&g_entities[n];
  qboolean driven=e->client&&e->m_pVehicle&&VehicleOccupied(e->m_pVehicle);
@@ -90,6 +84,15 @@ static void ForceImpulseAt(int n,const vec3_t direction,float impulse,float mass
   // Only velocity and the lifted ground flag changed; position stays native.
   VectorCopy(velocity,e->s.pos.trDelta);e->s.groundEntityNum=e->client->ps.groundEntityNum;
  }else{VectorCopy(velocity,objects[n].velocity);PhysicsVelocity(n,velocity);}
+}
+static void ForceImpulseAt(int n,const vec3_t direction,float impulse,float mass,const vec3_t point){
+ if(!mass||!isfinite(impulse)||impulse==0)return;
+ if(point&&PhysicsSolid(n)&&JAR_RigidActive()){
+  vec3_t push,low,high;jarMPPose_t pose;VectorScale(direction,impulse,push);
+  if(JAR_RigidForce(n,push,point)&&JAR_RigidRead(n,&pose,low,high)){VectorCopy(pose.linear,objects[n].velocity);VectorCopy(pose.angular,objects[n].angular);}return;
+ }
+ vec3_t velocity;ForceVelocity(n,velocity);VectorMA(velocity,impulse/mass,direction,velocity);
+ ForceSetVelocity(n,velocity);
 }
 static void ThrusterFrame(int n,vec3_t point,vec3_t direction){
  jarObject_t*o=&objects[n];if(!o->thrustMounted){VectorCopy(g_entities[n].r.currentOrigin,point);AngleVectors(g_entities[n].r.currentAngles,NULL,NULL,direction);return;}

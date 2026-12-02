@@ -54,7 +54,9 @@ static int FixtureEntitiesInBox(const vec3_t low,const vec3_t high,int* list,int
  return count;
 }
 static int teleportEvents,teleportKillBoxes;
-gentity_t*G_TempEntity(vec3_t point,int event){static gentity_t temp[2];assert(event==EV_PLAYER_TELEPORT_IN||event==EV_PLAYER_TELEPORT_OUT);return &temp[(teleportEvents++)&1];}
+static gentity_t playToolEffect;
+static int playToolRings;
+gentity_t*G_TempEntity(vec3_t point,int event){static gentity_t temp[2];if(event==EV_PLAY_EFFECT_ID){++playToolRings;return &playToolEffect;}assert(event==EV_PLAYER_TELEPORT_IN||event==EV_PLAYER_TELEPORT_OUT);return &temp[(teleportEvents++)&1];}
 void G_KillBox(gentity_t*e){assert(!blocked);++teleportKillBoxes;}
 static int controllerPrints;static char weaponEcho[64];static int weaponEchoClient;
 static int undoSounds;
@@ -268,6 +270,7 @@ static int Last(int client){unsigned newest=0;int result=-1;for(int i=MAX_CLIENT
 #include "mp_capacity_sandbox.inc"
 #include "mp_controllers.inc"
 #include "mp_tool_parity.inc"
+#include "mp_play_tools.inc"
 #include "mp_controller_properties.inc"
 #include "mp_transport_targets.inc"
 #include "mp_vehicle_teleport.inc"
@@ -455,7 +458,7 @@ int main(void){
  MovementContextCases();PlayerContextCases();NPCThrowCases();
  ConstraintLoadCases();
  RopeLengthCases();
- CapacitySandboxCases();ToolParityCases();ControllerCases();StaticBrushCases();ControllerPropertyCases();ContextWorldCases();TransportTargetCases();VehicleTeleportCases();VehiclePushCases();MediaCases();ControllerSwitchCases();LightCases();MusicCases();SectionCases();LaserCases();FeedbackCases();LogicControllerCases();HoldableCatalogCases();ActionControllerCases();
+ CapacitySandboxCases();ToolParityCases();PlayToolCases();ControllerCases();StaticBrushCases();ControllerPropertyCases();ContextWorldCases();TransportTargetCases();VehicleTeleportCases();VehiclePushCases();MediaCases();ControllerSwitchCases();LightCases();MusicCases();SectionCases();LaserCases();FeedbackCases();LogicControllerCases();HoldableCatalogCases();ActionControllerCases();
  TriggerControllerCases();SpaceControllerCases();DirectionalCases();PortableMapModelCases();LocationCases();AlwaysControllerCases();VisibleControllerCases();DistanceControllerCases();WallControllerCases();SlidingDoorCases();LiftCases();VehicleLiftCases();BobbingCases();AngularMoverCases();PlayerStartCases();ReflectionCases();
  SearchlightCases();
  PortalCases();

@@ -22,8 +22,13 @@
 static const char* const jarMenuTabs[JAR_MENU_TABS]={"Props","NPCs","Weapons","Entities","Vehicles","Map Sections"};
 typedef struct {const char *name,*command,*left,*right;int mp;} jarMenuTool_t;
 static const jarMenuTool_t jarMenuTools[JAR_MENU_TOOLS]={
+#ifdef JAR_MENU_MP_PORTALGUN
+ {"Arc Sling","sling","Mark body, then aim at landing","Cancel marked body",JAR_MP_ARC_SLING_MODE},
+ {"Gravity Pulse","pulse","Blast nearby bodies away","Pull nearby bodies in",JAR_MP_GRAVITY_PULSE_MODE},
+#else
  {"Select","select","Select aimed entity","Select aimed entity",7},
  {"Rotate","rotate","Turn clockwise around hit","Turn counterclockwise around hit",8},
+#endif
  {"Freeze","freeze","Freeze entity","Release entity",0},
  {"Gravity","release","Release with gravity","Freeze entity",9},
  {"Remove","remove","Remove aimed entity","Undo last spawn or creation",1},

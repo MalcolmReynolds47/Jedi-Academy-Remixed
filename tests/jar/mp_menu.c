@@ -181,6 +181,8 @@ int main(void){
  beforeRelease=requests;CG_JAR_Key(A_MOUSE2,qfalse);assert(requests==beforeRelease);
  args[1]="5";CG_JAR_Equip();assert(cg.weaponSelect==5&&registeredWeapon==5&&cg.weaponSelectTime==cg.time);
  args[1]="999";CG_JAR_Equip();assert(cg.weaponSelect==5);args[1]="5;quit";CG_JAR_Equip();assert(cg.weaponSelect==5);
+ assert(!strcmp(jarMenuTools[0].name,"Arc Sling")&&!strcmp(jarMenuTools[1].name,"Gravity Pulse"));
+ for(int row=0;row<JAR_MENU_TOOLS;++row)assert(jarMenuTools[row].mp!=7&&jarMenuTools[row].mp!=8);
  // Every shared tool row uses server acknowledgement before changing active tool.
  for(int mode=0;mode<JAR_MENU_TOOLS;++mode){int old=tool,sent=requests;jarMenuRect_t row=JAR_MenuRect(JM_TOOL,mode+2);assert(row.y+row.h<=JAR_MenuRect(JM_UNDO,0).y);Click(280,row.y+2);
   assert(tool==old);if(jarMenuTools[mode].mp<0){assert(requests==sent&&strstr(menuStatus,"being ported"));continue;}
