@@ -518,6 +518,82 @@ static void NPCArmorWorldCases(jarWorld_t *world,jarWorld_t *decoded){
  puts("MP NPC armor persistence: spent, zero and full-width balances, native defaults, JRW31 and deferred rollback passed.");
 }
 
+static void NPCOrderWorldCases(jarWorld_t *world,jarWorld_t *decoded){
+ byte bytes[WORLD_HEADER+WORLD_ORDER_NODE+4],saved[sizeof(bytes)];
+ WorldFixture();sharedEditing.integer=1;
+ gentity_t *owner=&g_entities[0],*guest=&g_entities[1];
+ gentity_t *npc=SpawnAt(owner,3001,(float[3]){200,0,80},vec3_origin);assert(npc);CopyReady(npc);
+ assert(JAR_MP_NPCSetTeams(npc,NPCTEAM_PLAYER,NPCTEAM_ENEMY));
+ objects[npc->s.number].npcTeamOverrides=JAR_NPC_TEAM_FACTION|JAR_NPC_TEAM_TARGET;
+ // A stock order does not upgrade a current JRW31 journal.
+ assert(WorldCapture(world));int at=0,size=WorldEncode(world,bytes);
+ assert(WorldGet(bytes,&at)==WORLD_JRW31 && WorldDecode(bytes,size,decoded));
+ assert(decoded->copy.node[0].npcOrderMode==JAR_NPC_ORDER_AUTONOMOUS && !decoded->copy.node[0].npcOrderDistance);
+ const struct {int mode;float distance;} cases[]={
+  {JAR_NPC_ORDER_AUTONOMOUS,37.25f},{JAR_NPC_ORDER_WAIT,0},{JAR_NPC_ORDER_WAIT,3.402823466e+38F},{JAR_NPC_ORDER_FOLLOW,185.5f}
+ };
+ for(int i=0;i<ARRAY_LEN(cases);++i){
+  const int mode=cases[i].mode;const float distance=cases[i].distance;
+  assert(JAR_MP_SetNPCOrderState(npc,mode,distance,mode==JAR_NPC_ORDER_FOLLOW?owner:NULL));
+  assert(WorldCapture(world));at=0;size=WorldEncode(world,bytes);
+  assert(size==sizeof(bytes) && WorldGet(bytes,&at)==WORLD_JRW32 && WorldDecode(bytes,size,decoded));
+  assert(decoded->copy.node[0].npcOrderMode==mode && decoded->copy.node[0].npcOrderDistance==distance);
+  CopyAssembly(guest,npc->s.number);assert(copies[1].count==1);
+  assert(PlaceCopy(guest,&copies[1],(float[3]){800,0,80},NULL,NULL));
+  gentity_t *clone=&g_entities[players[1].selected];CopyReady(clone);
+  gentity_t *leader=NULL;float actual=-1;
+  assert(clone->inuse && JAR_MP_NPCOrder(clone,&leader,&actual)==mode && actual==distance);
+  assert(leader==(mode==JAR_NPC_ORDER_FOLLOW?guest:NULL));
+  Undo(guest,qfalse);assert(!clone->inuse && npc->inuse);
+ }
+ // Changing the live leader leaves every serialized byte identical.
+ memcpy(saved,bytes,size);assert(JAR_MP_SetNPCOrderState(npc,JAR_NPC_ORDER_FOLLOW,185.5f,guest));
+ assert(WorldCapture(world) && WorldEncode(world,bytes)==size && !memcmp(saved,bytes,size));
+ assert(objects[npc->s.number].npcOrderLeader==guest->s.number+1);
+ // Slot reuse or a newly hostile paste owner must not inherit a pending Follow claim.
+ for(int i=0;i<2;++i){
+  CopyAssembly(guest,npc->s.number);
+  assert(PlaceCopy(guest,&copies[1],(float[3]){800,0,80},NULL,NULL));
+  if(!i)++controllerClientEpoch[1];
+  else{level.gametype=GT_TEAM;guest->client->sess.sessionTeam=TEAM_RED;}
+  gentity_t *clone=&g_entities[players[1].selected],*leader=NULL;float distance=0;
+  CopyReady(clone);assert(clone->inuse && JAR_MP_NPCOrder(clone,&leader,&distance)==JAR_NPC_ORDER_FOLLOW && !leader && distance==185.5f);
+  Undo(guest,qfalse);assert(!clone->inuse);
+ }
+ level.gametype=GT_FFA;guest->client->sess.sessionTeam=TEAM_FREE;
+ // Both the mode and the IEEE distance are untrusted file input.
+ const struct {int offset;unsigned value;} invalid[]={{0,3},{0,UINT_MAX},{4,0x7f800000u},{4,0x7fc00000u},{4,0xbf800000u}};
+ decoded->generation=53;
+ for(int i=0;i<ARRAY_LEN(invalid);++i){
+  memcpy(bytes,saved,size);at=WORLD_HEADER+WORLD_ARMOR_NODE+invalid[i].offset;
+  WorldPut(bytes,&at,invalid[i].value);WorldTestHash(bytes,size);
+  assert(!WorldDecode(bytes,size,decoded) && decoded->generation==53);
+ }
+ memcpy(bytes,saved,size);at=WORLD_HEADER+WORLD_ARMOR_NODE;WorldPut(bytes,&at,0);WorldPut(bytes,&at,0);WorldTestHash(bytes,size);
+ assert(!WorldDecode(bytes,size,decoded) && decoded->generation==53);
+ memcpy(bytes,saved,size);at=WORLD_HEADER;WorldPut(bytes,&at,CopyId(1));
+ memset(bytes+WORLD_HEADER+WORLD_AMMO_NODE,0,WORLD_ARMOR_NODE-WORLD_AMMO_NODE);WorldTestHash(bytes,size);
+ assert(!WorldDecode(bytes,size,decoded) && decoded->generation==53);
+
+ assert(CopySpawn(1,0,900) && WorldSave("npc-orders") && WorldClear() && WorldLoad("npc-orders"));
+ int checked=0;
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].copyNPCOrderMode){
+  gentity_t *pending=&g_entities[n];assert(objects[n].owner==MAX_CLIENTS+1);
+  pending->client->NPC_class=CLASS_RANCOR;CopyReady(pending);++checked;break;
+ }
+ assert(checked==1 && !CopyCount(MAX_CLIENTS) && worldAutoBlocked && WorldLoad("npc-orders"));
+ checked=0;
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].copyNPCOrderMode){
+  gentity_t *restored=&g_entities[n],*leader=NULL;float distance=0;
+  CopyReady(restored);
+  assert(restored->inuse && JAR_MP_NPCOrder(restored,&leader,&distance)==JAR_NPC_ORDER_FOLLOW && !leader && distance==185.5f);
+  assert(JAR_MP_SetNPCOrderState(restored,JAR_NPC_ORDER_FOLLOW,distance,owner));
+  assert(JAR_MP_NPCOrder(restored,&leader,&distance)==JAR_NPC_ORDER_FOLLOW && leader==owner);++checked;
+ }
+ assert(checked==1 && CopyCount(MAX_CLIENTS)==2 && WorldClear());
+ puts("MP NPC order persistence: legacy autonomy, Wait, Follow claims, slot reuse, unassigned world restore and JRW32 validation passed.");
+}
+
 static void NPCLoadoutWorldCases(void){
  static jarWorld_t world,decoded;
  byte bytes[WORLD_HEADER+2*WORLD_LOADOUT_NODE+WORLD_GALAK_BYTES+WORLD_ACTOR_MOVEMENT_BYTES+4];
@@ -602,5 +678,6 @@ static void NPCLoadoutWorldCases(void){
  NPCAmmoWorldCases(&world,&decoded);
  NPCTeamWorldCases(&world,&decoded);
  NPCArmorWorldCases(&world,&decoded);
+ NPCOrderWorldCases(&world,&decoded);
  puts("MP NPC loadouts: native defaults, duplication, journal integrity, server weapon rules and deferred rollback passed.");
 }

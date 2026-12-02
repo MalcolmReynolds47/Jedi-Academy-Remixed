@@ -10,11 +10,11 @@ typedef struct {
 enum {
  WORLD_HEADER=84, WORLD_NODE=284, WORLD_ROPE=172, WORLD_JRW18=0x4957524a, WORLD_JRW19=0x4a57524a,
  WORLD_JRW20=0x4b57524a, WORLD_JRW21=0x4c57524a, WORLD_JRW22=0x4d57524a, WORLD_JRW23=0x4e57524a,
- WORLD_JRW24=0x4f57524a, WORLD_JRW25=0x5057524a, WORLD_JRW26=0x5157524a, WORLD_JRW27=0x5257524a, WORLD_JRW28=0x5357524a, WORLD_JRW29=0x5457524a, WORLD_JRW30=0x5557524a, WORLD_JRW31=0x5657524a,
+ WORLD_JRW24=0x4f57524a, WORLD_JRW25=0x5057524a, WORLD_JRW26=0x5157524a, WORLD_JRW27=0x5257524a, WORLD_JRW28=0x5357524a, WORLD_JRW29=0x5457524a, WORLD_JRW30=0x5557524a, WORLD_JRW31=0x5657524a, WORLD_JRW32=0x5757524a,
  WORLD_LOADOUT_NODE=WORLD_NODE+4, WORLD_FIRE_MODE_NODE=WORLD_LOADOUT_NODE+4,
- WORLD_AMMO_NODE=WORLD_FIRE_MODE_NODE+8+4*(AMMO_ROCKETS-AMMO_BLASTER+1), WORLD_TEAM_NODE=WORLD_AMMO_NODE+12, WORLD_ARMOR_NODE=WORLD_TEAM_NODE+4, WORLD_GALAK_BYTES=6,
+ WORLD_AMMO_NODE=WORLD_FIRE_MODE_NODE+8+4*(AMMO_ROCKETS-AMMO_BLASTER+1), WORLD_TEAM_NODE=WORLD_AMMO_NODE+12, WORLD_ARMOR_NODE=WORLD_TEAM_NODE+4, WORLD_ORDER_NODE=WORLD_ARMOR_NODE+8, WORLD_GALAK_BYTES=6,
  WORLD_ACTOR_MOVEMENT_V24_BYTES=5, WORLD_ACTOR_MOVEMENT_BYTES=6,
- WORLD_BYTES=WORLD_HEADER+MAX_GENTITIES*(WORLD_ARMOR_NODE+JAR_MP_CITY_DAMAGE_BYTES+WORLD_GALAK_BYTES)+JAR_MP_ATTACHMENT_LIMIT*WORLD_ROPE+
+ WORLD_BYTES=WORLD_HEADER+MAX_GENTITIES*(WORLD_ORDER_NODE+JAR_MP_CITY_DAMAGE_BYTES+WORLD_GALAK_BYTES)+JAR_MP_ATTACHMENT_LIMIT*WORLD_ROPE+
              sizeof(jarSectionStates_t)+MAX_GENTITIES*WORLD_ACTOR_MOVEMENT_BYTES+4
 };
 typedef struct {int parked,transient;} jarAutoCapture_t;
@@ -78,8 +78,9 @@ static int WorldEncode(const jarWorld_t*w,byte*data){
  unsigned magic=WORLD_JRW18;
  for(int i=0;i<w->copy.count;++i){
   const jarCopyNode_t*n=&w->copy.node[i];const unsigned id=n->id;
-  if(n->npcArmor){magic=WORLD_JRW31;break;}
-  if(n->npcTeamOverrides)magic=WORLD_JRW30;
+  if(n->npcOrderMode || n->npcOrderDistance){magic=WORLD_JRW32;break;}
+  if(n->npcArmor)magic=WORLD_JRW31;
+  else if(n->npcTeamOverrides && magic<WORLD_JRW30)magic=WORLD_JRW30;
   else if((n->npcManualAmmo||n->npcAmmoPools)&&magic<WORLD_JRW29)magic=WORLD_JRW29;
   else if(n->npcFireMode!=JAR_NPC_FIRE_NATIVE && magic<WORLD_JRW28)magic=WORLD_JRW28;
   else if(n->npcLoadout&&magic<WORLD_JRW27)magic=WORLD_JRW27;
@@ -107,6 +108,7 @@ static int WorldEncode(const jarWorld_t*w,byte*data){
    WorldPut(data,&at,n->npcTeamOverrides);WorldPut(data,&at,n->npcTeam);WorldPut(data,&at,n->npcTarget);
   }
   if(magic>=WORLD_JRW31)WorldPut(data,&at,n->npcArmor);
+  if(magic>=WORLD_JRW32){WorldPut(data,&at,n->npcOrderMode);WorldPutFloat(data,&at,n->npcOrderDistance);}
  }
  for(int i=0;i<w->copy.ropes;++i){const jarCopyRope_t*r=&w->copy.rope[i];WorldPut(data,&at,(unsigned)r->first);WorldPut(data,&at,(unsigned)r->second);for(int a=0;a<3;++a)WorldPutFloat(data,&at,r->a[a]);for(int a=0;a<3;++a)WorldPutFloat(data,&at,r->b[a]);WorldPutFloat(data,&at,r->length);WorldPut(data,&at,r->kind);for(int a=0;a<4;++a)WorldPutFloat(data,&at,r->ra[a]);for(int a=0;a<4;++a)WorldPutFloat(data,&at,r->rb[a]);WorldPut(data,&at,(unsigned)r->path.count);for(int p=0;p<JAR_ROPE_PATH_BENDS;++p)for(int a=0;a<3;++a)WorldPutFloat(data,&at,r->path.bend[p][a]);}
  // Section state follows the base records in catalog-node order.
@@ -137,9 +139,9 @@ static int WorldEncode(const jarWorld_t*w,byte*data){
 static qboolean WorldDecode(const byte*data,int size,jarWorld_t*out){
  static jarWorld_t w;if(size<WORLD_HEADER+4||size>WORLD_BYTES)return qfalse;int at=0;unsigned magic=WorldGet(data,&at);
  const unsigned revision=magic>>24;
- if((magic&0xffffffu)!=0x57524au||!((revision>='1'&&revision<='9')||(revision>='A'&&revision<='V')))return qfalse;
+ if((magic&0xffffffu)!=0x57524au||!((revision>='1'&&revision<='9')||(revision>='A'&&revision<='W')))return qfalse;
  const int index=revision<='9'?revision-'1':9+revision-'A';
- static const int nodeSizes[]={88,100,132,136,136,156,180,260,264,268,268,272,272,276,276,280,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_LOADOUT_NODE,WORLD_FIRE_MODE_NODE,WORLD_AMMO_NODE,WORLD_TEAM_NODE,WORLD_ARMOR_NODE};
+ static const int nodeSizes[]={88,100,132,136,136,156,180,260,264,268,268,272,272,276,276,280,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_LOADOUT_NODE,WORLD_FIRE_MODE_NODE,WORLD_AMMO_NODE,WORLD_TEAM_NODE,WORLD_ARMOR_NODE,WORLD_ORDER_NODE};
  const int nodeSize=nodeSizes[index];
  const int linkSize=magic>=WORLD_JRW18?WORLD_ROPE:magic>=0x3557524au?72:36;
  memset(&w,0,sizeof(w));w.generation=WorldGet(data,&at);w.checksum=WorldGet(data,&at);unsigned count=WorldGet(data,&at),ropes=WorldGet(data,&at);
@@ -165,7 +167,7 @@ static qboolean WorldDecode(const byte*data,int size,jarWorld_t*out){
  }else if(size!=baseSize)return qfalse;
  const int payloadEnd=size-4;
  int hashOffset=payloadEnd;unsigned expected=WorldHash(data,payloadEnd);if(expected!=WorldGet(data,&hashOffset))return qfalse;w.copy.count=count;w.copy.ropes=ropes;memcpy(w.map,data+at,MAX_QPATH);at+=MAX_QPATH;
- qboolean hasLoadout=qfalse,hasFireMode=qfalse,hasAmmo=qfalse,hasTeams=qfalse,hasArmor=qfalse;
+ qboolean hasLoadout=qfalse,hasFireMode=qfalse,hasAmmo=qfalse,hasTeams=qfalse,hasArmor=qfalse,hasOrders=qfalse;
  for(int i=0;i<w.copy.count;++i){jarCopyNode_t*n=&w.copy.node[i];n->id=WorldGet(data,&at);n->frozen=(int)WorldGet(data,&at);n->thruster=(int)WorldGet(data,&at);n->noGravity=(int)WorldGet(data,&at);n->health=(int)WorldGet(data,&at);n->count=(int)WorldGet(data,&at);n->mass=WorldFloat(data,&at);
   for(int a=0;a<3;++a)n->offset[a]=WorldFloat(data,&at);for(int a=0;a<3;++a)n->angles[a]=WorldFloat(data,&at);for(int a=0;a<3;++a)n->mins[a]=WorldFloat(data,&at);for(int a=0;a<3;++a)n->maxs[a]=WorldFloat(data,&at);for(int a=0;a<3;++a)w.velocity[i][a]=WorldFloat(data,&at);if(nodeSize>=100)for(int a=0;a<3;++a)w.angular[i][a]=WorldFloat(data,&at);
    n->thrustForce=3000;VectorSet(n->thrustAxis,0,0,1);if(nodeSize>=132){n->thrustMounted=(int)WorldGet(data,&at);n->thrustForce=WorldFloat(data,&at);for(int a=0;a<3;++a)n->thrustAnchor[a]=WorldFloat(data,&at);for(int a=0;a<3;++a)n->thrustAxis[a]=WorldFloat(data,&at);}if(nodeSize>=136)n->poseFrame=(int)WorldGet(data,&at);
@@ -202,6 +204,11 @@ static qboolean WorldDecode(const byte*data,int size,jarWorld_t*out){
     if(n->npcTeamOverrides)hasTeams=qtrue;
    }
    if(nodeSize>=WORLD_ARMOR_NODE){n->npcArmor=WorldGet(data,&at);if(n->npcArmor)hasArmor=qtrue;}
+   if(nodeSize>=WORLD_ORDER_NODE){
+    const unsigned mode=WorldGet(data,&at);if(mode>JAR_NPC_ORDER_FOLLOW)return qfalse;
+    n->npcOrderMode=(int)mode;n->npcOrderDistance=WorldFloat(data,&at);
+    if(n->npcOrderMode || n->npcOrderDistance)hasOrders=qtrue;
+   }
    if(n->id!=JAR_MP_DISTANCE_ID){n->controller.count=n->controllerCount;n->controller.initial=n->controllerInitial;}
    n->controller.inactive=n->controllerInactive;
  }
@@ -250,6 +257,7 @@ static qboolean WorldDecode(const byte*data,int size,jarWorld_t*out){
  if(magic==WORLD_JRW29&&!hasAmmo)return qfalse;
  if(magic==WORLD_JRW30&&!hasTeams)return qfalse;
  if(magic==WORLD_JRW31&&!hasArmor)return qfalse;
+ if(magic==WORLD_JRW32&&!hasOrders)return qfalse;
  if(magic>=WORLD_JRW24){
   const int stride=magic>=WORLD_JRW25?WORLD_ACTOR_MOVEMENT_BYTES:WORLD_ACTOR_MOVEMENT_V24_BYTES;
   const int remaining=payloadEnd-at;

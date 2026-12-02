@@ -14,6 +14,8 @@ typedef struct {
  unsigned npcTeamOverrides;
  // A zero word leaves native spawning in charge. A present balance is stored plus one.
  unsigned npcArmor;
+ int npcOrderMode;
+ float npcOrderDistance;
  int npcTeam,npcTarget;
  int npcFireMode,npcManualAmmo;
  unsigned npcAmmoPools;
@@ -129,6 +131,9 @@ static qboolean CopyControllersValid(const jarCopy_t*c){
   if(kind==JAR_DOOR_CAMERA_CONTROLLER&&(n->poseFrame||n->mass!=JAR_MP_DOOR_CAMERA_MASS))return qfalse;
   if(kind==JAR_WELDER_CONTROLLER&&(n->poseFrame))return qfalse;
   if(kind==JAR_CRYSTAL_CRATE_CONTROLLER&&(n->poseFrame||n->controllerRemaining||n->stationUseRemaining||n->output[1]))return qfalse;
+  if(n->npcOrderMode<JAR_NPC_ORDER_AUTONOMOUS || n->npcOrderMode>JAR_NPC_ORDER_FOLLOW ||
+     !isfinite(n->npcOrderDistance) || n->npcOrderDistance<0.0f ||
+     ((n->npcOrderMode||n->npcOrderDistance) && entry->kind!=2))return qfalse;
   if(n->npcArmor && (entry->kind!=2 || n->id==JAR_GALAK_NPC_ID || n->npcArmor>(unsigned)INT_MAX+1u))return qfalse;
   if(!CopyNPCTeamsValid(n,entry->kind)||!CopyNPCAmmoValid(n,entry->kind)||!GalakShieldValid(n))return qfalse;
   if(!SectionCityDamageValid(n->id,n->cityDamage))return qfalse;
@@ -217,6 +222,8 @@ static void CopyControllerCapture(jarCopyNode_t*n,gentity_t*e){
    n->npcArmor=(unsigned)(balance>0?balance:0)+1u;
   }
   const jarObject_t *object=&objects[e->s.number];
+  n->npcOrderMode=object->npcOrderMode;
+  n->npcOrderDistance=object->npcOrderDistance;
   n->npcTeamOverrides=object->npcTeamOverrides;
   if(n->npcTeamOverrides&JAR_NPC_TEAM_FACTION)n->npcTeam=e->client->playerTeam;
   if(n->npcTeamOverrides&JAR_NPC_TEAM_TARGET)n->npcTarget=e->client->enemyTeam;
@@ -463,6 +470,16 @@ void JAR_MP_CopyNPCReady(gentity_t*e){
  for(int pool=AMMO_BLASTER;pool<=AMMO_ROCKETS;++pool)
   if(ammoMask&(1u<<pool))e->client->ps.ammo[pool]=o->copyNPCAmmo[pool-AMMO_BLASTER];
  if(o->npcTeamOverrides && !factionFirst && !CopyRestoreNPCTeams(e,o)){G_FreeEntity(e);return;}
+ if(o->copyNPCOrderMode || o->copyNPCOrderDistance){
+  gentity_t *leader=NULL;
+  // Only a player paste may claim a follower. World records contain no owner or connection reference.
+  if(o->copyNPCOrderMode==JAR_NPC_ORDER_FOLLOW && o->owner<=MAX_CLIENTS &&
+     o->copyNPCOrderEpoch==controllerClientEpoch[o->owner-1]){
+   gentity_t *placer=&g_entities[o->owner-1];
+   if(NPCOrderAlly(e,placer))leader=placer;
+  }
+  if(!JAR_MP_SetNPCOrderState(e,o->copyNPCOrderMode,o->copyNPCOrderDistance,leader)){G_FreeEntity(e);return;}
+ }
  if(o->copyNPCArmor)e->client->ps.stats[STAT_ARMOR]=(int)(o->copyNPCArmor-1u);
  VectorCopy(lo,e->r.mins);VectorCopy(hi,e->r.maxs);
  Move(e,o->copyOrigin);VectorCopy(o->copyAngles,e->r.currentAngles);VectorCopy(o->copyAngles,e->s.angles);VectorCopy(o->copyAngles,e->s.apos.trBase);SetClientViewAngle(e,o->copyAngles);
@@ -572,6 +589,8 @@ static qboolean PlaceCopyState(gentity_t*p,const jarCopy_t*copy,const vec3_t anc
   }
   if(e->client){
    o->copyNPCArmor=node->npcArmor;
+   o->copyNPCOrderMode=node->npcOrderMode;o->copyNPCOrderDistance=node->npcOrderDistance;
+   if(p && node->npcOrderMode==JAR_NPC_ORDER_FOLLOW)o->copyNPCOrderEpoch=controllerClientEpoch[p->s.number];
    o->npcTeamOverrides=node->npcTeamOverrides;o->copyNPCTeam=node->npcTeam;o->copyNPCTarget=node->npcTarget;
    o->npcManualAmmo=node->npcManualAmmo;o->npcAmmoPools=node->npcAmmoPools;
    memcpy(o->copyNPCAmmo,node->npcAmmo,sizeof(o->copyNPCAmmo));
