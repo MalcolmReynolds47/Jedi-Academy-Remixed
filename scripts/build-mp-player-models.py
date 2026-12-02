@@ -210,6 +210,8 @@ def main():
                 output[dst+'model_default.skin'] = b'// Original model shaders\n'
             manifest[alias] = dict(source=prefix+'model.glm', source_sha256=sha256(source).hexdigest(),
                                    model_sha256=sha256(model).hexdigest(), bounds=dimensions)
+    npc = 'ext_data/npcs/jar_phase_warden.npc'
+    output[npc] = (Path(__file__).resolve().parents[1] / 'assets/mp' / npc).read_bytes()
     output['jar/player-models.json'] = (json.dumps(dict(adapted=manifest, unavailable=unavailable), indent=2)+'\n').encode()
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(args.output, 'w', ZIP_DEFLATED) as archive:

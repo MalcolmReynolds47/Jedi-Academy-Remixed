@@ -1022,6 +1022,7 @@ static const jarMPEntry_t jarMPCatalog[] = {
  {3012,2,1,"human_merc","models/players/human_merc/model.glm","models/players/human_merc/icon_default",16.0,64.0,-24.0},
  {4001,3,4,"swoop","models/players/swoop/model.glm","jar/icons/swoop",64.0,96.0,-24.0},
  {4002,3,4,"tauntaun","models/players/tauntaun/model.glm","jar/icons/tauntaun",64.0,96.0,-24.0},
+ {3013,2,1,"jar_phase_warden","models/players/shadowtrooper/model.glm","models/players/shadowtrooper/icon_default",16.0,64.0,-24.0},
  {84062454,2,3,"cultistcommando","models/players/cultist/model.glm","models/players/cultist/icon_default",16.0,64.0,-24.0},
  {84259994,2,3,"lannik_racto","models/players/human_merc/model.glm","jar/icons/r2",16.0,64.0,-24.0},
  {84447966,2,3,"rodian","models/players/rodian/model.glm","gfx/hud/i_icon_ammodisp",16.0,64.0,-24.0},
@@ -1264,6 +1265,7 @@ static const char *JAR_MPCatalogName(const jarMPEntry_t *entry) {
   case 3010: return "Protocol droid";
   case 3011: return "Jedi ally";
   case 3012: return "Mercenary";
+  case 3013: return "Phase Warden";
   case 4001: return "Swoop";
   case 4002: return "Tauntaun";
   case 70995619: return "Binoculars";

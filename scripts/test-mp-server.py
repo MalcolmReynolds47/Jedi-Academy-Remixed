@@ -38,6 +38,7 @@ parser.add_argument('--network-gel', action='store_true', help='Fire both gel co
 parser.add_argument('--network-portal-gun', action='store_true', help='Place and traverse a Toolgun portal pair using native multiplayer user commands')
 parser.add_argument('--network-angular', action='store_true', help='Verify portable angular movers on the native wire')
 parser.add_argument('--network-crowd', action='store_true', help='Join a running 96-NPC fight with simulated props and compare client snapshots for 30 simulated seconds')
+parser.add_argument('--network-phase-warden', action='store_true', help='Verify gaze locking, pursuit, melee and save/restore with two players')
 parser.add_argument('--network-console-npcs', action='store_true', help='Verify native console NPC admission, overlap, Undo and cleanup')
 parser.add_argument('--wire-probe', type=Path, help='Path to jar_mp_transport_tests.exe for --network-clients')
 parser.add_argument('--vehicle-motion', action='store_true', help='Qualify JRW6 native vehicle momentum save/restore')
@@ -59,7 +60,7 @@ section_scenarios = (args.network_section, args.network_hazard_sections, args.ne
                      args.network_sentinel_section, args.network_hoth_section, args.network_rift_section,
                      args.network_shaft_section, args.network_korriban_section, args.network_yavin_section)
 interactive_scenarios = (args.network_directional, args.network_searchlight, args.network_portals, args.network_portal_gun, args.network_gel,
-                         args.network_console_npcs, args.network_space, args.network_crowd)
+                         args.network_console_npcs, args.network_space, args.network_crowd, args.network_phase_warden)
 section_interaction = (args.network_sentinel_section or args.network_shaft_section or args.network_rift_section or
                        args.network_korriban_section or args.network_yavin_section or any(interactive_scenarios))
 fixture_count = sum(section_scenarios) + sum(interactive_scenarios) + args.network_angular
@@ -87,7 +88,7 @@ if args.default_paths and not args.wire_probe:
 run = root / 'build' / ('mp-smoke-' + time.strftime('%Y%m%d-%H%M%S-') + secrets.token_hex(3))
 mod = run / 'JediAcademyRemixedMP'
 mod.mkdir(parents=True)
-if args.network_portal_gun or args.network_gel:
+if args.network_portal_gun or args.network_gel or args.network_phase_warden:
     (mod / '.jar-test-runtime').touch()
 map_name = args.map or 'mp/ffa3'
 if section_fixture:
@@ -133,6 +134,16 @@ else:
 if build == (root/'build/jar/Release').resolve():
     for pack in ('jar-legacy-npcs.pk3','jar-mp-legacy-droids.pk3','jar-yt1300.pk3'):
         shutil.copy2(root/'build'/pack,mod/pack)
+if args.network_phase_warden and not args.network_pure:
+    pack = build / 'jar-mp-player-models.pk3'
+    if pack.is_file():
+        shutil.copy2(pack, mod / pack.name)
+    else:
+        # Native source builds run before the release's player model pack is assembled.
+        from zipfile import ZipFile
+        asset = 'ext_data/npcs/jar_phase_warden.npc'
+        with ZipFile(mod / 'jar-warden-fixture.pk3', 'w') as archive:
+            archive.write(root / 'assets/mp' / asset, asset)
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 sock.bind(('127.0.0.1', 0))
 sock.settimeout(.35)
@@ -151,7 +162,7 @@ if args.network_clients:
     # The real first-connect profile menu normally leaves players spectating.
     # The wire-only probe has no UI to dismiss it, so use native auto-join.
     settings['g_teamAutoJoin'] = '1'
-if args.network_portal_gun or args.network_gel:
+if args.network_portal_gun or args.network_gel or args.network_phase_warden:
     # Only the wire clients supply usercmds. Keep idle players stationary between controlled movement steps.
     settings['g_forceClientUpdateRate'] = '0'
 if args.network_gel:
@@ -301,7 +312,7 @@ with (run / 'stdout.log').open('wb') as log:
                                   movement_markers=args.network_movement, directional_trigger=args.network_directional,
                                   searchlight=args.network_searchlight, portals=args.network_portals, portal_gun=args.network_portal_gun, gel=args.network_gel,
                                   angular=args.network_angular, console_npcs=args.network_console_npcs,
-                                  space_volume=args.network_space, crowd_session=args.network_crowd)
+                                  space_volume=args.network_space, crowd_session=args.network_crowd, phase_warden=args.network_phase_warden)
             if args.network_sentinel_section:
                 from mp_world_smoke import check_sentinel_journal
                 check_sentinel_journal(run, mod, rcon)

@@ -234,6 +234,7 @@ typedef struct
 	int			consecutiveBlockedMoves;
 	int			sandboxFollowSide;
 	int			sandboxFollowSideUntil;
+	int			phaseLockUntil;
 	int			blockedDebounceTime;
 	int			shoveCount;
 	vec3_t		blockedDest;

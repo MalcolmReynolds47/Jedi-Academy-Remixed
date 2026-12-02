@@ -1,0 +1,15 @@
+// A hunter immobilized by direct observation.
+jar_phase_warden
+{
+    playerModel     shadowtrooper
+    customSkin      default
+    class           CLASS_STORMTROOPER
+    playerTeam      TEAM_ENEMY
+    enemyTeam       TEAM_PLAYER
+    weapon          WP_MELEE
+    health          180
+    runSpeed        280
+    walkSpeed       90
+    yawSpeed        140
+    reactions       4
+}

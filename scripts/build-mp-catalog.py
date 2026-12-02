@@ -82,6 +82,9 @@ for ident, name, model, radius, height, vehicle in legacy:
     rows.append((*actor[:5], icon, *actor[6:]))
     legacy_labels[key] = label
 assert set(legacy_labels) == {*range(3001, 3013), 4001, 4002}, 'Legacy actor metadata changed'
+rows.append((3013, 2, 1, 'jar_phase_warden', 'models/players/shadowtrooper/model.glm',
+             'models/players/shadowtrooper/icon_default', 16., 64., -24.))
+legacy_labels[3013] = 'Phase Warden'
 legacy_labels[87961440] = 'Small cargo crate'
 legacy_labels[96929416] = 'Gun rack'
 legacy_labels[98056028] = 'Ammo rack'

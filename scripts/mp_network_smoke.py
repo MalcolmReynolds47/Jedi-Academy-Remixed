@@ -1477,7 +1477,7 @@ def position(client, point):
 def check_network_clients(port, executable, run, protocol, light_ids=None, music_id=None, pure_game_data=None,
                           section_ids=None, *, map_name='mp/ffa3', physgun_id=None, section_save=None,
                           movement_markers=False, directional_trigger=False, searchlight=False, portals=False, angular=False,
-                          console_npcs=False, space_volume=False, crowd_session=False, portal_gun=False, gel=False):
+                          console_npcs=False, space_volume=False, crowd_session=False, portal_gun=False, gel=False, phase_warden=False):
     assert Path(executable).is_file(), f'Missing native wire probe: {executable}'
     clients = []
     lights = {}
@@ -1577,6 +1577,10 @@ def check_network_clients(port, executable, run, protocol, light_ids=None, music
         if angular:
             result = check_angular_movers(clients)
             (run / 'angular-movers.json').write_text(json.dumps(result, indent=2)+'\n', encoding='utf-8')
+        if phase_warden:
+            from mp_phase_warden_smoke import check_phase_warden
+            result = check_phase_warden(clients, section_save, join_late)
+            (run / 'phase-warden.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
         if console_npcs:
             result = check_console_npcs(clients, section_save)
             (run / 'console-npcs.json').write_text(json.dumps(result, indent=2)+'\n', encoding='utf-8')

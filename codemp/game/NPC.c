@@ -1321,6 +1321,7 @@ extern void Boba_FlyStop( gentity_t *self );
 extern void NPC_BSWampa_Default( void );
 extern qboolean Jedi_CultistDestroyer( gentity_t *self );
 #include "g_jar_npc_tactics.inc"
+#include "g_jar_phase_warden.inc"
 void NPC_RunBehavior( int team, int bState )
 {
 	if (NPCS.NPC->s.NPC_class == CLASS_VEHICLE &&
@@ -1328,6 +1329,9 @@ void NPC_RunBehavior( int team, int bState )
 	{ //vehicles don't do AI!
 		return;
 	}
+
+	if (bState == BS_DEFAULT && NPC_RunPhaseWarden())
+		return;
 
 	if (bState == BS_DEFAULT && NPC_SandboxTactics())
 		return;
