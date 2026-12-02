@@ -75,7 +75,9 @@ def check_arsenal(clients, join_late, save):
     frame(owner)
     frame(observer)
     position(observer, (-600, 500, 30))
+    from mp_portable_seat_smoke import check_portable_seats
     persistence = check_portable_pickups(owner, observer, save, ids[-2:])
+    seats = check_portable_seats(clients, save)
     # Put players clear of each other on the fixture's flat floor.
     position(owner, (-600, -500, 30))
     position(observer, (-600, 500, 30))
@@ -189,5 +191,5 @@ def check_arsenal(clients, join_late, save):
                 break
         impulses.append(vz)
     assert impulses[0] > 150 and impulses[1] < -250, ('vector surface reaction', impulses)
-    return dict(shots=evidence, portable_pickups=persistence, owner_mask=frame(owner)[1], pickup_mask=frame(observer)[1],
+    return dict(shots=evidence, portable_pickups=persistence, mounted=seats, owner_mask=frame(owner)[1], pickup_mask=frame(observer)[1],
                 relay_health_before=before, relay_health_after=after, surface_impulses=impulses, late_join=True)
