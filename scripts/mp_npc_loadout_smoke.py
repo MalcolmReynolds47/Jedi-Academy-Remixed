@@ -1,10 +1,13 @@
 """Exercise multiplayer NPC loadouts through the same commands and snapshots as the Context menu."""
+import math
+
 from mp_arsenal_smoke import frame, menu_command
 from mp_network_smoke import aim, await_state, position_wire_client, snapshot
 from mp_world_smoke import decode
 
 STORMTROOPER = 36798905
 PRISM = 21
+BLOOM = 23
 PISTOL = 4
 
 
@@ -24,6 +27,48 @@ def select(client, actor, weapon):
     identity = int(selected[11])
     snapshot(client, lambda _: loadout_ack(client) == (identity, weapon))
     return identity
+
+
+def observe_volleys(client):
+    prism = []
+    seeds = {}
+    blooms = {}
+    bloom = None
+
+    def observe(_):
+        nonlocal prism, bloom
+        split = {}
+        for e in frame(client)[2]:
+            if e[0] != 'missile':
+                continue
+            number, weapon = int(e[1]), int(e[2])
+            origin, launched = tuple(map(float, e[5:8])), int(e[8])
+            velocity = tuple(map(float, e[9:12]))
+            key = launched, origin
+            if weapon == 7:
+                split.setdefault(key, {})[velocity] = number
+            elif weapon == 10:
+                speed = math.hypot(*velocity)
+                if abs(speed - 780) < 2:
+                    seeds[number, launched] = origin, velocity
+                elif abs(speed - 1250) < 2:
+                    blooms.setdefault(key, {})[velocity] = number
+        if not prism:
+            prism = next((sorted(group.values()) for group in split.values() if len(group) == 3), [])
+        for (burst_time, burst_origin), bolts in blooms.items():
+            if len(bolts) != 8:
+                continue
+            for (seed, seed_time), (start, velocity) in seeds.items():
+                delay = burst_time - seed_time
+                if 230 <= delay <= 300:
+                    expected = [p + v * delay / 1000 for p, v in zip(start, velocity)]
+                    if math.dist(expected, burst_origin) < 30:
+                        bloom = dict(seed=seed, delay_ms=delay, bolts=sorted(bolts.values()))
+                        return bool(prism)
+        return False
+
+    await_state(*client[1:3], 'snapshot', observe, timeout=20)
+    return prism, bloom
 
 
 def check_npc_loadout(clients, save, join_late):
@@ -82,22 +127,17 @@ def check_npc_loadout(clients, save, join_late):
         snapshot(client, lambda _: len(npc_weapons(client)) == 2 and set(npc_weapons(client).values()) == {PRISM})
     restored = sorted(npc_weapons(owner))
 
-    # Only the restored NPCs can fire. Group bolts by muzzle and launch time,
-    # then require three distinct velocities to prove this was one Prism shot.
-    # Both copies face east on restoration. Place a target ahead of them to
-    # exercise firing independently of patrol turns and rearward detection.
+    # Keep one restored Prism and rearm its partner with the Bloom Launcher.
+    # The fixture's east-facing shooters have clear sight of three idle players.
+    bloom_actor = restored[1]
+    restored_identity = select(owner, bloom_actor, PRISM)
+    menu_command(owner, f'npcweapon {BLOOM} {restored_identity}')
+    snapshot(guest, lambda _: npc_weapons(guest).get(bloom_actor) == BLOOM)
     position_wire_client(*owner[1:3], (950, 0, 24), 180, 6)
     position_wire_client(*guest[1:3], (900, 260, 24), 180, 6)
+    position_wire_client(*late[1:3], (950, -220, 24), 180, 6)
     rcon('set d_npcfreeze 0')
-
-    def volley():
-        shots = {}
-        for e in frame(guest)[2]:
-            if e[0] == 'missile' and int(e[2]) == 7:
-                shots.setdefault(tuple(e[5:9]), {})[tuple(e[9:12])] = int(e[1])
-        return next((sorted(group.values()) for group in shots.values() if len(group) >= 3), [])
-
-    await_state(*guest[1:3], 'snapshot', lambda _: volley(), timeout=15)
+    prism, bloom = observe_volleys(guest)
     return dict(spawned=actor, native_weapon=native, equipped_weapon=PRISM, shared_guest_edit=True,
                 private_guest_edit_rejected=True, late_join_gun=True, copied_npcs=copies,
-                restored_npcs=restored, prism_missiles=volley())
+                restored_npcs=restored, prism_missiles=prism, bloom_actor=bloom_actor, bloom=bloom)
