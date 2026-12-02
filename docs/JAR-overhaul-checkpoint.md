@@ -65,8 +65,13 @@ from restarting deployment. The Classic host and Rend2 late joiner recorded
 34 projectiles, a full deploy/retract/deploy cycle and 737 shared combat
 snapshots. The player lost 34 armor. The four other legacy actors repeated
 their spawn, world restore, render and cleanup checks on the same build.
-Separate computers, single-player legacy actors and Galak's individual
-shield, generator and beam phases still have outstanding gameplay checks.
+On 1.365.0 a rocket volley disrupted Galak's shield. Both clients recorded
+regeneration after 5.05 seconds. On the next depletion a disruptor shot hit
+the exposed antenna. Both clients saw the cap replace the antenna and the
+blue beam sweep during the firing phase. The original shield bubble was
+invisible on both renderers, and loading the damaged mech from a world save
+restored its generator. Separate computers and single-player remain untested.
+[Galak combat regression](../scripts/mp_listen_galak.py)
 [Graphical regression](../scripts/mp_listen_legacy_actors.py)
 
 ## Multiplayer Nulldriver NPC

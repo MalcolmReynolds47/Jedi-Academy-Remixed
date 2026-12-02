@@ -61,6 +61,8 @@ static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
                 if (e.legsAnim == BOTH_RUN1START) printf(" p,rise");
                 if (e.legsAnim == BOTH_RUN1STOP) printf(" p,deploy");
             }
+            if (e.eType == ET_NPC && e.NPC_class == CLASS_GALAKMECH)
+                printf(" g,%u,%u,%d,%d", (unsigned)e.surfacesOn, (unsigned)e.surfacesOff, e.loopSound, frame.messageNum);
             if (e.eType == ET_MISSILE)
                 printf(" m,%d,%d,%d", e.number, e.weapon, e.pos.trTime);
         }
