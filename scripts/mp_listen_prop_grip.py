@@ -10,11 +10,13 @@ from mp_world_smoke import checksum, legacy_header
 
 
 def write_grip_scene(worlds, catalog=24888884, position=(-550., -490., 18.),
-                     bounds=(-23.25, -25.109375, 0., 23.25, 25.109375, 66.46875)):
+                     bounds=(-23.25, -25.109375, 0., 23.25, 25.109375, 66.46875), *, other_positions=()):
     seed = legacy_header((worlds / 'seed.0.jrw').read_bytes())
-    struct.pack_into('<2I', seed, 12, 1, 0)
-    seed += struct.pack('<6I16f', catalog, 1, 1, 0, 0, 0, 400., *position, 0., 0., 0.,
-                        *bounds, 0., 0., 0.)
+    positions = (position, *other_positions)
+    struct.pack_into('<2I', seed, 12, len(positions), 0)
+    for origin in positions:
+        seed += struct.pack('<6I16f', catalog, 1, 1, 0, 0, 0, 400., *origin, 0., 0., 0.,
+                            *bounds, 0., 0., 0.)
     seed += struct.pack('<I', checksum(seed))
     (worlds / 'grip.0.jrw').write_bytes(seed)
 
@@ -63,7 +65,7 @@ def vector(token):
     return tuple(map(float, token.split(',')))
 
 
-def frames(tool, demo):
+def frames(tool, demo, *, beam_kind='b'):
     output = subprocess.check_output([str(tool), '--prop-grip-demo', str(demo)], text=True)
     result = {}
     for line in output.splitlines():
@@ -71,7 +73,10 @@ def frames(tool, demo):
         props, beams = {}, {}
         for token in entities:
             kind, entity, values = token.split(',', 2)
-            (props if kind == 'p' else beams)[int(entity)] = vector(values)
+            if kind == 'p':
+                props[int(entity)] = vector(values)
+            elif kind == beam_kind:
+                beams[int(entity)] = vector(values)
         result[int(stamp)] = int(slot), int(held), vector(eye), vector(angles), props, beams
     return result
 

@@ -1319,7 +1319,19 @@ single-player and multiplayer. Rotate and alternate Rotate preserve the
 clicked point while turning the object. Attachment tools use the picked
 surface, and shared scenery anchors use the world click even when it is
 second. Ray hits, anchor frames and blocked rotation have fixture coverage.
-Interactive confirmation remains open.
+Single-player gameplay confirmation remains open.
+
+On staged 1.368.0, a Classic listen host and a connected Classic player each
+fired Rotate at a cargo crate and a target_position map marker on Flatgrass.
+For both players, the primary shot hit exactly where the Physgun had gripped
+the same object. The players aimed at opposite sides. Primary and alternate
+shots turned the object by +15 and -15 degrees about the selected point.
+The crate center moved 6.61 units per shot. Measured pivot drift across all
+eight shots stayed below 0.002 units. Both clients saw the same poses and the
+Toolgun effect disappeared between shots. With a second crate blocking the
+turn, each player received the collision message and both crates stayed in
+place in both recordings. The two clients ran on the same computer.
+[Multiplayer Toolgun regression](../scripts/mp_listen_tool_pivot.py)
 
 ## Single-player collision during Weld and Hinge corrections
 

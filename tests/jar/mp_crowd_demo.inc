@@ -127,6 +127,8 @@ static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
             if (e.generic1 == 252)
                 printf(" b,%d,%d,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g", e.otherEntityNum, e.otherEntityNum2,
                        e.origin2[0], e.origin2[1], e.origin2[2], e.angles2[0], e.angles2[1], e.angles2[2]);
+            if (e.generic1 == 253)
+                printf(" t,%d,%.9g,%.9g,%.9g", e.otherEntityNum, e.origin2[0], e.origin2[1], e.origin2[2]);
         }
         puts("");
         return;
