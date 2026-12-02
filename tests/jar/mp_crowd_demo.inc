@@ -30,7 +30,7 @@ static void DemoGameState(msg_t *msg) {
 #include "../../codemp/game/jar_mp_portalgun.h"
 #include "../../codemp/game/jar_mp_gel.h"
 
-enum class DemoView { PortalTravel, GelMotion, Crowd, Rider, Vehicle, Timing, Throw, PlayerGrip, PropGrip, Alert, ActorCombat };
+enum class DemoView { PortalTravel, GelMotion, Crowd, Rider, Vehicle, Timing, Delivery, Throw, PlayerGrip, PropGrip, Alert, ActorCombat };
 
 static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
     clSnapshot_t frame{};
@@ -105,6 +105,10 @@ static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
                        e.apos.trBase[YAW], e.pos.trBase[0], e.pos.trBase[1]);
         }
         puts("");
+        return;
+    }
+    if (view == DemoView::Delivery) {
+        printf("%d %d %d %d\n", frame.serverTime, sequence, delta ? sequence - delta : -1, msg->cursize);
         return;
     }
     if (view == DemoView::Timing) {

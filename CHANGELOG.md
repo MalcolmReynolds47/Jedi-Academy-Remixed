@@ -1,3 +1,7 @@
+# JA:R 1.371.0
+
+- Multiplayer servers now pace large updates to bandwidth-limited players using the size of each outgoing fragment. In crowded fights this lets the server use more of the player's configured rate.
+
 # JA:R 1.370.0
 
 - Multiplayer servers now unlink each prop directly from its collision sector. With 4,096 frozen crates carrying thrusters on Flatgrass, the host and guest both went from receiving updates every 200 ms to every 25 ms (median).

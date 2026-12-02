@@ -487,6 +487,16 @@ def compare_crowd_scale(tool, run):
                              steady_crowd_ms=shared_ms, distinct_npcs_firing=len(fired),
                              snapshot_gaps_server_ms=gaps, rate_delayed_snapshots=delayed,
                              extra_npc_undone=True, cleanup_seen_by_both=True)
+        if limited:
+            output = subprocess.check_output([str(tool), '--delivery-demo', str(demos[1])], text=True)
+            delivery = {stamp: (seq, base, size) for stamp, seq, base, size in
+                        (map(int, row.split()) for row in output.splitlines())}
+            ticks = stable[1]
+            contiguous = [delivery[a] for a, b in zip(ticks, ticks[1:]) if delivery[b][0] == delivery[a][0] + 1]
+            assert contiguous, name
+            results[name]['guest_snapshot_payload'] = dict(
+                consecutive_updates=len(contiguous), full_updates=sum(base <= 0 for _, base, _ in contiguous),
+                bytes=distribution([size for _, _, size in contiguous]))
     return results
 
 

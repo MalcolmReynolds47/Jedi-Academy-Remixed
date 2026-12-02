@@ -1,6 +1,7 @@
 // Exercise production transport, including complete messages beyond 64 KiB.
 #include "mp_message_support.inc"
 #include "../../codemp/qcommon/net_chan.cpp"
+#include "../../codemp/server/sv_snapshot_pacing.h"
 #include <memory>
 #include <vector>
 static std::vector<std::vector<byte>> packets;
@@ -13,10 +14,32 @@ static bool Receive(netchan_t*c,const std::vector<byte>&p,int capacity=MAX_MSGLE
  return Netchan_Process(c,&m)==qtrue;
 }
 #include "mp_network_probe.inc"
+static void CheckFragmentPacing() {
+    // Charge the actual last fragment, including a zero-byte terminator.
+    assert(SV_NextFragmentTime(100, 100, 25, FRAGMENT_SIZE, 25000, 1) == 154);
+    assert(SV_NextFragmentTime(100, 100, 25, 250, 25000, 1) == 112);
+    assert(SV_NextFragmentTime(100, 100, 25, 0, 25000, 1) == 102);
+    for (int tick : {16, 25, 50, 100}) {
+        for (int rate : {1000, 25000, 100000}) {
+            int deadline = 0;
+            const int cost = (FRAGMENT_SIZE + SV_RATE_HEADER_BYTES) * 1000;
+            const int interval = (cost + rate - 1) / rate;
+            for (int i = 0; i < 100; ++i) {
+                const int now = ((deadline + tick - 1) / tick) * tick;
+                deadline = SV_NextFragmentTime(now, deadline, tick, FRAGMENT_SIZE, rate, 1);
+                assert(deadline == (i + 1) * interval);
+            }
+        }
+    }
+    assert(SV_NextFragmentTime(4000, 54, 25, FRAGMENT_SIZE, 25000, 1) == 4029);
+    assert(SV_NextFragmentTime(100, 100, 50, FRAGMENT_SIZE, 25000, 2) == 208);
+}
+
 int main(int argc,char**argv){
  showpackets=showdrop=qport=&quiet;quiet.integer=0;
  if(argc==2&&!strcmp(argv[1],"--network-probe"))return NetworkProbe();
  assert(argc==1);
+ CheckFragmentPacing();
  auto tx=std::make_unique<netchan_t>(),rx=std::make_unique<netchan_t>();netadr_t adr{};adr.type=NA_IP;
  std::vector<byte> payload(MAX_MSGLEN);for(int i=0;i<MAX_MSGLEN;++i)payload[i]=byte((i*73)^(i>>16));
  for(netsrc_t side:{NS_CLIENT,NS_SERVER})for(int length:{0,1,FRAGMENT_SIZE-1,FRAGMENT_SIZE,FRAGMENT_SIZE*2,65535,65536,200000,MAX_MSGLEN}){

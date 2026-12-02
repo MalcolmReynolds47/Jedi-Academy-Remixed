@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-As of December 2, 2026, **1.370.0 is staged for review**. The latest local
+As of December 2, 2026, **1.371.0 is staged for review**. The latest local
 installation is 1.350.0. All 75 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
@@ -27,6 +27,7 @@ In 1.367.0 Galak retains shield armor, generator damage and recharge progress wh
 In 1.368.0 multiplayer servers look up released entity slots directly when spawning NPCs, props and effects.
 In 1.369.0 the spawn menu, Duplicator and world loader use that count to check available space before placement.
 In 1.370.0 the server removes an entity directly from its collision sector when updating its position.
+In 1.371.0 bandwidth-limited players receive fragments of large snapshots on deadlines based on the bytes sent.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include hands-on portal placement, how the
@@ -551,6 +552,22 @@ seconds of combat with 192 NPCs and 44.625 seconds with 384. At 384 NPCs,
 116 distinct NPCs fired in matching snapshots. Both players saw the extra NPC
 removed by Undo and the world cleared. The host's median update interval was
 50 ms and the bandwidth-limited guest's was 725 ms.
+
+Version 1.371.0 charges the actual fragment payload plus 48 bytes for headers
+and overhead. Scheduling from the previous deadline keeps server tick rounding
+from accumulating across a message. Catch-up after a hitch is bounded, and
+the requested interval between complete snapshots still applies.
+
+With the same game module and a 25,000 B/s cap, a two-client Flatgrass test
+measured the guest's received IPv4 traffic. At 192 NPCs it rose from 17,748
+to 23,886 B/s and the median update interval fell from 550 to 400 ms. At 384
+NPCs traffic rose from 16,332 to 22,419 B/s, while the median interval went
+from 550 to 750 ms. The fights ran independently and produced different
+snapshot sizes. For consecutive updates at 384 NPCs, the median recorded
+payload was 8,617 bytes in the first fight and 16,084 in the second. For
+ten-fragment updates of comparable size (about 12.3 KB), the median interval
+fell from 750 ms across five samples to 575 ms across twelve. Crowded
+combat on a slow connection remains open.
 
 In a 1.349.0 replay, both players briefly lost visibility of the same NPC
 under the Flatgrass platform. It returned in the same slot at a height of

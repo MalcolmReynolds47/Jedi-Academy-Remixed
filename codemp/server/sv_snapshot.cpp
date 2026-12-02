@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "server.h"
+#include "sv_snapshot_pacing.h"
 #include "qcommon/cm_public.h"
 #include "game/jar_mp_portal.h"
 #include "game/jar_mp_portalgun.h"
@@ -565,24 +566,8 @@ static void SV_BuildClientSnapshot( client_t *client ) {
 }
 
 
-/*
-====================
-SV_RateMsec
-
-Return the number of msec a given size message is supposed
-to take to clear, based on the current rate
-====================
-*/
-#define	HEADER_RATE_BYTES	48		// include our header, IP header, and some overhead
-static int SV_RateMsec( client_t *client, int messageSize ) {
-	int		rate;
-	int		rateMsec;
-
-	// individual messages will never be larger than fragment size
-	if ( messageSize > 1500 ) {
-		messageSize = 1500;
-	}
-	rate = client->rate;
+static int SV_EffectiveClientRate(const client_t *client) {
+	int rate = client->rate;
 	if ( sv_maxRate->integer ) {
 		if ( sv_maxRate->integer < 1000 ) {
 			Cvar_Set( "sv_MaxRate", "1000" );
@@ -600,9 +585,21 @@ static int SV_RateMsec( client_t *client, int messageSize ) {
 		}
 	}
 
-	rateMsec = ( messageSize + HEADER_RATE_BYTES ) * 1000 / ((int) (rate * com_timescale->value));
+	return rate;
+}
 
-	return rateMsec;
+/*
+====================
+SV_RateMsec
+
+Return the number of msec a given size message is supposed
+to take to clear, based on the current rate
+====================
+*/
+static int SV_RateMsec( client_t *client, int messageSize ) {
+	const int rate = SV_EffectiveClientRate(client);
+	const int scaledRate = std::max(1, static_cast<int>(rate * com_timescale->value));
+	return (std::min(messageSize, 1500) + SV_RATE_HEADER_BYTES) * 1000 / scaledRate;
 }
 
 extern void SV_WriteDemoMessage ( client_t *cl, msg_t *msg, int headerBytes );
@@ -619,13 +616,26 @@ static int SV_NextLocalSnapshotTime() {
 // Leave room in the 16-packet loopback queue for other traffic. Large local
 // snapshots can span several frames without stalling small updates behind
 // a full internet-rate delay per fragment.
-static const int LOCAL_FRAGMENTS_PER_FRAME = 4;
+static const int MAX_FRAGMENTS_PER_FRAME = 4;
 
 static void SV_SendLocalFragments(client_t *client, int budget) {
 	while (budget-- > 0 && client->netchan.unsentFragments)
 		SV_Netchan_TransmitNextFragment(&client->netchan);
 	client->nextSnapshotTime = SV_NextLocalSnapshotTime();
 }
+// After the first fragment, nextSnapshotTime is the previous packet's deadline.
+static void SV_PaceSnapshotFragment(client_t *client, int payloadBytes, int snapshotStart) {
+	const int tickMsec = std::max(1, SV_NextLocalSnapshotTime() - svs.time);
+	const int next = SV_NextFragmentTime(svs.time, client->nextSnapshotTime, tickMsec,
+	                                     payloadBytes, SV_EffectiveClientRate(client), com_timescale->value);
+	client->nextSnapshotTime = next;
+	if (!client->netchan.unsentFragments) {
+		const int requested = snapshotStart + static_cast<int>(client->snapshotMsec * com_timescale->value);
+		client->rateDelayed = next > requested ? qtrue : qfalse;
+		client->nextSnapshotTime = std::max(next, requested);
+	}
+}
+
 /*
 =======================
 SV_SendMessageToClient
@@ -676,6 +686,12 @@ void SV_SendMessageToClient( msg_t *msg, client_t *client ) {
 	// added sv_lanForceRate check
 	if ( SV_LocalSnapshotRate(client) ) {
 		client->nextSnapshotTime = SV_NextLocalSnapshotTime();
+		return;
+	}
+
+	if (client->state == CS_ACTIVE && !*client->downloadName && client->netchan.unsentFragments) {
+		client->nextSnapshotTime = svs.time;
+		SV_PaceSnapshotFragment(client, client->netchan.unsentFragmentStart, svs.time);
 		return;
 	}
 
@@ -824,7 +840,17 @@ void SV_SendClientMessages( void ) {
 		// was too large to send at once
 		if ( c->netchan.unsentFragments ) {
 			if (c->state == CS_ACTIVE && !*c->downloadName && SV_LocalSnapshotRate(c)) {
-				SV_SendLocalFragments(c, LOCAL_FRAGMENTS_PER_FRAME);
+				SV_SendLocalFragments(c, MAX_FRAGMENTS_PER_FRAME);
+				continue;
+			}
+			if (c->state == CS_ACTIVE && !*c->downloadName) {
+				const int snapshotStart = c->frames[c->netchan.outgoingSequence & PACKET_MASK].messageSent;
+				for (int i = 0; i < MAX_FRAGMENTS_PER_FRAME && c->netchan.unsentFragments &&
+				     c->nextSnapshotTime <= svs.time; ++i) {
+					const int start = c->netchan.unsentFragmentStart;
+					SV_Netchan_TransmitNextFragment(&c->netchan);
+					SV_PaceSnapshotFragment(c, c->netchan.unsentFragmentStart - start, snapshotStart);
+				}
 				continue;
 			}
 			c->nextSnapshotTime = svs.time +
@@ -836,7 +862,7 @@ void SV_SendClientMessages( void ) {
 		// generate and send a new message
 		SV_SendClientSnapshot( c );
 		if (c->netchan.unsentFragments && c->state == CS_ACTIVE && !*c->downloadName && SV_LocalSnapshotRate(c))
-			SV_SendLocalFragments(c, LOCAL_FRAGMENTS_PER_FRAME - 1);
+			SV_SendLocalFragments(c, MAX_FRAGMENTS_PER_FRAME - 1);
 	}
 }
 
