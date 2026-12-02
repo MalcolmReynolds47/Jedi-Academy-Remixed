@@ -27,7 +27,9 @@ static void DemoGameState(msg_t *msg) {
         throw std::runtime_error("Unsupported demo terrain data");
 }
 
-enum class DemoView { Crowd, Rider, Vehicle, Timing, Throw, PlayerGrip, PropGrip, Alert, ActorCombat };
+#include "../../codemp/game/jar_mp_portalgun.h"
+
+enum class DemoView { PortalTravel, Crowd, Rider, Vehicle, Timing, Throw, PlayerGrip, PropGrip, Alert, ActorCombat };
 
 static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
     clSnapshot_t frame{};
@@ -51,6 +53,25 @@ static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
     cl.snapshots[sequence & PACKET_MASK] = frame;
     if (frame.snapFlags & SNAPFLAG_NOT_ACTIVE)
         return;
+    if (view == DemoView::PortalTravel) {
+        const auto &p = frame.ps;
+        auto printPose = [](char kind, int number, int tag, const vec3_t origin, const vec3_t velocity, const vec3_t angles) {
+            printf(" %c,%d,%d,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g", kind, number, tag,
+                   origin[0], origin[1], origin[2], velocity[0], velocity[1], velocity[2], angles[0], angles[1], angles[2]);
+        };
+        printf("%d", frame.serverTime);
+        printPose('s', p.clientNum, p.eFlags & EF_TELEPORT_BIT, p.origin, p.velocity, p.viewangles);
+        for (int i = 0; i < frame.numEntities; ++i) {
+            const auto &e = cl.parseEntities[(frame.parseEntitiesNum + i) & (MAX_PARSE_ENTITIES - 1)];
+            if (JAR_MP_PortalGunEndpoint(&e))
+                printf(" g,%d,%d,%d,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g", e.bolt2, e.number, e.otherEntityNum,
+                       e.pos.trBase[0], e.pos.trBase[1], e.pos.trBase[2], e.apos.trBase[0], e.apos.trBase[1], e.apos.trBase[2]);
+            else if (e.eType == ET_PLAYER && e.number != p.clientNum)
+                printPose('r', e.number, e.eFlags & EF_TELEPORT_BIT, e.pos.trBase, e.pos.trDelta, e.apos.trBase);
+        }
+        puts("");
+        return;
+    }
     if (view == DemoView::ActorCombat) {
         printf("%d %d %d", frame.serverTime, frame.ps.stats[STAT_HEALTH], frame.ps.stats[STAT_ARMOR]);
         for (int i = 0; i < frame.numEntities; ++i) {

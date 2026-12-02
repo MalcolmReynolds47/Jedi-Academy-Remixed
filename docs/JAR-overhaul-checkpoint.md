@@ -26,11 +26,23 @@ In 1.366.0 both multiplayer renderers draw the Galak Mech shield at its antenna 
 In 1.367.0 Galak retains shield armor, generator damage and recharge progress when restored or duplicated.
 See the [release notes](../CHANGELOG.md).
 
-The remaining multiplayer playtests include portal placement and orientation,
+The remaining multiplayer playtests include ceiling and sloped portal surfaces,
 how the gel feels under player control, and a hosted game with a second
 computer over the Internet. The requested Internet test includes late joining
 and comparing NPC combat and fall damage between players. Remaining spawnable
 map sections are [last in the backlog](#spawnable-map-sections-come-last).
+
+## Multiplayer Portal Gun travel
+
+On staged 1.367.0 a Classic listen host fired a blue portal onto a wall and an
+orange portal onto the floor of Flatgrass. A Rend2 player joined after both
+shots and received the linked pair. Each player dropped through the floor under
+normal gravity, then jumped into the wall at an angle and head-on. Both clients
+recorded all six crossings. Their snapshots agreed on position, velocity and
+facing. The traveler's rendered camera crossed to the exit and turned to the
+expected yaw. A head-on jump into the wall sent the player upward through the
+floor with an upward view. Both clients ran on one computer.
+[Two-client regression](../scripts/mp_listen_portal_travel.py)
 
 ## Multiplayer Physgun contact and wheel distance
 

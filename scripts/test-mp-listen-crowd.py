@@ -534,6 +534,7 @@ def main():
     from mp_listen_platforms import compare_rides, compare_vehicle_lift, exercise_rides, exercise_vehicle_lift
     from mp_listen_targets import compare_targets, exercise_targets
     from mp_listen_throws import compare_throws, exercise_throws
+    from mp_listen_portal_travel import compare_crossings, exercise_crossings
     from mp_listen_prop_grip import compare_grip, exercise_grip
     from mp_listen_galak import compare_galak, exercise_galak
     from mp_listen_legacy_actors import compare_legacy_actors, exercise_legacy_actors
@@ -556,6 +557,9 @@ def main():
     scenarios.add_argument('--portal-screens', dest='scenario', action='store_const',
                            const=(partial(exercise_portals, player=Player, free_port=free_port), compare_portals),
                            help='Compare actual camera-panel pixels in Classic and Rend2 on a listen server')
+    scenarios.add_argument('--portal-travel', dest='scenario', action='store_const',
+                           const=(partial(exercise_crossings, player=Player, free_port=free_port), compare_crossings),
+                           help='Cross a paired wall and floor portal on a host and late joiner')
     scenarios.add_argument('--linked-sky', dest='scenario', action='store_const',
                            const=(partial(exercise_linked_sky, player=Player, free_port=free_port), compare_linked_sky),
                            help='Compare the authored sky through a floor portal with the direct sky in Classic and Rend2')
@@ -644,10 +648,12 @@ def main():
     result['phases'] = phases
     result['module_sha256'] = {}
     modules = ['jar_mp.x86_64.exe', 'jampgamex86_64.dll', 'cgamex86_64.dll', 'rdjar-mp-vanilla_x86_64.dll']
-    if verify in (compare_portals, compare_feeds, compare_linked_sky, verify_wall, verify_legacy, compare_galak):
+    if verify in (compare_portals, compare_feeds, compare_linked_sky, verify_wall, verify_legacy, compare_galak, compare_crossings):
         modules.append('rdjar-mp-rend2_x86_64.dll')
     if verify == compare_galak:
         modules.extend(('jar-effects.pk3', 'jar-legacy-npcs.pk3'))
+    if verify == compare_crossings:
+        modules.append('jar-gmod-maps.pk3')
     for name in modules:
         with (package / name).open('rb') as src:
             result['module_sha256'][name] = hashlib.file_digest(src, 'sha256').hexdigest()
