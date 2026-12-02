@@ -573,6 +573,7 @@ def main():
     from mp_listen_targets import compare_targets, exercise_targets
     from mp_listen_throws import compare_throws, exercise_throws
     from mp_listen_portal_travel import compare_crossings, exercise_crossings
+    from mp_listen_context_players import compare_player_context, exercise_player_context
     from mp_listen_play_tools import compare_play_tools, exercise_play_tools
     from mp_listen_tool_pivot import compare_tool_pivot, exercise_tool_pivot
     from mp_listen_prop_grip import compare_grip, exercise_grip
@@ -625,6 +626,9 @@ def main():
     scenarios.add_argument('--physgun-rotation', dest='scenario', action='store_const',
                            const=(partial(exercise_turn, player=Player, free_port=free_port), compare_turn),
                            help='Replay relative mouse movement during and after a connected player’s Physgun USE gesture')
+    scenarios.add_argument('--context-players', dest='scenario', action='store_const',
+                           const=(partial(exercise_player_context, player=Player, free_port=free_port), compare_player_context),
+                           help='Edit players through the C menu and verify consent, respawn identity and player snapshots')
     scenarios.add_argument('--play-tools', dest='scenario', action='store_const',
                            const=(partial(exercise_play_tools, player=Player, free_port=free_port), compare_play_tools),
                            help='Fire Arc Sling and both Gravity Pulse modes and compare host and guest body motion')
@@ -691,7 +695,7 @@ def main():
         for path in package.iterdir():
             if path.suffix.lower() in ('.pk3', '.dll', '.exe'):
                 link_asset(path, mod / path.name)
-        if verify in (compare_grip, compare_turn, verify_nulldriver):
+        if verify in (compare_grip, compare_turn, verify_nulldriver, compare_player_context):
             link_asset(package / 'jar-mp-controls.cfg', mod / 'jar-mp-controls.cfg')
         if args.crowd_timedemo:
             from mp_crowd_timedemo import replay
@@ -715,6 +719,8 @@ def main():
         modules.append('jar-effects.pk3')
     if verify in (compare_crossings, compare_gel_course):
         modules.append('jar-gmod-maps.pk3')
+    if verify == compare_player_context:
+        modules.extend(('jar-mp-controls.cfg', 'jar-play-maps.pk3', 'rdjar-mp-rend2_x86_64.dll'))
     for name in modules:
         with (package / name).open('rb') as src:
             result['module_sha256'][name] = hashlib.file_digest(src, 'sha256').hexdigest()

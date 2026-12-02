@@ -316,6 +316,18 @@ work for multiplayer. The earlier single-player rope hold still applies.
    Sandbox tool can still edit their own health or armor and release their
    body. Remote edits and Revert require server permission, target consent
    and the identity of the selected player life.
+
+   On staged 1.375.0, two graphical clients exercised the packaged C binding on
+   Cirrus Relay. The host clicked **Select myself**, released C while editing,
+   typed `7q3`, and applied 73 health. The guest clicked the host in the world,
+   changed health to 64, reverted it to 73, and set armor to 46. Blocking tools
+   while the guest was typing 99 cleared the selection and left armor at 46.
+   Disabling player tools on the server still allowed the guest to edit their own
+   health. After the guest died and respawned, the server rejected an armor edit
+   addressed to the previous life and accepted one addressed to the new life.
+   Both the Classic/Classic run and the Classic/Rend2 run checked the player's
+   health and armor in native client recordings. Both ran on one computer.
+   Repeat with `--context-players` in the [listen-server tests](../scripts/test-mp-listen-crowd.py).
 9. **Physgun NPC throws.** JA:R 1.338.0 advances a released, airborne NPC
    under ordinary gravity on every multiplayer server frame. The native
    movement code applies the release velocity and handles impacts, gravity
@@ -415,6 +427,16 @@ work for multiplayer. The earlier single-player rope hold still applies.
     the blue still showed through, and an opaque orange spot gave an ordinary
     landing. An earlier build bounced on the dry notch and suppressed the
     rebound beneath the clear part of the orange splash.
+
+13. **Multiplayer sandbox content.** In 1.375.0 Ashfall Freight Switchyard and
+    Cirrus Relay are available from the map picker. The Weapons tab offers six
+    guns with independent inventory slots, pickups and alternate fire. Arc Sling
+    and Gravity Pulse take the multiplayer tool rows formerly used for Select
+    and Rotate. The Phase Warden stops when an opposing player watches it.
+    Local tests covered both maps and their traversal mechanics, pickup and
+    firing for all six guns, tool motion from both players’ perspectives, and
+    Warden combat, save/restore and late joining. Hands-on balance and a
+    two-computer Internet playtest remain open.
 
 [November 17 multiplayer audit](JAR-multiplayer-audit-2026-11-17.md): verified release state, reproduced defects, test coverage, and recommended follow-up.
 
