@@ -33,6 +33,9 @@ with zipfile.ZipFile(args.pack) as packed:
  portal=packed.read('shaders/jar_portal_panel.shader').decode('ascii')
  assert portal==(root/'assets/jar/shaders/portal_panel.shader').read_text()
  assert all(word in portal for word in ('gfx/jar/portal_panel','blendFunc GL_ZERO GL_ONE','depthWrite'))
+ inactive=portal.split('gfx/jar/portal_inactive\n',1)[1].split('gfx/jar/',1)[0]
+ assert all(word in inactive for word in ('sort opaque','map $whiteimage','rgbGen const ( 0 0 0 )','depthWrite'))
+ assert 'blendFunc' not in inactive and 'depthFunc disable' not in inactive
  for suffix in ('', '1', '2', '3'):
   monitor=portal.split('gfx/jar/portal_monitor'+suffix+'\n',1)[1].split('gfx/jar/',1)[0]
   assert 'map $jarCamera'+suffix+'\n' in monitor and 'sort opaque' in monitor

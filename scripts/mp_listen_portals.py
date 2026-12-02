@@ -97,9 +97,10 @@ def compare_linked_sky(reader, run):
     return dict(sky=results)
 
 
-def camera_world(seed, width, height, pitch, active, second_camera=False):
+def camera_world(seed, width, height, pitch, active, second_camera=False, foreground=False):
     # Start with the real spawned pair, including its output link. Only the
-    # pose and screen settings change. The camera is outside both eye views.
+    # pose and screen settings change. The foreground case puts the housing
+    # between both players and the powered-off screen.
     data = bytearray(seed)
     assert data[:4] == b'JRWI' and struct.unpack_from('<II', data, 12) == (2, 0)
     stride = 284
@@ -114,7 +115,8 @@ def camera_world(seed, width, height, pitch, active, second_camera=False):
             struct.pack_into('<6f', data, start + 52, -2, -width/2, -height/2, 2, width/2, height/2)
         else:
             assert catalog == CAMERA
-            struct.pack_into('<6f', data, start + 28, 1400, 800, 400, pitch, 90, 0)
+            origin = (-120, 0, 78) if foreground else (1400, 800, 400)
+            struct.pack_into('<6f', data, start + 28, *origin, pitch, 90, 0)
             housing = data[start:start + stride]
     if second_camera:
         # A second physical camera in the sky-facing lens's line of sight
@@ -146,11 +148,12 @@ def exercise_portals(mod, profile, run, stack, player, free_port):
     cases = {}
     sizes = (('', 128, 192), ('wide', 1152, 192), ('thin', 128, 12))
     directions = (('ground', 70, 1), ('sky', -70, 1), ('off', -70, 0))
-    phases = list(product(sizes, directions)) + [(sizes[0], ('housing', -70, 1))]
+    phases = list(product(sizes, directions)) + [(sizes[0], ('housing', -70, 1)), (sizes[0], ('occluded', -70, 0))]
     for (prefix, width, height), (direction, pitch, active) in phases:
         label = prefix + direction
         second_camera = direction == 'housing'
-        (worlds / f'{label}.0.jrw').write_bytes(camera_world(seed, width, height, pitch, active, second_camera))
+        world = camera_world(seed, width, height, pitch, active, second_camera, foreground=direction == 'occluded')
+        (worlds / f'{label}.0.jrw').write_bytes(world)
         host.do('jar_world_clear')
         host.do('jar_world_load ' + label)
         host.wait(f'Loaded {label} revision 1: {3 if second_camera else 2} objects')
@@ -183,7 +186,7 @@ def compare_portals(reader, run):
     for name in ('Host', 'Late'):
         for prefix in ('', 'wide', 'thin'):
             samples = {}
-            poses = ('ground', 'sky', 'off') if prefix else ('ground', 'sky', 'off', 'housing')
+            poses = ('ground', 'sky', 'off') if prefix else ('ground', 'sky', 'off', 'housing', 'occluded')
             for pose in poses:
                 with Image.open(run / f'{name}-{prefix}{pose}.png') as image:
                     w, h = image.size
@@ -210,6 +213,9 @@ def compare_portals(reader, run):
             if not prefix:
                 # Identify the dark stock camera body against the bright sky,
                 # independent of the renderers' different exposure.
+                # A housing placed in front of the powered-off screen must still occlude it.
+                foreground = pixels['occluded'].max(axis=1) > 12
+                results[name + '-default']['foreground_camera_pixels'] = int(foreground.sum())
                 second = pixels['housing']
                 housing = (blue - second[:, 2] > 55) & (second.max(axis=1) - second.min(axis=1) < 25)
                 results[name + '-default']['other_camera_pixels'] = int(housing.sum())
@@ -222,4 +228,5 @@ def compare_portals(reader, run):
             assert sample['unmerged_color_error'] < .025, (name, sample)
         if 'other_camera_pixels' in sample:
             assert sample['other_camera_pixels'] > 50, (name, sample)
+            assert sample['foreground_camera_pixels'] > 50, (name, sample)
     return dict(panels=results)

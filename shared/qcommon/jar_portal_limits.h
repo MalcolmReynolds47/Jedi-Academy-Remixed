@@ -7,6 +7,7 @@ enum {
 };
 #define JAR_PORTAL_CAMERA_MODEL "models/map_objects/kejim/impcam.md3"
 #define JAR_PORTAL_PANEL_SHADER "gfx/jar/portal_panel"
+#define JAR_MP_PORTAL_INACTIVE_SHADER "gfx/jar/portal_inactive"
 #define JAR_PORTAL_CAMERA_SHADER "gfx/jar/portal_monitor"
 // The existing integer slot in the renderer ABI identifies the view type.
 // Linked apertures supply outward/left/up axes at both centers.

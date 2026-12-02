@@ -54,7 +54,7 @@ static void PortalDraw(const centity_t* cent) {
   if(trap->R_AddPortalToScene)trap->R_AddPortalToScene(&view);
   return;
  }
- const qhandle_t shader=trap->R_RegisterShader("gfx/colors/black");
+ const qhandle_t shader=trap->R_RegisterShader(JAR_MP_PORTAL_INACTIVE_SHADER);
  polyVert_t verts[4]={0};
  const int x[]={-1,-1,1,1}, y[]={-1,1,1,-1};
  for(int i=0;i<4;++i){

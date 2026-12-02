@@ -19,6 +19,17 @@ gfx/jar/portal_panel
     }
 }
 
+gfx/jar/portal_inactive
+{
+    sort opaque
+    surfaceparm nomarks
+    {
+        map $whiteimage
+        rgbGen const ( 0 0 0 )
+        depthWrite
+    }
+}
+
 gfx/jar/portal_monitor
 {
     cull none

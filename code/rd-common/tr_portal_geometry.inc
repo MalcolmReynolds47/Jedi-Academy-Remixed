@@ -1,9 +1,9 @@
 // Scene storage owns the geometry and camera pose for the submitted panel.
 template<class ValidateView>
-static void R_SubmitPortablePortal(const jar::portal::View*view,ValidateView valid){
+static void R_SubmitPortablePortal(const jar::portal::View*view,ValidateView valid,const char* fallbackMaterial){
  if(!tr.registered||!view||!valid(*view))return;
  const bool capacity=backEndData->numJarPortals<jar::portal::frameLimit;
- const qhandle_t fallback=RE_RegisterShader("gfx/colors/black");
+ const qhandle_t fallback=RE_RegisterShader(fallbackMaterial);
  qhandle_t shader=fallback;
  if(capacity){
   if(view->mirror)shader=RE_RegisterShader(JAR_PORTAL_PANEL_SHADER);

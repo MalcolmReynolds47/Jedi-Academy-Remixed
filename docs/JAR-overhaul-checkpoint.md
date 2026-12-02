@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-As of December 2, 2026, **1.361.0 is staged for review**. The latest local
+As of December 2, 2026, **1.362.0 is staged for review**. The latest local
 installation is 1.350.0. All 75 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
@@ -18,6 +18,7 @@ and Rend2 give the multiplayer live portal view to the opening with the
 largest area inside the viewport. In 1.360.0 multiplayer portal travel uses
 the position and velocity at which the player's collision hull hits the entrance.
 Version 1.361.0 draws a map's authored sky from the direction of the portal exit.
+In 1.362.0, objects in front of inactive portals and powered-off screens occlude them.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include portal placement and orientation,
@@ -176,9 +177,18 @@ work for multiplayer. The earlier single-player rope hold still applies.
     parallax scale. At two camera distances, both renderers showed the bands
     predicted from the exit eye.
     The main sky and the foreground crate beside the selected opening stayed
-    visible. A separate issue remains when two openings are on screen. The
-    inactive opening's black material can cover a closer prop because it uses
-    the game's depth-disabled UI shader.
+    visible. The graphical regression uses the `--linked-sky` option in
+    [the multiplayer listen-server tests](../scripts/test-mp-listen-crowd.py).
+
+    Through 1.361.0, a blocked inactive opening drew black over a closer crate.
+    The multiplayer renderer now tests the depth of its solid black material.
+    In an identical 224-pixel sample in Classic and Rend2, the inactive
+    opening stayed black when exposed and all 224 pixels matched the crate
+    when it was in front. The selected opening still showed the exit sky.
+    The `--portal-screens` regression also places a camera housing between
+    the players and a powered-off screen. Previously neither player could
+    see the housing against the screen. In 1.362.0 it was visible to the
+    Classic host and a late-joining Rend2 client.
 12. **Multiplayer gel.** Blue splashes rebound players on impact. Orange
     splashes accelerate players running across the coating. The packaged
     dedicated-server test compared dry and painted surfaces. A fall at 240

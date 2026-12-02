@@ -1,3 +1,7 @@
+# JA:R 1.362.0
+
+- In multiplayer, a crate or wall in front of an inactive portal or powered-off camera screen now hides its black surface. The opening stays black when you can see it directly.
+
 # JA:R 1.361.0
 
 - Multiplayer Portal Gun openings show the map's 3D sky from the exit's direction. On Flatgrass, a portal looking up from the floor can show the sky behind an aircraft while the player looks down at the entrance.

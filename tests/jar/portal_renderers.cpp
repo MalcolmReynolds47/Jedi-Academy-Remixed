@@ -11,7 +11,9 @@ struct srfPoly_t{surfaceType_t surfaceType=SF_POLY;qhandle_t hShader=0;polyVert_
 struct Backend{jar::portal::View jarPortals[jar::portal::frameLimit]{};unsigned numJarPortals=0;srfPoly_t polys[132]{};}storage;
 Backend*backEndData=&storage;int r_numpolys=0;bool refusePoly=false;
 struct{bool registered=true;}tr;
+int inactiveRegistrations=0;
 qhandle_t RE_RegisterShader(const char*s){
+ if(!strcmp(s,JAR_MP_PORTAL_INACTIVE_SHADER)){++inactiveRegistrations;return 2;}
  if(!strcmp(s,JAR_PORTAL_PANEL_SHADER))return 1;
  for(int slot=0;slot<JAR_PORTAL_CAMERA_FEEDS;++slot)if(!strcmp(s,jar::portal::monitorMaterials[slot]))return 3+slot;
  CHECK(!strcmp(s,"gfx/colors/black"));return 2;
@@ -161,6 +163,7 @@ static void CheckLinkedPortal() {
  CHECK(r_numpolys==0);
  RE_AddMPPortalToScene(&panel);
  CHECK(r_numpolys==1&&storage.polys[0].hShader==1);
+ CHECK(inactiveRegistrations==1&&storage.polys[0].jarFallback==2);
  CHECK(storage.polys[0].jarPortal->mirror==JAR_PORTABLE_LINKED);
  panel.mirror=3;
  RE_AddMPPortalToScene(&panel);
