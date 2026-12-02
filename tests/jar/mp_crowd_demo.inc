@@ -57,6 +57,10 @@ static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
             const auto &e = cl.parseEntities[(frame.parseEntitiesNum + i) & (MAX_PARSE_ENTITIES - 1)];
             if (e.eType == ET_NPC)
                 printf(" n,%d,%d,%d,%d", e.number, e.NPC_class, e.legsAnim, e.torsoAnim);
+            if (e.eType == ET_NPC && e.NPC_class == CLASS_MARK2) {
+                if (e.legsAnim == BOTH_RUN1START) printf(" p,rise");
+                if (e.legsAnim == BOTH_RUN1STOP) printf(" p,deploy");
+            }
             if (e.eType == ET_MISSILE)
                 printf(" m,%d,%d,%d", e.number, e.weapon, e.pos.trTime);
         }

@@ -228,89 +228,56 @@ void Mark2_BlasterAttack(qboolean advance)
 Mark2_AttackDecision
 -------------------------
 */
+// Start the model's transition once. Pmove can select idle as soon as its
+// hold ends, before the next NPC think observes the final animation frame.
+static void Mark2_ChangePosture(qboolean deploy)
+{
+	NPCS.NPCInfo->localState = deploy ? LSTATE_DROPPINGDOWN : LSTATE_RISINGUP;
+	NPCS.NPC->flags &= ~FL_SHIELDED;
+	NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, deploy ? BOTH_RUN1STOP : BOTH_RUN1START,
+		SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD | SETANIM_FLAG_OVERRIDE);
+	TIMER_Set(NPCS.NPC, "postureTime", NPCS.NPC->client->ps.legsTimer);
+}
+
 void Mark2_AttackDecision( void )
 {
-	float		distance;
-	qboolean	visible;
-	qboolean	advance;
-
-	NPC_FaceEnemy( qtrue );
-
-	distance	= (int) DistanceHorizontalSquared( NPCS.NPC->r.currentOrigin, NPCS.NPC->enemy->r.currentOrigin );
-	visible		= NPC_ClearLOS4( NPCS.NPC->enemy );
-	advance		= (qboolean)(distance > MIN_DISTANCE_SQR);
-
-	// He's been ordered to get up
-	if (NPCS.NPCInfo->localState == LSTATE_RISINGUP)
+	const int state = NPCS.NPCInfo->localState;
+	const qboolean facing = NPC_FaceEnemy(qtrue);
+	if (state == LSTATE_RISINGUP || state == LSTATE_DROPPINGDOWN)
 	{
-		NPCS.NPC->flags &= ~FL_SHIELDED;
-		NPC_SetAnim( NPCS.NPC, SETANIM_BOTH, BOTH_RUN1START, SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE );
-		if ((NPCS.NPC->client->ps.legsTimer<=0) &&
-			NPCS.NPC->client->ps.torsoAnim == BOTH_RUN1START )
-		{
-			NPCS.NPCInfo->localState = LSTATE_NONE;	// He's up again.
-		}
-		return;
-	}
+		if (!TIMER_Done(NPCS.NPC, "postureTime"))
+			return;
 
-	// If we cannot see our target, move to see it
-	if ((!visible) || (!NPC_FaceEnemy(qtrue)))
-	{
-		// If he's going down or is down, make him get up
-		if ((NPCS.NPCInfo->localState == LSTATE_DOWN) || (NPCS.NPCInfo->localState == LSTATE_DROPPINGDOWN))
+		if (state == LSTATE_DROPPINGDOWN)
 		{
-			if ( TIMER_Done( NPCS.NPC, "downTime" ) )	// Down being down?? (The delay is so he doesn't pop up and down when the player goes in and out of range)
-			{
-				NPCS.NPCInfo->localState = LSTATE_RISINGUP;
-				NPC_SetAnim( NPCS.NPC, SETANIM_BOTH, BOTH_RUN1STOP, SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE );
-				TIMER_Set( NPCS.NPC, "runTime", Q_irand( 3000, 8000) );	// So he runs for a while before testing to see if he should drop down.
-			}
+			NPCS.NPCInfo->localState = LSTATE_DOWN;
+			NPCS.NPC->flags |= FL_SHIELDED;
+			TIMER_Set(NPCS.NPC, "downTime", Q_irand(3000, 9000));
 		}
 		else
 		{
-			Mark2_Hunt();
+			NPCS.NPCInfo->localState = LSTATE_NONE;
+			TIMER_Set(NPCS.NPC, "runTime", Q_irand(3000, 8000));
 		}
 		return;
 	}
 
-	// He's down but he could advance if he wants to.
-	if ((advance) && (TIMER_Done( NPCS.NPC, "downTime" )) && (NPCS.NPCInfo->localState == LSTATE_DOWN))
+	const qboolean hasShot = facing && NPC_ClearLOS4(NPCS.NPC->enemy);
+	const qboolean advance = DistanceHorizontalSquared(NPCS.NPC->r.currentOrigin,
+		NPCS.NPC->enemy->r.currentOrigin) > MIN_DISTANCE_SQR;
+	if (state == LSTATE_DOWN)
 	{
-		NPCS.NPCInfo->localState = LSTATE_RISINGUP;
-		NPC_SetAnim( NPCS.NPC, SETANIM_BOTH, BOTH_RUN1STOP, SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE );
-		TIMER_Set( NPCS.NPC, "runTime", Q_irand( 3000, 8000) );	// So he runs for a while before testing to see if he should drop down.
+		if ((!hasShot || advance) && TIMER_Done(NPCS.NPC, "downTime"))
+			Mark2_ChangePosture(qfalse);
+		else if (hasShot)
+			Mark2_BlasterAttack(qfalse);
 	}
-
-	NPC_FaceEnemy( qtrue );
-
-	// Dropping down to shoot
-	if (NPCS.NPCInfo->localState == LSTATE_DROPPINGDOWN)
-	{
-		NPC_SetAnim( NPCS.NPC, SETANIM_BOTH, BOTH_RUN1STOP, SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE );
-		TIMER_Set( NPCS.NPC, "downTime", Q_irand( 3000, 9000) );
-
-		if ((NPCS.NPC->client->ps.legsTimer<=0) && NPCS.NPC->client->ps.torsoAnim == BOTH_RUN1STOP )
-		{
-			NPCS.NPC->flags |= FL_SHIELDED;
-			NPCS.NPCInfo->localState = LSTATE_DOWN;
-		}
-	}
-	// He's down and shooting
-	else if (NPCS.NPCInfo->localState == LSTATE_DOWN)
-	{
-		NPCS.NPC->flags |= FL_SHIELDED;//only damagable by lightsabers and missiles
-
-		Mark2_BlasterAttack(qfalse);
-	}
-	else if (TIMER_Done( NPCS.NPC, "runTime" ))	// Lowering down to attack. But only if he's done running at you.
-	{
-		NPCS.NPCInfo->localState = LSTATE_DROPPINGDOWN;
-	}
+	else if (!hasShot)
+		Mark2_Hunt();
+	else if (TIMER_Done(NPCS.NPC, "runTime"))
+		Mark2_ChangePosture(qtrue);
 	else if (advance)
-	{
-		// We can see enemy so shoot him if timer lets you.
-		Mark2_BlasterAttack(advance);
-	}
+		Mark2_BlasterAttack(qtrue);
 }
 
 

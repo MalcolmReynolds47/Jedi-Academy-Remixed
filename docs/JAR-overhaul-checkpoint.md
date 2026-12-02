@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-As of December 2, 2026, **1.364.0 is staged for review**. The latest local
+As of December 2, 2026, **1.365.0 is staged for review**. The latest local
 installation is 1.350.0. All 75 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
@@ -21,6 +21,7 @@ Version 1.361.0 draws a map's authored sky from the direction of the portal exit
 In 1.362.0, objects in front of inactive portals and powered-off screens occlude them.
 In 1.363.0, consecutive Physgun wheel commands each move the current grip by 24 units.
 In 1.364.0 the server preserves mouse rotation while a player holds USE with the Physgun.
+In 1.365.0 the Mark II droid completes its deployment and fires on a visible player.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include portal placement and orientation,
@@ -55,8 +56,17 @@ after each restore. Screenshots and recordings from both players showed the
 model present and disappearing after cleanup. In a separate live combat
 trial Mark I, Mine Monster and Galak damaged the connected player. Glider
 remained neutral. Mark II tried to deploy, but neither recording contained
-a projectile in seven seconds and the target took no damage. Multiplayer
-Mark II combat and single-player legacy actor checks remain open.
+a projectile in seven seconds and the target took no damage.
+
+In 1.365.0 Mark II starts its lowering and rising animations once on entry
+to each state. The server uses the duration of the actual clip to finish the
+transition. This prevents the movement code selecting idle between AI ticks
+from restarting deployment. The Classic host and Rend2 late joiner recorded
+34 projectiles, a full deploy/retract/deploy cycle and 737 shared combat
+snapshots. The player lost 34 armor. The four other legacy actors repeated
+their spawn, world restore, render and cleanup checks on the same build.
+Separate computers, single-player legacy actors and Galak's individual
+shield, generator and beam phases still have outstanding gameplay checks.
 [Graphical regression](../scripts/mp_listen_legacy_actors.py)
 
 ## Multiplayer Nulldriver NPC

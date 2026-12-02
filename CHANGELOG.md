@@ -1,3 +1,7 @@
+# JA:R 1.365.0
+
+- The multiplayer Mark II droid now finishes deploying its shield and fires its blaster at a visible player. It can retract and move again.
+
 # JA:R 1.364.0
 
 - In multiplayer, holding USE and dragging the mouse with the Physgun now turns the held object on servers using the default movement fixes. Releasing USE returns mouse control to the camera.

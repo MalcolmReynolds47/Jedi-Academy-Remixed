@@ -70,7 +70,7 @@ def exercise_legacy_actors(mod, profile, run, stack, player, free_port):
             for client in (host, guest):
                 client.record(name+'live')
             host.do('d_npcfreeze 0')
-            time.sleep(7)
+            time.sleep(18 if name == 'mark2' else 7)
             host.do('d_npcfreeze 1')
             for client in (host, guest):
                 client.do('stoprecord')
@@ -83,14 +83,17 @@ def combat_effects(tool, path):
     rows = subprocess.check_output([str(tool), '--actor-combat-demo', str(path)], text=True)
     missiles = set()
     animations = set()
+    postures = []
     for line in rows.splitlines():
         for entity in line.split()[3:]:
             kind, *fields = entity.split(',')
             if kind == 'm':
                 missiles.add(tuple(fields))  # Entity slot, weapon and trajectory start time.
+            elif kind == 'p' and (not postures or postures[-1] != fields[0]):
+                postures.append(fields[0])
             elif kind == 'n':
                 animations.add((int(fields[2]), int(fields[3])))
-    return len(missiles), sorted(animations)
+    return len(missiles), sorted(animations), postures
 
 
 def compare_legacy_actors(tool, run, *, read_demo, roster):
@@ -135,9 +138,13 @@ def compare_legacy_actors(tool, run, *, read_demo, roster):
         missiles = {who: value[0] for who, value in effects.items()}
         if name == 'glider':
             assert not any(missiles.values()) and armor_loss == 0, (name, missiles, armor_loss)
-        elif name != 'mark2':
+        else:
             assert armor_loss > 0, (name, armor_loss, travel)
-        report[name] = dict(missiles=missiles, animations={who: value[1] for who, value in effects.items()},
+        if name == 'mark2':
+            for shots, _, postures in effects.values():
+                assert shots > 0 and postures[:2] == ['deploy', 'rise'], (name, shots, postures)
+        report[name] = dict(missiles=missiles, postures={who: value[2] for who, value in effects.items()},
+                            animations={who: value[1] for who, value in effects.items()},
                             shared_visible=seen, shared_cleared=cleared, rendered_pixels=pixels,
                             shared_live=len(common), armor_loss=armor_loss, displacement=travel,
                             firing_snapshots=sum(bool(late[t].npc.firing) for t in common))
