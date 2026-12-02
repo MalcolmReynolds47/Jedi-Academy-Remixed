@@ -39,6 +39,10 @@ typedef struct {int triggerHelper,triggerExtent,triggerActive,activationActor;un
  unsigned npcTeamOverrides, npcTeamRevision[2];
  int copyNPCTeam, copyNPCTarget;
  unsigned copyNPCArmor;
+ int npcOrderMode, npcOrderLeader, copyNPCOrderMode;
+ unsigned npcOrderEpoch, npcOrderRevision, copyNPCOrderEpoch;
+ unsigned npcOrderModeRevision, npcOrderDistanceRevision;
+ float npcOrderDistance, copyNPCOrderDistance;
 } jarObject_t;
 enum { JAR_GRIP_EXPIRY_MS=100, JAR_GRIP_SAMPLE_MS=10, JAR_GRIP_SAMPLES=JAR_GRIP_EXPIRY_MS/JAR_GRIP_SAMPLE_MS+2 };
 typedef struct {
@@ -357,6 +361,16 @@ void JAR_MP_Disconnect(int client){
  memset(portalGunSlots[client],0,sizeof(portalGunSlots[client]));
  portalGunLastExit[client]=portalGunExitUntil[client]=0;
  for(int n=0;n<level.num_entities;++n)if(thrustCreation[n].owner==client+1)thrustCreation[n].order=0;
+ // An explicit Follow may belong to a different player's NPC. A new
+ // connection in the same client slot must never inherit that command.
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n) {
+  jarObject_t *order=&objects[n];
+  if(order->npcOrderLeader!=client+1)continue;
+  order->npcOrderLeader=0;
+  order->npcOrderEpoch=0;
+  order->npcOrderModeRevision=++order->npcOrderRevision;
+  if(g_entities[n].NPC && g_entities[n].inuse)g_entities[n].NPC->nextBStateThink=level.time;
+ }
  ++controllerClientEpoch[client];byte retain[MAX_GENTITIES]={0};CopyReset(client);JAR_MP_ClientReset(client);
  for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].owner==client+1&&objects[n].copyPending&&g_entities[n].inuse&&!CopyBusyExcept(client+1,objects[n].order,client))G_FreeEntity(&g_entities[n]);
  if(players[client].beam<ENTITYNUM_WORLD)G_FreeEntity(&g_entities[players[client].beam]);
@@ -500,6 +514,60 @@ void JAR_MP_NPCFireCommand(gentity_t *ent, usercmd_t *cmd)
  } else if (attack) {
   cmd->buttons |= mode == JAR_NPC_FIRE_ALTERNATE ? BUTTON_ALT_ATTACK : BUTTON_ATTACK;
  }
+}
+
+// A binding lives only as long as the connection that issued Follow.
+static gentity_t *NPCOrderBoundLeader(int binding, unsigned epoch)
+{
+ if (binding<=0 || binding>MAX_CLIENTS || controllerClientEpoch[binding-1]!=epoch) return NULL;
+ gentity_t *leader=&g_entities[binding-1];
+ return leader->inuse && leader->client && leader->client->pers.connected==CON_CONNECTED ? leader : NULL;
+}
+
+static qboolean NPCOrderAlly(const gentity_t *npc, const gentity_t *leader)
+{
+ return leader && leader->s.number>=0 && leader->s.number<MAX_CLIENTS && leader==&g_entities[leader->s.number] &&
+        leader->inuse && leader->client && leader->client->pers.connected==CON_CONNECTED &&
+        leader->health>0 && leader->client->tempSpectate<=level.time && leader->client->sess.sessionTeam!=TEAM_SPECTATOR &&
+        JAR_MP_PlayerFaction(level.gametype,leader->client->sess.sessionTeam)==npc->client->playerTeam;
+}
+
+static void NPCOrderApply(gentity_t *npc, int mode, float distance, gentity_t *leader)
+{
+ jarObject_t *o=&objects[npc->s.number];
+ const int binding=leader ? leader->s.number+1 : 0;
+ const unsigned epoch=leader ? controllerClientEpoch[leader->s.number] : 0;
+ const qboolean changeMode=mode!=o->npcOrderMode || binding!=o->npcOrderLeader || epoch!=o->npcOrderEpoch;
+ if (!changeMode && distance==o->npcOrderDistance) return;
+ ++o->npcOrderRevision;
+ if (changeMode) o->npcOrderModeRevision=o->npcOrderRevision;
+ if (distance!=o->npcOrderDistance) o->npcOrderDistanceRevision=o->npcOrderRevision;
+ o->npcOrderMode=mode;
+ o->npcOrderDistance=distance;
+ o->npcOrderLeader=binding;
+ o->npcOrderEpoch=epoch;
+ npc->NPC->nextBStateThink=level.time;
+}
+
+qboolean JAR_MP_SetNPCOrderState(gentity_t *npc, int mode, float distance, gentity_t *leader)
+{
+ if (mode<JAR_NPC_ORDER_AUTONOMOUS || mode>JAR_NPC_ORDER_FOLLOW || !isfinite(distance) || distance<0 ||
+     !JAR_MP_NPCOrderEligible(npc) || (leader && (mode!=JAR_NPC_ORDER_FOLLOW || !NPCOrderAlly(npc,leader)))) return qfalse;
+ NPCOrderApply(npc,mode,distance,leader);
+ return qtrue;
+}
+
+int JAR_MP_NPCOrder(gentity_t *npc, gentity_t **leader, float *distance)
+{
+ const jarObject_t *o=&objects[npc->s.number];
+ *leader=NULL;
+ *distance=o->npcOrderDistance;
+ if (!sandbox.integer || !o->npcOrderMode || o->heldBy || o->frozen || o->copyPending) return JAR_NPC_ORDER_AUTONOMOUS;
+ if (o->npcOrderMode==JAR_NPC_ORDER_FOLLOW) {
+  gentity_t *bound=NPCOrderBoundLeader(o->npcOrderLeader,o->npcOrderEpoch);
+  if (NPCOrderAlly(npc,bound)) *leader=bound;
+ }
+ return o->npcOrderMode;
 }
 
 gentity_t *JAR_MP_NPCLeader(const gentity_t *entity)

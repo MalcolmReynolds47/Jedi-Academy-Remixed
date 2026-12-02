@@ -177,6 +177,65 @@ static void NPCTeamOwnerCases(void){
  puts("MP NPC owners: red, blue, spectator and free-for-all follow the same faction rules as combat.");
 }
 
+static void OrderAction(int client,int n,const char *key,const char *value){
+ char command[96];
+ snprintf(command,sizeof(command),"%s_%u_%s",key,objects[n].npcOrderRevision,value);
+ Command(client,"jar_property",command);
+}
+
+static void NPCOrderContextCases(void){
+ WorldFixture();
+ const int savedShared=sharedEditing.integer;
+ sharedEditing.integer=0;
+ gentity_t *host=&g_entities[0], *guest=&g_entities[1];
+ gentity_t *npc=SpawnAt(host,3001,(vec3_t){150,0,80},vec3_origin);
+ assert(npc); CopyReady(npc);
+ const int n=npc->s.number;
+ jarObject_t *order=&objects[n]; gentity_t *leader=NULL; float distance=-1;
+ aimed=n; Command(0,"jar_select",""); Command(1,"jar_select","");
+ assert(players[0].selected==n && players[1].selected!=n && (ContextCaps(host,n)&JAR_CONTEXT_NPC_ORDER));
+ assert(JAR_MP_NPCOrder(npc,&leader,&distance)==JAR_NPC_ORDER_AUTONOMOUS && !leader && !distance);
+ ContextRaw(0,"npcorder_0_1","0"); Command(1,"jar_property","npcorder_0_1");
+ Command(0,"jar_property","npcorder_0_2"); // An enemy cannot follow the issuing player.
+ assert(!order->npcOrderRevision);
+ const char *invalid[]={"npcdistance_0_-1","npcdistance_0_nan","npcdistance_0_1e200","npcorder_0_3","npcorder_0_1.5","npcorder_7_1"};
+ for(unsigned i=0;i<ARRAY_LEN(invalid);++i)Command(0,"jar_property",invalid[i]);
+ assert(!order->npcOrderRevision && !ContextUndoReady(host,n));
+ OrderAction(0,n,"npcorder","1"); OrderAction(0,n,"npcorder","1");
+ assert(JAR_MP_NPCOrder(npc,&leader,&distance)==JAR_NPC_ORDER_WAIT && !leader && ContextUndoReady(host,n));
+ sharedEditing.integer=1; Command(1,"jar_select",""); assert(players[1].selected==n);
+ OrderAction(1,n,"npcdistance","2150.5");
+ assert(ContextUndoReady(host,n) && ContextUndoReady(guest,n) && order->npcOrderDistance==2150.5f);
+ Command(0,"jar_property","npcorder_1_0"); // Earlier whole-form revision.
+ assert(order->npcOrderMode==JAR_NPC_ORDER_WAIT);
+ Command(0,"jar_property","property_undo");
+ assert(!order->npcOrderMode && order->npcOrderDistance==2150.5f && ContextUndoReady(guest,n));
+ npc->client->playerTeam=NPCTEAM_PLAYER;
+ OrderAction(0,n,"npcorder","2"); assert(JAR_MP_NPCOrder(npc,&leader,&distance)==JAR_NPC_ORDER_FOLLOW && leader==host);
+ Command(1,"jar_property","property_undo");
+ assert(JAR_MP_NPCOrder(npc,&leader,&distance)==JAR_NPC_ORDER_FOLLOW && leader==host && !distance);
+ OrderAction(1,n,"npcorder","2"); assert(JAR_MP_NPCOrder(npc,&leader,&distance)==JAR_NPC_ORDER_FOLLOW && leader==guest);
+ assert(!ContextUndoReady(host,n)); Command(0,"jar_property","property_undo");
+ assert(order->npcOrderLeader==2);
+ guest->health=0; assert(JAR_MP_NPCOrder(npc,&leader,&distance)==JAR_NPC_ORDER_FOLLOW && !leader);
+ guest->health=100; assert(JAR_MP_NPCOrder(npc,&leader,&distance)==JAR_NPC_ORDER_FOLLOW && leader==guest);
+ npc->client->playerTeam=NPCTEAM_ENEMY; assert(JAR_MP_NPCOrder(npc,&leader,&distance)==JAR_NPC_ORDER_FOLLOW && !leader);
+ npc->client->playerTeam=NPCTEAM_PLAYER;
+ Command(1,"jar_property","property_undo"); assert(order->npcOrderLeader==1);
+ OrderAction(1,n,"npcorder","2"); OrderAction(0,n,"npcorder","1");
+ JAR_MP_Disconnect(1); // Revert cannot give a reconnect in the same slot another player's binding.
+ Command(0,"jar_property","property_undo");
+ assert(JAR_MP_NPCOrder(npc,&leader,&distance)==JAR_NPC_ORDER_FOLLOW && !leader && !order->npcOrderLeader);
+ OrderAction(0,n,"npcorder","2"); assert(JAR_MP_NPCOrder(npc,&leader,&distance)==JAR_NPC_ORDER_FOLLOW && leader==host);
+ objects[n].heldBy=1; assert(!(ContextCaps(host,n)&JAR_CONTEXT_NPC_ORDER));
+ assert(JAR_MP_NPCOrder(npc,&leader,&distance)==JAR_NPC_ORDER_AUTONOMOUS && !leader);
+ objects[n].heldBy=0;objects[n].frozen=1;assert(!(ContextCaps(host,n)&JAR_CONTEXT_NPC_ORDER));objects[n].frozen=0;
+ fixtureTeamLocked=npc;OrderAction(0,n,"npcdistance","7");
+ assert(!(ContextCaps(host,n)&JAR_CONTEXT_NPC_ORDER) && !order->npcOrderDistance); fixtureTeamLocked=NULL;
+ sharedEditing.integer=savedShared;
+ puts("MP Context NPC orders: guarded edits, issuing player, independent Revert, disconnection, consent and native controls passed.");
+}
+
 static void NPCArmorContextCases(void){
  WorldFixture();
  const int previousShared=sharedEditing.integer;

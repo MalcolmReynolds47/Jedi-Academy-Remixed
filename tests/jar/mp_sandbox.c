@@ -161,6 +161,10 @@ qboolean JAR_MP_NPCTeamsEditable(gentity_t *e){
         e->s.number>=MAX_CLIENTS && e->s.number<ENTITYNUM_WORLD && e->client->ps.clientNum==e->s.number &&
         !(e->s.eFlags&EF_DEAD) && !e->m_pVehicle && e!=fixtureTeamLocked;
 }
+qboolean JAR_MP_NPCOrderEligible(gentity_t *e){
+ return JAR_MP_NPCTeamsEditable(e) && !(e->s.eFlags&EF_NODRAW) && e->think!=NPC_Begin &&
+        e->client->NPC_class==CLASS_STORMTROOPER;
+}
 qboolean JAR_MP_NPCSetTeams(gentity_t *e,int team,int target){
  if(!JAR_MP_NPCTeamsEditable(e)||team<0||team>=NPCTEAM_NUM_TEAMS||target<0||target>=NPCTEAM_NUM_TEAMS)return qfalse;
  e->client->playerTeam=team;e->client->enemyTeam=target;return qtrue;
@@ -534,7 +538,7 @@ int main(void){
  Command(1,"jar_undo","");assert(!g_entities[b].inuse);
  Command(1,"jar_spawn",key);b=Last(1);cleanupDisconnect.integer=0;JAR_MP_Disconnect(1);assert(g_entities[b].inuse&&objects[b].owner==MAX_CLIENTS+1);assert(!Edit(&g_entities[1],b));
  ActorCases();DuplicateCases();VehicleCases();ForceCases();WorldCases();GalakWorldCases();NPCLoadoutWorldCases();AutoSaveCases();RigidCases();FallenObjectCases();AttachmentCases();PoseCases();LargePlacementCases();SkeletalCases();JointCases();AliasCases();ContextCases();VehicleSeatCases();VehicleMotionCases();TransformCases();RopePathCases();
- MovementContextCases();PlayerContextCases();NPCLoadoutContextCases();NPCSupplyContextCases();NPCArmorContextCases();NPCTeamContextCases();NPCTeamOwnerCases();NPCThrowCases();
+ MovementContextCases();PlayerContextCases();NPCLoadoutContextCases();NPCSupplyContextCases();NPCArmorContextCases();NPCOrderContextCases();NPCTeamContextCases();NPCTeamOwnerCases();NPCThrowCases();
  ConstraintLoadCases();
  RopeLengthCases();
  CapacitySandboxCases();ToolParityCases();PlayToolCases();ControllerCases();StaticBrushCases();ControllerPropertyCases();ContextWorldCases();TransportTargetCases();VehicleTeleportCases();VehiclePushCases();MediaCases();ControllerSwitchCases();LightCases();MusicCases();SectionCases();LaserCases();FeedbackCases();LogicControllerCases();HoldableCatalogCases();ActionControllerCases();

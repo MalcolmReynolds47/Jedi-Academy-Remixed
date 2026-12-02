@@ -43,6 +43,11 @@ static qboolean ContextNPCTeamsEditable(int n) {
  return !objects[n].copyPending && !objects[n].heldBy && JAR_MP_NPCTeamsEditable(&g_entities[n]);
 }
 
+static qboolean ContextNPCOrderEditable(int n) {
+ const jarObject_t *o=&objects[n];
+ return !o->copyPending && !o->heldBy && !o->frozen && JAR_MP_NPCOrderEligible(&g_entities[n]);
+}
+
 static qboolean ContextUndoReady(gentity_t*p,int n){
  const jarPropertyUndo_t*u=&players[p->s.number].propertyUndo;
  if (!u->field || u->entity!=n || u->identity!=ContextIdentity(n))
@@ -54,6 +59,9 @@ static qboolean ContextUndoReady(gentity_t*p,int n){
          u->revision==objects[n].npcTeamRevision[target] &&
          u->after==(target ? e->client->enemyTeam : e->client->playerTeam);
  }
+ if (u->field==JAR_PROPERTY_NPC_ORDER || u->field==JAR_PROPERTY_NPC_DISTANCE)
+  return ContextNPCOrderEditable(n) && u->revision==(u->field==JAR_PROPERTY_NPC_ORDER ?
+         objects[n].npcOrderModeRevision : objects[n].npcOrderDistanceRevision);
  if (u->field==JAR_PROPERTY_ARMOR && n>=MAX_CLIENTS)
   return JAR_MP_NPCArmorEditable(e) && !objects[n].copyPending &&
          u->revision==objects[n].npcArmorRevision && u->after==e->client->ps.stats[STAT_ARMOR];
@@ -77,6 +85,7 @@ static int ContextCaps(gentity_t*p,int n){
  if(kind==JAR_CONTEXT_PLAYER || (kind==JAR_CONTEXT_NPC && JAR_MP_NPCArmorEditable(e)))caps|=JAR_CONTEXT_ARMOR;
  if(kind==JAR_CONTEXT_NPC&&JAR_MP_NPCLoadoutEligible(e))caps|=JAR_CONTEXT_LOADOUT;
  if(kind==JAR_CONTEXT_NPC&&ContextNPCTeamsEditable(n))caps|=JAR_CONTEXT_NPC_TEAMS;
+ if(kind==JAR_CONTEXT_NPC&&ContextNPCOrderEditable(n))caps|=JAR_CONTEXT_NPC_ORDER;
  if(n==p->s.number)return caps|JAR_CONTEXT_HEALTH|JAR_CONTEXT_RELEASE|(ContextUndoReady(p,n)?JAR_CONTEXT_UNDO:0);
  if(Edit(p,n)&&!RemovalOccupied(e))caps|=JAR_CONTEXT_REMOVE;
  if(kind==JAR_CONTEXT_PROP&&!JAR_MP_NativeEmplacedOccupied(e))caps|=JAR_CONTEXT_FREEZE|JAR_CONTEXT_RELEASE|JAR_CONTEXT_GRAVITY|JAR_CONTEXT_MASS|JAR_CONTEXT_ROTATE|JAR_CONTEXT_POSE;
@@ -100,11 +109,16 @@ static void SelectionEcho(gentity_t*p){
  jarObject_t*o=&objects[n];gentity_t*e=&g_entities[n];unsigned id=o->catalog?jarMPCatalog[o->catalog-1].id:0;
  const int caps=ContextCaps(p,n);
  const qboolean movement=(caps&JAR_CONTEXT_MOVEMENT)!=0;
- trap->SendServerCommand(p->s.number,va("jarselection %d %d %d %u %d %u %d %d %d %.9g %d %d %.9g %.9g %.9g %.9g %.9g %.9g %d %d %d %d %d",n,
-  PhysicsProp(n)?e->s.frame:0,PhysicsPoseCount(n),ContextIdentity(n),ContextKind(n),id,caps&~(JAR_CONTEXT_MOVEMENT|JAR_CONTEXT_ARMOR|JAR_CONTEXT_LOADOUT|JAR_CONTEXT_NPC_TEAMS),o->frozen,o->noGravity,o->mass,e->client?e->health:0,e->item?e->count:0,
+ trap->SendServerCommand(p->s.number,va("jarselection %d %d %d %u %d %u %d %d %d %.9g %d %d %.9g %.9g %.9g %.9g %.9g %.9g %d %d %d %d %d %d",n,
+  PhysicsProp(n)?e->s.frame:0,PhysicsPoseCount(n),ContextIdentity(n),ContextKind(n),id,caps&~(JAR_CONTEXT_MOVEMENT|JAR_CONTEXT_ARMOR|JAR_CONTEXT_LOADOUT|JAR_CONTEXT_NPC_TEAMS|JAR_CONTEXT_NPC_ORDER),o->frozen,o->noGravity,o->mass,e->client?e->health:0,e->item?e->count:0,
   e->r.currentOrigin[0],e->r.currentOrigin[1],e->r.currentOrigin[2],AngleNormalize360(e->r.currentAngles[0]),AngleNormalize360(e->r.currentAngles[1]),AngleNormalize360(e->r.currentAngles[2]),
   movement?e->client->ps.stats[STAT_JAR_ACTOR_GRAVITY]-1:-2,movement?e->client->ps.stats[STAT_JAR_ACTOR_FRICTION]-1:-2,
-  (caps&JAR_CONTEXT_ARMOR)?(int)ContextValue(n,JAR_PROPERTY_ARMOR):-1,(caps&JAR_CONTEXT_LOADOUT)!=0,(caps&JAR_CONTEXT_NPC_TEAMS)!=0));
+  (caps&JAR_CONTEXT_ARMOR)?(int)ContextValue(n,JAR_PROPERTY_ARMOR):-1,(caps&JAR_CONTEXT_LOADOUT)!=0,(caps&JAR_CONTEXT_NPC_TEAMS)!=0,(caps&JAR_CONTEXT_NPC_ORDER)!=0));
+ if(caps&JAR_CONTEXT_NPC_ORDER){
+  gentity_t *leader=NPCOrderBoundLeader(o->npcOrderLeader,o->npcOrderEpoch);
+  trap->SendServerCommand(p->s.number,va("jarnpcorder %u %u %d %.9g %d %d",ContextIdentity(n),o->npcOrderRevision,
+   o->npcOrderMode,o->npcOrderDistance,leader ? leader->s.number : -1,NPCOrderAlly(e,leader)));
+ }
  if(caps&JAR_CONTEXT_NPC_TEAMS)
   trap->SendServerCommand(p->s.number,va("jarnpcteams %u %d %d",ContextIdentity(n),e->client->playerTeam,e->client->enemyTeam));
  if(caps&JAR_CONTEXT_LOADOUT){
@@ -385,6 +399,46 @@ static void ContextEditNPCArmor(gentity_t *p, int n, const char *arg) {
  SelectionChanged(n); Tell(p,"NPC armor changed.");
 }
 
+static void ContextEditNPCOrder(gentity_t *p,int n,const char *arg,qboolean editDistance) {
+ jarObject_t *o=&objects[n];
+ gentity_t *npc=&g_entities[n];
+ if (!ContextNPCOrderEditable(n)) {
+  Tell(p,"Orders require a living NPC with available movement controls."); SelectionEcho(p); return;
+ }
+ char prefix[40];
+ Com_sprintf(prefix,sizeof(prefix),"%s_%u_",editDistance ? "npcdistance" : "npcorder",o->npcOrderRevision);
+ if (strncmp(arg,prefix,strlen(prefix))) {
+  Tell(p,"NPC order changed. Check the current settings."); SelectionEcho(p); return;
+ }
+ int mode=o->npcOrderMode;
+ float distance=o->npcOrderDistance;
+ gentity_t *leader=NPCOrderBoundLeader(o->npcOrderLeader,o->npcOrderEpoch);
+ const char *value=arg+strlen(prefix);
+ if (editDistance) {
+  if (!JAR_ParseFloat(value,&distance) || distance<0) {
+   Tell(p,"Enter a nonnegative follow distance, or zero for the default."); SelectionEcho(p); return;
+  }
+  if (distance==o->npcOrderDistance) { SelectionEcho(p); return; }
+ } else {
+  if (!JAR_ParseInt(value,&mode) || mode<JAR_NPC_ORDER_AUTONOMOUS || mode>JAR_NPC_ORDER_FOLLOW) {
+   Tell(p,"Choose Autonomous, Wait here or Follow me."); SelectionEcho(p); return;
+  }
+  if (mode==JAR_NPC_ORDER_FOLLOW && !NPCOrderAlly(npc,p)) {
+   Tell(p,"Set the NPC's allegiance to your team before asking it to follow."); SelectionEcho(p); return;
+  }
+  leader=mode==JAR_NPC_ORDER_FOLLOW ? p : NULL;
+  if (mode==o->npcOrderMode && (leader ? leader->s.number+1 : 0)==o->npcOrderLeader) { SelectionEcho(p); return; }
+ }
+ jarPropertyUndo_t undo={.entity=n,.identity=ContextIdentity(n),
+  .field=editDistance ? JAR_PROPERTY_NPC_DISTANCE : JAR_PROPERTY_NPC_ORDER,
+  .previousOrderLeader=o->npcOrderLeader,.previousOrderEpoch=o->npcOrderEpoch};
+ undo.before=editDistance ? (double)o->npcOrderDistance : o->npcOrderMode;
+ NPCOrderApply(npc,mode,distance,leader);
+ undo.revision=o->npcOrderRevision;
+ players[p->s.number].propertyUndo=undo;
+ SelectionChanged(n); Tell(p,editDistance ? "Follow distance updated." : "NPC order updated.");
+}
+
 static qboolean ContextSetTeamField(int n, qboolean target, int value, qboolean assigned) {
  gentity_t *e = &g_entities[n];
  if (!JAR_MP_NPCSetTeams(e, target ? e->client->playerTeam : value, target ? value : e->client->enemyTeam))
@@ -427,6 +481,9 @@ static qboolean ContextScalar(gentity_t*p,const char*arg){
  int n=players[p->s.number].selected,field=0,required=0;double value=0;const char*number=NULL;
  jarPropertyUndo_t*u=&players[p->s.number].propertyUndo;
  if(ContextController(p,arg))return qtrue;
+ if (!strncmp(arg,"npcorder_",9) || !strncmp(arg,"npcdistance_",12)) {
+  ContextEditNPCOrder(p,n,arg,!strncmp(arg,"npcdistance_",12)); return qtrue;
+ }
  if (!strncmp(arg,"npcarmor_",9)) { ContextEditNPCArmor(p,n,arg); return qtrue; }
  if (!strncmp(arg,"npcteam_",8) || !strncmp(arg,"npctarget_",10)) {
   ContextEditTeam(p,n,arg,!strncmp(arg,"npctarget_",10));
@@ -474,6 +531,15 @@ static qboolean ContextScalar(gentity_t*p,const char*arg){
  }
  if(!strcmp(arg,"property_undo")){
   if(!ContextUndoReady(p,n)){Tell(p,"Revert requires an unchanged property on the same entity.");SelectionEcho(p);return qtrue;}
+  if (u->field==JAR_PROPERTY_NPC_ORDER || u->field==JAR_PROPERTY_NPC_DISTANCE) {
+   jarObject_t *o=&objects[n];
+   const qboolean distance=u->field==JAR_PROPERTY_NPC_DISTANCE;
+   gentity_t *leader=distance ? NPCOrderBoundLeader(o->npcOrderLeader,o->npcOrderEpoch) :
+                                NPCOrderBoundLeader(u->previousOrderLeader,u->previousOrderEpoch);
+   NPCOrderApply(&g_entities[n],distance ? o->npcOrderMode : (int)u->before,
+                 distance ? (float)u->before : o->npcOrderDistance,leader);
+   memset(u,0,sizeof(*u)); SelectionChanged(n); Tell(p,"Previous NPC order setting restored."); return qtrue;
+  }
   if (u->field==JAR_PROPERTY_NPC_TEAM || u->field==JAR_PROPERTY_NPC_TARGET_TEAM) {
    const qboolean target = u->field==JAR_PROPERTY_NPC_TARGET_TEAM;
    if (!ContextSetTeamField(n,target,(int)u->before,u->previousTeamOverride)) { SelectionEcho(p); return qtrue; }
