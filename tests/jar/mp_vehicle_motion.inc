@@ -9,7 +9,7 @@ static void VehicleMotionCases(void){
  const vec3_t velocity={137.25f,-44.5f,63.75f},drift={23.75f,-18.25f,0};
  static jarWorld_t saved,decoded;static byte bytes[WORLD_BYTES],old[WORLD_BYTES],bad[WORLD_BYTES];
  for(int family=0;family<4;++family){
-  memset(worldFiles,0,sizeof(worldFiles));worldFileCount=0;WorldFixture();copyVehicleInfo.type=types[family];
+  WorldTestClearFiles();WorldFixture();copyVehicleInfo.type=types[family];
   gentity_t*e=CopySpawn(3,0,200);CopyReady(e);int n=e->s.number;
   VectorCopy(velocity,e->client->ps.velocity);VectorCopy(drift,e->client->ps.jarVehicleDrift);e->client->ps.speed=111.5f;
   CopyAssembly(&g_entities[0],n);assert(copies[0].count==1&&!copies[0].node[0].vehicleMotion&&VectorLengthSquared(copies[0].node[0].vehicleDrift)==0);

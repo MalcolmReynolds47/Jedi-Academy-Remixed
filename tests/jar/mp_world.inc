@@ -1,7 +1,11 @@
 // Exercise the production file format and engine filesystem/console boundary.
-typedef struct {char path[MAX_QPATH];byte data[WORLD_BYTES];int size;} testWorldFile_t;
+typedef struct {char path[MAX_QPATH];byte *data;int size,capacity;} testWorldFile_t;
 static testWorldFile_t worldFiles[32];static int worldFileCount,worldOpens,worldCloses,worldWrites,worldWriteFail,worldShortRead,worldArgs=2;
 static unsigned worldChecksum=777;static char worldMessage[512];
+static void WorldTestClearFiles(void){
+ for(int i=0;i<worldFileCount;++i)free(worldFiles[i].data);
+ memset(worldFiles,0,sizeof(worldFiles));worldFileCount=0;
+}
 static int WorldTestOpen(const char*path,fileHandle_t*out,fsMode_t mode){
  if(strncmp(path,"jar/worlds/",11))return Open(path,out,mode);++worldOpens;
  int i;for(i=0;i<worldFileCount;++i)if(!strcmp(path,worldFiles[i].path))break;
@@ -9,7 +13,18 @@ static int WorldTestOpen(const char*path,fileHandle_t*out,fsMode_t mode){
  *out=i+10;if(mode==FS_WRITE){worldFiles[i].size=0;return 0;}return worldFiles[i].size;
 }
 static int WorldTestRead(void*data,int size,fileHandle_t f){if(f==1)return Read(data,size,f);assert(f>=10&&f<10+worldFileCount);testWorldFile_t*file=&worldFiles[f-10];assert(size<=file->size);if(worldShortRead)--size;memcpy(data,file->data,size);return size;}
-static int WorldTestWrite(const void*data,int size,fileHandle_t f){assert(f>=10&&f<10+worldFileCount&&size<=WORLD_BYTES);++worldWrites;if(worldWriteFail)size/=2;testWorldFile_t*file=&worldFiles[f-10];memcpy(file->data,data,size);file->size=size;return size;}
+static int WorldTestWrite(const void*data,int size,fileHandle_t f){
+ assert(f>=10 && f<10+worldFileCount && size>=0 && size<=WORLD_BYTES);
+ ++worldWrites;if(worldWriteFail)size/=2;
+ testWorldFile_t*file=&worldFiles[f-10];
+ if(size>file->capacity){
+  byte *replacement=(byte*)realloc(file->data,(size_t)size);
+  if(!replacement)return 0;
+  file->data=replacement;file->capacity=size;
+ }
+ if(size)memcpy(file->data,data,(size_t)size);
+ file->size=size;return size;
+}
 static void WorldTestClose(fileHandle_t f){if(f>=10)++worldCloses;else Close(f);}
 static void WorldTestCvar(const char*key,char*out,int size){
  if(!strcmp(key,"sv_jarMapBottom")){Q_strncpyz(out,"-65536",size);return;}
@@ -20,6 +35,7 @@ static void WorldTestPrint(const char*fmt,...){va_list args;va_start(args,fmt);v
 static void WorldFixture(void){ActorFixture();Q_strncpyz(level.mapname,"maps/mp/ffa3.bsp",sizeof(level.mapname));worldWriteFail=worldShortRead=0;worldChecksum=777;}
 static void WorldTestHash(byte*data,int size){int at=size-4;unsigned hash=WorldHash(data,at);WorldPut(data,&at,hash);}
 static void WorldCases(void){
+ assert(atexit(WorldTestClearFiles)==0);
  imports.FS_Open=WorldTestOpen;imports.FS_Read=WorldTestRead;imports.FS_Write=WorldTestWrite;imports.FS_Close=WorldTestClose;imports.Print=WorldTestPrint;imports.Cvar_VariableStringBuffer=WorldTestCvar;imports.Argc=WorldTestArgc;
  WorldFixture();worldChecksum=0x85fcb9a9u;assert(WorldChecksum()==worldChecksum);
  Q_strncpyz(level.mapname,"maps/gm_construct.bsp",sizeof(level.mapname));

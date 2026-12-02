@@ -2,7 +2,7 @@
 static void AutoTick(unsigned milliseconds){level.time=(int)((unsigned)level.time+milliseconds);WorldFrame();}
 static int AutoLatest(jarWorld_t*out){int best=-1;jarWorld_t candidate;for(int i=0;i<worldFileCount;++i)if(strstr(worldFiles[i].path,worldAutoSlot)&&WorldDecode(worldFiles[i].data,worldFiles[i].size,&candidate)){if(best<0||candidate.generation>out->generation){*out=candidate;best=i;}}return best;}
 static void AutoSaveCases(void){
- memset(worldFiles,0,sizeof(worldFiles));worldFileCount=worldWrites=0;WorldFixture();assert(WorldInterval()==120&&worldAutoLoad.integer==1);
+ WorldTestClearFiles();worldWrites=0;WorldFixture();assert(WorldInterval()==120&&worldAutoLoad.integer==1);
  gentity_t*prop=CopySpawn(1,0,100),*vehicle=CopySpawn(3,1,500);CopyReady(vehicle);objects[prop->s.number].heldBy=1;VectorSet(objects[prop->s.number].velocity,10,20,30);vehicle->m_pVehicle->m_pPilot=(bgEntity_t*)&g_entities[1];VectorSet(vehicle->client->ps.velocity,40,50,60);
  CopyLink(0,prop->s.number,ENTITYNUM_WORLD);CopyLink(0,prop->s.number,0);
  WorldFrame();assert(worldTried&&!worldAutoBlocked&&WorldSlot(worldAutoSlot)&&worldWrites==0);
