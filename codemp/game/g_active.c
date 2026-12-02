@@ -1019,14 +1019,14 @@ void ClientEvents( gentity_t *ent, int oldEventSequence ) {
 			}
 			break;
 		case EV_FIRE_WEAPON:
-			FireWeapon( ent, qfalse );
+			G_FirePmoveWeapon( ent, qfalse );
 			ent->client->dangerTime = level.time;
 			ent->client->ps.eFlags &= ~EF_INVULNERABLE;
 			ent->client->invulnerableTimer = 0;
 			break;
 
 		case EV_ALT_FIRE:
-			FireWeapon( ent, qtrue );
+			G_FirePmoveWeapon( ent, qtrue );
 			ent->client->dangerTime = level.time;
 			ent->client->ps.eFlags &= ~EF_INVULNERABLE;
 			ent->client->invulnerableTimer = 0;
@@ -3066,7 +3066,18 @@ void ClientThink_real( gentity_t *ent ) {
 #endif
 	}
 
+	pmove.jarManualNPCAmmo = JAR_MP_NPCManualAmmo(ent);
+	int beforeAmmo[AMMO_MAX];
+	if (pmove.jarManualNPCAmmo) {
+		memcpy(beforeAmmo, client->ps.ammo, sizeof(beforeAmmo));
+	}
 	Pmove (&pmove);
+	if (pmove.jarManualNPCAmmo) {
+		for (int pool = AMMO_BLASTER; pool <= AMMO_ROCKETS; ++pool) {
+			if (client->ps.ammo[pool] != beforeAmmo[pool])
+				JAR_MP_NPCAmmoChanged(ent, pool);
+		}
+	}
 
 	if (JAR_MP_PortalGunCrossing(ent, client->oldOrigin, portalIncomingVelocity,
 	                             pmove.mins, pmove.maxs, directionalTeleportBit, &pmove.portalImpact)) {

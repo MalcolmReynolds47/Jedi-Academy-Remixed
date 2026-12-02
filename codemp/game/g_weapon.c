@@ -4451,12 +4451,24 @@ tryFire:
 FireWeapon
 ===============
 */
+void FireWeapon(gentity_t *ent, qboolean altFire)
+{
+	if (JAR_MP_NPCManualAmmo(ent)) {
+		const int weapon = ent->s.weapon;
+		if (weapon != ent->client->ps.weapon || !JAR_MP_NPCPayDirectShot(ent, weapon, altFire))
+			return;
+	}
+	G_FirePmoveWeapon(ent, altFire);
+}
+
 int BG_EmplacedView(vec3_t baseAngles, vec3_t angles, float *newYaw, float constraint);
 
 #include "jar_mp_arsenal.h"
 #include "g_jar_arsenal.inc"
 
-void FireWeapon( gentity_t *ent, qboolean altFire ) {
+// Pmove reserves the shot before it queues a fire event, including when it
+// advances several weapon frames before ClientEvents runs.
+void G_FirePmoveWeapon( gentity_t *ent, qboolean altFire ) {
 	if(ent->client && (ent->client->ps.weapon==WP_PHYSGUN || ent->client->ps.weapon==WP_TOOLGUN)){JAR_MP_Fire(ent,altFire);return;}
 	// track shots taken for accuracy tracking. melee weapons are not tracked.
 	if( ent->s.weapon != WP_SABER && ent->s.weapon != WP_STUN_BATON && ent->s.weapon != WP_MELEE )

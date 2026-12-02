@@ -49,7 +49,7 @@ qboolean JAR_MP_NPCEquipLoadout(gentity_t *ent, int weapon)
 	if (ammo <= AMMO_NONE || ammo >= AMMO_MAX) return qfalse;
 
 	ps->stats[STAT_WEAPONS] |= 1 << weapon;
-	if (ps->ammo[ammo] == 0) Add_Ammo(ent, ammo, 100);
+	if (ps->ammo[ammo] == 0 && !JAR_MP_NPCAmmoAssigned(ent, ammo)) Add_Ammo(ent, ammo, 100);
 	if (ps->weapon == weapon && ent->s.weapon == weapon) {
 		ent->client->pers.cmd.weapon = ent->NPC->last_ucmd.weapon = weapon;
 		ent->NPC->currentAmmo = ps->ammo[ammo];
@@ -81,10 +81,23 @@ static void NPC_RefillCombatAmmo(gentity_t *actor)
 	// Native NPCs replenish ammunition by pool. Arsenal weapon IDs extend past
 	// the ammo array and several guns share one pool.
 	const int weapon = actor->client->ps.weapon;
-	if (weapon <= WP_NONE || weapon >= WP_NUM_WEAPONS) return;
+	if (weapon <= WP_NONE || weapon >= WP_NUM_WEAPONS || JAR_MP_NPCManualAmmo(actor)) return;
 	const int ammo = weaponData[weapon].ammoIndex;
 	if (ammo > AMMO_NONE && ammo < AMMO_MAX &&
 	    actor->client->ps.ammo[ammo] >= 0 && actor->client->ps.ammo[ammo] < 10) {
 		Add_Ammo(actor, ammo, 100);
 	}
+}
+
+qboolean JAR_MP_NPCPayDirectShot(gentity_t *actor, int weapon, qboolean altFire)
+{
+	if (JAR_MP_NPCWeaponIndex(weapon) < 0) return qfalse;
+	const weaponData_t *gun = &weaponData[weapon];
+	const int cost = altFire ? gun->altEnergyPerShot : gun->energyPerShot;
+	int *balance = &actor->client->ps.ammo[gun->ammoIndex];
+	if (*balance == -1) return qtrue;
+	if (*balance < cost) return qfalse;
+	*balance -= cost;
+	if (cost) JAR_MP_NPCAmmoChanged(actor, gun->ammoIndex);
+	return qtrue;
 }

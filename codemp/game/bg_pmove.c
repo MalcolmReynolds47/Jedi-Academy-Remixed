@@ -31,6 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../../shared/game/jar_ladder_clearance.h"
 #include "bg_jar_movement.h"
 #include "bg_jar_gel_movement.h"
+#include "bg_jar_weapon_charge.h"
 
 #ifdef _GAME
 	#include "g_local.h"
@@ -6042,6 +6043,11 @@ void PM_RocketLock( float lockDist, qboolean vehicleLock )
 }
 
 //---------------------------------------
+static qboolean PM_ManualNPCUnlimited(const pmove_t *move)
+{
+	return move->jarManualNPCAmmo && move->ps->ammo[weaponData[move->ps->weapon].ammoIndex] == -1;
+}
+
 static qboolean PM_DoChargedWeapons( qboolean vehicleRocketLock, bgEntity_t *veh )
 //---------------------------------------
 {
@@ -6124,7 +6130,7 @@ static qboolean PM_DoChargedWeapons( qboolean vehicleRocketLock, bgEntity_t *veh
 		//------------------
 		case WP_ROCKET_LAUNCHER:
 			if ( (pm->cmd.buttons & BUTTON_ALT_ATTACK)
-				&& pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] >= weaponData[pm->ps->weapon].altEnergyPerShot )
+				&& (PM_ManualNPCUnlimited(pm) || pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] >= weaponData[pm->ps->weapon].altEnergyPerShot) )
 			{
 				PM_RocketLock(2048,qfalse);
 				charging = qtrue;
@@ -6212,19 +6218,8 @@ static qboolean PM_DoChargedWeapons( qboolean vehicleRocketLock, bgEntity_t *veh
 					goto rest;
 				}
 			}
-			else if (pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] < (weaponData[pm->ps->weapon].altChargeSub+weaponData[pm->ps->weapon].altEnergyPerShot))
-			{
-				pm->ps->weaponstate = WEAPON_CHARGING_ALT;
-
+			else if (!BG_HoldWeaponCharge(pm, qtrue)) {
 				goto rest;
-			}
-			else if ((pm->cmd.serverTime - pm->ps->weaponChargeTime) < weaponData[pm->ps->weapon].altMaxCharge)
-			{
-				if (pm->ps->weaponChargeSubtractTime < pm->cmd.serverTime)
-				{
-					pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] -= weaponData[pm->ps->weapon].altChargeSub;
-					pm->ps->weaponChargeSubtractTime = pm->cmd.serverTime + weaponData[pm->ps->weapon].altChargeSubTime;
-				}
 			}
 		}
 		else
@@ -6250,19 +6245,8 @@ static qboolean PM_DoChargedWeapons( qboolean vehicleRocketLock, bgEntity_t *veh
 					goto rest;
 				}
 			}
-			else if (pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] < (weaponData[pm->ps->weapon].chargeSub+weaponData[pm->ps->weapon].energyPerShot))
-			{
-				pm->ps->weaponstate = WEAPON_CHARGING;
-
+			else if (!BG_HoldWeaponCharge(pm, qfalse)) {
 				goto rest;
-			}
-			else if ((pm->cmd.serverTime - pm->ps->weaponChargeTime) < weaponData[pm->ps->weapon].maxCharge)
-			{
-				if (pm->ps->weaponChargeSubtractTime < pm->cmd.serverTime)
-				{
-					pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] -= weaponData[pm->ps->weapon].chargeSub;
-					pm->ps->weaponChargeSubtractTime = pm->cmd.serverTime + weaponData[pm->ps->weapon].chargeSubTime;
-				}
 			}
 		}
 
@@ -7217,7 +7201,7 @@ static void PM_Weapon( void )
 		pm->ps->weapon == pm->cmd.weapon &&
 		(pm->ps->weaponTime <= 0 || pm->ps->weaponstate != WEAPON_FIRING) )
 	{
-		if ( pm->ps->clientNum < MAX_CLIENTS && pm->ps->ammo[ weaponData[pm->ps->weapon].ammoIndex ] != -1 )
+		if ((pm->ps->clientNum < MAX_CLIENTS || pm->jarManualNPCAmmo) && pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] != -1)
 		{
 			// enough energy to fire this weapon?
 			if (pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] < weaponData[pm->ps->weapon].energyPerShot &&
@@ -7662,7 +7646,7 @@ static void PM_Weapon( void )
 	pm->ps->weaponstate = WEAPON_FIRING;
 
 	// take an ammo away if not infinite
-	if ( pm->ps->clientNum < MAX_CLIENTS && pm->ps->ammo[ weaponData[pm->ps->weapon].ammoIndex ] != -1 )
+	if ((pm->ps->clientNum < MAX_CLIENTS || pm->jarManualNPCAmmo) && pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] != -1)
 	{
 		// enough energy to fire this weapon?
 		if ((pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] - amount) >= 0)
@@ -8222,7 +8206,7 @@ void PM_AdjustAttackStates( pmove_t *pmove )
 			pmove->ps->pm_type != PM_INTERMISSION &&
 			pmove->ps->pm_type != PM_NOCLIP &&
 			( pmove->cmd.buttons & (BUTTON_ATTACK|BUTTON_ALT_ATTACK)) &&
-			( amount >= 0 || pmove->ps->weapon == WP_SABER ))
+			( amount >= 0 || pmove->ps->weapon == WP_SABER || PM_ManualNPCUnlimited(pmove) ))
 	{
 		if ( pmove->cmd.buttons & BUTTON_ALT_ATTACK )
 		{

@@ -2156,6 +2156,8 @@ int Pickup_Holdable( gentity_t *ent, gentity_t *other ) {
 void Add_Ammo (gentity_t *ent, int weapon, int count)
 {
 	int max = ammoData[weapon].max;
+	const int before = ent->client->ps.ammo[weapon];
+	if (before == -1 && JAR_MP_NPCAmmoAssigned(ent, weapon)) return;
 
 	if (ent->client->ps.eFlags & EF_DOUBLE_AMMO)
 	{ // fix: double ammo for siege
@@ -2169,6 +2171,7 @@ void Add_Ammo (gentity_t *ent, int weapon, int count)
 		{
 			ent->client->ps.ammo[weapon] = max;
 		}
+		if (before != ent->client->ps.ammo[weapon]) JAR_MP_NPCAmmoChanged(ent, weapon);
 	}
 }
 
@@ -2234,28 +2237,14 @@ int Pickup_Weapon (gentity_t *ent, gentity_t *other) {
 			quantity = ent->item->quantity;
 		}
 
-		// dropped items and teamplay weapons always have full ammo
-		if ( ! (ent->flags & FL_DROPPED_ITEM) && level.gametype != GT_TEAM ) {
-			// respawning rules
-
-			// New method:  If the player has less than half the minimum, give them the minimum, else add 1/2 the min.
-
-			// drop the quantity if the already have over the minimum
-			if ( other->client->ps.ammo[ ent->item->giTag ] < quantity*0.5 ) {
-				quantity = quantity - other->client->ps.ammo[ ent->item->giTag ];
-			} else {
-				quantity = quantity*0.5;		// only add half the value.
-			}
-
-			// Old method:  If the player has less than the minimum, give them the minimum, else just add 1.
-/*
-			// drop the quantity if the already have over the minimum
-			if ( other->client->ps.ammo[ ent->item->giTag ] < quantity ) {
-				quantity = quantity - other->client->ps.ammo[ ent->item->giTag ];
-			} else {
-				quantity = 1;		// only add a single shot
-			}
-			*/
+		// A respawning pickup tops up its shared ammo pool to its normal
+		// quantity or grants half when the actor already has that much.
+		if (!(ent->flags & FL_DROPPED_ITEM) && level.gametype != GT_TEAM) {
+			const int current = other->client->ps.ammo[weaponData[ent->item->giTag].ammoIndex];
+			if (current < quantity*0.5)
+				quantity = JAR_NumberMillis((double)quantity - current);
+			else
+				quantity /= 2;
 		}
 	}
 

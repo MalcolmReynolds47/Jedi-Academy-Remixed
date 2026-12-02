@@ -230,8 +230,13 @@ void ammo_generic_power_converter_use( gentity_t *self, gentity_t *other, gentit
 			{
 				add = 1;
 			}
-			if ( ( (activator->client->ps.eFlags & EF_DOUBLE_AMMO) && (activator->client->ps.ammo[i] < ammoData[i].max*2)) ||
-				( activator->client->ps.ammo[i] < ammoData[i].max ) )
+			const int before = activator->client->ps.ammo[i];
+			if (before == -1 && JAR_MP_NPCAmmoAssigned(activator, i)) {
+				++i;
+				continue;
+			}
+			if (((activator->client->ps.eFlags & EF_DOUBLE_AMMO) && before < ammoData[i].max*2) ||
+			    before < ammoData[i].max)
 			{
 				gaveSome = qtrue;
 				if ( level.gametype == GT_SIEGE  && i == AMMO_ROCKETS && activator->client->ps.ammo[i] >= 10 )
@@ -266,6 +271,7 @@ void ammo_generic_power_converter_use( gentity_t *self, gentity_t *other, gentit
 					}
 				}
 			}
+			if (before != activator->client->ps.ammo[i]) JAR_MP_NPCAmmoChanged(activator, i);
 			i++;
 			if (!self->genericValue12 && gaveSome)
 			{
@@ -337,7 +343,8 @@ void ammo_power_converter_use( gentity_t *self, gentity_t *other, gentity_t *act
 				{
 					add = 1;
 				}
-				if (activator->client->ps.ammo[i] < ammoData[i].max)
+				const int before = activator->client->ps.ammo[i];
+				if (before < ammoData[i].max && !(before == -1 && JAR_MP_NPCAmmoAssigned(activator, i)))
 				{
 					activator->client->ps.ammo[i] += add;
 					if (activator->client->ps.ammo[i] > ammoData[i].max)
@@ -345,6 +352,7 @@ void ammo_power_converter_use( gentity_t *self, gentity_t *other, gentity_t *act
 						activator->client->ps.ammo[i] = ammoData[i].max;
 					}
 				}
+				if (before != activator->client->ps.ammo[i]) JAR_MP_NPCAmmoChanged(activator, i);
 				i++;
 			}
 			if (!self->genericValue12)

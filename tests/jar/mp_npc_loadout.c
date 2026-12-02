@@ -1,6 +1,7 @@
 // Exercise the native loadout and ammo refill logic against engine state.
 #include "game/b_local.h"
 #include "game/jar_mp_npc_loadout.h"
+#include "game/bg_jar_weapon_charge.h"
 #include <assert.h>
 #include <limits.h>
 
@@ -8,7 +9,10 @@ gentity_t g_entities[MAX_GENTITIES];
 int WeaponReadyAnim[WP_NUM_WEAPONS];
 static gclient_t client;
 static gNPC_t npc;
-static int ammoPool, pose;
+static int ammoPool, pose, manual, changes;
+void JAR_MP_NPCAmmoChanged(gentity_t *actor, int pool) { ++changes; }
+qboolean JAR_MP_NPCManualAmmo(const gentity_t *actor) { return manual?qtrue:qfalse; }
+qboolean JAR_MP_NPCAmmoAssigned(const gentity_t *actor, int pool) { return JAR_MP_NPCManualAmmo(actor); }
 
 // Stand-ins for the native equipment, ammo pickup and animation services.
 // Weapon data and the code issuing these calls are shared with the game.
@@ -114,6 +118,46 @@ int main(void)
 	ps->ammo[ammoPool] = -1;
 	NPC_RefillCombatAmmo(actor);
 	assert(ps->ammo[ammoPool] == -1);
+	manual = 1;
+	ps->ammo[ammoPool] = 0;
+	assert(JAR_MP_NPCEquipLoadout(actor, WP_BLOOM_LAUNCHER));
+	NPC_RefillCombatAmmo(actor);
+	assert(ps->ammo[ammoPool] == 0);
+	const int portablePool = weaponData[WP_PORTABLE_EMPLACED].ammoIndex;
+	ps->ammo[portablePool] = 8;
+	assert(JAR_MP_NPCPayDirectShot(actor, WP_PORTABLE_EMPLACED, qtrue));
+	assert(ps->ammo[portablePool] == 2 && changes == 1);
+	assert(!JAR_MP_NPCPayDirectShot(actor, WP_PORTABLE_EMPLACED, qtrue));
+	assert(JAR_MP_NPCPayDirectShot(actor, WP_PORTABLE_EMPLACED, qfalse));
+	assert(ps->ammo[portablePool] == 0 && changes == 2);
+	ps->ammo[portablePool] = -1;
+	assert(JAR_MP_NPCPayDirectShot(actor, WP_PORTABLE_EMPLACED, qtrue));
+	assert(ps->ammo[portablePool] == -1 && changes == 2);
+	pmove_t move = {0};
+	move.ps = ps;
+	move.jarManualNPCAmmo = qtrue;
+	ps->weapon = WP_DISRUPTOR;
+	int *cells = &ps->ammo[AMMO_POWERCELL];
+	*cells = 12;
+	ps->weaponChargeTime = 1000;
+	ps->weaponChargeSubtractTime = 1200;
+	move.cmd.serverTime = 1200;
+	assert(BG_HoldWeaponCharge(&move, qtrue) && *cells == 12);
+	move.cmd.serverTime = 1201;
+	assert(BG_HoldWeaponCharge(&move, qtrue) && *cells == 9);
+	move.cmd.serverTime = 1402;
+	assert(BG_HoldWeaponCharge(&move, qtrue) && *cells == 6);
+	assert(!BG_HoldWeaponCharge(&move, qtrue) && *cells == 6);
+	assert(JAR_MP_NPCPayDirectShot(actor, WP_DISRUPTOR, qtrue) && *cells == 0);
+	ps->weapon = WP_BOWCASTER;
+	*cells = 10;
+	move.cmd.serverTime = 1700;
+	assert(BG_HoldWeaponCharge(&move, qfalse) && *cells == 5);
+	assert(!BG_HoldWeaponCharge(&move, qfalse));
+	*cells = -1;
+	assert(BG_HoldWeaponCharge(&move, qfalse) && *cells == -1);
+	move.jarManualNPCAmmo = qfalse;
+	assert(!BG_HoldWeaponCharge(&move, qfalse) && *cells == -1);
 	ps->weapon = INT_MAX;
 	ammoPool = -1;
 	NPC_RefillCombatAmmo(actor);

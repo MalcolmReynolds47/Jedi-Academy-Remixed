@@ -542,6 +542,7 @@ typedef struct pmove_s {
 	int			gametype;
 
 	int			debugMelee;
+	qboolean jarManualNPCAmmo; // server input for an eligible sandbox NPC
 	qboolean jarContinuousFists; // per-player input preference, not wire state
 	int			stepSlideFix;
 	int			noSpecMove;
