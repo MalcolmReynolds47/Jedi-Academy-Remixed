@@ -26,14 +26,22 @@ print(f'PASS: {len(styled)} native MP menu names, main controls, retail font and
 items=re.sub(r'//[^\n]*|/\*[\s\S]*?\*/','',(root/'codemp/game/bg_misc.c').read_text())
 weapons={m.group(1):m.group(2) for m in re.finditer(r'\{\s*"(weapon_[^"]+)"\s*,(.*?)IT_WEAPON\s*,\s*(WP_\w+)',items,re.S)}
 catalog=(root/'codemp/game/jar_mp_catalog.h').read_text()
-for name in weapons:assert re.search(r'\{\d+,4,2,"'+name+r'",',catalog),name
+cards = dict(re.findall(r'\{(\d+),4,2,"(weapon_[^"]+)",', catalog))
+alias_switch = catalog.split('JAR_MPCatalogPickupClass(', 1)[1].split('default:', 1)[0]
+aliases = dict(re.findall(r'case (\d+): return "([^"]+)";', alias_switch))
+pickups = [aliases.get(ident, card) for ident, card in cards.items()]
+assert len(set(pickups)) == len(cards), 'Duplicate weapon pickup cards'
+assert set(weapons) == set(cards.values()) | set(pickups), 'Weapon missing from card or pickup route'
+for name, pickup in [('weapon_emplaced', 'weapon_portable_emplaced'), ('weapon_turretwp', 'weapon_portable_turret')]:
+ assert aliases[next(ident for ident, card in cards.items() if card == name)] == pickup
+ assert pickup not in cards.values(), pickup
 for name,expected in [('weapon_physgun','concussion/c_rifle'),('weapon_toolgun','blaster_pistol/blaster_pistol')]:
  body=weapons[name]
  for path in [f'models/weapons2/{expected}_w.glm',f'models/weapons2/{expected}.md3',f'models/weapons2/{expected}_hand.md3']:
   assert path in files,path
  assert f'models/weapons2/{expected}_w.glm' in body and f'models/weapons2/{expected}.md3' in body
 for sound in ['sound/weapons/bryar/fire.mp3','sound/weapons/bryar/select.wav','sound/weapons/concussion/select.wav']:assert sound in files or sound.removesuffix('.wav')+'.mp3' in files,sound
-print(f'PASS: all {len(weapons)} native MP weapon cards, shared SP tool models, hand resources and sounds')
+print(f'PASS: all {len(cards)} MP weapon cards and {len(weapons)} native weapon classes, shared SP tool models, hand resources and sounds')
 
 # Media pickers reference unmodified retail files; typed paths use runtime validation.
 media=(root/'codemp/game/jar_mp_media.h').read_text()
