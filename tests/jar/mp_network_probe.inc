@@ -76,7 +76,7 @@ static int NetworkProbe(){
   if(index>=constructStyle&&index<constructStyle+3)constructLight[index-constructStyle]=value;
  };
  bool pureServer=false,sectionFixture=false,constructMap=false;
- int selectedEntity=-1;
+ int selectedEntity=-1, selectedHealth=0, selectedArmor=-1;
  unsigned teamIdentity=0;int faction=-1,targetTeam=-1;
  unsigned loadoutIdentity=0;
  int loadoutWeapon=0,loadoutMode=-1,loadoutManual=-1,loadoutAmmo=0;
@@ -119,6 +119,8 @@ static int NetworkProbe(){
    if(!serverId)return 2;
    std::cout<<"pureinfo "<<pureServer<<' '<<static_cast<uint32_t>(clc.checksumFeed)<<' '
     <<ProbeValue(pakNames)<<' '<<ProbeValue(pakSums)<<std::endl;
+  }else if(action=="armor"){
+   std::cout<<"armor "<<selectedIdentity<<' '<<selectedEntity<<' '<<selectedHealth<<' '<<selectedArmor<<std::endl;
   }else if(action=="npcteams"){
    std::cout<<"npcteams "<<teamIdentity<<' '<<faction<<' '<<targetTeam<<std::endl;
   }else if(action=="loadoutammo"){
@@ -135,7 +137,7 @@ static int NetworkProbe(){
    if(hex.empty()||hex.size()%8||hex.size()>MAX_MSGLEN*2||hex.find_first_not_of("0123456789abcdef")!=std::string::npos)return 2;
    for(size_t i=0;i<hex.size();i+=2)output[i/2]=static_cast<byte>(std::stoi(hex.substr(i,2),nullptr,16));
    std::cout<<"blockchecksum "<<Com_BlockChecksum(output.data(),static_cast<int>(hex.size()/2))<<std::endl;
-  }else if(action=="prime"||action=="enter"||action=="aim"||action=="disconnect"||action=="spawn"||action=="undo"||action=="follow"||action=="select"||action=="activate"||action=="pure"||action=="setviewpos"||action=="equip"||action=="physgun"||action=="move"||action=="use"||action=="npcspawn"||action=="cleanup"||action=="space_height"||action=="notarget"||action=="toolmode"||action=="toolshot"||action=="gunshot"||action=="npcweapon"||action=="npcfire"||action=="npcammo"||action=="npcsupply"||action=="npcteam"||action=="npctarget"||action=="npchealth"||action=="revert"||action=="god"||action=="copy"||action=="paste"){
+  }else if(action=="prime"||action=="enter"||action=="aim"||action=="disconnect"||action=="spawn"||action=="undo"||action=="follow"||action=="select"||action=="activate"||action=="pure"||action=="setviewpos"||action=="equip"||action=="physgun"||action=="move"||action=="use"||action=="npcspawn"||action=="cleanup"||action=="space_height"||action=="notarget"||action=="toolmode"||action=="toolshot"||action=="gunshot"||action=="npcweapon"||action=="npcfire"||action=="npcammo"||action=="npcsupply"||action=="npcteam"||action=="npctarget"||action=="npchealth"||action=="npcarmor"||action=="revert"||action=="god"||action=="copy"||action=="paste"){
    byte data[1024]{};msg_t message;MSG_Init(&message,data,sizeof data);
    MSG_WriteLong(&message,serverId);MSG_WriteLong(&message,clc.netchan.incomingSequence);MSG_WriteLong(&message,clc.serverCommandSequence);
    if(action=="enter"||action=="aim"||action=="physgun"||action=="move"||action=="use"||action=="toolshot"||action=="gunshot"){
@@ -234,9 +236,15 @@ static int NetworkProbe(){
      Com_sprintf(ray,sizeof ray,"jar_select ray_%.4f_%.4f_%.4f_%.6f_%.6f_%.6f",
       eye[0],eye[1],eye[2],direction[0],direction[1],direction[2]);
      selectedEntity=-1;selectedIdentity=selectedCatalog=0;selectedMass=0;
+     selectedHealth=0;selectedArmor=-1;
      teamIdentity=0;faction=targetTeam=-1;
      loadoutIdentity=0;loadoutWeapon=0;loadoutMode=loadoutManual=-1;loadoutAmmo=0;
      text=ray;
+    }
+    if(action=="npcarmor"){
+     int expected,value;unsigned identity;
+     if(!(request>>expected>>value>>identity)||!identity||expected<0||value<0)return 2;
+     text="jar_property npcarmor_"+std::to_string(expected)+'_'+std::to_string(value)+' '+std::to_string(identity);
     }
     if(action=="npchealth"){
      int value;unsigned identity;
@@ -338,6 +346,11 @@ static int NetworkProbe(){
       if(!strncmp(text,"jarselection ",13)){
        std::istringstream fields(text+13);int frame,frameCount,kind,capabilities,frozen,noGravity;
        if(!(fields>>selectedEntity>>frame>>frameCount>>selectedIdentity>>kind>>selectedCatalog>>capabilities>>frozen>>noGravity>>selectedMass))return 3;
+       int quantity,gravity,friction;float x,y,z,pitch,yaw,roll;
+       selectedHealth=0;selectedArmor=-1;
+       if(fields>>selectedHealth>>quantity>>x>>y>>z>>pitch>>yaw>>roll>>gravity>>friction){
+        if(!(fields>>selectedArmor))selectedArmor=-1;
+       }
       }
      }
      continue;
