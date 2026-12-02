@@ -2,6 +2,8 @@
 #pragma once
 #include "bg_weapons.h"
 
+enum { JAR_NPC_FIRE_NATIVE, JAR_NPC_FIRE_PRIMARY, JAR_NPC_FIRE_ALTERNATE };
+
 typedef struct {
 	int weapon;
 	const char *label;

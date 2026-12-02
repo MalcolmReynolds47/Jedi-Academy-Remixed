@@ -34,6 +34,7 @@ static Vehicle_t copyVehicles[MAX_GENTITIES];
 static vehicleInfo_t copyVehicleInfo;
 static void Register(vmCvar_t*c,const char*n,const char*v,uint32_t f){if(!c){assert(!strcmp(n,"jar_mpVersion")&&(f&CVAR_SERVERINFO)&&(f&CVAR_ROM));return;}c->integer=atoi(v);c->value=(float)atof(v);Q_strncpyz(c->string,v,sizeof(c->string));}
 int G_ItemDisabled(gitem_t*i){return itemDisabled;}
+void BG_ClearRocketLock(playerState_t *ps){ps->rocketLockIndex=ENTITYNUM_NONE;ps->rocketLockTime=0;}
 void RegisterItem(gitem_t*i){++registeredItems;}
 void SaveRegisteredItems(void){}
 void Add_Ammo(gentity_t*p,int ammo,int count){++ammoGrants;p->client->ps.ammo[ammo]+=count;}

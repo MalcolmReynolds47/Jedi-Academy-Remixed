@@ -1648,6 +1648,7 @@ void NPC_ExecuteBState ( gentity_t *self)//, int msec )
 
 	NPC_CheckAttackHold();
 	NPC_ApplyScriptFlags();
+	JAR_MP_NPCFireCommand(NPCS.NPC, &NPCS.ucmd);
 
 	//cliff and wall avoidance
 	NPC_AvoidWallsAndCliffs();

@@ -32,8 +32,12 @@ static qboolean ContextControllerCurrent(int n,const jarControllerState_t*expect
 }
 static qboolean ContextUndoReady(gentity_t*p,int n){
  const jarPropertyUndo_t*u=&players[p->s.number].propertyUndo;
- return u->field&&u->entity==n&&u->identity==ContextIdentity(n)&&u->revision==objects[n].propertyRevision&&
-  (u->field==JAR_PROPERTY_NPC_WEAPON?
+ if (!u->field || u->entity!=n || u->identity!=ContextIdentity(n) || u->revision!=objects[n].propertyRevision)
+  return qfalse;
+ if (u->field==JAR_PROPERTY_NPC_FIRE_MODE)
+  return JAR_MP_NPCLoadoutEligible(&g_entities[n]) && g_entities[n].client->ps.weapon==u->fireModeWeapon &&
+         objects[n].npcFireMode==u->after;
+ return (u->field==JAR_PROPERTY_NPC_WEAPON?
    JAR_MP_NPCLoadoutEligible(&g_entities[n])&&objects[n].npcLoadout==u->after&&g_entities[n].client->ps.weapon==u->after:
    u->field==JAR_PROPERTY_DISTANCE_LINK?ControllerKind(n)==JAR_DISTANCE_CONTROLLER:
    u->field==JAR_PROPERTY_CONTROLLER?ContextControllerCurrent(n,&u->controllerAfter):u->field==JAR_PROPERTY_TRANSFORM?ContextTransformCurrent(n,u):ContextValue(n,u->field)==u->after);
@@ -72,7 +76,7 @@ static void SelectionEcho(gentity_t*p){
   e->r.currentOrigin[0],e->r.currentOrigin[1],e->r.currentOrigin[2],AngleNormalize360(e->r.currentAngles[0]),AngleNormalize360(e->r.currentAngles[1]),AngleNormalize360(e->r.currentAngles[2]),
   movement?e->client->ps.stats[STAT_JAR_ACTOR_GRAVITY]-1:-2,movement?e->client->ps.stats[STAT_JAR_ACTOR_FRICTION]-1:-2,
   (caps&JAR_CONTEXT_ARMOR)?e->client->ps.stats[STAT_ARMOR]:-1,(caps&JAR_CONTEXT_LOADOUT)!=0));
- if(caps&JAR_CONTEXT_LOADOUT)trap->SendServerCommand(p->s.number,va("jarnpcloadout %u %d",ContextIdentity(n),e->client->ps.weapon));
+ if(caps&JAR_CONTEXT_LOADOUT)trap->SendServerCommand(p->s.number,va("jarnpcloadout %u %d %d",ContextIdentity(n),e->client->ps.weapon,o->npcFireMode));
  if(ControllerKind(n)){jarControllerState_t s;char hex[127];ControllerState(n,&s);JAR_ControllerHex(s.text,hex);
   trap->SendServerCommand(p->s.number,va("jarcontroller %u %d %d %d %d %d %d %d %d %s %d %d %d %d",ContextIdentity(n),ControllerKind(n),s.waitMs,s.randomMs,s.flags,s.repeats,s.count,s.initial,s.inactive,*hex?hex:"-",s.speed,s.active,s.damage,s.pushSpeed));}
 
@@ -264,10 +268,52 @@ static qboolean ContextEquipNPC(gentity_t *player, int n, int weapon) {
  return qfalse;
 }
 
+static void ContextSetNPCFireMode(int n, int mode) {
+ gentity_t *npc = &g_entities[n];
+ playerState_t *ps = &npc->client->ps;
+ objects[n].npcFireMode = mode;
+ npc->NPC->attackHoldTime = 0;
+ npc->NPC->last_ucmd.buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);
+ npc->client->pers.cmd.buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);
+ if (ps->weaponstate == WEAPON_CHARGING || ps->weaponstate == WEAPON_CHARGING_ALT) {
+  ps->weaponstate = WEAPON_READY;
+  ps->weaponChargeTime = ps->weaponChargeSubtractTime = 0;
+ }
+ if (ps->weapon == WP_DISRUPTOR) {
+  ps->zoomMode = 0;
+  ps->zoomLocked = qfalse;
+ }
+ if (ps->weapon == WP_ROCKET_LAUNCHER) BG_ClearRocketLock(ps);
+ ++objects[n].propertyRevision;
+}
 static qboolean ContextScalar(gentity_t*p,const char*arg){
  int n=players[p->s.number].selected,field=0,required=0;double value=0;const char*number=NULL;
  jarPropertyUndo_t*u=&players[p->s.number].propertyUndo;
  if(ContextController(p,arg))return qtrue;
+ if (!strncmp(arg,"npcfire_",8)) {
+  if (!(ContextCaps(p,n)&JAR_CONTEXT_LOADOUT)) {
+   Tell(p,"Select a living NPC with an editable gun.");
+   return qtrue;
+  }
+  int mode;
+  const int weapon=g_entities[n].client->ps.weapon;
+  char prefix[32];
+  Com_sprintf(prefix,sizeof(prefix),"npcfire_%d_",weapon);
+  if (strncmp(arg,prefix,strlen(prefix)) || !JAR_ParseInt(arg+strlen(prefix),&mode) ||
+      mode<JAR_NPC_FIRE_NATIVE || mode>JAR_NPC_FIRE_ALTERNATE) {
+   Tell(p,"Choose a firing mode for the currently equipped gun.");
+   SelectionEcho(p);
+   return qtrue;
+  }
+  const int before=objects[n].npcFireMode;
+  if (mode==before) {SelectionEcho(p);return qtrue;}
+  ContextSetNPCFireMode(n,mode);
+  *u=(jarPropertyUndo_t){.entity=n,.field=JAR_PROPERTY_NPC_FIRE_MODE,.identity=ContextIdentity(n),
+    .revision=objects[n].propertyRevision,.before=before,.after=mode,.fireModeWeapon=weapon};
+  SelectionChanged(n);
+  Tell(p,"NPC firing mode changed.");
+  return qtrue;
+ }
  if(!strncmp(arg,"weapon_",7)){
   int weapon;
   if(!JAR_ParseInt(arg+7,&weapon)||JAR_MP_NPCWeaponIndex(weapon)<0){Tell(p,"Choose a listed NPC weapon.");return qtrue;}
@@ -282,6 +328,13 @@ static qboolean ContextScalar(gentity_t*p,const char*arg){
  }
  if(!strcmp(arg,"property_undo")){
   if(!ContextUndoReady(p,n)){Tell(p,"Revert requires an unchanged property on the same entity.");SelectionEcho(p);return qtrue;}
+  if (u->field==JAR_PROPERTY_NPC_FIRE_MODE) {
+   ContextSetNPCFireMode(n,(int)u->before);
+   memset(u,0,sizeof(*u));
+   SelectionChanged(n);
+   Tell(p,"Previous NPC firing mode restored.");
+   return qtrue;
+  }
   if(u->field==JAR_PROPERTY_NPC_WEAPON){
    if(!ContextEquipNPC(p,n,(int)u->before))return qtrue;
    objects[n].npcLoadout=u->previousLoadout;

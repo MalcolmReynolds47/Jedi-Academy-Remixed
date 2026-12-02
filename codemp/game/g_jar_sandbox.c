@@ -14,6 +14,7 @@
 #include "bg_jar_physgun_input.h"
 #include "jar_mp_catalog.h"
 #include "jar_mp_arsenal.h"
+#include "jar_mp_npc_loadout.h"
 #include "jar_mp_section_admission.h"
 #include "jar_mp_policy.h"
 #include "jar_mp_context.h"
@@ -28,7 +29,7 @@
 #include "jar_mp_physics.h"
 #include "../../shared/qcommon/jar_rope_path.h"
 
-typedef struct {int triggerHelper,triggerExtent,triggerActive,activationActor;unsigned activationActorEpoch;int itemConsumed,transientPickup;int laserHelper,laserActive;char controllerText[64];int mediaHelper,mediaActive;int output[2],distanceInput[2],activationClient;unsigned activationEpoch;int jointKind;vec4_t jointA,jointB;int owner,catalog,heldBy,frozen,first,second,thruster,thrustBy,noGravity,nextImpact,npcLoadout,copyPending,copyHealth,copyFrozen,copyDeadline,thrustMounted,copyVehicleMotion;unsigned order,poseRevision,contextIdentity,propertyRevision;vec3_t velocity,angular,anchorA,anchorB,copyOrigin,copyAngles,thrustAnchor,thrustAxis,copyVehicleDrift;float length,mass,thrustForce,copyVehicleSpeed;jarRopePath_t ropePath;jarGalakShieldState_t copyShield;} jarObject_t;
+typedef struct {int triggerHelper,triggerExtent,triggerActive,activationActor;unsigned activationActorEpoch;int itemConsumed,transientPickup;int laserHelper,laserActive;char controllerText[64];int mediaHelper,mediaActive;int output[2],distanceInput[2],activationClient;unsigned activationEpoch;int jointKind;vec4_t jointA,jointB;int owner,catalog,heldBy,frozen,first,second,thruster,thrustBy,noGravity,nextImpact,npcLoadout,npcFireMode,copyPending,copyHealth,copyFrozen,copyDeadline,thrustMounted,copyVehicleMotion;unsigned order,poseRevision,contextIdentity,propertyRevision;vec3_t velocity,angular,anchorA,anchorB,copyOrigin,copyAngles,thrustAnchor,thrustAxis,copyVehicleDrift;float length,mass,thrustForce,copyVehicleSpeed;jarRopePath_t ropePath;jarGalakShieldState_t copyShield;} jarObject_t;
 enum { JAR_GRIP_EXPIRY_MS=100, JAR_GRIP_SAMPLE_MS=10, JAR_GRIP_SAMPLES=JAR_GRIP_EXPIRY_MS/JAR_GRIP_SAMPLE_MS+2 };
 typedef struct {
  int time;
@@ -393,6 +394,34 @@ void JAR_MP_TrackConsoleNPC(gentity_t* player,gentity_t* entity){
 qboolean JAR_MP_AutonomousNPC(const gentity_t *entity)
 {
  return sandbox.integer && !objects[entity->s.number].copyPending;
+}
+
+// Apply the chosen trigger only after native AI has decided whether to shoot.
+void JAR_MP_NPCFireCommand(gentity_t *ent, usercmd_t *cmd)
+{
+ const jarObject_t *object = &objects[ent->s.number];
+ const int mode = object->npcFireMode;
+ if (mode == JAR_NPC_FIRE_NATIVE || !sandbox.integer || object->copyPending || !JAR_MP_NPCLoadoutEligible(ent))
+  return;
+
+ playerState_t *ps = &ent->client->ps;
+ const int attackButtons = BUTTON_ATTACK | BUTTON_ALT_ATTACK;
+ const qboolean attack = (cmd->buttons & attackButtons) && !(ent->NPC->scriptFlags & SCF_DONT_FIRE);
+ cmd->buttons &= ~attackButtons;
+ if (ps->weapon == WP_DISRUPTOR) {
+  // Pmove treats the secondary trigger as a scope toggle. The sniper
+  // shot itself is a stationary, scoped primary press followed by release.
+  qboolean scope = mode == JAR_NPC_FIRE_ALTERNATE && (attack || ps->weaponstate == WEAPON_CHARGING_ALT);
+  ps->zoomMode = scope ? 1 : 0;
+  ps->zoomLocked = scope;
+  if (scope) {
+   cmd->forwardmove = cmd->rightmove = 0;
+   if (cmd->upmove > 0) cmd->upmove = 0;
+  }
+  if (attack) cmd->buttons |= BUTTON_ATTACK;
+ } else if (attack) {
+  cmd->buttons |= mode == JAR_NPC_FIRE_ALTERNATE ? BUTTON_ALT_ATTACK : BUTTON_ATTACK;
+ }
 }
 
 gentity_t *JAR_MP_NPCLeader(const gentity_t *entity)
