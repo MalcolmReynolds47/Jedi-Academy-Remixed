@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_local.h"
 #include "jar_mp_number.h"
+#include "jar_mp_arsenal.h"
 #include "ghoul2/G2.h"
 #include "qcommon/q_shared.h"
 
@@ -2644,7 +2645,14 @@ int G_ItemDisabled( gitem_t *item ) {
 	char name[128];
 
 	Com_sprintf(name, sizeof(name), "disable_%s", item->classname);
-	return trap->Cvar_VariableIntegerValue( name );
+	if (trap->Cvar_VariableIntegerValue(name)) return qtrue;
+
+	if (item->giType == IT_WEAPON && JAR_WeaponRuleSlot(item->giTag) != item->giTag) {
+		const gitem_t *original = BG_FindItemForWeapon(JAR_WeaponRuleSlot(item->giTag));
+		Com_sprintf(name, sizeof(name), "disable_%s", original->classname);
+		return trap->Cvar_VariableIntegerValue(name);
+	}
+	return qfalse;
 }
 
 /*
@@ -2674,7 +2682,7 @@ void G_SpawnItem (gentity_t *ent, gitem_t *item) {
 
 	if (item->giType == IT_WEAPON &&
 		wDisable &&
-		(wDisable & (1 << item->giTag)))
+		(wDisable & JAR_WeaponDisableMask(item->giTag)))
 	{
 		if (level.gametype != GT_JEDIMASTER)
 		{

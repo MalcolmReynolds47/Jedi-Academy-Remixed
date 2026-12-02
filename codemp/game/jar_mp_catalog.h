@@ -1129,7 +1129,7 @@ static const jarMPEntry_t jarMPCatalog[] = {
  {73476153,4,2,"weapon_thermal","models/weapons2/thermal/thermal_w.glm","gfx/hud/w_icon_thermal",16.0,40.0,-24.0},
  {77696121,4,2,"weapon_trip_mine","models/weapons2/laser_trap/laser_trap_w.glm","gfx/hud/w_icon_tripmine",16.0,40.0,-24.0},
  {72927837,4,2,"weapon_det_pack","models/weapons2/detpack/det_pack_proj.glm","gfx/hud/w_icon_detpack",16.0,40.0,-24.0},
- {70695701,4,2,"weapon_emplaced","models/weapons2/blaster_r/blaster_w.glm","gfx/hud/w_icon_blaster",16.0,40.0,-24.0},
+ {70695701,4,2,"weapon_emplaced","models/weapons2/heavy_repeater/heavy_repeater_w.glm","gfx/hud/w_icon_repeater",16.0,40.0,-24.0},
  {77104763,4,2,"weapon_turretwp","models/weapons2/blaster_r/blaster_w.glm","gfx/hud/w_icon_blaster",16.0,40.0,-24.0},
  {74910627,4,3,"ammo_all","models/items/battery.md3","gfx/mp/ammo_rockets",16.0,40.0,-24.0},
  {77937782,4,3,"team_CTF_redflag","models/flags/r_flag.md3","gfx/hud/mpi_rflag",16.0,40.0,-24.0},
@@ -1154,6 +1154,8 @@ static const jarMPEntry_t jarMPCatalog[] = {
 #define JAR_MP_CATALOG_COUNT (sizeof(jarMPCatalog)/sizeof(jarMPCatalog[0]))
 static inline const char *JAR_MPCatalogPickupClass(const jarMPEntry_t *entry) {
  switch (entry->id) {
+  case 70695701: return "weapon_portable_emplaced";
+  case 77104763: return "weapon_portable_turret";
   case 73222696: return "item_medpac";
   case 70995619: return "item_binoculars";
   case 83620958: return "item_shield";
@@ -1276,6 +1278,7 @@ static const char *JAR_MPCatalogName(const jarMPEntry_t *entry) {
   case 4002: return "Tauntaun";
   case 68680024: return "Arc Relay";
   case 68847860: return "Vector Driver";
+  case 70695701: return "Portable Emplaced Gun";
   case 70880082: return "Bankshot Pistol";
   case 70995619: return "Binoculars";
   case 72961300: return "Gravity Mortar";
@@ -1283,6 +1286,7 @@ static const char *JAR_MPCatalogName(const jarMPEntry_t *entry) {
   case 73557060: return "Physgun";
   case 74417838: return "Toolgun";
   case 74473034: return "Bloom Launcher";
+  case 77104763: return "Portable Turret Blaster";
   case 79400838: return "Prism Carbine";
   case 83620958: return "Portable Shield";
   case 86873624: return "Jabba door camera";

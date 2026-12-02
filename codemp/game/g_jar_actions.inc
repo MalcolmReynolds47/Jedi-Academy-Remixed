@@ -1,6 +1,5 @@
 // Portable item and activator actions. Authored map callbacks remain native.
 // GPL-2.0-only.
-extern int G_ItemDisabled(gitem_t*);
 static qboolean ActionActivator(gentity_t*e,gentity_t*a){
  if(!sandbox.integer||(e->flags&FL_INACTIVE)||objects[e->s.number].copyPending||!a||!a->inuse||!a->client||a->health<=0)return qfalse;
  int n=a->s.number;if(n>=MAX_CLIENTS&&n<ENTITYNUM_WORLD)return ActorAlive(a)&&ForcePermission(objects[e->s.number].owner,n);
@@ -23,9 +22,8 @@ qboolean JAR_MP_GiveTarget(gentity_t*e,gentity_t*a){
   int n=o->output[output]-1;
   if(n<MAX_CLIENTS||n>=ENTITYNUM_WORLD||(output&&o->output[0]==o->output[1])||!ForcePermission(o->owner,n)||objects[n].copyPending||objects[n].itemConsumed)continue;
   gentity_t*t=&g_entities[n];gitem_t*item=t->item;
-  if(!objects[n].catalog||jarMPCatalog[objects[n].catalog-1].kind!=4||!item||t->touch!=Touch_Item||(t->s.eFlags&(EF_NODRAW|EF_ITEMPLACEHOLDER))||G_ItemDisabled(item))continue;
-  if(item->giType==IT_WEAPON){int weapon=item->giTag,disabled=(level.gametype==GT_DUEL||level.gametype==GT_POWERDUEL)?g_duelWeaponDisable.integer:g_weaponDisable.integer;
-   if(weapon<=WP_NONE||weapon>=WP_NUM_WEAPONS||(level.gametype!=GT_JEDIMASTER&&(disabled&(1<<weapon))))continue;}
+  if(!objects[n].catalog||jarMPCatalog[objects[n].catalog-1].kind!=4||!item||t->touch!=Touch_Item||(t->s.eFlags&(EF_NODRAW|EF_ITEMPLACEHOLDER)))continue;
+  if(item->giType==IT_WEAPON?!JAR_MP_WeaponAllowed(item):G_ItemDisabled(item))continue;
   unsigned targetOrder=objects[n].order;trace_t trace={0};Touch_Item(t,a,&trace);
   // Native pickup eligibility/events run first. A refused/full pickup stays available.
   if(t->inuse&&objects[n].order==targetOrder&&(t->s.eFlags&(EF_NODRAW|EF_ITEMPLACEHOLDER)))ConsumePickup(t);

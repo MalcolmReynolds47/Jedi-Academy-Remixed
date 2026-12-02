@@ -266,7 +266,8 @@ int WeaponReadyAnim[WP_NUM_WEAPONS] =
 	//NOT VALID (e.g. should never really be used):
 	BOTH_STAND1,//WP_EMPLACED_GUN,
 	TORSO_WEAPONREADY1, TORSO_WEAPONREADY3, TORSO_WEAPONREADY2, //WP_TURRET, Physgun, Toolgun
-	TORSO_WEAPONREADY3, TORSO_WEAPONREADY2, TORSO_WEAPONREADY3, TORSO_WEAPONREADY3, TORSO_WEAPONREADY3, TORSO_WEAPONREADY3
+	TORSO_WEAPONREADY3, TORSO_WEAPONREADY2, TORSO_WEAPONREADY3, TORSO_WEAPONREADY3, TORSO_WEAPONREADY3, TORSO_WEAPONREADY3,
+	TORSO_WEAPONREADY3, TORSO_WEAPONREADY3 // Portable Emplaced Gun, Portable Turret Blaster
 };
 
 int WeaponReadyLegsAnim[WP_NUM_WEAPONS] =
@@ -293,7 +294,8 @@ int WeaponReadyLegsAnim[WP_NUM_WEAPONS] =
 	//NOT VALID (e.g. should never really be used):
 	BOTH_STAND1,//WP_EMPLACED_GUN,
 	BOTH_STAND1, BOTH_STAND1, BOTH_STAND1, //WP_TURRET, Physgun, Toolgun
-	BOTH_STAND1, BOTH_STAND1, BOTH_STAND1, BOTH_STAND1, BOTH_STAND1, BOTH_STAND1
+	BOTH_STAND1, BOTH_STAND1, BOTH_STAND1, BOTH_STAND1, BOTH_STAND1, BOTH_STAND1,
+	BOTH_STAND1, BOTH_STAND1 // Portable Emplaced Gun, Portable Turret Blaster
 };
 
 int WeaponAttackAnim[WP_NUM_WEAPONS] =
@@ -320,7 +322,8 @@ int WeaponAttackAnim[WP_NUM_WEAPONS] =
 	//NOT VALID (e.g. should never really be used):
 	BOTH_STAND1,//WP_EMPLACED_GUN,
 	BOTH_ATTACK1, BOTH_ATTACK3, BOTH_ATTACK2, //WP_TURRET, Physgun, Toolgun
-	BOTH_ATTACK3, BOTH_ATTACK2, BOTH_ATTACK3, BOTH_ATTACK3, BOTH_ATTACK3, BOTH_ATTACK3
+	BOTH_ATTACK3, BOTH_ATTACK2, BOTH_ATTACK3, BOTH_ATTACK3, BOTH_ATTACK3, BOTH_ATTACK3,
+	BOTH_ATTACK3, BOTH_ATTACK3 // Portable Emplaced Gun, Portable Turret Blaster
 };
 
 void BG_FixWeaponAttackAnim(void) {
@@ -1748,6 +1751,19 @@ Only in One Flag CTF games
 		{ "models/weapons2/heavy_repeater/heavy_repeater_w.glm", 0, 0, 0 },
 		"models/weapons2/heavy_repeater/heavy_repeater.md3", "gfx/hud/w_icon_repeater",
 		50, IT_WEAPON, WP_GRAVITY_MORTAR, "", "", "Gravity Mortar"
+	},
+
+	{
+		"weapon_portable_emplaced", "sound/weapons/w_pkup.wav",
+		{ "models/weapons2/heavy_repeater/heavy_repeater_w.glm", 0, 0, 0 },
+		"models/weapons2/heavy_repeater/heavy_repeater.md3", "gfx/hud/w_icon_repeater",
+		50, IT_WEAPON, WP_PORTABLE_EMPLACED, "", "", "Portable Emplaced Gun"
+	},
+	{
+		"weapon_portable_turret", "sound/weapons/w_pkup.wav",
+		{ "models/weapons2/blaster_r/blaster_w.glm", 0, 0, 0 },
+		"models/weapons2/blaster_r/blaster.md3", "gfx/hud/w_icon_blaster",
+		50, IT_WEAPON, WP_PORTABLE_TURRET, "", "", "Portable Turret Blaster"
 	},
 
 	// end of list marker

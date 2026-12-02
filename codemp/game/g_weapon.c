@@ -4549,6 +4549,8 @@ void FireWeapon( gentity_t *ent, qboolean altFire ) {
 		case WP_ARC_RELAY:
 		case WP_VECTOR_DRIVER:
 		case WP_GRAVITY_MORTAR:
+		case WP_PORTABLE_EMPLACED:
+		case WP_PORTABLE_TURRET:
 			ArsenalFire(ent, altFire);
 			break;
 		case WP_STUN_BATON:

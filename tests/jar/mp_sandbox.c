@@ -331,6 +331,50 @@ static int Last(int client){unsigned newest=0;int result=-1;for(int i=MAX_CLIENT
 #include "mp_push_publication.inc"
 #include "mp_rope_paths.inc"
 #include "mp_location.inc"
+static void CheckPortableWeaponCards(void){
+ const unsigned ids[]={70695701,77104763};
+ const int slots[]={WP_PORTABLE_EMPLACED,WP_PORTABLE_TURRET};
+ const int mounted[]={WP_EMPLACED_GUN,WP_TURRET};
+ const char *classes[]={"weapon_portable_emplaced","weapon_portable_turret"};
+ const int ammo[]={AMMO_METAL_BOLTS,AMMO_BLASTER};
+ gentity_t *user=&g_entities[0];
+ playerState_t before=user->client->ps;
+ int priorItems=bg_numItems;
+ for(int i=0;i<2;++i){
+  int index;
+  const jarMPEntry_t *card=Entry(ids[i],&index);
+  assert(card&&JAR_MPCatalogVisible(card)&&!strcmp(JAR_MPCatalogPickupClass(card),classes[i]));
+  gitem_t *item=&bg_itemlist[bg_numItems++];
+  item->classname=classes[i];item->giType=IT_WEAPON;item->giTag=slots[i];item->quantity=50;
+  weaponData[slots[i]].ammoIndex=ammo[i];
+  char key[32];snprintf(key,sizeof(key),"%u",ids[i]);
+  Command(0,"jar_equip",key);
+  assert(user->client->ps.weapon==slots[i]&&user->s.weapon==slots[i]);
+  assert(user->client->ps.ammo[ammo[i]]==before.ammo[ammo[i]]+50);
+  assert(!(user->client->ps.stats[STAT_WEAPONS]&(1<<mounted[i])));
+  Command(0,"jar_spawn",key);
+  int number=Last(0);assert(number>=MAX_CLIENTS&&g_entities[number].item==item);
+
+  for(int j=0;j<2;++j){
+   g_weaponDisable.integer=1<<(j?slots[i]:mounted[i]);
+   assert(!JAR_MP_WeaponAllowed(item));
+   user->client->ps.weapon=WP_BLASTER;
+   Command(0,"jar_equip",key);assert(user->client->ps.weapon==WP_BLASTER);
+   const int beforeTouches=pickupEffects;
+   Touch_Item(&g_entities[number],user,NULL);
+   assert(pickupEffects==beforeTouches&&g_entities[number].inuse);
+  }
+  g_weaponDisable.integer=0;
+  user->client->ps.duelInProgress=qtrue;
+  Command(0,"jar_equip",key);assert(user->client->ps.weapon==WP_BLASTER);
+  user->client->ps.duelInProgress=qfalse;
+  Command(0,"jar_undo","");assert(!g_entities[number].inuse);
+ }
+ assert((user->client->ps.stats[STAT_WEAPONS]&((1<<slots[0])|(1<<slots[1])))==((1<<slots[0])|(1<<slots[1])));
+ memset(&bg_itemlist[priorItems],0,2*sizeof(bg_itemlist[0]));bg_numItems=priorItems;
+ user->client->ps=before;user->s.weapon=before.weapon;user->client->pers.cmd.weapon=before.weapon;
+}
+
 int main(void){
  imports.Print=Print;imports.Cvar_Register=Register;imports.Cvar_Set=Set;imports.Cvar_Update=Update;imports.Argv=Argv;imports.GetConfigstring=Config;imports.LinkEntity=Link;imports.UnlinkEntity=Unlink;imports.SendServerCommand=Send;imports.FS_Open=Open;imports.FS_Read=Read;imports.FS_Close=Close;imports.Trace=Trace;
  imports.EntitiesInBox=FixtureEntitiesInBox;
@@ -370,6 +414,7 @@ int main(void){
  Command(0,"jar_equip","123;quit");assert(registeredItems==1);
  level.numSpawnVars=1;level.spawning=qfalse;Command(0,"jar_spawn",key);int batonEntity=Last(0);assert(batonEntity>=MAX_CLIENTS&&g_entities[batonEntity].item==&bg_itemlist[1]&&level.numSpawnVars==1&&!level.spawning);Command(0,"jar_undo","");assert(!g_entities[batonEntity].inuse);
  for(itemDisabled=1;itemDisabled<=2;++itemDisabled){Command(0,"jar_spawn",key);assert(Last(0)==-1&&level.numSpawnVars==1&&!level.spawning);for(int i=MAX_CLIENTS;i<level.num_entities;++i)assert(!g_entities[i].inuse);}itemDisabled=0;level.numSpawnVars=0;
+ CheckPortableWeaponCards();
  unsigned id=0;for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)if(jarMPCatalog[i].kind==1){id=jarMPCatalog[i].id;break;}assert(id);snprintf(key,sizeof(key),"%u",id);
  Command(0,"jar_spawn",key);int a=Last(0);assert(a>=MAX_CLIENTS);
  // A second request in the same server tick cannot spawn another object.

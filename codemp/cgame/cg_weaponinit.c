@@ -97,6 +97,10 @@ void CG_RegisterWeapon( int weaponNum) {
 	weaponInfo->flashModel = 0;//trap->R_RegisterModel( path );
 
 	// The item retains its own inventory slot and borrows native audio and muzzle FX.
+	if (weaponNum == WP_PORTABLE_EMPLACED || weaponNum == WP_PORTABLE_TURRET)
+		CG_RegisterWeapon(WP_TURRET);
+	if (weaponNum == WP_PORTABLE_EMPLACED)
+		CG_RegisterWeapon(WP_REPEATER);
 	weaponNum = JAR_WeaponAppearance(weaponNum);
 	if (weaponNum == WP_DISRUPTOR ||
 		weaponNum == WP_FLECHETTE ||

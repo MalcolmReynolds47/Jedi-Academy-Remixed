@@ -125,6 +125,11 @@ for key, row in entries.items():
     actor = actors[target]
     rows.append((key, actor[1], 3, *actor[3:]))
     aliases.append((key, target, row[3]))
+# Keep the existing cards and saved catalog IDs for the native mounted weapons.
+# Their menu pickups are separate handheld items. Keep the map entity classes native.
+portable_cards = {'weapon_portable_emplaced': 'weapon_emplaced',
+                  'weapon_portable_turret': 'weapon_turretwp'}
+portable_pickups = {}
 native_items=re.sub(r'//[^\n]*|/\*[\s\S]*?\*/','',items)
 native_items = native_items[native_items.index('bg_itemlist[]'):].split('};',1)[0]
 for match in re.finditer(r'\{\s*"([^"]+)"\s*,(.*?)\b(IT_WEAPON|IT_AMMO|IT_HEALTH|IT_ARMOR|IT_HOLDABLE|IT_POWERUP|IT_TEAM)\s*,',native_items,re.S):
@@ -136,10 +141,16 @@ for match in re.finditer(r'\{\s*"([^"]+)"\s*,(.*?)\b(IT_WEAPON|IT_AMMO|IT_HEALTH
     strings=re.findall(r'"([^"]*)"',body)
     model=next((s for s in strings if s.startswith('models/')), '')
     icon=next((s for s in strings if s.startswith('gfx/')), 'gfx/hud/i_icon_ammodisp')
-    h=2166136261
-    for b in name.encode():h=((h^b)*16777619)&0xffffffff
-    key = (4 << 24) | (h & 0xffffff)
-    rows.append((key,4,2 if item_type=="IT_WEAPON" else 3,name,model,icon,16.,40.,-24.))
+    if name in portable_cards:
+        i = next(i for i, row in enumerate(rows) if row[1] == 4 and row[3] == portable_cards[name])
+        key = rows[i][0]
+        rows[i] = (*rows[i][:4], model, icon, *rows[i][6:])
+        portable_pickups[key] = name
+    else:
+        h=2166136261
+        for b in name.encode():h=((h^b)*16777619)&0xffffffff
+        key = (4 << 24) | (h & 0xffffff)
+        rows.append((key,4,2 if item_type=="IT_WEAPON" else 3,name,model,icon,16.,40.,-24.))
     if item_type == 'IT_WEAPON':
         description = re.match(r'\s*WP_\w+\s*,\s*"[^"]*"\s*,\s*"[^"]*"\s*,\s*"([^"@]+)"\s*}', native_items[match.end():])
         if description:
@@ -180,6 +191,9 @@ for row in rows:
     text += ' {' + ','.join(json.dumps(v) if isinstance(v,str) else str(v) for v in row) + '},\n'
 text += '};\n#define JAR_MP_CATALOG_COUNT (sizeof(jarMPCatalog)/sizeof(jarMPCatalog[0]))\n'
 text += 'static inline const char *JAR_MPCatalogPickupClass(const jarMPEntry_t *entry) {\n switch (entry->id) {\n'
+assert len(portable_pickups) == len(portable_cards)
+for key, native in portable_pickups.items():
+    text += f'  case {key}: return {json.dumps(native)};\n'
 for key, _, native in holdable_aliases:
     text += f'  case {key}: return {json.dumps(native)};\n'
 text += '  default: return entry->name;\n }\n}\n'

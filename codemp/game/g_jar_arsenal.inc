@@ -1,4 +1,4 @@
-// Server-side firing behavior for the six multiplayer sandbox weapons.
+// Server-side firing behavior for the multiplayer sandbox weapons.
 // The inventory ID identifies the gun; missiles use native trail and impact IDs.
 static gentity_t *ArsenalBolt(gentity_t *owner, vec3_t origin, const vec3_t direction,
                              int speed, int presentation, qboolean alternateFX, int damage, int mod)
@@ -187,6 +187,32 @@ static void ArsenalFire(gentity_t *owner, qboolean alt)
 		break;
 	case WP_VECTOR_DRIVER:
 		ArsenalVector(owner, alt);
+		break;
+	case WP_PORTABLE_EMPLACED:
+		if (alt) {
+			shot = ArsenalBolt(owner, muzzle, forward, 1100, WP_REPEATER, qtrue, 42, MOD_REPEATER_ALT);
+			if (shot) {
+				shot->s.pos.trType = TR_GRAVITY;
+				shot->s.pos.trDelta[2] += 100;
+				shot->splashDamage = 35;
+				shot->splashRadius = 88;
+				shot->splashMethodOfDeath = MOD_REPEATER_ALT_SPLASH;
+			}
+		} else {
+			ArsenalBolt(owner, muzzle, forward, 1900, WP_TURRET, qfalse, 28, MOD_REPEATER);
+		}
+		break;
+	case WP_PORTABLE_TURRET:
+		if (alt) {
+			for (int side = -1; side <= 1; side += 2) {
+				vec3_t emitter;
+				VectorMA(muzzle, side * 7, vright, emitter);
+				WP_TraceSetStart(owner, emitter, vec3_origin, vec3_origin);
+				ArsenalBolt(owner, emitter, forward, 2150, WP_TURRET, qfalse, 16, MOD_SENTRY);
+			}
+		} else {
+			ArsenalBolt(owner, muzzle, forward, 2350, WP_TURRET, qfalse, 17, MOD_SENTRY);
+		}
 		break;
 	case WP_GRAVITY_MORTAR:
 		shot = ArsenalBolt(owner, muzzle, forward, alt ? 720 : 920, WP_REPEATER, qtrue, 48, MOD_REPEATER_ALT);

@@ -1,4 +1,4 @@
-// Native Touch_Item, unchanged. GPL-2.0-only.
+// Native Touch_Item with sandbox portable weapon rule checks. GPL-2.0-only.
 void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace) {
 	int			respawn;
 	qboolean	predict;
@@ -27,6 +27,11 @@ void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace) {
 		ent->s.generic1 = 0;
 		ent->s.powerups = 0;
 	}
+
+	// A rule can change after this handheld pickup spawned or was dropped.
+	if (ent->item->giType == IT_WEAPON && JAR_WeaponRuleSlot(ent->item->giTag) != ent->item->giTag &&
+		!JAR_MP_WeaponAllowed(ent->item))
+		return;
 
 	if (!other->client)
 		return;

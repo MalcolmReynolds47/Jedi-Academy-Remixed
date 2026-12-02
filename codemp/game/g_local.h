@@ -1069,6 +1069,7 @@ void RespawnItem( gentity_t *ent );
 gentity_t *Drop_Item( gentity_t *ent, gitem_t *item, float angle );
 gentity_t *LaunchItem( gitem_t *item, vec3_t origin, vec3_t velocity );
 gentity_t *JAR_MP_TryLaunchItem(gitem_t *item, const vec3_t origin, const vec3_t velocity);
+qboolean JAR_MP_WeaponAllowed(gitem_t *item);
 void G_SpawnItem (gentity_t *ent, gitem_t *item);
 void FinishSpawningItem( gentity_t *ent );
 void	Add_Ammo (gentity_t *ent, int weapon, int count);

@@ -115,7 +115,8 @@ char *weaponNameFromIndex[WP_NUM_WEAPONS] =
 	"Old Bryar",
 	"Emplaced gun",
 	"Turret", "Physgun", "Toolgun",
-	"Prism Carbine", "Bankshot Pistol", "Bloom Launcher", "Arc Relay", "Vector Driver", "Gravity Mortar"
+	"Prism Carbine", "Bankshot Pistol", "Bloom Launcher", "Arc Relay", "Vector Driver", "Gravity Mortar",
+	"Portable Emplaced Gun", "Portable Turret Blaster"
 };
 
 extern char	*modNames[];

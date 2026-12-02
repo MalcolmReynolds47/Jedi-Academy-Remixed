@@ -48,6 +48,7 @@ vec3_t WP_MuzzlePoint[WP_NUM_WEAPONS] =
 	{12,	6,		-6	},	// WP_BRYAR_OLD,
  {0,0,0},{0,0,0},{12,6,-6},{12,6,-6},
 	{12,2,-6}, {12,6,-6}, {12,6,-6}, {12,6,-6}, {12,6,-6}, {12,4.5,-6},
+	{12,4.5,-6}, {12,6,-6}, // Portable Emplaced Gun, Portable Turret Blaster
 };
 
 weaponData_t weaponData[WP_NUM_WEAPONS] =
@@ -383,6 +384,8 @@ weaponData_t weaponData[WP_NUM_WEAPONS] =
 	{ AMMO_POWERCELL, 10, 5, 680, 8192, 4, 520, 8192, 0, 0, 0, 0, 0, 0 }, // Arc Relay
 	{ AMMO_POWERCELL, 10, 3, 550, 8192, 3, 550, 8192, 0, 0, 0, 0, 0, 0 }, // Vector Driver
 	{ AMMO_METAL_BOLTS, 10, 5, 840, 8192, 5, 840, 8192, 0, 0, 0, 0, 0, 0 }, // Gravity Mortar
+	{ AMMO_METAL_BOLTS, 10, 2, 250, 8192, 6, 800, 8192, 0, 0, 0, 0, 0, 0 }, // Portable Emplaced Gun
+	{ AMMO_BLASTER, 10, 1, 175, 8192, 2, 320, 8192, 0, 0, 0, 0, 0, 0 }, // Portable Turret Blaster
 };
 
 ammoData_t ammoData[AMMO_MAX] =

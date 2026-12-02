@@ -1058,7 +1058,7 @@ static qboolean CG_WeaponSelectable( int i ) {
 	/*if ( !cg.snap->ps.ammo[weaponData[i].ammoIndex] ) {
 		return qfalse;
 	}*/
-	if (!i)
+	if (i <= WP_NONE || i >= WP_NUM_WEAPONS)
 	{
 		return qfalse;
 	}
@@ -1563,7 +1563,7 @@ void CG_Weapon_f( void ) {
 		}
 	}
 
-	if (num > LAST_USEABLE_WEAPON+1)
+	if (num > LAST_USEABLE_WEAPON)
 	{ //other weapons are off limits due to not actually being weapon weapons
 		return;
 	}
@@ -1677,11 +1677,6 @@ void CG_WeaponClean_f( void ) {
 		{
 			num = WP_MELEE;
 		}
-	}
-
-	if (num > LAST_USEABLE_WEAPON+1)
-	{ //other weapons are off limits due to not actually being weapon weapons
-		return;
 	}
 
 	if (num >= WP_THERMAL && num <= WP_DET_PACK)

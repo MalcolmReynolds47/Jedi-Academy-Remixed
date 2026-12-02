@@ -13,6 +13,7 @@
 #include <limits.h>
 #include "bg_jar_physgun_input.h"
 #include "jar_mp_catalog.h"
+#include "jar_mp_arsenal.h"
 #include "jar_mp_section_admission.h"
 #include "jar_mp_policy.h"
 #include "jar_mp_context.h"
@@ -462,6 +463,12 @@ qboolean JAR_MP_ConstructFurniture(gentity_t *entity){
 #include "g_jar_portal.inc"
 #include "g_jar_visible.inc"
 #include "g_jar_shooter.inc"
+extern int G_ItemDisabled(gitem_t*);
+qboolean JAR_MP_WeaponAllowed(gitem_t *item){
+ if(item->giTag<=WP_NONE||item->giTag>=WP_NUM_WEAPONS)return qfalse;
+ int disabled=(level.gametype==GT_DUEL||level.gametype==GT_POWERDUEL)?g_duelWeaponDisable.integer:g_weaponDisable.integer;
+ return (level.gametype==GT_JEDIMASTER||!(disabled&JAR_WeaponDisableMask(item->giTag)))&&!G_ItemDisabled(item);
+}
 #include "g_jar_actions.inc"
 #include "g_jar_animated.inc"
 #include "g_jar_stations.inc"
@@ -548,7 +555,7 @@ static gentity_t *SpawnAtPoseState(gentity_t*p,unsigned id,const vec3_t point,co
  }else if(frame)return NULL;
  if(item->kind==2||item->kind==3){
   e=NPC_SpawnTypeAt(p,(char*)item->name,NULL,item->kind==3,point,angles);
- }else if(item->kind==4){const char*classname=JAR_MPCatalogPickupClass(item);gitem_t*pickup=NULL;for(int i=1;i<bg_numItems;++i)if(bg_itemlist[i].classname&&!Q_stricmp(bg_itemlist[i].classname,classname)){pickup=&bg_itemlist[i];break;}if(!pickup)return NULL;
+ }else if(item->kind==4){gitem_t*pickup=BG_FindItem(JAR_MPCatalogPickupClass(item));if(!pickup)return NULL;
   e=G_TrySpawn();if(!e)return NULL;e->classname=pickup->classname;VectorCopy(point,e->s.origin);
   // Runtime pickups must not inherit the final BSP entity's wait/random keys.
   int oldCount=level.numSpawnVars;qboolean oldSpawning=level.spawning;
@@ -797,11 +804,6 @@ static void CullFallenObjects(void){
 #include "g_jar_forces.inc"
 #include "g_jar_physics.inc"
 #include "g_jar_joints.inc"
-extern int G_ItemDisabled(gitem_t*);
-static qboolean SandboxWeaponEnabled(gitem_t *item){
- int disabled=(level.gametype==GT_DUEL||level.gametype==GT_POWERDUEL)?g_duelWeaponDisable.integer:g_weaponDisable.integer;
- return (level.gametype==GT_JEDIMASTER||!(disabled&(1u<<item->giTag)))&&!G_ItemDisabled(item);
-}
 #include "g_jar_context.inc"
 static qboolean PhysgunMoveVehicle(gentity_t*,const vec3_t,const vec3_t,const vec3_t,float);
 static qboolean ToolRotate(int n,const vec3_t angles,const vec3_t contact){

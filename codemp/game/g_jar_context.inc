@@ -258,7 +258,7 @@ static qboolean ContextEquipNPC(gentity_t *player, int n, int weapon) {
  for (int i=1; i<bg_numItems; ++i) {
   gitem_t *item=&bg_itemlist[i];
   if (item->giType!=IT_WEAPON || item->giTag!=weapon) continue;
-  if (!SandboxWeaponEnabled(item)) {
+  if (!JAR_MP_WeaponAllowed(item)) {
    Tell(player,"This weapon is disabled by the server's rules.");
    return qfalse;
   }
