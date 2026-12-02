@@ -133,11 +133,78 @@ static void GalakWorldCases(void){
  puts("MP Galak journal: legacy default, partial armor and antenna duplication, broken generator, remaining cooldown and wide movement passed.");
 }
 
+static void NPCLoadoutPolicyCases(int weapon,int mounted,char *classname,jarWorld_t *revision){
+ vec3_t source={200,0,80},destination={600,0,80};
+ WorldFixture();
+ const int oldItems=bg_numItems;gitem_t oldItem=bg_itemlist[3];
+ bg_itemlist[3]=(gitem_t){.classname=classname,.giType=IT_WEAPON,.giTag=weapon};bg_numItems=4;
+ gentity_t *host=&g_entities[0],*other=&g_entities[1];
+ gentity_t *mapEntity=G_Spawn(),*trooper=SpawnAt(host,3001,source,vec3_origin);
+ assert(trooper);CopyReady(trooper);
+ gentity_t *prop=CopySpawn(1,0,285);assert(prop);
+ CopyLink(0,trooper->s.number,prop->s.number);
+ // Keep a valid older generation with the native loadout to detect an accidental fallback.
+ assert(WorldSave("npc-policy"));
+ assert(JAR_MP_NPCEquipLoadout(trooper,weapon));objects[trooper->s.number].npcLoadout=weapon;
+ assert(WorldSave("npc-policy"));
+ CopyAssembly(other,trooper->s.number);assert(!copies[1].count);
+ CopyAssembly(host,trooper->s.number);
+ assert(copies[0].count==2 && copies[0].ropes==1 && copies[0].node[0].npcLoadout==weapon);
+ const int owned=CopyCount(0),live=LiveCount(),writes=worldWrites;
+ g_weaponDisable.integer=1<<mounted;
+ assert(!PlaceCopy(host,&copies[0],destination,NULL,NULL));
+ assert(CopyCount(0)==owned && LiveCount()==live && mapEntity->inuse && prop->inuse && trooper->inuse);
+ assert(copies[0].node[0].npcLoadout==weapon && copies[0].ropes==1);
+ g_weaponDisable.integer=0;
+ assert(PlaceCopy(host,&copies[0],destination,NULL,NULL));
+ gentity_t *clone=&g_entities[players[0].selected];assert(objects[clone->s.number].copyPending);
+ gentity_t *goal=clone->NPC->tempGoal;
+ const playerState_t *cloneState=&clone->client->ps;
+ g_weaponDisable.integer=1<<weapon;
+ CopyReady(clone);
+ assert(!clone->inuse && !goal->inuse && LiveCount()==live && CopyCount(0)==owned);
+ assert(cloneState->weapon==WP_BLASTER && !(cloneState->stats[STAT_WEAPONS]&(1<<weapon)));
+ assert(trooper->inuse && prop->inuse && copies[0].node[0].npcLoadout==weapon);
+ assert(WorldClear() && mapEntity->inuse);
+ const int empty=LiveCount();
+ assert(!WorldLoad("npc-policy"));
+ assert(!CopyCount(MAX_CLIENTS) && LiveCount()==empty && worldWrites==writes);
+ // Parse the newest revision while the server ban is active; a policy refusal is not corruption.
+ int newest=0,latestWeapon=0;
+ for(int i=0;i<2;++i){
+  char path[MAX_QPATH];WorldPath("npc-policy",i,path,sizeof(path));
+  assert(WorldRead(path,revision)==1);
+  if((int)revision->generation>newest){
+   newest=(int)revision->generation;
+   latestWeapon=revision->copy.node[0].npcLoadout;
+  }
+ }
+ assert(latestWeapon==weapon && mapEntity->inuse);
+ g_weaponDisable.integer=0;assert(WorldLoad("npc-policy"));
+ int npc=-1;
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].npcLoadout==weapon)npc=n;
+ assert(npc>=0 && objects[npc].copyPending && g_entities[npc].s.weapon==WP_BLASTER);
+ const playerState_t *restoreState=&g_entities[npc].client->ps;
+ itemDisabled=1;CopyReady(&g_entities[npc]);itemDisabled=0;
+ assert(restoreState->weapon==WP_BLASTER && !(restoreState->stats[STAT_WEAPONS]&(1<<weapon)));
+ assert(worldAutoBlocked && !CopyCount(MAX_CLIENTS) && LiveCount()==empty && mapEntity->inuse);
+ assert(WorldLoad("npc-policy"));
+ npc=-1;
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].npcLoadout==weapon)npc=n;
+ assert(npc>=0 && objects[npc].copyPending);CopyReady(&g_entities[npc]);
+ assert(g_entities[npc].s.weapon==weapon && !worldAutoBlocked && worldWrites==writes);
+ assert(WorldClear() && mapEntity->inuse);
+ bg_itemlist[3]=oldItem;bg_numItems=oldItems;
+}
+
 static void NPCLoadoutWorldCases(void){
  static jarWorld_t world,decoded;
  byte bytes[WORLD_HEADER+2*WORLD_LOADOUT_NODE+WORLD_GALAK_BYTES+WORLD_ACTOR_MOVEMENT_BYTES+4];
  vec3_t source={200,0,80},destination={500,0,80};
  WorldFixture();
+ const int oldItems=bg_numItems;gitem_t oldItem=bg_itemlist[3];
+ bg_itemlist[3]=(gitem_t){.classname="weapon_prism_carbine",.giType=IT_WEAPON,.giTag=WP_PRISM_CARBINE};
+ bg_numItems=4;
  gentity_t *host=&g_entities[0], *trooper=SpawnAt(host,3001,source,vec3_origin);
  assert(trooper);
  CopyReady(trooper);
@@ -207,5 +274,8 @@ static void NPCLoadoutWorldCases(void){
   CopyReady(&g_entities[n]);break;
  }
  assert(!CopyCount(MAX_CLIENTS) && worldAutoBlocked);
- puts("MP NPC loadouts: native defaults, deferred duplicate and restore, undo, mixed journal, corrupt records and atomic refusal passed.");
+ bg_itemlist[3]=oldItem;bg_numItems=oldItems;
+ NPCLoadoutPolicyCases(WP_PORTABLE_EMPLACED,WP_EMPLACED_GUN,"weapon_portable_emplaced",&decoded);
+ NPCLoadoutPolicyCases(WP_PORTABLE_TURRET,WP_TURRET,"weapon_portable_turret",&decoded);
+ puts("MP NPC loadouts: native defaults, duplication, journal integrity, server weapon rules and deferred rollback passed.");
 }

@@ -5,7 +5,7 @@ static void ContextRaw(int c,const char*action,const char*token){level.time+=110
 static void NPCLoadoutContextCases(void){
  WorldFixture();
  const int originalShared=sharedEditing.integer, originalItems=bg_numItems;
- gitem_t previous[2]={bg_itemlist[3],bg_itemlist[4]};
+ gitem_t previous[3]={bg_itemlist[3],bg_itemlist[4],bg_itemlist[5]};
  bg_itemlist[3]=(gitem_t){.classname="weapon_blaster",.giType=IT_WEAPON,.giTag=WP_BLASTER};
  bg_itemlist[4]=(gitem_t){.classname="weapon_prism_carbine",.giType=IT_WEAPON,.giTag=WP_PRISM_CARBINE};
  bg_numItems=5;sharedEditing.integer=0;
@@ -27,9 +27,39 @@ static void NPCLoadoutContextCases(void){
  assert(objects[n].npcLoadout==WP_PRISM_CARBINE&&!ContextUndoReady(&g_entities[0],n));
  soldier->client->ps.weapon=WP_PRISM_CARBINE;Command(0,"jar_property","property_undo");
  assert(soldier->s.weapon==WP_BLASTER&&!objects[n].npcLoadout&&!ContextUndoReady(&g_entities[0],n));
+ const int portable[]={WP_PORTABLE_EMPLACED,WP_PORTABLE_TURRET};
+ const int mounted[]={WP_EMPLACED_GUN,WP_TURRET};
+ char *const classes[]={"weapon_portable_emplaced","weapon_portable_turret"};
+ const int gameType=level.gametype;
+ for(int i=0;i<ARRAY_LEN(portable);++i){
+  bg_itemlist[5]=(gitem_t){.classname=classes[i],.giType=IT_WEAPON,.giTag=portable[i]};
+  bg_numItems=6;
+  char command[32];snprintf(command,sizeof(command),"weapon_%d",portable[i]);
+  const unsigned priorRevision=objects[n].propertyRevision;
+  g_weaponDisable.integer=1<<mounted[i];
+  Command(0,"jar_property",command);
+  assert(soldier->s.weapon==WP_BLASTER && objects[n].propertyRevision==priorRevision);
+  g_weaponDisable.integer=0;
+  level.gametype=GT_DUEL;g_duelWeaponDisable.integer=1<<portable[i];
+  Command(0,"jar_property",command);
+  assert(!objects[n].npcLoadout && objects[n].propertyRevision==priorRevision);
+  g_duelWeaponDisable.integer=0;level.gametype=GT_JEDIMASTER;
+  g_weaponDisable.integer=1<<portable[i];itemDisabled=1;
+  Command(0,"jar_property",command);
+  assert(soldier->s.weapon==WP_BLASTER && objects[n].propertyRevision==priorRevision);
+  itemDisabled=0;Command(0,"jar_property",command);
+  assert(soldier->s.weapon==portable[i] && objects[n].npcLoadout==portable[i]);
+  level.gametype=gameType;g_weaponDisable.integer=1<<WP_BLASTER;
+  Command(0,"jar_property","property_undo");
+  assert(soldier->s.weapon==portable[i] && objects[n].npcLoadout==portable[i]);
+  assert(objects[n].propertyRevision==priorRevision+1 && ContextUndoReady(&g_entities[0],n));
+  g_weaponDisable.integer=0;Command(0,"jar_property","property_undo");
+  assert(soldier->s.weapon==WP_BLASTER && !objects[n].npcLoadout);
+  assert(objects[n].propertyRevision==priorRevision+2 && !ContextUndoReady(&g_entities[0],n));
+ }
  soldier->client->NPC_class=CLASS_RANCOR;Command(0,"jar_property","weapon_21");
  assert(!(ContextCaps(&g_entities[0],n)&JAR_CONTEXT_LOADOUT)&&soldier->s.weapon==WP_BLASTER);
- bg_itemlist[3]=previous[0];bg_itemlist[4]=previous[1];bg_numItems=originalItems;sharedEditing.integer=originalShared;
+ memcpy(&bg_itemlist[3],previous,sizeof(previous));bg_numItems=originalItems;sharedEditing.integer=originalShared;
 }
 static void PlayerContextCases(void){
  WorldFixture();
