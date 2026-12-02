@@ -28,8 +28,9 @@ static void DemoGameState(msg_t *msg) {
 }
 
 #include "../../codemp/game/jar_mp_portalgun.h"
+#include "../../codemp/game/jar_mp_gel.h"
 
-enum class DemoView { PortalTravel, Crowd, Rider, Vehicle, Timing, Throw, PlayerGrip, PropGrip, Alert, ActorCombat };
+enum class DemoView { PortalTravel, GelMotion, Crowd, Rider, Vehicle, Timing, Throw, PlayerGrip, PropGrip, Alert, ActorCombat };
 
 static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
     clSnapshot_t frame{};
@@ -53,7 +54,7 @@ static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
     cl.snapshots[sequence & PACKET_MASK] = frame;
     if (frame.snapFlags & SNAPFLAG_NOT_ACTIVE)
         return;
-    if (view == DemoView::PortalTravel) {
+    if (view == DemoView::PortalTravel || view == DemoView::GelMotion) {
         const auto &p = frame.ps;
         auto printPose = [](char kind, int number, int tag, const vec3_t origin, const vec3_t velocity, const vec3_t angles) {
             printf(" %c,%d,%d,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g", kind, number, tag,
@@ -63,7 +64,10 @@ static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
         printPose('s', p.clientNum, p.eFlags & EF_TELEPORT_BIT, p.origin, p.velocity, p.viewangles);
         for (int i = 0; i < frame.numEntities; ++i) {
             const auto &e = cl.parseEntities[(frame.parseEntitiesNum + i) & (MAX_PARSE_ENTITIES - 1)];
-            if (JAR_MP_PortalGunEndpoint(&e))
+            if (view == DemoView::GelMotion && JAR_MP_GelPatch(&e))
+                printf(" g,%d,%d,%d,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g", e.number, e.bolt2, e.time,
+                       e.pos.trBase[0], e.pos.trBase[1], e.pos.trBase[2], e.origin2[0], e.origin2[1], e.origin2[2]);
+            else if (view == DemoView::PortalTravel && JAR_MP_PortalGunEndpoint(&e))
                 printf(" g,%d,%d,%d,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g", e.bolt2, e.number, e.otherEntityNum,
                        e.pos.trBase[0], e.pos.trBase[1], e.pos.trBase[2], e.apos.trBase[0], e.apos.trBase[1], e.apos.trBase[2]);
             else if (e.eType == ET_PLAYER && e.number != p.clientNum)

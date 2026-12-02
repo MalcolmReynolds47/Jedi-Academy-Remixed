@@ -529,6 +529,7 @@ def main():
     from mp_listen_alerts import compare_alerts, exercise_alerts
     from mp_listen_camera_feeds import compare_feeds, exercise_feeds
     from mp_listen_portals import compare_linked_sky, compare_portals, exercise_linked_sky, exercise_portals
+    from mp_listen_gel_course import compare_gel_course, exercise_gel_course
     from mp_listen_gel_wall import compare_gel_wall, exercise_gel_wall
     from mp_listen_follow import compare_follow, exercise_follow
     from mp_listen_platforms import compare_rides, compare_vehicle_lift, exercise_rides, exercise_vehicle_lift
@@ -566,6 +567,9 @@ def main():
     scenarios.add_argument('--linked-sky', dest='scenario', action='store_const',
                            const=(partial(exercise_linked_sky, player=Player, free_port=free_port), compare_linked_sky),
                            help='Compare the authored sky through a floor portal with the direct sky in Classic and Rend2')
+    scenarios.add_argument('--gel-course', dest='scenario', action='store_const',
+                           const=(partial(exercise_gel_course, player=Player, free_port=free_port), compare_gel_course),
+                           help='Steer off orange gel and jump onto blue gel on both clients')
     scenarios.add_argument('--gel-wall', dest='scenario', action='store_const',
                            const=(partial(exercise_gel_wall, player=Player, free_port=free_port), verify_wall),
                            help='Check wall gel visibility, rebound and cleanup in Classic and Rend2')
@@ -651,11 +655,13 @@ def main():
     result['phases'] = phases
     result['module_sha256'] = {}
     modules = ['jar_mp.x86_64.exe', 'jampgamex86_64.dll', 'cgamex86_64.dll', 'rdjar-mp-vanilla_x86_64.dll']
-    if verify in (compare_portals, compare_feeds, compare_linked_sky, verify_wall, verify_legacy, compare_galak, compare_crossings):
+    if verify in (compare_portals, compare_feeds, compare_linked_sky, verify_wall, verify_legacy, compare_galak, compare_crossings, compare_gel_course):
         modules.append('rdjar-mp-rend2_x86_64.dll')
     if verify == compare_galak:
         modules.extend(('jar-effects.pk3', 'jar-legacy-npcs.pk3'))
-    if verify == compare_crossings:
+    if verify == compare_gel_course:
+        modules.append('jar-effects.pk3')
+    if verify in (compare_crossings, compare_gel_course):
         modules.append('jar-gmod-maps.pk3')
     for name in modules:
         with (package / name).open('rb') as src:

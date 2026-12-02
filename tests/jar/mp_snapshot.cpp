@@ -196,6 +196,8 @@ int main(int argc, char **argv){
         return ReadCrowdDemo(argv[2], DemoView::Vehicle);
     if (argc == 3 && !strcmp(argv[1], "--timing-demo"))
         return ReadCrowdDemo(argv[2], DemoView::Timing);
+    if (argc == 3 && !strcmp(argv[1], "--gel-motion-demo"))
+        return ReadCrowdDemo(argv[2], DemoView::GelMotion);
     if (argc == 3 && !strcmp(argv[1], "--portal-travel-demo"))
         return ReadCrowdDemo(argv[2], DemoView::PortalTravel);
     if (argc == 3 && !strcmp(argv[1], "--prop-grip-demo"))

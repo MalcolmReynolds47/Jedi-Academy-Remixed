@@ -32,6 +32,22 @@ computer over the Internet. The requested Internet test includes late joining
 and comparing NPC combat and fall damage between players. Remaining spawnable
 map sections are [last in the backlog](#spawnable-map-sections-come-last).
 
+## Multiplayer gel movement
+
+On staged 1.367.0 the Classic listen host painted an orange run-up and a blue
+landing area on Flatgrass. A Rend2 player joined afterward. Both players
+steered across the orange coating and repeated the route after cleanup. With
+forward held, they ran at 500 units per second on orange and settled back to
+250 after leaving it. The same run on bare ground reached 250.
+
+Each player also jumped from orange, steered right in midair, and landed on
+blue with forward and sideways velocity. The rebound preserved both horizontal
+components. The player then landed on unpainted ground and came to rest.
+Cleanup removed the patches for both clients and the same jump landed once.
+Both clients recorded matching motion through each run. The test also compares
+the rendered camera with the recorded path. The two clients ran on one computer.
+[Two-client gel course](../scripts/mp_listen_gel_course.py)
+
 ## Multiplayer Portal Gun travel
 
 On staged 1.367.0 a Classic listen host fired a blue portal onto a wall and an

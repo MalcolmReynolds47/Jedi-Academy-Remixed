@@ -2,10 +2,10 @@
 import json
 import math
 import re
-import subprocess
 import time
 
 from mp_listen_platforms import place
+from mp_player_motion import motion_frames
 
 
 def exercise_crossings(mod, profile, run, stack, player, free_port, *, inclines=False):
@@ -89,23 +89,6 @@ def exercise_crossings(mod, profile, run, stack, player, free_port, *, inclines=
                 client.screenshot(label)
                 client.do('stoprecord')
     return dict(cameras=cameras, map=map_name)
-
-
-def travel_frames(reader, demo):
-    frames = {}
-    for row in subprocess.check_output([str(reader), '--portal-travel-demo', str(demo)], text=True).splitlines():
-        stamp, *fields = row.split()
-        players, gates = {}, {}
-        for field in fields:
-            kind, number, tag, *values = field.split(',')
-            if kind == 'g':
-                peer, *pose = values
-                gates[int(number)] = (int(tag), int(peer), tuple(map(float, pose[:3])), tuple(map(float, pose[3:])))
-            else:
-                xyz, velocity, angles = (tuple(map(float, values[i:i+3])) for i in (0, 3, 6))
-                players[int(number)] = (int(tag), xyz, velocity, angles)
-        frames[int(stamp)] = (players, gates)
-    return frames
 
 
 def angle_error(a, b):
@@ -194,7 +177,7 @@ def check_recording(frames, slot, entry):
 
 def compare_crossings(reader, run):
     assert ' Kill: ' not in (run / 'games.log').read_text(errors='replace'), 'player died during portal test'
-    placement = travel_frames(reader, next(run.glob('Host-placement.dm_*')))
+    placement = motion_frames(reader, next(run.glob('Host-placement.dm_*')), '--portal-travel-demo')
     first = next((gates[70] for _, gates in placement.values() if set(gates) == {70}), None)
     pair = list(placement.values())[-1][1]
     assert first and set(pair) == {70, 71}, (first, pair)
@@ -207,7 +190,7 @@ def compare_crossings(reader, run):
         entries = ('slope', 'ceiling') if inclines else ('floor', 'wall', 'straight')
         for entry in entries:
             label = mover.lower() + entry
-            recordings = {who: travel_frames(reader, next(run.glob(f'{who}-{label}.dm_*')))
+            recordings = {who: motion_frames(reader, next(run.glob(f'{who}-{label}.dm_*')), '--portal-travel-demo')
                           for who in ('Host', 'Late')}
             for frames in recordings.values():
                 assert next(iter(frames.values()))[1] == pair, (label, 'pair missing before approach')
