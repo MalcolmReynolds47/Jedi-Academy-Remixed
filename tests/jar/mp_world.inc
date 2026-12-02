@@ -79,3 +79,56 @@ static void WorldCases(void){
  assert(JAR_MP_ActorThink(vehicle,NULL)&&vehicle->client->ps.pm_type==PM_FREEZE&&vehicle->client->ps.vehOrientation[ROLL]==15);assert(WorldClear());
  puts("MP world persistence: bounded codec, journal recovery, filesystem failure, map identity, server-only commands, world anchors, playerless restore and native readiness passed.");
 }
+
+static void GalakWorldCases(void){
+ static jarWorld_t world;
+ byte bytes[WORLD_HEADER+2*WORLD_NODE+64];
+ vec3_t origin={500,0,80},angles={0},destination={900,0,80};
+ WorldFixture();
+ gentity_t *host=&g_entities[0], *mech=SpawnAt(host,JAR_GALAK_NPC_ID,origin,angles);
+ assert(mech && mech->client->NPC_class==CLASS_GALAKMECH);
+ CopyReady(mech);
+ assert(WorldCapture(&world) && world.copy.count==1);
+ int at=0,size=WorldEncode(&world,bytes);
+ assert(WorldGet(bytes,&at)==WORLD_JRW18 && WorldDecode(bytes,size,&world));
+ assert(!GalakShieldChanged(&world.copy.node[0].shield));
+
+ mech->client->ps.stats[STAT_ARMOR]=231;
+ mech->locationDamage[HL_GENERIC1]=11;
+ CopyAssembly(host,mech->s.number);
+ assert(copies[0].node[0].shield.armorLost==269);
+ assert(PlaceCopy(host,&copies[0],destination,NULL,NULL));
+ gentity_t *clone=&g_entities[players[0].selected];
+ CopyReady(clone);
+ assert(clone!=mech && clone->client->ps.stats[STAT_ARMOR]==231 && clone->locationDamage[HL_GENERIC1]==11);
+
+ mech->client->ps.stats[STAT_ARMOR]=0;
+ mech->NPC->investigateCount=3;
+ mech->NPC->investigateDebounceTime=level.time+12500;
+ clone->locationDamage[HL_GENERIC1]=Q3_INFINITE;
+ clone->client->ps.stats[STAT_ARMOR]=0;
+ clone->client->ps.stats[STAT_JAR_ACTOR_FRICTION]=308;
+ assert(WorldCapture(&world) && world.copy.count==2);
+ at=0;size=WorldEncode(&world,bytes);
+ assert(WorldGet(bytes,&at)==WORLD_JRW26 && WorldDecode(bytes,size,&world));
+ assert(world.copy.node[0].shield.rechargeMs==12500 && world.copy.node[1].shield.generatorDamage==GALAK_GENERATOR_BROKEN);
+ assert(WorldClear());level.time+=20000;
+ assert(PlaceCopy(NULL,&world.copy,vec3_origin,world.velocity,world.angular));
+ int actors=0;
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n){
+  gentity_t *e=&g_entities[n];if(!e->inuse||!e->client||e->client->NPC_class!=CLASS_GALAKMECH)continue;
+  CopyReady(e);++actors;
+  assert(!e->client->ps.stats[STAT_ARMOR] && !(e->flags&FL_SHIELDED) && e->r.maxs[0]==20 && e->client->ps.standheight==64);
+  if(e->locationDamage[HL_GENERIC1]==Q3_INFINITE){
+   assert(!e->NPC->investigateDebounceTime && (e->s.surfacesOn&(1<<8)) && (e->s.surfacesOff&(1<<7)));
+   assert(e->client->ps.stats[STAT_JAR_ACTOR_FRICTION]==308);
+  }else{
+   assert(e->locationDamage[HL_GENERIC1]==11 && e->NPC->investigateDebounceTime==level.time+12500 && e->NPC->investigateCount==3);
+  }
+ }
+ assert(actors==2 && WorldClear());
+ const int first= WORLD_HEADER+2*WORLD_NODE;
+ bytes[first+2]=GALAK_GENERATOR_BROKEN+1;WorldTestHash(bytes,size);
+ assert(!WorldDecode(bytes,size,&world) && !WorldDecode(bytes,size-1,&world));
+ puts("MP Galak journal: legacy default, partial armor and antenna duplication, broken generator, remaining cooldown and wide movement passed.");
+}

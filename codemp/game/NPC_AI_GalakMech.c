@@ -41,10 +41,8 @@ extern qboolean BG_CrouchAnim( int anim );
 #define MIN_LOB_DIST_SQUARED 65536//256*256
 #define MAX_LOB_DIST_SQUARED 200704//448*448
 #define REPEATER_ALT_SIZE				3	// half of bbox size
-#define	GENERATOR_HEALTH	25
 #define TURN_ON				0x00000000
 #define TURN_OFF			0x00000100
-#define GALAK_SHIELD_HEALTH	500
 
 static vec3_t shieldMins = {-60, -60, -24 };
 static vec3_t shieldMaxs = {60, 60, 80};
@@ -1273,16 +1271,15 @@ static void GM_UpdateShield(void)
 		{//start regenerating the armor
 			NPC_SetSurfaceOnOff( NPCS.NPC, "torso_shield_off", TURN_OFF );
 			NPCS.NPC->flags &= ~FL_SHIELDED;//no more reflections
-			VectorSet( NPCS.NPC->r.mins, -20, -20, -24 );
-			VectorSet( NPCS.NPC->r.maxs, 20, 20, 64 );
+			GalakUnshieldedBounds(NPCS.NPC->r.mins, NPCS.NPC->r.maxs);
 			NPCS.NPC->client->ps.crouchheight = NPCS.NPC->client->ps.standheight = 64;
 			if ( NPCS.NPC->locationDamage[HL_GENERIC1] < GENERATOR_HEALTH )
 			{//still have the generator bolt-on
-				if ( NPCS.NPCInfo->investigateCount < 12 )
+				if ( NPCS.NPCInfo->investigateCount < GALAK_MAX_RECHARGES )
 				{
 					NPCS.NPCInfo->investigateCount++;
 				}
-				NPCS.NPCInfo->investigateDebounceTime = level.time + (NPCS.NPCInfo->investigateCount * 5000);
+				NPCS.NPCInfo->investigateDebounceTime = level.time + (NPCS.NPCInfo->investigateCount * GALAK_RECHARGE_STEP_MS);
 			}
 		}
 		else if ( NPCS.NPCInfo->investigateDebounceTime < level.time )

@@ -23,10 +23,10 @@ def legacy_header(seed):
 def decode(path):
     data = path.read_bytes()
     magic, generation, bsp, count, ropes = struct.unpack_from('<5I', data)
-    revisions = '123456789ABCDEFGHIJKLMNOP'
+    revisions = '123456789ABCDEFGHIJKLMNOPQ'
     assert data[:3] == b'JRW' and chr(magic >> 24) in revisions
     version = revisions.index(chr(magic >> 24)) + 1
-    stride = (88,100,132,136,136,156,180,260,264,268,268,272,272,276,276,280,284,284,284,284,284,284,284,284,284)[version-1]
+    stride = (88,100,132,136,136,156,180,260,264,268,268,272,272,276,276,280,284,284,284,284,284,284,284,284,284,284)[version-1]
     link_stride = 172 if version >= 18 else 72 if version >= 5 else 36
     assert checksum(data[:-4]) == struct.unpack_from('<I', data, len(data) - 4)[0]
     nodes = [struct.unpack_from('<6I16f' if stride == 88 else '<6I19f', data, 84 + stride * i) + (struct.unpack_from('<I7f', data, 184 + stride*i) if stride >= 132 else ()) + (struct.unpack_from('<I', data, 216 + stride*i) if stride >= 136 else ()) + (struct.unpack_from('<I4f', data, 220 + stride*i) if stride >= 156 else ()) for i in range(count)]
@@ -38,7 +38,12 @@ def decode(path):
     rifts = []
     korribans = []
     yavins = []
-    for node in nodes:
+    shields = {}
+    for i, node in enumerate(nodes):
+        if version >= 26 and node[0] == 38088277:
+            lost, damage, charges, ms = struct.unpack_from('<HBBH', data, offset)
+            shields[i] = dict(armor=500-lost, damage=damage, recharges=charges, remaining_ms=ms)
+            offset += 6
         if version >= 19 and node[0] == 88805698:
             offset += 18
         if version >= 20 and node[0] == 89854302:
@@ -71,14 +76,14 @@ def decode(path):
             assert gravity <= (32767 if version >= 25 else 3201)
             assert friction <= (32767 if version >= 25 else 11)
             movement[node] = (gravity - 1, friction - 1)
-        assert movement
+        assert movement or (version >= 26 and shields)
         offset = len(data) - 4
     assert offset + 4 == len(data)
     # Existing physics fixtures consume the stable prefix through vehicle motion.
     # Controller fields are appended after that prefix from JRW7 onward.
     return dict(version=version, generation=generation, bsp=bsp, map=data[20:84].split(b'\0')[0].decode(), nodes=nodes,
                 ropes=links, rope_paths=paths, sentinels=sentinels, shafts=shafts, rifts=rifts,
-                korribans=korribans, yavins=yavins, movement=movement)
+                korribans=korribans, yavins=yavins, movement=movement, galak_shields=shields)
 
 
 def check_construct_overlap(run, mod, rcon):

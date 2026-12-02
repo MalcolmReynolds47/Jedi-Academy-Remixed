@@ -9,6 +9,7 @@ typedef struct {
  float mass;vec3_t offset,angles,mins,maxs;int thrustMounted;float thrustForce;vec3_t thrustAnchor,thrustAxis;
  int vehicleMotion;vec3_t vehicleDrift;float vehicleSpeed;
  int actorGravity,actorFriction;
+ jarGalakShieldState_t shield;
 } jarCopyNode_t;
 typedef struct {int first,second;vec3_t a,b;float length;int kind;vec4_t ra,rb;jarRopePath_t path;vec3_t copyWorldNormal;} jarCopyRope_t;
 typedef struct {int count,ropes;jarCopyNode_t node[MAX_GENTITIES];jarCopyRope_t rope[JAR_MP_ATTACHMENT_LIMIT];vec3_t copyOrigin;} jarCopy_t;
@@ -46,6 +47,49 @@ static void CopyDistanceRestore(const jarCopyNode_t*node,int destination,const i
  const int saved[]={node->controllerCount,node->controllerInitial};
  for(int i=0;i<2;++i)objects[destination].distanceInput[i]=saved[i]>0?mapped[saved[i]-1]+1:saved[i];
 }
+static qboolean GalakShieldChanged(const jarGalakShieldState_t *s) {
+ return s->armorLost || s->generatorDamage || s->recharges || s->rechargeMs;
+}
+
+static qboolean GalakShieldValid(const jarCopyNode_t *n) {
+ const jarGalakShieldState_t *s = &n->shield;
+ if (!GalakShieldChanged(s)) return qtrue;
+ if (n->id != JAR_GALAK_NPC_ID || s->armorLost > GALAK_SHIELD_HEALTH ||
+     s->generatorDamage > GALAK_GENERATOR_BROKEN || s->recharges > GALAK_MAX_RECHARGES)
+  return qfalse;
+ if (s->generatorDamage == GALAK_GENERATOR_BROKEN && (s->armorLost != GALAK_SHIELD_HEALTH || s->rechargeMs))
+  return qfalse;
+ return !s->rechargeMs || (s->armorLost == GALAK_SHIELD_HEALTH && s->rechargeMs <= s->recharges * GALAK_RECHARGE_STEP_MS);
+}
+
+static void CaptureGalakShield(jarGalakShieldState_t *s, const gentity_t *e) {
+ const int damage = e->locationDamage[HL_GENERIC1];
+ s->generatorDamage = damage >= Q3_INFINITE ? GALAK_GENERATOR_BROKEN : Com_Clampi(0, GENERATOR_HEALTH, damage);
+ s->armorLost = GALAK_SHIELD_HEALTH - Com_Clampi(0, GALAK_SHIELD_HEALTH, e->client->ps.stats[STAT_ARMOR]);
+ s->recharges = e->NPC->investigateCount;
+ // Distinguish an elapsed timer (retry when the large hull fits) from an unstarted timer.
+ if (e->NPC->investigateDebounceTime)
+  s->rechargeMs = Com_Clampi(1, GALAK_MAX_RECHARGES * GALAK_RECHARGE_STEP_MS, e->NPC->investigateDebounceTime - level.time);
+}
+
+static void RestoreGalakShield(gentity_t *e, const jarGalakShieldState_t *s) {
+ const qboolean broken = s->generatorDamage == GALAK_GENERATOR_BROKEN;
+ e->locationDamage[HL_GENERIC1] = broken ? Q3_INFINITE : s->generatorDamage;
+ e->client->ps.stats[STAT_ARMOR] = GALAK_SHIELD_HEALTH - s->armorLost;
+ e->NPC->investigateCount = s->recharges;
+ e->NPC->investigateDebounceTime = s->rechargeMs ? JAR_NumberDeadline(level.time, s->rechargeMs) : 0;
+ if (s->armorLost == GALAK_SHIELD_HEALTH) {
+  e->flags &= ~FL_SHIELDED;
+  GalakUnshieldedBounds(e->r.mins, e->r.maxs);
+  e->client->ps.standheight = e->client->ps.crouchheight = e->r.maxs[2];
+  NPC_SetSurfaceOnOff(e, "torso_shield_off", 0x100);
+ }
+ if (broken) {
+  NPC_SetSurfaceOnOff(e, "torso_antenna", 0x100);
+  NPC_SetSurfaceOnOff(e, "torso_antenna_cap_off", 0);
+ }
+}
+
 static qboolean CopyControllersValid(const jarCopy_t*c){
  int incoming[MAX_GENTITIES]={0},queue[MAX_GENTITIES],head=0,tail=0;
  byte musicRanks[MAX_GENTITIES]={0};int musicRanksUsed=0,highestRank=0;
@@ -54,6 +98,7 @@ static qboolean CopyControllersValid(const jarCopy_t*c){
   if(kind==JAR_DOOR_CAMERA_CONTROLLER&&(n->poseFrame||n->mass!=JAR_MP_DOOR_CAMERA_MASS))return qfalse;
   if(kind==JAR_WELDER_CONTROLLER&&(n->poseFrame))return qfalse;
   if(kind==JAR_CRYSTAL_CRATE_CONTROLLER&&(n->poseFrame||n->controllerRemaining||n->stationUseRemaining||n->output[1]))return qfalse;
+  if(!GalakShieldValid(n))return qfalse;
   if(!SectionCityDamageValid(n->id,n->cityDamage))return qfalse;
   if(n->actorGravity<0||n->actorGravity>JAR_MP_ACTOR_MOVEMENT_MAX+1||
      n->actorFriction<0||n->actorFriction>JAR_MP_ACTOR_MOVEMENT_MAX+1||
@@ -129,6 +174,8 @@ static qboolean CopyControllersValid(const jarCopy_t*c){
 }
 static void CopyControllerCapture(jarCopyNode_t*n,const gentity_t*e){
  if(e->client&&e->NPC&&!ActorVehicle(e)){
+  if(n->id==JAR_GALAK_NPC_ID && e->client->NPC_class==CLASS_GALAKMECH && e->NPC->behaviorState!=BS_CINEMATIC)
+   CaptureGalakShield(&n->shield,e);
   n->actorGravity=e->client->ps.stats[STAT_JAR_ACTOR_GRAVITY];
   n->actorFriction=e->client->ps.stats[STAT_JAR_ACTOR_FRICTION];
  }
@@ -335,6 +382,8 @@ void JAR_MP_CopyNPCReady(gentity_t*e){
  if(!e->client||e->health<=0||o->owner<1||o->owner>MAX_CLIENTS+1){G_FreeEntity(e);return;}
  // Native initialization settles actors toward the floor. Reapply the saved
  // transform only after checking that the destination is still unoccupied.
+ if (GalakShieldChanged(&o->copyShield) && e->NPC && e->client->NPC_class==CLASS_GALAKMECH)
+  RestoreGalakShield(e,&o->copyShield);
  vec3_t lo,hi;if(!VehicleBounds(e,o->copyAngles,lo,hi)){G_FreeEntity(e);return;}
  trace_t tr;trap->Trace(&tr,o->copyOrigin,lo,hi,o->copyOrigin,e->s.number,MASK_PLAYERSOLID,qfalse,JAR_TRACE_SPAWN_OVERLAP,0);
  if(tr.startsolid||tr.allsolid){G_FreeEntity(e);return;}
@@ -434,6 +483,8 @@ static qboolean PlaceCopyState(gentity_t*p,const jarCopy_t*copy,const vec3_t anc
    SectionYavinRestore(e->s.number,timers->yavin[yavin++]);
   }
   if(e->client){o->copyPending=1;o->copyHealth=node->health;o->copyFrozen=node->frozen;o->copyDeadline=level.time+3000;VectorCopy(point,o->copyOrigin);VectorCopy(node->angles,o->copyAngles);o->copyVehicleMotion=node->vehicleMotion;VectorCopy(node->vehicleDrift,o->copyVehicleDrift);o->copyVehicleSpeed=node->vehicleSpeed;
+   o->copyShield=node->shield;
+   if(node->shield.armorLost==GALAK_SHIELD_HEALTH) GalakUnshieldedBounds(e->r.mins,e->r.maxs);
    e->client->ps.stats[STAT_JAR_ACTOR_GRAVITY]=node->actorGravity;e->client->ps.stats[STAT_JAR_ACTOR_FRICTION]=node->actorFriction;
   }
   trap->UnlinkEntity((sharedEntity_t*)e);

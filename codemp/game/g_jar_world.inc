@@ -10,9 +10,9 @@ typedef struct {
 enum {
  WORLD_HEADER=84, WORLD_NODE=284, WORLD_ROPE=172, WORLD_JRW18=0x4957524a, WORLD_JRW19=0x4a57524a,
  WORLD_JRW20=0x4b57524a, WORLD_JRW21=0x4c57524a, WORLD_JRW22=0x4d57524a, WORLD_JRW23=0x4e57524a,
- WORLD_JRW24=0x4f57524a, WORLD_JRW25=0x5057524a,
+ WORLD_JRW24=0x4f57524a, WORLD_JRW25=0x5057524a, WORLD_JRW26=0x5157524a, WORLD_GALAK_BYTES=6,
  WORLD_ACTOR_MOVEMENT_V24_BYTES=5, WORLD_ACTOR_MOVEMENT_BYTES=6,
- WORLD_BYTES=WORLD_HEADER+MAX_GENTITIES*(WORLD_NODE+JAR_MP_CITY_DAMAGE_BYTES)+JAR_MP_ATTACHMENT_LIMIT*WORLD_ROPE+
+ WORLD_BYTES=WORLD_HEADER+MAX_GENTITIES*(WORLD_NODE+JAR_MP_CITY_DAMAGE_BYTES+WORLD_GALAK_BYTES)+JAR_MP_ATTACHMENT_LIMIT*WORLD_ROPE+
              sizeof(jarSectionStates_t)+MAX_GENTITIES*WORLD_ACTOR_MOVEMENT_BYTES+4
 };
 typedef struct {int parked,transient;} jarAutoCapture_t;
@@ -76,8 +76,9 @@ static int WorldEncode(const jarWorld_t*w,byte*data){
  unsigned magic=WORLD_JRW18;
  for(int i=0;i<w->copy.count;++i){
   const jarCopyNode_t*n=&w->copy.node[i];const unsigned id=n->id;
-  if(n->actorGravity>JAR_MOVEMENT_MAX_GRAVITY+1||n->actorFriction>JAR_MOVEMENT_MAX_FRICTION+1){magic=WORLD_JRW25;break;}
-  if(n->actorGravity||n->actorFriction)magic=WORLD_JRW24;
+  if(GalakShieldChanged(&n->shield)){magic=WORLD_JRW26;break;}
+  if(n->actorGravity>JAR_MOVEMENT_MAX_GRAVITY+1||n->actorFriction>JAR_MOVEMENT_MAX_FRICTION+1)magic=WORLD_JRW25;
+  else if((n->actorGravity||n->actorFriction)&&magic<WORLD_JRW24)magic=WORLD_JRW24;
   if(id==SECTION_YAVIN_ID&&magic<WORLD_JRW23)magic=WORLD_JRW23;
   if(id==SECTION_KORRIBAN_ID&&magic<WORLD_JRW22)magic=WORLD_JRW22;
   if((id==SECTION_SHAFT_ID||id==SECTION_RIFT_ID)&&magic<WORLD_JRW21)magic=WORLD_JRW21;
@@ -95,6 +96,12 @@ static int WorldEncode(const jarWorld_t*w,byte*data){
  int sentinel=0,shaft=0,rift=0,korriban=0,yavin=0;
  for(int i=0;i<w->copy.count;++i){
   const jarCopyNode_t*n=&w->copy.node[i];
+  if(magic>=WORLD_JRW26 && n->id==JAR_GALAK_NPC_ID){
+   const jarGalakShieldState_t *s=&n->shield;
+   data[at++]=(byte)s->armorLost; data[at++]=(byte)(s->armorLost>>8);
+   data[at++]=s->generatorDamage; data[at++]=s->recharges;
+   data[at++]=(byte)s->rechargeMs; data[at++]=(byte)(s->rechargeMs>>8);
+  }
   if(n->id==SECTION_CITY_ID){memcpy(data+at,n->cityDamage,JAR_MP_CITY_DAMAGE_BYTES);at+=JAR_MP_CITY_DAMAGE_BYTES;}
   if(n->id==SECTION_SENTINEL_ID){memcpy(data+at,&w->sections.sentinels[sentinel++],sizeof(jarSentinelState_t));at+=sizeof(jarSentinelState_t);}
   if(n->id==SECTION_SHAFT_ID){memcpy(data+at,&w->sections.shafts[shaft++],sizeof(jarShaftState_t));at+=sizeof(jarShaftState_t);}
@@ -106,16 +113,16 @@ static int WorldEncode(const jarWorld_t*w,byte*data){
   const jarCopyNode_t*n=&w->copy.node[i];if(!n->actorGravity&&!n->actorFriction)continue;
   data[at++]=(byte)i;data[at++]=(byte)(i>>8);
   data[at++]=(byte)n->actorGravity;data[at++]=(byte)(n->actorGravity>>8);data[at++]=(byte)n->actorFriction;
-  if(magic==WORLD_JRW25)data[at++]=(byte)(n->actorFriction>>8);
+  if(magic>=WORLD_JRW25)data[at++]=(byte)(n->actorFriction>>8);
  }
  unsigned hash=WorldHash(data,at);WorldPut(data,&at,hash);return at;
 }
 static qboolean WorldDecode(const byte*data,int size,jarWorld_t*out){
  static jarWorld_t w;if(size<WORLD_HEADER+4||size>WORLD_BYTES)return qfalse;int at=0;unsigned magic=WorldGet(data,&at);
  const unsigned revision=magic>>24;
- if((magic&0xffffffu)!=0x57524au||!((revision>='1'&&revision<='9')||(revision>='A'&&revision<='P')))return qfalse;
+ if((magic&0xffffffu)!=0x57524au||!((revision>='1'&&revision<='9')||(revision>='A'&&revision<='Q')))return qfalse;
  const int index=revision<='9'?revision-'1':9+revision-'A';
- static const int nodeSizes[]={88,100,132,136,136,156,180,260,264,268,268,272,272,276,276,280,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE};
+ static const int nodeSizes[]={88,100,132,136,136,156,180,260,264,268,268,272,272,276,276,280,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE,WORLD_NODE};
  const int nodeSize=nodeSizes[index];
  const int linkSize=magic>=WORLD_JRW18?WORLD_ROPE:magic>=0x3557524au?72:36;
  memset(&w,0,sizeof(w));w.generation=WorldGet(data,&at);w.checksum=WorldGet(data,&at);unsigned count=WorldGet(data,&at),ropes=WorldGet(data,&at);
@@ -130,6 +137,8 @@ static qboolean WorldDecode(const byte*data,int size,jarWorld_t*out){
   if(size<baseSize+(int)sizeof(jarShaftState_t))return qfalse;
  }else if(magic==WORLD_JRW22){
   if(size<baseSize+(int)sizeof(w.sections.korriban[0]))return qfalse;
+ }else if(magic==WORLD_JRW26){
+  if(size<baseSize+WORLD_GALAK_BYTES)return qfalse;
  }else if(magic>=WORLD_JRW24){
   if(size<baseSize+(magic==WORLD_JRW25?WORLD_ACTOR_MOVEMENT_BYTES:WORLD_ACTOR_MOVEMENT_V24_BYTES))return qfalse;
  }else if(magic==WORLD_JRW23){
@@ -151,8 +160,17 @@ static qboolean WorldDecode(const byte*data,int size,jarWorld_t*out){
  }
  for(int i=0;i<w.copy.ropes;++i){jarCopyRope_t*r=&w.copy.rope[i];unsigned a=WorldGet(data,&at),b=WorldGet(data,&at);r->first=a==UINT_MAX?-1:(int)a;r->second=b==UINT_MAX?-1:(int)b;for(int j=0;j<3;++j)r->a[j]=WorldFloat(data,&at);for(int j=0;j<3;++j)r->b[j]=WorldFloat(data,&at);r->length=WorldFloat(data,&at);if(linkSize>=72){r->kind=(int)WorldGet(data,&at);for(int j=0;j<4;++j)r->ra[j]=WorldFloat(data,&at);for(int j=0;j<4;++j)r->rb[j]=WorldFloat(data,&at);}if(linkSize==WORLD_ROPE){unsigned bends=WorldGet(data,&at);if(bends>JAR_ROPE_PATH_BENDS)return qfalse;r->path.count=(int)bends;for(int p=0;p<JAR_ROPE_PATH_BENDS;++p)for(int j=0;j<3;++j)r->path.bend[p][j]=WorldFloat(data,&at);}}
  int sentinel=0,shaft=0,rift=0,korriban=0,yavin=0;
+ qboolean changedShield=qfalse;
  if(magic>=WORLD_JRW19)for(int i=0;i<w.copy.count;++i){
   jarCopyNode_t*n=&w.copy.node[i];
+  if(magic>=WORLD_JRW26 && n->id==JAR_GALAK_NPC_ID){
+   if(at>payloadEnd-WORLD_GALAK_BYTES)return qfalse;
+   n->shield.armorLost=data[at]|(data[at+1]<<8);
+   n->shield.generatorDamage=data[at+2]; n->shield.recharges=data[at+3];
+   n->shield.rechargeMs=data[at+4]|(data[at+5]<<8);
+   at+=WORLD_GALAK_BYTES;
+   if(GalakShieldChanged(&n->shield))changedShield=qtrue;
+  }
   if(n->id==SECTION_CITY_ID){
    if(at>payloadEnd-JAR_MP_CITY_DAMAGE_BYTES)return qfalse;
    memcpy(n->cityDamage,data+at,JAR_MP_CITY_DAMAGE_BYTES);at+=JAR_MP_CITY_DAMAGE_BYTES;
@@ -179,10 +197,11 @@ static qboolean WorldDecode(const byte*data,int size,jarWorld_t*out){
    memcpy(w.sections.yavin[yavin++],data+at,YAVIN_STATE_BYTES);at+=YAVIN_STATE_BYTES;
   }
  }
+ if(magic==WORLD_JRW26&&!changedShield)return qfalse;
  if(magic>=WORLD_JRW24){
-  const int stride=magic==WORLD_JRW25?WORLD_ACTOR_MOVEMENT_BYTES:WORLD_ACTOR_MOVEMENT_V24_BYTES;
+  const int stride=magic>=WORLD_JRW25?WORLD_ACTOR_MOVEMENT_BYTES:WORLD_ACTOR_MOVEMENT_V24_BYTES;
   const int remaining=payloadEnd-at;
-  if(remaining<stride||remaining%stride)return qfalse;
+  if((magic<WORLD_JRW26&&remaining<stride)||remaining%stride)return qfalse;
   int previous=-1;
   for(;at<payloadEnd;at+=stride){
    const int node=data[at]|(data[at+1]<<8);
@@ -190,7 +209,7 @@ static qboolean WorldDecode(const byte*data,int size,jarWorld_t*out){
    previous=node;
    jarCopyNode_t*n=&w.copy.node[node];
    n->actorGravity=data[at+2]|(data[at+3]<<8);n->actorFriction=data[at+4];
-   if(magic==WORLD_JRW25)n->actorFriction|=data[at+5]<<8;
+   if(magic>=WORLD_JRW25)n->actorFriction|=data[at+5]<<8;
    else if(n->actorGravity>JAR_MOVEMENT_MAX_GRAVITY+1||n->actorFriction>JAR_MOVEMENT_MAX_FRICTION+1)return qfalse;
    if(!n->actorGravity&&!n->actorFriction)return qfalse;
   }

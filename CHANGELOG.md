@@ -1,3 +1,7 @@
+# JA:R 1.367.0
+
+- Multiplayer world saves and the Duplicator preserve Galak Mech’s damaged generator, remaining shield armor and recharge timer.
+
 # JA:R 1.366.0
 
 - Galak Mech now displays its original iridescent shield bubble in multiplayer. It follows the emitter and disappears when the shield drops.

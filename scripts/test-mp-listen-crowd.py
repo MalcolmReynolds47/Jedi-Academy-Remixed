@@ -639,7 +639,7 @@ def main():
         phases = scenario(mod, data / 'profiles', run, stack)
         (run / 'observations.json').write_text(json.dumps(phases, indent=2))
     result = verify(args.reader.resolve(), run)
-    result['graphical_players'] = 2
+    result['graphical_players'] = 3 if verify == compare_galak else 2
     result['machines'] = 1
     result['phases'] = phases
     result['module_sha256'] = {}

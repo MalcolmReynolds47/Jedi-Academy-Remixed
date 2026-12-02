@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-As of December 2, 2026, **1.366.0 is staged for review**. The latest local
+As of December 2, 2026, **1.367.0 is staged for review**. The latest local
 installation is 1.350.0. All 75 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
@@ -23,6 +23,7 @@ In 1.363.0, consecutive Physgun wheel commands each move the current grip by 24 
 In 1.364.0 the server preserves mouse rotation while a player holds USE with the Physgun.
 In 1.365.0 the Mark II droid completes its deployment and fires on a visible player.
 In 1.366.0 both multiplayer renderers draw the Galak Mech shield at its antenna emitter.
+In 1.367.0 Galak retains shield armor, generator damage and recharge progress when restored or duplicated.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include portal placement and orientation,
@@ -77,8 +78,16 @@ Version 1.366.0 draws the swept shield profile using the retail iridescent
 material. Two fixed cameras on Flatgrass show the bubble around the mech at
 spawn and after recharge. It disappears while depleted. The image regression
 samples both sides outside the body and fails on the 1.365.0 screenshots.
-World reload still restores a destroyed generator. Separate computers and
-single-player remain untested.
+In 1.366.0 loading a world repaired a destroyed generator. In 1.367.0 a
+Classic host, a Rend2 client and a third client joining after reload all
+saw the broken antenna remain capped for longer than its former ten-second
+recharge interval. In a separate reload the working generator resumed its
+saved cooldown and returned to 500 armor. A Toolgun right-click on the broken
+mech followed by a left-click on the ground produced a second mech with the
+same health, capped antenna and depleted shield. Older world files retain the
+fresh-spawn defaults for shield state they did not record. New saves add six
+bytes per Galak when the world contains a mech with changed shield state.
+Separate computers and single-player remain untested.
 [Galak combat regression](../scripts/mp_listen_galak.py)
 [Graphical regression](../scripts/mp_listen_legacy_actors.py)
 
