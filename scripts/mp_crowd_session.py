@@ -39,11 +39,12 @@ def prop_slots(frame):
     return set(snapshot_entities(frame[13]))
 
 
-def crowd_world(seed, pairs=SQUAD_COUNTS[REBEL], props=PROP_COUNT):
+def crowd_world(seed, pairs=SQUAD_COUNTS[REBEL], props=PROP_COUNT, *, offset=(0., 0., 0.)):
     data = legacy_header(seed)
     struct.pack_into('<2I', data, 12, pairs * 2 + props, 0)
 
     def add(catalog_id, health, origin, yaw, bounds):
+        origin = tuple(value + shift for value, shift in zip(origin, offset))
         data.extend(struct.pack('<6I16f', catalog_id, 0, 0, 0, health, 0,
                                 100., *origin, 0., yaw, 0., *bounds, 0., 0., 0.))
 

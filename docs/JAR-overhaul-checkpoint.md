@@ -529,6 +529,15 @@ of full crowd visibility for both players, followed by the extra spawn,
 its Undo and complete cleanup. A missing prop or mid-fight roster change
 still fails the test.
 
+On 1.369.0, actors again ran below the starting platform and left both
+players' snapshots. The server save still contained the original 384 NPCs
+and 16 props after Undo. The crowd test now puts both formations and both
+observers on the open grass, 6,000 units from the platform center. New
+recordings must show the entire crowd continuously from the first recorded
+snapshot until the extra spawn. Undo must restore the original roster and
+cleanup must remove it for both players. Earlier platform recordings retain
+their opening-visibility checks.
+
 In two later 384-NPC listen-server fights on 1.349.0, disabling entity
 drawing only on the host reduced the guest's 95th-percentile snapshot gap
 from 75 to 50 ms in one fight and from 50 to 25 ms in the other. The guest

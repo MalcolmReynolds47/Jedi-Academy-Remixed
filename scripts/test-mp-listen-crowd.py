@@ -222,16 +222,19 @@ def crowd_scale(mod, profile, run, stack, rate_limited_guest=False):
     guest.ready()
     if rate_limited_guest:
         guest.do('rate 25000', 'snaps 40')
+    # At 384 actors the formation extends beyond the starting platform. The
+    # open grass has one floor height and clear sight lines for both players.
+    field = (0, 6000, -512)
     for client, x in ((host, 0), (guest, 40)):
-        client.do('notarget', 'god', f'setviewpos {x} -1100 48 90',
+        client.do('notarget', 'god', f'setviewpos {x} {field[1] - 1100} {field[2] + 48} 90',
                   'ui_openmenu jarMPPause', 'ui_openmenu jar_probe_empty', 'togglemenu')
     host.do('jar_world_save seed')
     worlds = host.profile / 'jar/worlds'
     seed = (worlds / 'seed.0.jrw').read_bytes()
-    results = {'rate_limited_guest': rate_limited_guest}
+    results = {'rate_limited_guest': rate_limited_guest, 'field_origin': field}
     for count in (192, 384):
         name = f'crowd{count}'
-        (worlds / f'{name}.0.jrw').write_bytes(crowd_world(seed, count//2, 16))
+        (worlds / f'{name}.0.jrw').write_bytes(crowd_world(seed, count//2, 16, offset=field))
         host.do('jar_world_load ' + name)
         host.wait(f'Loaded {name} revision 1: {count+16} objects')
         time.sleep(3)
@@ -410,7 +413,8 @@ def props(frame):
 
 def compare_crowd_scale(tool, run):
     results = {}
-    limited = json.loads((run / 'observations.json').read_text()).get('rate_limited_guest', False)
+    observations = json.loads((run / 'observations.json').read_text())
+    limited = observations.get('rate_limited_guest', False)
     for count in (192, 384):
         name = f'crowd{count}'
         demos = [next(run.glob(f'{peer}-{name}.dm_*')) for peer in ('Host', 'Late')]
@@ -423,7 +427,11 @@ def compare_crowd_scale(tool, run):
         for track in tracks:
             segments = [(key, list(ticks)) for key, ticks in groupby(track, key=lambda t:
                         (frozenset(roster(track[t])), frozenset(props(track[t]))))]
-            assert len(segments) >= 4, (name, len(segments))
+            if 'field_origin' in observations:
+                assert len(segments) == 4, (name, 'unexpected open-field roster change', len(segments))
+            else:
+                # Recordings made on the old platform can begin with culled actors.
+                assert len(segments) >= 4, (name, len(segments))
             steady, addition, undo, cleanup = segments[-4:]
             before, added, undone, cleared = (phase[0] for phase in (steady, addition, undo, cleanup))
             npcs, objects = before
