@@ -11,6 +11,7 @@ from mp_listen_platforms import place
 WM_ACTIVATE, WM_SETFOCUS = 0x0006, 0x0007
 WM_KEYDOWN, WM_KEYUP, WM_CHAR = 0x0100, 0x0101, 0x0102
 WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP = 0x0200, 0x0201, 0x0202
+WM_RBUTTONDOWN, WM_RBUTTONUP = 0x0204, 0x0205
 VK_F8, VK_ESCAPE = 0x77, 0x1b
 
 
@@ -29,8 +30,9 @@ def replace_watch(watch: Path, commands: str):
 
 
 class ContextWindow:
-    def __init__(self, client):
+    def __init__(self, client, *, sync_mouse=False):
         self.client = client
+        self.sync_mouse = sync_mouse
         self.user32 = ctypes.WinDLL('user32', use_last_error=True)
         self.user32.PostMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
         self.user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
@@ -103,17 +105,31 @@ class ContextWindow:
                 return
         raise AssertionError((name, value, lines))
 
-    def click(self, x, y):
+    def point(self, x, y):
         self.focus()
         # Bound the relative in-game cursor against both corners of its 640x480 canvas.
         for ax, ay in ((2, 2), (795, 595), (1, 1), (x+1, y+1)):
             self.post(WM_MOUSEMOVE, 0, ax | ay << 16)
-            time.sleep(.055)
+            if self.sync_mouse:
+                # Let the native input loop consume each delta separately under load.
+                self.client.do("wait 2")
+            else:
+                time.sleep(.055)
+
+    def press_mouse(self, x, y, *, right=False):
         pos = (x+1) | (y+1) << 16
-        self.post(WM_LBUTTONDOWN, 1, pos)
-        time.sleep(.07)
-        self.post(WM_LBUTTONUP, 0, pos)
+        down, up, mask = (WM_RBUTTONDOWN, WM_RBUTTONUP, 2) if right else (WM_LBUTTONDOWN, WM_LBUTTONUP, 1)
+        self.post(down, mask, pos)
+        if self.sync_mouse:
+            self.client.do("wait 2")
+        else:
+            time.sleep(.07)
+        self.post(up, 0, pos)
         time.sleep(.15)
+
+    def click(self, x, y, *, right=False):
+        self.point(x, y)
+        self.press_mouse(x, y, right=right)
 
     def select(self, slot, own=False):
         offset = len(self.client.text())
