@@ -535,6 +535,7 @@ def main():
     from mp_listen_targets import compare_targets, exercise_targets
     from mp_listen_throws import compare_throws, exercise_throws
     from mp_listen_prop_grip import compare_grip, exercise_grip
+    from mp_listen_nulldriver import compare_nulldriver, exercise_nulldriver
     from mp_listen_physgun_turn import compare_turn, exercise_turn
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -588,6 +589,10 @@ def main():
                            const=(partial(exercise_vehicle_lift, player=Player, free_port=free_port),
                                   partial(compare_vehicle_lift, read_demo=read_demo)),
                            help='Check a connected driver riding a Swoop on a vertical lift')
+    verify_nulldriver = partial(compare_nulldriver, read_demo=read_demo, roster=roster)
+    scenarios.add_argument('--nulldriver', dest='scenario', action='store_const',
+                           const=(partial(exercise_nulldriver, player=Player, free_port=free_port), verify_nulldriver),
+                           help='Spawn Nulldriver from its NPC card, undo and restore it for a late client')
     scenarios.add_argument('--crowd-scale', dest='scenario', action='store_const', const=(crowd_scale, compare_crowd_scale),
                            help='Measure 192 and 384 fighting NPCs and undo a spawn at each population')
     scenarios.add_argument('--crowd-scale-paced', dest='scenario', action='store_const',
@@ -614,7 +619,7 @@ def main():
         for path in package.iterdir():
             if path.suffix.lower() in ('.pk3', '.dll', '.exe'):
                 link_asset(path, mod / path.name)
-        if verify in (compare_grip, compare_turn):
+        if verify in (compare_grip, compare_turn, verify_nulldriver):
             link_asset(package / 'jar-mp-controls.cfg', mod / 'jar-mp-controls.cfg')
         if args.crowd_timedemo:
             from mp_crowd_timedemo import replay
