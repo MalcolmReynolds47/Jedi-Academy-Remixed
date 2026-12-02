@@ -16,7 +16,7 @@ import struct
 import subprocess
 import time
 import zipfile
-from mp_world_smoke import checksum
+from mp_world_smoke import checksum, decode
 from mp_station_smoke import check_stations
 from mp_usable_smoke import check_usable
 from mp_breakable_smoke import check_breakables
@@ -103,9 +103,10 @@ with (run/'stdout.log').open('wb') as log:
     assert math.dist(bounds,original['mouse' if name=='mouse' else 'remote_sp'])<.001,(name,bounds)
     audit.append(dict(slot=slot,id=key,name=name,model=m[9],team=int(m[4]),enemy=int(m[5]),gravity=int(m[6]),bounds=bounds))
    assert 'Saved '+slot+'_seen revision 1' in rcon('jar_world_save '+slot+'_seen')
-   saved=(directory/(slot+'_seen.0.jrw')).read_bytes();assert struct.unpack_from('<I',saved)[0]==0x4957524a and len(saved)==88+7*284
-   assert checksum(saved[:-4])==struct.unpack_from('<I',saved,len(saved)-4)[0]
-   assert {struct.unpack_from('<I',saved,84+284*i)[0] for i in range(7)}==catalog.keys()
+   saved=decode(directory/(slot+'_seen.0.jrw'))
+   assert len(saved['nodes'])==7 and not saved['ropes']
+   assert {node[0] for node in saved['nodes']}==catalog.keys()
+   assert saved['npc_armor']==dict.fromkeys(range(7),0)
    assert 'world cleared' in rcon('jar_world_clear')
   assert '0 objects' in rcon('jar_world_status')
   check_stations(root,mod,a.game_data,rcon)
