@@ -11,7 +11,8 @@ enum { JAR_CONTEXT_FREEZE=1, JAR_CONTEXT_RELEASE=2, JAR_CONTEXT_GRAVITY=4,
        JAR_CONTEXT_MOVEMENT=8192, JAR_CONTEXT_ARMOR=16384, JAR_CONTEXT_LOADOUT=32768 };
 enum { JAR_PROPERTY_NONE, JAR_PROPERTY_MASS, JAR_PROPERTY_GRAVITY,
        JAR_PROPERTY_HEALTH, JAR_PROPERTY_QUANTITY, JAR_PROPERTY_TRANSFORM, JAR_PROPERTY_CONTROLLER, JAR_PROPERTY_DISTANCE_LINK,
-       JAR_PROPERTY_ACTOR_GRAVITY, JAR_PROPERTY_ACTOR_FRICTION, JAR_PROPERTY_ARMOR, JAR_PROPERTY_NPC_WEAPON, JAR_PROPERTY_NPC_FIRE_MODE };
+       JAR_PROPERTY_ACTOR_GRAVITY, JAR_PROPERTY_ACTOR_FRICTION, JAR_PROPERTY_ARMOR, JAR_PROPERTY_NPC_WEAPON, JAR_PROPERTY_NPC_FIRE_MODE,
+       JAR_PROPERTY_NPC_AMMO, JAR_PROPERTY_NPC_SUPPLY };
 static inline int JAR_ContextMassValid(float mass) {
     return isfinite(mass) && mass > 0 && isfinite(1.f / mass);
 }
@@ -20,5 +21,5 @@ typedef struct { int entity,field; unsigned identity,revision; double before,aft
  unsigned poseRevision;int frozen;vec3_t oldOrigin,oldAngles,newOrigin,newAngles;
  int distanceRole,distanceBefore;unsigned distanceEpoch;
  jarControllerState_t controllerBefore,controllerAfter;
- int previousLoadout, fireModeWeapon;
+ int previousLoadout, editedWeapon, previousAmmoAssigned;
 } jarPropertyUndo_t;

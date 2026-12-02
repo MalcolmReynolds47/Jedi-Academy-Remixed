@@ -1315,6 +1315,8 @@ qboolean G_FilterPacket (char *from);
 // g_weapon.c
 //
 void FireWeapon( gentity_t *ent, qboolean altFire );
+void G_FirePmoveWeapon(gentity_t *ent, qboolean altFire);
+qboolean JAR_MP_NPCPayDirectShot(gentity_t *actor, int weapon, qboolean altFire);
 void BlowDetpacks(gentity_t *ent);
 void RemoveDetpacks(gentity_t *ent);
 
@@ -1401,6 +1403,9 @@ void G_WriteSessionData( void );
 qboolean JAR_MP_NPCLoadoutEligible(gentity_t *ent);
 qboolean JAR_MP_NPCEquipLoadout(gentity_t *ent, int weapon);
 void JAR_MP_NPCFireCommand(gentity_t *ent, usercmd_t *cmd);
+qboolean JAR_MP_NPCManualAmmo(const gentity_t *ent);
+qboolean JAR_MP_NPCAmmoAssigned(const gentity_t *ent, int pool);
+void JAR_MP_NPCAmmoChanged(gentity_t *ent, int pool);
 
 // NPC_senses.cpp
 //

@@ -118,6 +118,46 @@ static void NPCLoadoutContextCases(void){
  assert(!(ContextCaps(&g_entities[0],n)&JAR_CONTEXT_LOADOUT)&&soldier->s.weapon==WP_BLASTER);
  memcpy(&bg_itemlist[3],previous,sizeof(previous));bg_numItems=originalItems;sharedEditing.integer=originalShared;
 }
+static void NPCSupplyContextCases(void){
+ WorldFixture();
+ const int oldShared=sharedEditing.integer, oldPool=weaponData[WP_BLASTER].ammoIndex;
+ sharedEditing.integer=0;weaponData[WP_BLASTER].ammoIndex=AMMO_BLASTER;
+ gentity_t *owner=&g_entities[0], *npc=SpawnAt(owner,3001,(vec3_t){160,0,80},vec3_origin);
+ assert(npc);CopyReady(npc);
+ const int n=npc->s.number, pool=AMMO_BLASTER;
+ int *amount=&npc->client->ps.ammo[pool];
+ *amount=npc->NPC->currentAmmo=9;
+ aimed=n;Command(0,"jar_select","");Command(1,"jar_select","");
+ assert(players[0].selected==n&&players[1].selected!=n);
+ // Neither a stale count nor a different gun may borrow the current selection.
+ Command(0,"jar_property","npcammo_5_8_0");Command(0,"jar_property","npcammo_21_9_0");
+ Command(0,"jar_property","npcammo_5_9_4.5");Command(0,"jar_property","npcammo_5_9_2147483648");
+ Command(0,"jar_property","npcammo_5_9_-2");
+ ContextRaw(0,"npcsupply_5_1","0");Command(0,"jar_property","npcsupply_5_2");
+ assert(*amount==9&&!objects[n].npcAmmoPools&&!JAR_MP_NPCManualAmmo(npc));
+ Command(0,"jar_property","npcammo_5_9_2147483647");
+ assert(*amount==INT_MAX&&npc->NPC->currentAmmo==INT_MAX&&JAR_MP_NPCAmmoAssigned(npc,pool));
+ Command(0,"jar_property","property_undo");
+ assert(*amount==9&&npc->NPC->currentAmmo==9&&!objects[n].npcAmmoPools);
+ Command(0,"jar_property","npcsupply_5_1");
+ assert(*amount==9&&JAR_MP_NPCManualAmmo(npc)&&JAR_MP_NPCAmmoAssigned(npc,AMMO_POWERCELL));
+ *amount=6;JAR_MP_NPCAmmoChanged(npc,pool);
+ assert(ContextUndoReady(owner,n));
+ Command(0,"jar_property","property_undo");
+ assert(*amount==6&&!JAR_MP_NPCManualAmmo(npc)&&JAR_MP_NPCAmmoAssigned(npc,pool));
+ assert(!JAR_MP_NPCAmmoAssigned(npc,AMMO_POWERCELL));
+ Command(0,"jar_property","npcammo_5_6_-1");Command(0,"jar_property","npcammo_5_-1_-1");
+ assert(*amount==-1&&ContextUndoReady(owner,n));Command(0,"jar_property","property_undo");
+ assert(*amount==6&&JAR_MP_NPCAmmoAssigned(npc,pool));
+ Command(0,"jar_property","npcammo_5_6_0");assert(*amount==0);
+ *amount=1;Command(0,"jar_property","property_undo");assert(*amount==1);
+ Command(0,"jar_property","npcsupply_5_1");objects[n].copyPending=1;
+ assert(!JAR_MP_NPCManualAmmo(npc));Command(0,"jar_property","npcammo_5_1_7");assert(*amount==1);
+ objects[n].copyPending=0;
+ sharedEditing.integer=oldShared;weaponData[WP_BLASTER].ammoIndex=oldPool;
+ printf("MP NPC supply: strict amount and gun, native and manual modes, spent ammo Revert, unlimited and full integer range passed.\n");
+}
+
 static void PlayerContextCases(void){
  WorldFixture();
  gentity_t*host=&g_entities[0];gentity_t*guest=&g_entities[1];

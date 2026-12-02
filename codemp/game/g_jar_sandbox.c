@@ -29,7 +29,11 @@
 #include "jar_mp_physics.h"
 #include "../../shared/qcommon/jar_rope_path.h"
 
-typedef struct {int triggerHelper,triggerExtent,triggerActive,activationActor;unsigned activationActorEpoch;int itemConsumed,transientPickup;int laserHelper,laserActive;char controllerText[64];int mediaHelper,mediaActive;int output[2],distanceInput[2],activationClient;unsigned activationEpoch;int jointKind;vec4_t jointA,jointB;int owner,catalog,heldBy,frozen,first,second,thruster,thrustBy,noGravity,nextImpact,npcLoadout,npcFireMode,copyPending,copyHealth,copyFrozen,copyDeadline,thrustMounted,copyVehicleMotion;unsigned order,poseRevision,contextIdentity,propertyRevision;vec3_t velocity,angular,anchorA,anchorB,copyOrigin,copyAngles,thrustAnchor,thrustAxis,copyVehicleDrift;float length,mass,thrustForce,copyVehicleSpeed;jarRopePath_t ropePath;jarGalakShieldState_t copyShield;} jarObject_t;
+typedef struct {int triggerHelper,triggerExtent,triggerActive,activationActor;unsigned activationActorEpoch;int itemConsumed,transientPickup;int laserHelper,laserActive;char controllerText[64];int mediaHelper,mediaActive;int output[2],distanceInput[2],activationClient;unsigned activationEpoch;int jointKind;vec4_t jointA,jointB;int owner,catalog,heldBy,frozen,first,second,thruster,thrustBy,noGravity,nextImpact,npcLoadout,npcFireMode,copyPending,copyHealth,copyFrozen,copyDeadline,thrustMounted,copyVehicleMotion;unsigned order,poseRevision,contextIdentity,propertyRevision;vec3_t velocity,angular,anchorA,anchorB,copyOrigin,copyAngles,thrustAnchor,thrustAxis,copyVehicleDrift;float length,mass,thrustForce,copyVehicleSpeed;jarRopePath_t ropePath;jarGalakShieldState_t copyShield;
+ int npcManualAmmo;
+ unsigned npcAmmoPools;
+ int copyNPCAmmo[AMMO_ROCKETS-AMMO_BLASTER+1];
+} jarObject_t;
 enum { JAR_GRIP_EXPIRY_MS=100, JAR_GRIP_SAMPLE_MS=10, JAR_GRIP_SAMPLES=JAR_GRIP_EXPIRY_MS/JAR_GRIP_SAMPLE_MS+2 };
 typedef struct {
  int time;
@@ -409,6 +413,30 @@ void JAR_MP_TrackConsoleNPC(gentity_t* player,gentity_t* entity){
 qboolean JAR_MP_AutonomousNPC(const gentity_t *entity)
 {
  return sandbox.integer && !objects[entity->s.number].copyPending;
+}
+
+qboolean JAR_MP_NPCManualAmmo(const gentity_t *ent)
+{
+ if (!sandbox.integer || !ent || ent->s.number<MAX_CLIENTS || ent->s.number>=ENTITYNUM_WORLD)
+  return qfalse;
+ const jarObject_t *object=&objects[ent->s.number];
+ return object->npcManualAmmo && !object->copyPending && ent->NPC && ent->client &&
+        JAR_MP_NPCWeaponIndex(ent->client->ps.weapon)>=0;
+}
+
+qboolean JAR_MP_NPCAmmoAssigned(const gentity_t *ent, int pool)
+{
+ if (!sandbox.integer || !ent || !ent->NPC || ent->s.number<MAX_CLIENTS || ent->s.number>=ENTITYNUM_WORLD ||
+     pool<AMMO_BLASTER || pool>AMMO_ROCKETS)
+  return qfalse;
+ const jarObject_t *object=&objects[ent->s.number];
+ return object->npcManualAmmo || (object->npcAmmoPools & (1u<<pool))!=0;
+}
+
+void JAR_MP_NPCAmmoChanged(gentity_t *ent, int pool)
+{
+ if (pool>=AMMO_BLASTER && pool<=AMMO_ROCKETS && JAR_MP_NPCManualAmmo(ent))
+  objects[ent->s.number].npcAmmoPools|=1u<<pool;
 }
 
 // Apply the chosen trigger only after native AI has decided whether to shoot.
