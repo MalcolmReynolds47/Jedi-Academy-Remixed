@@ -23,7 +23,9 @@ static const jarMPNPCWeapon_t jarMPNPCWeapons[] = {
 	{ WP_BLOOM_LAUNCHER, "Bloom Launcher" },
 	{ WP_ARC_RELAY, "Arc Relay" },
 	{ WP_VECTOR_DRIVER, "Vector Driver" },
-	{ WP_GRAVITY_MORTAR, "Gravity Mortar" }
+	{ WP_GRAVITY_MORTAR, "Gravity Mortar" },
+	{ WP_PORTABLE_EMPLACED, "Emplaced Gun" },
+	{ WP_PORTABLE_TURRET, "Turret Blaster" }
 };
 
 #define JAR_MP_NPC_WEAPON_COUNT ((int)(sizeof(jarMPNPCWeapons) / sizeof(jarMPNPCWeapons[0])))

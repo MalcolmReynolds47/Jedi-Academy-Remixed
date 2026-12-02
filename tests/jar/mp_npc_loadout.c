@@ -82,8 +82,13 @@ int main(void)
 	}
 
 	assert(JAR_MP_NPCWeaponIndex(INT_MAX) < 0 && JAR_MP_NPCWeaponIndex(-1) < 0);
+	assert(JAR_MP_NPCWeaponIndex(WP_PORTABLE_EMPLACED) >= 0);
+	assert(JAR_MP_NPCWeaponIndex(WP_PORTABLE_TURRET) >= 0);
+	const int previousWeapon = ps->weapon;
 	assert(!JAR_MP_NPCEquipLoadout(actor, WP_TOOLGUN));
-	assert(ps->weapon == WP_GRAVITY_MORTAR);
+	assert(!JAR_MP_NPCEquipLoadout(actor, WP_EMPLACED_GUN));
+	assert(!JAR_MP_NPCEquipLoadout(actor, WP_TURRET));
+	assert(ps->weapon == previousWeapon);
 	ps->weapon = WP_SABER;
 	assert(!JAR_MP_NPCEquipLoadout(actor, WP_PRISM_CARBINE) && ps->weapon == WP_SABER);
 	ps->weapon = WP_BLASTER;
