@@ -580,6 +580,14 @@ or a change to the guest's settings. The guest also retained its preference
 when the host removed a floor, switched back from a fixed rate, and disabled
 the LAN override. [Live rate-policy regression](../scripts/mp_listen_rates.py)
 
+The native demo reader's `--field-cost-demo <recording>` option measures
+actual encoded bits for NPC field values and field masks, using the ordinary
+client decoder to check each measured record. It counts active delta snapshots
+across the whole recording, including the end of the fight. In the 1.372.0
+384-NPC bandwidth-limited guest recording, entity updates consumed 99.6% of
+those message bits. NPC trajectory timestamps used 12.4%, yaw values used
+14.3%, and NPC field-presence masks used 10.6%.
+
 In a 1.349.0 replay, both players briefly lost visibility of the same NPC
 under the Flatgrass platform. It returned in the same slot at a height of
 −488 before the spawn and Undo. The crowd check records opening visibility

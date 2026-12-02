@@ -194,6 +194,8 @@ int main(int argc, char **argv){
         return ReadCrowdDemo(argv[2], DemoView::Rider);
     if (argc == 3 && !strcmp(argv[1], "--vehicle-demo"))
         return ReadCrowdDemo(argv[2], DemoView::Vehicle);
+    if (argc == 3 && !strcmp(argv[1], "--field-cost-demo"))
+        return ReadCrowdDemo(argv[2], DemoView::FieldCost);
     if (argc == 3 && !strcmp(argv[1], "--delivery-demo"))
         return ReadCrowdDemo(argv[2], DemoView::Delivery);
     if (argc == 3 && !strcmp(argv[1], "--timing-demo"))

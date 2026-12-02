@@ -3,7 +3,10 @@
 #include <memory>
 clientActive_t cl{};
 #include "../../codemp/server/sv_jar_snapshot.inc"
+#include "mp_demo_field_cost.inc"
+#define MSG_ReadDeltaEntity ReadProfiledDelta
 #include "../../codemp/client/cl_jar_snapshot.inc"
+#undef MSG_ReadDeltaEntity
 #include "../../codemp/client/cl_jar_snapshot_copy.inc"
 static void CapacitySnapshotCases(){
  static_assert(MAX_GENTITIES==16384&&MAX_SNAPSHOT_ENTITIES==4096&&MAX_ENTITIES_IN_SNAPSHOT==4096,"Capacity contract");

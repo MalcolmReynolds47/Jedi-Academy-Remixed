@@ -30,7 +30,7 @@ static void DemoGameState(msg_t *msg) {
 #include "../../codemp/game/jar_mp_portalgun.h"
 #include "../../codemp/game/jar_mp_gel.h"
 
-enum class DemoView { PortalTravel, GelMotion, Crowd, Rider, Vehicle, Timing, Delivery, Throw, PlayerGrip, PropGrip, Alert, ActorCombat };
+enum class DemoView { PortalTravel, GelMotion, Crowd, Rider, Vehicle, Timing, Delivery, FieldCost, Throw, PlayerGrip, PropGrip, Alert, ActorCombat };
 
 static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
     clSnapshot_t frame{};
@@ -49,10 +49,18 @@ static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
     MSG_ReadDeltaPlayerstate(msg, prior ? &prior->ps : nullptr, &frame.ps);
     if (frame.ps.m_iVehicleNum)
         MSG_ReadDeltaPlayerstate(msg, prior ? &prior->vps : nullptr, &frame.vps, qtrue);
+    const int entityStart = msg->bit;
+    demoCost.active = view == DemoView::FieldCost && prior && !(frame.snapFlags & SNAPFLAG_NOT_ACTIVE);
     CL_ParsePacketEntities(msg, prior, &frame);
+    if (demoCost.active) {
+        ++demoCost.deltaFrames;
+        demoCost.messageBits += msg->cursize * 8;
+        demoCost.entityBits += msg->bit - entityStart;
+    }
+    demoCost.active = false;
     frame.valid = qtrue;
     cl.snapshots[sequence & PACKET_MASK] = frame;
-    if (frame.snapFlags & SNAPFLAG_NOT_ACTIVE)
+    if (view == DemoView::FieldCost || (frame.snapFlags & SNAPFLAG_NOT_ACTIVE))
         return;
     if (view == DemoView::PortalTravel || view == DemoView::GelMotion) {
         const auto &p = frame.ps;
@@ -200,8 +208,11 @@ static int ReadCrowdDemo(const char *path, DemoView view = DemoView::Crowd) {
             if (!stream.read(reinterpret_cast<char *>(header), sizeof(header)))
                 throw std::runtime_error("Missing demo end marker");
             const int sequence = LittleLong(header[0]), size = LittleLong(header[1]);
-            if (size == -1 && sequence == -1)
+            if (size == -1 && sequence == -1) {
+                if (view == DemoView::FieldCost)
+                    PrintDemoCosts();
                 return 0;
+            }
             if (sequence < 0 || size < 0 || size > MAX_MSGLEN ||
                 !stream.read(reinterpret_cast<char *>(bytes.data()), size))
                 throw std::runtime_error("Incomplete demo packet");
