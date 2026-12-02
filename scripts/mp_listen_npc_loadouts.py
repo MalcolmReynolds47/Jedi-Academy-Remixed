@@ -12,6 +12,9 @@ from mp_listen_platforms import place
 LOADOUT_ECHO = re.compile(r'serverCommand: \d+ : jarnpcloadout (\d+) (\d+) ([012]) ([01]) (-?\d+)\b')
 
 
+TEAMS_ECHO = re.compile(r'serverCommand: \d+ : jarnpcteams (\d+) ([0-3]) ([0-3])\b')
+
+
 def loadout(window, offset, weapon=None, mode=None, supply=None, ammo=None):
     end = time.monotonic() + 5
     while time.monotonic() < end:
@@ -37,6 +40,33 @@ def selected_label(window, name, top, bottom, left, width):
     assert abs(min(visible)/sx - left) < 3 and max(visible)/sx < left+width, (
         window.client.name, name, 'text overlaps its column', min(visible), max(visible))
     return round((max(visible) - min(visible) + 1) / sx, 1)
+
+
+def exercise_teams(a, b, identity):
+    def received(window, offset, own, target):
+        window.wait_text(offset, f' : jarnpcteams {identity} {own} {target}')
+
+    for window in (a, b):
+        received(window, 0, 1, 2)  # The stock soldier belongs to Enemy and targets Player.
+        window.click(540, 104)
+    states = [(1, 2)]
+    # Include same-team values and individual property Revert. Each edit must
+    # update both inspectors, including the peer whose cursor never moved.
+    for window, point, own, target in (
+        (a, (582, 178), 3, 2), (b, (474, 234), 3, 1), (b, (444, 450), 3, 2),
+        (b, (527, 178), 2, 2), (a, (419, 234), 2, 0), (a, (582, 234), 2, 3),
+        (b, (419, 178), 0, 3), (a, (474, 178), 1, 3), (b, (527, 234), 1, 2),
+    ):
+        offsets = [len(peer.client.text()) for peer in (a, b)]
+        window.click(*point)
+        for peer, offset in zip((a, b), offsets):
+            received(peer, offset, own, target)
+        if (own, target) == (3, 1):
+            for peer in (a, b):
+                selected_label(peer, 'npc-faction-neutral', 170, 190, 567, 53)
+                selected_label(peer, 'npc-target-enemy', 226, 246, 457, 53)
+        states.append((own, target))
+    return states
 
 
 def exercise_npc_context(mod, profile, run, stack, player, free_port):
@@ -136,16 +166,17 @@ def exercise_npc_context(mod, profile, run, stack, player, free_port):
     apply(a, 447, 450, 1, 9)
     apply(b, 482, 176, 0, 9)
     apply(b, 447, 450, 1, 9)
+    team_states = exercise_teams(a, b, identity)
     for window in (a, b):
         window.close()
     return dict(map='jar_skyrelay', identity=identity, native_weapon=native, changes=steps, label_widths=widths,
                 firing_modes=modes, firing_label_widths=mode_widths, initial_ammo=initial_ammo,
                 supply_and_ammo=supply_steps, supply_label_widths=supply_widths, rejected_stale_draft=[37, 11, 9],
-                host_renderer=host.renderer, guest_renderer=guest.renderer)
+                npc_teams=team_states, host_renderer=host.renderer, guest_renderer=guest.renderer)
 
 
 def compare_npc_context(reader, run):
-    result = {}
+    result, teams = {}, {}
     for name in ('Host', 'Late'):
         log = (run / (name + '-console.log')).read_text(errors='replace')
         replies = [tuple(map(int, columns)) for columns in LOADOUT_ECHO.findall(log)]
@@ -163,5 +194,14 @@ def compare_npc_context(reader, run):
         assert [row[3:] for row in changes[-7:]] == [(0, 37), (1, 37), (1, 9), (1, -1), (1, 9), (0, 9), (1, 9)]
         assert len({row[0] for row in changes}) == 1
         result[name] = changes
-    assert result['Host'] == result['Late']
+        team_changes = []
+        for columns in TEAMS_ECHO.findall(log):
+            token, own, target = map(int, columns)
+            assert token == changes[0][0]
+            if not team_changes or team_changes[-1] != (own, target):
+                team_changes.append((own, target))
+        assert team_changes == [(1, 2), (3, 2), (3, 1), (3, 2), (2, 2), (2, 0), (2, 3), (0, 3), (1, 3), (1, 2)]
+        teams[name] = team_changes
+    assert result['Host'] == result['Late'] and teams['Host'] == teams['Late']
+    result['npc_teams'] = teams
     return result
