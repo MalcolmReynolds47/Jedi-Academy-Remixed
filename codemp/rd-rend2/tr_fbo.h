@@ -35,7 +35,7 @@ typedef struct FBO_s
 
 	uint32_t        frameBuffer;
 
-	uint32_t        colorBuffers[16];
+	uint32_t        colorRenderbuffers[16]; // Owned GL renderbuffer names, separate from image textures.
 	int             colorFormat;
 	struct image_s  *colorImage[16];
 
@@ -54,6 +54,8 @@ typedef struct FBO_s
 
 void FBO_Bind(FBO_t *fbo);
 void FBO_Init(void);
+FBO_t *FBO_LinkedPortalTarget();
+void FBO_SetupDrawBuffers();
 void FBO_Shutdown(void);
 
 void FBO_BlitFromTexture(struct image_s *src, vec4i_t srcBox, vec2_t srcTexScale, FBO_t *dst, vec4i_t dstBox, struct shaderProgram_s *shaderProgram, vec4_t color, int blend);

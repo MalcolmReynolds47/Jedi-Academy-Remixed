@@ -951,6 +951,39 @@ static float R_PortablePanelCoverage(const jar::portal::View& panel) {
 	return jar::portal::PanelCoverage(panel, tr.viewParms.ori.origin, R_ProjectPortablePanelPoint);
 }
 
+static void R_SetLinkedPanel(const jar::portal::View& panel, viewParms_t& capture) {
+	const int size[2] = {capture.viewportWidth, capture.viewportHeight};
+	const int offset[2] = {capture.viewportX, capture.viewportY};
+	if (r_portalOnly->integer) {
+		const vec4_t fullscreen[4] = {{-1,-1,0,1}, {-1,1,0,1}, {1,1,0,1}, {1,-1,0,1}};
+		memcpy(capture.linkedPanelClip, fullscreen, sizeof(fullscreen));
+	} else {
+		vec3_t corners[4];
+		jar::portal::Corners(panel, corners);
+		for (int i = 0; i < 4; ++i)
+			R_ProjectPortablePanelPoint(corners[i], capture.linkedPanelClip[i]);
+	}
+	jar::portal::ClipPolygon clipped;
+	const int count = r_portalOnly->integer ? 0 :
+		jar::portal::PanelPolygon(panel, tr.viewParms.ori.origin, R_ProjectPortablePanelPoint, clipped);
+	for (int axis = 0; axis < 2; ++axis) {
+		int low = 0, high = size[axis];
+		if (count) {
+			float minNdc = 1, maxNdc = -1;
+			for (int i = 0; i < count; ++i) {
+				const float ndc = clipped[i][axis] / clipped[i][3];
+				minNdc = std::min(minNdc, ndc);
+				maxNdc = std::max(maxNdc, ndc);
+			}
+			// Include the neighboring texels needed by linear filtering.
+			low = std::max(0, int(floorf((minNdc + 1) * 0.5f * size[axis])) - 1);
+			high = std::min(size[axis], int(ceilf((maxNdc + 1) * 0.5f * size[axis])) + 1);
+		}
+		capture.linkedScissor[axis] = offset[axis] + low;
+		capture.linkedScissor[axis + 2] = high - low;
+	}
+}
+
 /*
 ========================
 R_MirrorViewBySurface
@@ -1002,6 +1035,11 @@ qboolean R_MirrorViewBySurface (drawSurf_t *drawSurf, int entityNum, int monitor
 	}
 
 	R_ClippedPortalView(surface, camera, oldParms, newParms);
+	if (panel && panel->mirror == JAR_PORTABLE_LINKED && R_HasLinkedSky()) {
+		R_SetLinkedPanel(*panel, newParms);
+		R_DrawLinkedSky(oldParms, newParms);
+		newParms.linkedPass = linkedPortalPass::World;
+	}
 
 	// OPTIMIZE: restrict the viewport on the mirrored view
 

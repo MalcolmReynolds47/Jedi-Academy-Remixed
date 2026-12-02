@@ -65,16 +65,18 @@ template<class Transform> inline bool PanelVisible(const View& view, const float
  }
  return outsideAll==0;
 }
-// Clip the convex quad before dividing by w so near-plane crossings and
-// screens extending outside the viewport get their actual visible area.
-template<class Transform> inline float PanelCoverage(const View& view, const float* eye, Transform transform){
+using ClipPoint=std::array<float,4>;
+// A convex quad gains at most one vertex per frustum plane.
+using ClipPolygon=std::array<ClipPoint,10>;
+template<class Transform> inline int PanelPolygon(const View& view, const float* eye, Transform transform, ClipPolygon& polygon){
  if(!PanelFacesEye(view,eye))return 0;
- using ClipPoint=std::array<float,4>;
- // A convex polygon gains at most one vertex per clip plane.
- std::array<ClipPoint,10> polygon,clipped;
+ ClipPolygon clipped;
  float corners[4][3];Corners(view,corners);
  int count=4;
- for(int i=0;i<count;++i)transform(corners[i],polygon[i].data());
+ for(int i=0;i<count;++i){
+  transform(corners[i],polygon[i].data());
+  for(float coordinate:polygon[i])if(!std::isfinite(coordinate))return 0;
+ }
  for(int plane=0;plane<6&&count>=3;++plane){
   const int axis=plane/2;
   const float sign=plane%2?-1.f:1.f;
@@ -100,14 +102,29 @@ template<class Transform> inline float PanelCoverage(const View& view, const flo
   for(int i=0;i<count;++i)polygon[i]=clipped[i];
  }
  if(count<3)return 0;
+ for(int i=0;i<count;++i)if(!(polygon[i][3]>0))return 0;
+ return count;
+}
+template<class Transform> inline float PanelCoverage(const View& view, const float* eye, Transform transform){
+ ClipPolygon polygon;
+ const int count=PanelPolygon(view,eye,transform,polygon);
  float twiceArea=0;
  for(int i=0;i<count;++i){
   const auto& a=polygon[i];
   const auto& b=polygon[(i+1)%count];
-  if(!(a[3]>0&&b[3]>0))return 0;
   twiceArea+=(a[0]/a[3])*(b[1]/b[3])-(a[1]/a[3])*(b[0]/b[3]);
  }
  return std::isfinite(twiceArea)?std::fmin(1.f,std::fabs(twiceArea)*.125f):0;
+}
+// The submitted sky eye already includes parallax for the player's main camera.
+inline void LinkedSkyOrigin(const float* submitted, const float* mainEye, const float* linkedEye, float scale, float* out){
+ float origin[3];
+ bool valid=std::isfinite(scale);
+ for(int i=0;i<3;++i){
+  origin[i]=submitted[i]+scale*(linkedEye[i]-mainEye[i]);
+  valid=valid&&std::isfinite(origin[i]);
+ }
+ for(int i=0;i<3;++i)out[i]=valid?origin[i]:submitted[i];
 }
 // The feed uses the camera's pose. Match the field of view to the screen
 // proportions so the square render target doesn't stretch world objects.

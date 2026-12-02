@@ -1522,7 +1522,7 @@ void CG_DrawSkyBoxPortal(const char *cstr)
 	CG_AddPacketEntities(qtrue); //rww - There was no proper way to put real entities inside the portal view before.
 									//This will put specially flagged entities in the render.
 
-	if (cg_skyOri)
+	if (cg_skyOri && isfinite(cg_skyOriScale))
 	{ //ok, we want to orient the sky refdef vieworg based on the normal vieworg's relation to the ori pos
 		vec3_t dif;
 
@@ -1538,6 +1538,8 @@ void CG_DrawSkyBoxPortal(const char *cstr)
 	}
 
 	// draw the skybox
+	cg.refdef.skyPortalParallax = cg_skyOri && isfinite(cg_skyOriScale) ? cg_skyOriScale : 0.0f;
+	cg.refdef.rdflags |= RDF_JAR_SKY_PARALLAX;
 	trap->R_RenderScene( &cg.refdef );
 
 	cg.refdef = backuprefdef;

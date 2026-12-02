@@ -1553,6 +1553,7 @@ typedef struct {
 	qboolean		isMirror;			// the portal is a mirror, invert the face culling
 	int portalMonitor; // Zero for ordinary views, otherwise color target slot plus one.
 	qboolean		isSkyPortal;
+	bool linkedSky; // Authored sky viewed through a linked aperture.
 	const trRefEntity_t *riftFogRoom;
 	int				flags;
 	int				frameSceneNum;		// copied from tr.frameSceneNum
@@ -2440,6 +2441,10 @@ typedef struct trGlobals_s {
 	image_t					*renderDepthImage;
 	image_t* portalMonitorImages[JAR_PORTAL_CAMERA_FEEDS];
 	FBO_t* portalMonitorFbos[JAR_PORTAL_CAMERA_FEEDS];
+	image_t *linkedPortalImage;
+	FBO_t *linkedPortalFbo;
+	int linkedPortalVertexCount;
+	vec2_t linkedPortalNdc[10]; // Clipped entry polygon in the main view.
 	image_t					*pshadowArrayImage;
 	image_t					*textureScratchImage[2];
 	image_t                 *quarterImage[2];
@@ -2546,23 +2551,28 @@ typedef struct trGlobals_s {
 	int defaultFogsUboOffset;
 	int defaultShaderInstanceUboOffset;
 
-	int cameraUboOffsets[3 + MAX_DLIGHTS * 6 + 3 + MAX_DRAWN_PSHADOWS + JAR_PORTAL_CAMERA_FEEDS];
+	static constexpr int maxCachedViews = 4 + MAX_DLIGHTS * 6 + 3 + MAX_DRAWN_PSHADOWS + JAR_PORTAL_CAMERA_FEEDS;
+	int cameraUboOffsets[maxCachedViews];
 	int sceneUboOffset;
 	int lightsUboOffset;
 	int fogsUboOffset;
 	int skyEntityUboOffset;
+	int linkedSkyEntityUboOffset;
 	int entityUboOffsets[REFENTITYNUM_WORLD + 1];
 	int animationBoneUboOffset;
 
 	// -----------------------------------------
 
 	viewParms_t				viewParms;
-	viewParms_t				cachedViewParms[3 + MAX_DLIGHTS * 6 + 3 + MAX_DRAWN_PSHADOWS + JAR_PORTAL_CAMERA_FEEDS];
+	viewParms_t				cachedViewParms[maxCachedViews];
 	int						numCachedViewParms;
 
 	viewParms_t				skyPortalParms;
 	byte					skyPortalAreaMask[MAX_MAP_AREA_BYTES];
 	int						skyPortalEntities;
+	int skyPortalPolys;
+	float skyPortalParallax;
+	bool authoredSkySubmitted;
 
 	float					identityLight;		// 1.0 / ( 1 << overbrightBits )
 	int						identityLightByte;	// identityLight * 255

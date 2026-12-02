@@ -599,6 +599,10 @@ void RB_BeginDrawingView (void) {
 	// dont clear color if we have a skyportal and it has been rendered
 	if (tr.world && tr.world->skyboxportal == 1 && !(tr.viewParms.isSkyPortal))
 		clearBits &= ~GL_COLOR_BUFFER_BIT;
+	if (backEnd.viewParms.linkedSky) {
+		clearBits |= GL_COLOR_BUFFER_BIT;
+		if (!tr.world->globalFog) qglClearColor(0, 0, 0, 1);
+	}
 	if (backEnd.viewParms.flags & VPF_JAR_SECTION_SKY) {
 		clearBits |= GL_COLOR_BUFFER_BIT;
 		qglClearColor(0.3f, 0.3f, 0.3f, 1.0f);
@@ -2395,17 +2399,24 @@ static void RB_UpdateEntityModelConstants(
 		entityBlock.entityTime = -refEntity->e.shaderTime;
 }
 
-static void RB_UpdateSkyEntityConstants(gpuFrame_t *frame, const trRefdef_t *refdef)
+static int RB_AppendSkyEntityConstants(gpuFrame_t *frame, const vec3_t origin)
 {
 	EntityBlock skyEntityBlock = {};
 	skyEntityBlock.fxVolumetricBase = -1.0f;
+	Matrix16Translation(origin, skyEntityBlock.modelMatrix);
+	return RB_AppendConstantsData(frame, &skyEntityBlock, sizeof(skyEntityBlock));
+}
 
-	if (tr.world && tr.world->skyboxportal)
-		Matrix16Translation(tr.skyPortalParms.ori.origin, skyEntityBlock.modelMatrix);
-	else
-		Matrix16Translation(refdef->vieworg, skyEntityBlock.modelMatrix);
-	tr.skyEntityUboOffset = RB_AppendConstantsData(
-		frame, &skyEntityBlock, sizeof(skyEntityBlock));
+static void RB_UpdateSkyEntityConstants(gpuFrame_t *frame, const trRefdef_t *refdef)
+{
+	tr.skyEntityUboOffset = RB_AppendSkyEntityConstants(frame,
+		tr.world && tr.world->skyboxportal ? tr.skyPortalParms.ori.origin : refdef->vieworg);
+	for (int i = 0; i < tr.numCachedViewParms; ++i) {
+		if (tr.cachedViewParms[i].linkedSky) {
+			tr.linkedSkyEntityUboOffset = RB_AppendSkyEntityConstants(frame, tr.cachedViewParms[i].ori.origin);
+			break;
+		}
+	}
 }
 
 static void ComputeDeformValues(
@@ -3064,12 +3075,37 @@ static const void *RB_EndTimedBlock( const void *data )
 }
 
 
-/*
-=============
-RB_DrawSurfs
+// Copy the exit view only through the original entry polygon. The ordinary
+// main depth pass then draws its panel depth and all nearer opaque geometry.
+static void RB_CompositeLinkedPortal() {
+	const auto& view = backEnd.viewParms;
+	// The blit shader writes color only. Leave the main glow attachment clear.
+	if (glState.currentFBO) qglDrawBuffer(GL_COLOR_ATTACHMENT0);
+	GL_State(GLS_DEPTHTEST_DISABLE);
+	GL_Cull(CT_TWO_SIDED);
+	GL_BindToTMU(tr.linkedPortalImage, TB_COLORMAP);
+	GLSL_BindProgram(&tr.textureColorShader);
+	matrix_t identity;
+	Matrix16Identity(identity);
+	GLSL_SetUniformMatrix4x4(&tr.textureColorShader, UNIFORM_MODELVIEWPROJECTIONMATRIX, identity);
+	GLSL_SetUniformVec4(&tr.textureColorShader, UNIFORM_COLOR, colorWhite);
 
-=============
-*/
+	for (int i = 1; i + 1 < tr.linkedPortalVertexCount; i += 2) {
+		const int indices[] = {0, i, i + 1, Q_min(i + 2, tr.linkedPortalVertexCount - 1)};
+		vec4_t vertices[4];
+		vec2_t uv[4];
+		for (int j = 0; j < 4; ++j) {
+			const float *ndc = tr.linkedPortalNdc[indices[j]];
+			VectorSet4(vertices[j], ndc[0], ndc[1], 0, 1);
+			uv[j][0] = (view.viewportX + (ndc[0] + 1) * 0.5f * view.viewportWidth) / tr.linkedPortalFbo->width;
+			uv[j][1] = (view.viewportY + (ndc[1] + 1) * 0.5f * view.viewportHeight) / tr.linkedPortalFbo->height;
+		}
+		RB_InstantQuad2(vertices, uv);
+	}
+	if (glState.currentFBO) FBO_SetupDrawBuffers();
+	GL_State(GLS_DEFAULT);
+}
+
 static const void *RB_DrawSurfs(const void *data) {
 	const drawSurfsCommand_t	*cmd;
 
@@ -3086,10 +3122,16 @@ static const void *RB_DrawSurfs(const void *data) {
 	// clear the z buffer, set the modelview, etc
 	RB_BeginDrawingView();
 
-	if (backEnd.viewParms.portalMonitor) {
+	if (backEnd.viewParms.portalMonitor ||
+		(backEnd.viewParms.targetFbo && backEnd.viewParms.targetFbo == tr.linkedPortalFbo)) {
 		RB_RenderDrawSurfList(cmd->drawSurfs, cmd->numDrawSurfs);
+		if (backEnd.viewParms.linkedSky && r_drawSun->integer)
+			RB_DrawSun(0.1f, tr.sunShader);
 		return cmd + 1;
 	}
+
+	if (backEnd.viewParms.viewParmType == VPT_MAIN && tr.linkedPortalVertexCount >= 3)
+		RB_CompositeLinkedPortal();
 
 	if (cmd->numDrawSurfs > 0)
 	{

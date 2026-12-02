@@ -1,3 +1,7 @@
+# JA:R 1.361.0
+
+- Multiplayer Portal Gun openings show the map's 3D sky from the exit's direction. On Flatgrass, a portal looking up from the floor can show the sky behind an aircraft while the player looks down at the entrance.
+
 # JA:R 1.360.0
 
 - Multiplayer Portal Gun travel now uses the point and speed of impact with the entrance. Jumping into a ceiling portal can carry you out of the other end even when movement collision pushes you back from the ceiling. Accelerating or braking on the way into a wall carries that change of speed through the exit.

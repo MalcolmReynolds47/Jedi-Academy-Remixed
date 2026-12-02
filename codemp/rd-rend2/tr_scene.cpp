@@ -75,6 +75,7 @@ RE_ClearScene
 ====================
 */
 void RE_ClearScene( void ) {
+	tr.authoredSkySubmitted = false;
 	if (tr.world && (tr.skyPortalParms.flags & VPF_JAR_SECTION_SKY)) {
 		tr.world->skyboxportal = 0;
 		tr.skyPortalParms.flags = 0;
@@ -105,7 +106,8 @@ void R_AddPolygonSurfaces( const trRefdef_t *refdef ) {
 	int	fogMask = -((refdef->rdflags & RDF_NOFOG) == 0);
 
 	int i;
-	for ( i = 0, poly = refdef->polys; i < refdef->numPolys ; i++, poly++ ) {
+	const int count = tr.viewParms.linkedSky ? Q_min(tr.skyPortalPolys, refdef->numPolys) : refdef->numPolys;
+	for ( i = 0, poly = refdef->polys; i < count ; i++, poly++ ) {
 		if (tr.viewParms.portalMonitor && poly->jarPortal) continue;
 		shader_t *sh = R_GetShaderByHandle(
 			poly->jarPortal&&(!poly->jarSelected||tr.viewParms.isPortal)?poly->jarFallback:
@@ -523,6 +525,7 @@ void RE_EndScene()
 	r_firstSceneDlight = r_numdlights;
 	r_firstScenePoly = r_numpolys;
 	tr.skyPortalEntities = 0;
+	tr.authoredSkySubmitted = false;
 	tr.numCachedViewParms = 0;
 }
 
@@ -589,6 +592,9 @@ void RE_RenderScene( const refdef_t *fd )
 		Com_Memcpy(&tr.skyPortalParms, &parms, sizeof(viewParms_t));
 		Com_Memcpy(tr.skyPortalAreaMask, tr.refdef.areamask, sizeof(tr.refdef.areamask));
 		tr.skyPortalEntities = tr.refdef.num_entities;
+		tr.skyPortalPolys = tr.refdef.numPolys;
+		tr.skyPortalParallax = JAR_SkyPortalParallax(fd);
+		tr.authoredSkySubmitted = !(parms.flags & VPF_JAR_SECTION_SKY);
 		return;
 	}
 

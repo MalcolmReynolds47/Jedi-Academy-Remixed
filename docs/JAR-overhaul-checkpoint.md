@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-As of December 1, 2026, **1.360.0 is staged for review**. The latest local
+As of December 2, 2026, **1.361.0 is staged for review**. The latest local
 installation is 1.350.0. All 75 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
@@ -17,6 +17,7 @@ restores brightness after Windows focus and display resets. In 1.359.0 Classic
 and Rend2 give the multiplayer live portal view to the opening with the
 largest area inside the viewport. In 1.360.0 multiplayer portal travel uses
 the position and velocity at which the player's collision hull hits the entrance.
+Version 1.361.0 draws a map's authored sky from the direction of the portal exit.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include portal placement and orientation,
@@ -150,9 +151,8 @@ work for multiplayer. The earlier single-player rope hold still applies.
     this view from a larger on-screen opening. On Flatgrass, a centered
     opening covering 12.08% of the screen showed a TIE bomber at the exit
     after previously drawing solid black when a second opening occupied
-    0.12%. On both renderers, the sky behind the bomber still uses the
-    entrance camera's direction, so it shows grass where the direct view
-    shows blue sky.
+    0.12%. Through 1.360.0, both renderers still showed grass behind the
+    bomber when the direct view from the exit showed blue sky.
 
     In 1.360.0 native movement records the hull position and incoming
     velocity at a portal. Previously a 25 ms step could hit a wall at 62.5
@@ -166,6 +166,19 @@ work for multiplayer. The earlier single-player rope hold still applies.
     occupied exits and sideways-only movement stayed on the entrance side.
     Tests also cover braking, crouching and rejected stair steps. Hands-on
     placement and orientation feedback remains open.
+
+    In 1.361.0, Classic and Rend2 draw the map's 3D sky from the exit before
+    drawing the distant scene inside the linked opening. On Flatgrass and
+    Construct, the portal showed the sky behind a TIE bomber at the exit.
+    Moving the test map's sky camera into a hall with a magenta ceiling
+    made that ceiling visible through the opening and in the direct view.
+    A second test used colored bands on the ceiling and a nonzero sky-camera
+    parallax scale. At two camera distances, both renderers showed the bands
+    predicted from the exit eye.
+    The main sky and the foreground crate beside the selected opening stayed
+    visible. A separate issue remains when two openings are on screen. The
+    inactive opening's black material can cover a closer prop because it uses
+    the game's depth-disabled UI shader.
 12. **Multiplayer gel.** Blue splashes rebound players on impact. Orange
     splashes accelerate players running across the coating. The packaged
     dedicated-server test compared dry and painted surfaces. A fall at 240

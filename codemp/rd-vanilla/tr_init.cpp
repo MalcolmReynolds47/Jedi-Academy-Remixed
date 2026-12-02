@@ -1874,6 +1874,7 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 		R_IssuePendingRenderCommands();
 		if (destroyWindow)
 		{
+			R_ShutdownLinkedPortalTarget();
 			R_ShutdownPortalMonitor();
 			R_DeleteTextures();		// only do this for vid_restart now, not during things like map load
 

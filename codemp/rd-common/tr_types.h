@@ -90,6 +90,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define	RDF_NOFOG			64		//no global fog in this scene (but still brush fog) -rww
 #define RDF_ForceSightOn	128		//using force sight
 #define RDF_JAR_SECTION_SKY 1024
+#define RDF_JAR_SKY_PARALLAX 2048
 
 extern int	skyboxportal;
 extern int	drawskyboxportal;
@@ -317,7 +318,11 @@ typedef struct refdef_s {
 	vec3_t		vieworg;
 	vec3_t		viewangles;
 	matrix3_t	viewaxis;		// transformation matrix
-	int			viewContents;		// world contents at vieworg
+	// Sky submissions carry the map's parallax scale in the same ABI slot.
+	union {
+		int viewContents;		// world contents for the normal player view
+		float skyPortalParallax;	// RDF_SKYBOXPORTAL | RDF_JAR_SKY_PARALLAX
+	};
 
 	// time in milliseconds for shader effects and other time dependent rendering issues
 	int			time;
@@ -331,6 +336,10 @@ typedef struct refdef_s {
 	char		text[MAX_RENDER_STRINGS][MAX_RENDER_STRING_LENGTH];
 } refdef_t;
 
+static inline float JAR_SkyPortalParallax(const refdef_t *view) {
+	const int flags = RDF_SKYBOXPORTAL | RDF_JAR_SKY_PARALLAX;
+	return (view->rdflags & flags) == flags ? view->skyPortalParallax : 0.0f;
+}
 
 enum {
 	STEREO_CENTER,

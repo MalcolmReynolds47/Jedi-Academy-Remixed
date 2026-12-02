@@ -138,7 +138,6 @@ void FBO_CreateBuffer(FBO_t *fbo, int format, int index, int multisample)
 {
 	uint32_t *pRenderBuffer;
 	GLenum attachment;
-	qboolean absent;
 
 	switch(format)
 	{
@@ -151,7 +150,8 @@ void FBO_CreateBuffer(FBO_t *fbo, int format, int index, int multisample)
 		case GL_RGB32F:
 		case GL_RGBA32F:
 			fbo->colorFormat = format;
-			pRenderBuffer = &fbo->colorBuffers[index];
+			pRenderBuffer = &fbo->colorRenderbuffers[index];
+			fbo->colorImage[index] = nullptr;
 			attachment = GL_COLOR_ATTACHMENT0 + index;
 			break;
 
@@ -186,8 +186,7 @@ void FBO_CreateBuffer(FBO_t *fbo, int format, int index, int multisample)
 			return;
 	}
 
-	absent = (qboolean)(*pRenderBuffer == 0);
-	if (absent)
+	if (!*pRenderBuffer)
 		qglGenRenderbuffers(1, pRenderBuffer);
 
 	qglBindRenderbuffer(GL_RENDERBUFFER, *pRenderBuffer);
@@ -200,16 +199,13 @@ void FBO_CreateBuffer(FBO_t *fbo, int format, int index, int multisample)
 		qglRenderbufferStorage(GL_RENDERBUFFER, format, fbo->width, fbo->height);
 	}
 
-	if(absent)
+	if (attachment == 0)
 	{
-		if (attachment == 0)
-		{
-			qglFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,   GL_RENDERBUFFER, *pRenderBuffer);
-			qglFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, *pRenderBuffer);
-		}
-		else
-			qglFramebufferRenderbuffer(GL_FRAMEBUFFER, attachment, GL_RENDERBUFFER, *pRenderBuffer);
+		qglFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,   GL_RENDERBUFFER, *pRenderBuffer);
+		qglFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, *pRenderBuffer);
 	}
+	else
+		qglFramebufferRenderbuffer(GL_FRAMEBUFFER, attachment, GL_RENDERBUFFER, *pRenderBuffer);
 }
 
 
@@ -300,10 +296,9 @@ void FBO_AttachTextureImage(image_t *img, int index)
 	R_AttachFBOTexture2D(GL_TEXTURE_2D, img->texnum, index);
 
 	glState.currentFBO->colorImage[index] = img;
-	glState.currentFBO->colorBuffers[index] = img->texnum;
 }
 
-static void FBO_SetupDrawBuffers()
+void FBO_SetupDrawBuffers()
 {
 	if (!glState.currentFBO)
 	{
@@ -315,7 +310,8 @@ static void FBO_SetupDrawBuffers()
 	int numBuffers = 0;
 	GLenum bufs[8];
 
-	while ( currentFBO->colorBuffers[numBuffers] != 0 )
+	while (numBuffers < ARRAY_LEN(bufs) &&
+		(currentFBO->colorImage[numBuffers] || currentFBO->colorRenderbuffers[numBuffers]))
 	{
 		numBuffers++;
 	}
@@ -364,6 +360,25 @@ void FBO_Bind(FBO_t * fbo)
 		qglBindFramebuffer(GL_FRAMEBUFFER, fbo->frameBuffer);
 		glState.currentFBO = fbo;
 	}
+}
+
+// Only allocate this full-resolution target when a linked aperture needs its
+// own authored sky. It is independent of the four fixed camera feeds.
+FBO_t *FBO_LinkedPortalTarget() {
+	if (!tr.linkedPortalImage) {
+		FBO_t *previous = glState.currentFBO;
+		const image_t *screen = tr.renderImage;
+		tr.linkedPortalImage = R_CreateImage("*jarLinkedPortal", nullptr, screen->width, screen->height,
+			IMGTYPE_COLORALPHA, IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE, screen->internalFormat);
+		FBO_t *target = FBO_Create("_jarLinkedPortal", screen->width, screen->height);
+		FBO_Bind(target);
+		FBO_AttachTextureImage(tr.linkedPortalImage, 0);
+		FBO_CreateBuffer(target, GL_DEPTH24_STENCIL8, 0, 0);
+		FBO_SetupDrawBuffers();
+		if (R_CheckFBO(target)) tr.linkedPortalFbo = target;
+		FBO_Bind(previous);
+	}
+	return tr.linkedPortalFbo;
 }
 
 /*
@@ -646,7 +661,6 @@ void FBO_Init(void)
 			FBO_Bind(tr.renderCubeFbo[i]);
 			R_AttachFBOTexture2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, tr.renderCubeImage->texnum, 0);
 			glState.currentFBO->colorImage[0] = tr.renderCubeImage;
-			glState.currentFBO->colorBuffers[0] = tr.renderCubeImage->texnum;
 			R_AttachFBOTextureDepth(tr.renderCubeDepthImage->texnum);
 
 			FBO_SetupDrawBuffers();
@@ -659,7 +673,6 @@ void FBO_Init(void)
 		FBO_Bind(tr.filterCubeFbo);
 		qglFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, tr.renderCubeImage->texnum, 0);
 		glState.currentFBO->colorImage[0] = tr.renderCubeImage;
-		glState.currentFBO->colorBuffers[0] = tr.renderCubeImage->texnum;
 		FBO_SetupDrawBuffers();
 		R_CheckFBO(tr.filterCubeFbo);
 	}
@@ -690,7 +703,7 @@ FBO_Shutdown
 */
 void FBO_Shutdown(void)
 {
-	int             i, j;
+	int             i;
 	FBO_t          *fbo;
 
 	ri.Printf(PRINT_ALL, "------- FBO_Shutdown -------\n");
@@ -701,10 +714,10 @@ void FBO_Shutdown(void)
 	{
 		fbo = tr.fbos[i];
 
-		for(j = 0; j < glRefConfig.maxColorAttachments; j++)
+		for (const auto buffer : fbo->colorRenderbuffers)
 		{
-			if(fbo->colorBuffers[j])
-				qglDeleteRenderbuffers(1, &fbo->colorBuffers[j]);
+			if (buffer)
+				qglDeleteRenderbuffers(1, &buffer);
 		}
 
 		if(fbo->depthBuffer)
@@ -712,6 +725,9 @@ void FBO_Shutdown(void)
 
 		if(fbo->stencilBuffer)
 			qglDeleteRenderbuffers(1, &fbo->stencilBuffer);
+
+		if(fbo->packedDepthStencilBuffer)
+			qglDeleteRenderbuffers(1, &fbo->packedDepthStencilBuffer);
 
 		if(fbo->frameBuffer)
 			qglDeleteFramebuffers(1, &fbo->frameBuffer);

@@ -185,6 +185,17 @@ static void CheckLinkedPortal() {
  CHECK(jar::portal::PanelVisible(panel,player.ori.origin,project));
  R_ClippedPortalView(entry,exit,player,through);
  near(through.ori.origin,490,594,676);
+ const vec3_t authoredSky={20,30,40};
+ vec3_t sky;
+ jar::portal::LinkedSkyOrigin(authoredSky,player.ori.origin,through.ori.origin,0,sky);
+ near(sky,20,30,40);
+ jar::portal::LinkedSkyOrigin(authoredSky,player.ori.origin,through.ori.origin,.5f,sky);
+ near(sky,203,224,223);
+ VectorCopy(authoredSky,sky);
+ jar::portal::LinkedSkyOrigin(sky,player.ori.origin,through.ori.origin,-.5f,sky);
+ near(sky,-163,-164,-143);
+ jar::portal::LinkedSkyOrigin(authoredSky,player.ori.origin,through.ori.origin,std::numeric_limits<float>::infinity(),sky);
+ near(sky,20,30,40);
  near(through.ori.axis[0],0,0,1);
  near(through.ori.axis[1],0,1,0);
  near(through.ori.axis[2],-1,0,0);
@@ -228,6 +239,22 @@ int main(){return RunTests("portable portal renderer geometry and scene ownershi
  CHECK(std::fabs(jar::portal::PanelCoverage(v,front,[&](const float* point,float* clip){
   project(point,clip);clip[2]=-1+clip[0];
  })-.5f)<.001f);
+ // A diagonal near-plane cut must leave a triangle, including its true clip depth.
+ const auto diagonal=[&](const float* point,float* clip){
+  project(point,clip);clip[2]=clip[0]+clip[1]-1.5f;
+ };
+ jar::portal::ClipPolygon clipped;
+ const int count=jar::portal::PanelPolygon(v,front,diagonal,clipped);
+ CHECK(count==3);
+ CHECK(std::fabs(jar::portal::PanelCoverage(v,front,diagonal)-.28125f)<.001f);
+ for(int i=0;i<count;++i){
+  CHECK(clipped[i][3]>0);
+  for(int axis=0;axis<3;++axis)CHECK(std::fabs(clipped[i][axis])<=clipped[i][3]+.0001f);
+ }
+ CHECK(jar::portal::PanelPolygon(v,behind,diagonal,clipped)==0);
+ CHECK(jar::portal::PanelPolygon(v,front,[&](const float* point,float* clip){
+  project(point,clip);clip[3]=std::numeric_limits<float>::quiet_NaN();
+ },clipped)==0);
  orientation_t source{},camera{};vec3_t pvs;jar::portal::Orientations(v,source,camera,pvs);for(int i=0;i<3;++i){CHECK(source.origin[i]==v.origin[i]&&camera.origin[i]==v.cameraOrigin[i]&&pvs[i]==v.cameraOrigin[i]);for(int j=0;j<3;++j)CHECK(camera.axis[i][j]==(i<2?-v.cameraAxis[i][j]:v.cameraAxis[i][j]));}
  float fovX=0,fovY=0;jar::portal::MonitorView(v,camera,pvs,fovX,fovY);
  for(int i=0;i<3;++i){CHECK(camera.origin[i]==v.cameraOrigin[i]&&pvs[i]==v.cameraOrigin[i]);for(int j=0;j<3;++j)CHECK(camera.axis[i][j]==v.cameraAxis[i][j]);}

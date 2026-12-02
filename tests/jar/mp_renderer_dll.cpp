@@ -93,6 +93,15 @@ int QDECL Com_sprintf(char* dest, int size, const char* fmt, ...) {
 
 int main(int argc, char** argv) {
     assert(argc == 3);
+    refdef_t sky{};
+    sky.viewContents = CONTENTS_WATER;
+    sky.rdflags = RDF_SKYBOXPORTAL;
+    assert(JAR_SkyPortalParallax(&sky) == 0);
+    sky.skyPortalParallax = -0.25f;
+    sky.rdflags = RDF_JAR_SKY_PARALLAX;
+    assert(JAR_SkyPortalParallax(&sky) == 0);
+    sky.rdflags |= RDF_SKYBOXPORTAL;
+    assert(JAR_SkyPortalParallax(&sky) == -0.25f);
     paths[0] = argv[1];
     paths[1] = argv[2];
     refimport_t imports{};

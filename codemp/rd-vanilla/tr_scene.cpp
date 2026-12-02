@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "../../code/qcommon/jar_portal.h"
 
 #include "ghoul2/G2.h"
 #include "ghoul2/g2_local.h"
@@ -47,7 +48,36 @@ static	int			r_numpolyverts;
 int					skyboxportal;
 int					drawskyboxportal;
 static bool sectionSkyPortal;
+static bool hasAuthoredSky;
+static trRefdef_t authoredSkyScene;
+static float authoredSkyParallax;
 #include "../../code/rd-common/tr_rift_fog.inc"
+
+bool R_HasLinkedSky() {
+	return hasAuthoredSky && !(tr.refdef.rdflags & (RDF_SKYBOXPORTAL | RDF_NOWORLDMODEL)) &&
+		R_LinkedPortalTargetReady();
+}
+
+void R_DrawLinkedSky(const viewParms_t& mainView, const viewParms_t& exitView) {
+	const trRefdef_t mainScene = tr.refdef;
+	tr.refdef = authoredSkyScene;
+	// Append the second sky's draw surfaces after the main view's gathered list.
+	tr.refdef.numDrawSurfs = mainScene.numDrawSurfs;
+	viewParms_t sky = exitView;
+	sky.linkedPass = linkedPortalPass::Sky;
+	jar::portal::LinkedSkyOrigin(authoredSkyScene.vieworg, mainView.ori.origin,
+		exitView.ori.origin, authoredSkyParallax, sky.ori.origin);
+	VectorCopy(sky.ori.origin, sky.pvsOrigin);
+	VectorCopy(sky.ori.origin, tr.refdef.vieworg);
+	memcpy(tr.refdef.viewaxis, sky.ori.axis, sizeof(tr.refdef.viewaxis));
+	sky.riftFogRoom = nullptr;
+	R_RenderView(&sky);
+
+	const int nextDrawSurf = tr.refdef.numDrawSurfs;
+	tr.refdef = mainScene;
+	tr.refdef.numDrawSurfs = nextDrawSurf;
+	tr.viewParms = mainView;
+}
 
 /*
 ====================
@@ -56,6 +86,7 @@ R_InitNextFrame
 ====================
 */
 void R_InitNextFrame( void ) {
+	hasAuthoredSky = false;
 	R_ResetGhoul2Surfaces();
 	backEndData->commands.used = 0;
 
@@ -562,6 +593,13 @@ void RE_RenderScene( const refdef_t *fd ) {
 	VectorCopy( fd->vieworg, parms.pvsOrigin );
 	parms.riftFogRoom = R_RiftFogRoomAtPoint(fd->vieworg);
 
+	if (fd->rdflags & RDF_SKYBOXPORTAL) {
+		hasAuthoredSky = !(fd->rdflags & (RDF_JAR_SECTION_SKY | RDF_NOWORLDMODEL));
+		if (hasAuthoredSky) {
+			authoredSkyScene = tr.refdef;
+			authoredSkyParallax = JAR_SkyPortalParallax(fd);
+		}
+	}
 	R_RenderView( &parms );
 
 	// the next scene rendered in this frame will tack on after this one

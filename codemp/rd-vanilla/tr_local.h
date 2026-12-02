@@ -590,6 +590,8 @@ typedef struct fog_s {
 	float		surface[4];
 } fog_t;
 
+enum class linkedPortalPass { None, Sky, World };
+
 typedef struct viewParms_s {
 	orientationr_t	ori;				// Can't use "or" as it is a reserved word with gcc DREWS 2/2/2002
 	orientationr_t	world;
@@ -597,6 +599,9 @@ typedef struct viewParms_s {
 	qboolean	isPortal;			// true if this view is through a portal
 	qboolean	isMirror;			// the portal is a mirror, invert the face culling
 	int portalMonitor; // Zero for ordinary views, otherwise color target slot plus one.
+	linkedPortalPass linkedPass;
+	vec4_t linkedPanelClip[4]; // Entry corners in the main view's homogeneous clip space.
+	int linkedScissor[4];
 	int			frameSceneNum;		// copied from tr.frameSceneNum
 	int			frameCount;			// copied from tr.frameCount
 	cplane_t	portalPlane;		// clip anything behind this if mirroring
@@ -1294,6 +1299,10 @@ extern	cvar_t	*r_patchStitching;
 void R_SwapBuffers( int );
 
 void R_RenderView( viewParms_t *parms );
+bool R_HasLinkedSky();
+void R_DrawLinkedSky(const viewParms_t& mainView, const viewParms_t& exitView);
+bool R_LinkedPortalTargetReady();
+void R_ShutdownLinkedPortalTarget();
 
 void R_AddMD3Surfaces( trRefEntity_t *e );
 void R_AddNullModelSurfaces( trRefEntity_t *e );

@@ -12,6 +12,91 @@ SURFACE = 88142876
 CAMERA = 97890286
 
 
+def exercise_linked_sky(mod, profile, run, stack, player, free_port):
+    port = free_port()
+
+    def start(name, renderer, entry):
+        client = player(name, mod, profile / name, run, port if name == 'Host' else free_port(),
+                        entry, renderer=renderer)
+        stack.callback(client.close)
+        client.ready()
+        client.do('ui_openmenu jarMPPause', 'ui_openmenu jar_probe_empty', 'togglemenu',
+                  'cmd jar_tool 13', 'cg_thirdPerson 0', 'cg_fov 90', 'con_notifytime 0',
+                  'cl_pitchspeed 640', 'cg_bobup 0',
+                  'cg_bobpitch 0', 'cg_bobroll 0', 'god')
+        return client
+
+    def look(client, direction):
+        client.do('centerview')
+        client.do('+' + direction, 'wait 25', '-' + direction)
+
+    def photograph(client):
+        place(client, -700, -200, 100, 0, leave_in_noclip=True)
+        look(client, 'lookdown')
+        client.screenshot('linked')
+        look(client, 'lookup')
+        client.screenshot('direct')
+        client.do('noclip')
+
+    host = start('Host', 'rdjar-mp-vanilla', 'devmap gm_flatgrass')
+    host.do('g_gravity 0')
+    for x, y, button in ((-900, -400, 'attack'), (-700, -200, 'altattack')):
+        place(host, x, y, 48, 45, leave_in_noclip=True)
+        look(host, 'lookdown')
+        host.do('noclip')
+        time.sleep(.15)
+        host.do('+' + button, 'wait 5', '-' + button)
+    photograph(host)
+    place(host, -1000, -600, 60, 0)
+    guest = start('Late', 'rdjar-mp-rend2', f'connect 127.0.0.1:{port}')
+    photograph(guest)
+    host.do('cmd jar_cleanup', 'wait 30')
+    place(guest, -700, -200, 100, 0, leave_in_noclip=True)
+    look(guest, 'lookdown')
+    guest.screenshot('bare')
+    guest.do('noclip')
+    place(guest, -1000, -800, 60, 0)
+    place(host, -700, -200, 100, 0, leave_in_noclip=True)
+    look(host, 'lookdown')
+    host.screenshot('bare')
+    return dict(map='gm_flatgrass', entrance='floor', exit='floor')
+
+
+def compare_linked_sky(reader, run):
+    import numpy as np
+    from PIL import Image
+
+    results = {}
+    for name in ('Host', 'Late'):
+        samples = {}
+        for view in ('linked', 'direct', 'bare'):
+            with Image.open(run / f'{name}-{view}.png') as image:
+                rgb = np.asarray(image.convert('RGB'), dtype=np.int16)
+            h, w = rgb.shape[:2]
+            # The center is well inside the opening. The corner stays on the
+            # stone floor outside its rim, including when the portal is open.
+            boxes = dict(center=rgb[h*47//100:h*53//100, w*48//100:w*52//100],
+                         corner=rgb[h//4:h//3, w//8:w//5])
+            for box, pixels in boxes.items():
+                r, g, b = pixels.reshape(-1, 3).T
+                samples[view + '_' + box] = dict(blue=float(((g > r+10) & (b > g+8)).mean()),
+                                                  rgb=pixels.mean(axis=(0, 1)).tolist(),
+                                                  contrast=float(pixels.mean(axis=2).std()))
+        results[name] = samples
+    (run / 'linked-sky-pixels.json').write_text(json.dumps(results, indent=2) + '\n')
+    for name, samples in results.items():
+        assert samples['direct_center']['blue'] > .95, (name, 'direct sky', samples)
+        # Check the observed floor on each renderer against the same view after cleanup.
+        for box in ('bare_center', 'bare_corner', 'linked_corner'):
+            floor = samples[box]
+            assert floor['blue'] < .05 and min(floor['rgb']) > 20 and floor['contrast'] > 4, (name, box, samples)
+        exterior = np.subtract(samples['linked_corner']['rgb'], samples['bare_corner']['rgb'])
+        assert np.max(np.abs(exterior)) < 8, (name, 'outside aperture', samples)
+    for name, samples in results.items():
+        assert samples['linked_center']['blue'] > .95, (name, 'linked sky', samples)
+    return dict(sky=results)
+
+
 def camera_world(seed, width, height, pitch, active, second_camera=False):
     # Start with the real spawned pair, including its output link. Only the
     # pose and screen settings change. The camera is outside both eye views.

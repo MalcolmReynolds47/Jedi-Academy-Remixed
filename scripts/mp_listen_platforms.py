@@ -18,7 +18,7 @@ def where(client):
     raise AssertionError(f'{client.name}: no server position')
 
 
-def place(client, x, y, z, yaw):
+def place(client, x, y, z, yaw, *, leave_in_noclip=False):
     # setviewpos adds a forward impulse. Position the test player in noclip,
     # measure the stopping point, and remove noclip before the actual ride.
     client.do('noclip')
@@ -33,7 +33,8 @@ def place(client, x, y, z, yaw):
         dy += y-actual_y
     else:
         raise AssertionError(f'{client.name}: could not place player at ({x}, {y}); reached ({actual_x}, {actual_y})')
-    client.do('noclip')
+    if not leave_in_noclip:
+        client.do('noclip')
 
 
 def camera(client):

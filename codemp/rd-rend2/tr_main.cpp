@@ -1488,6 +1488,30 @@ static qboolean SurfIsOffscreen( const msurface_t *surface, int entityNum, vec4_
 	return qfalse;
 }
 
+static void R_CacheSkyPortalView(const viewParms_t& sky, const trRefdef_t* refdef) {
+	tr.viewCount++;
+	tr.viewParms = sky;
+	const bool sectionSky = (tr.viewParms.flags & VPF_JAR_SECTION_SKY) != 0;
+	if (sectionSky)
+		tr.viewParms.zFar = 2048.0f;
+	R_RotateForViewer(&tr.viewParms.world, &tr.viewParms);
+	R_SetupProjection(&tr.viewParms, tr.viewParms.zNear, tr.viewParms.zFar, qtrue);
+
+	if (!sectionSky) {
+		R_MarkLeaves();
+		ClearBounds(tr.viewParms.visBounds[0], tr.viewParms.visBounds[1]);
+		const int planeBits = (tr.viewParms.flags & VPF_FARPLANEFRUSTUM) ? 31 : 15;
+		R_RecursiveWorldNode(tr.world->nodes, planeBits, 0, 0);
+		R_SetFarClip(&tr.viewParms, refdef);
+	}
+	R_SetupProjectionZ(&tr.viewParms);
+
+	tr.viewParms.currentViewParm = tr.numCachedViewParms;
+	tr.viewParms.viewParmType = VPT_SKYPORTAL;
+	Com_Memcpy(&tr.cachedViewParms[tr.numCachedViewParms], &tr.viewParms, sizeof(viewParms_t));
+	tr.numCachedViewParms++;
+}
+
 static void R_ProjectPortablePanelPoint(const float* point, float* clip) {
 	vec4_t eye;
 	R_TransformModelToClip(point, tr.viewParms.world.modelViewMatrix, tr.viewParms.projectionMatrix, eye, clip);
@@ -1619,6 +1643,36 @@ qboolean R_MirrorViewBySurface (msurface_t *surface, int entityNum, int monitorS
 	} else
 	{
 		R_ClippedPortalView(surfaceOri, camera, oldParms, newParms);
+		if (panel && panel->mirror == JAR_PORTABLE_LINKED && tr.world->skyboxportal && tr.authoredSkySubmitted) {
+			const bool fullscreen = r_portalOnly->integer != 0;
+			FBO_t *target = fullscreen ? nullptr : FBO_LinkedPortalTarget();
+			if (fullscreen || target) {
+				jar::portal::ClipPolygon polygon;
+				const int count = jar::portal::PanelPolygon(*panel, oldParms.ori.origin, R_ProjectPortablePanelPoint, polygon);
+				if (count < 3) return qfalse;
+				if (target) {
+					tr.linkedPortalVertexCount = count;
+					for (int i = 0; i < count; ++i) {
+						tr.linkedPortalNdc[i][0] = polygon[i][0] / polygon[i][3];
+						tr.linkedPortalNdc[i][1] = polygon[i][1] / polygon[i][3];
+					}
+				}
+				viewParms_t sky = tr.skyPortalParms;
+				jar::portal::LinkedSkyOrigin(tr.skyPortalParms.ori.origin, oldParms.ori.origin,
+					newParms.ori.origin, tr.skyPortalParallax, sky.ori.origin);
+				VectorCopy(sky.ori.origin, sky.pvsOrigin);
+				for (int i = 0; i < 3; ++i) VectorCopy(newParms.ori.axis[i], sky.ori.axis[i]);
+				sky.viewportX = newParms.viewportX;
+				sky.viewportY = newParms.viewportY;
+				sky.viewportWidth = newParms.viewportWidth;
+				sky.viewportHeight = newParms.viewportHeight;
+				sky.fovX = newParms.fovX;
+				sky.fovY = newParms.fovY;
+				sky.linkedSky = true;
+				sky.targetFbo = newParms.targetFbo = target;
+				R_CacheSkyPortalView(sky, &tr.refdef);
+			}
+		}
 	}
 
 
@@ -2597,31 +2651,11 @@ static float CalcSplit(float n, float f, float i, float m)
 void R_GatherFrameViews(trRefdef_t *refdef)
 {
 	int mainFlags = 0;
+	tr.linkedPortalVertexCount = 0;
 	// skyportal view
 	if (tr.world && tr.world->skyboxportal)
 	{
-		tr.viewCount++;
-		tr.viewParms = tr.skyPortalParms;
-		const bool sectionSky = (tr.viewParms.flags & VPF_JAR_SECTION_SKY) != 0;
-		if (sectionSky)
-			tr.viewParms.zFar = 2048.0f;
-		R_RotateForViewer(&tr.viewParms.world, &tr.viewParms);
-		R_SetupProjection(&tr.viewParms, tr.viewParms.zNear, tr.viewParms.zFar, qtrue);
-
-		VectorCopy(tr.skyPortalParms.pvsOrigin, tr.viewParms.pvsOrigin);
-		if (!sectionSky) {
-			R_MarkLeaves();
-			ClearBounds(tr.viewParms.visBounds[0], tr.viewParms.visBounds[1]);
-			const int planeBits = (tr.viewParms.flags & VPF_FARPLANEFRUSTUM) ? 31 : 15;
-			R_RecursiveWorldNode(tr.world->nodes, planeBits, 0, 0);
-			R_SetFarClip(&tr.viewParms, refdef);
-		}
-		R_SetupProjectionZ(&tr.viewParms);
-
-		tr.viewParms.currentViewParm = tr.numCachedViewParms;
-		tr.viewParms.viewParmType = VPT_SKYPORTAL;
-		Com_Memcpy(&tr.cachedViewParms[tr.numCachedViewParms], &tr.viewParms, sizeof(viewParms_t));
-		tr.numCachedViewParms++;
+		R_CacheSkyPortalView(tr.skyPortalParms, refdef);
 	}
 
 	VectorCopy(refdef->vieworg, tr.viewParms.pvsOrigin);

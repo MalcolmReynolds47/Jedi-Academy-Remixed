@@ -461,6 +461,10 @@ void RB_BeginDrawingView (void) {
 	// set the modelview matrix for the viewer
 	//
 	SetViewportAndScissor();
+	if (backEnd.viewParms.linkedPass != linkedPortalPass::None) {
+		const int* rect = backEnd.viewParms.linkedScissor;
+		qglScissor(rect[0], rect[1], rect[2], rect[3]);
+	}
 
 	// ensures that depth writes are enabled for the depth clear
 	GL_State( GLS_DEFAULT );
@@ -526,6 +530,13 @@ void RB_BeginDrawingView (void) {
 		qglClearColor(0.12f, 0.12f, 0.12f, 1.0f);
 		clearBits = GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT;
 	}
+	if (backEnd.viewParms.linkedPass == linkedPortalPass::Sky) {
+		if (!(clearBits & GL_COLOR_BUFFER_BIT))
+			qglClearColor(0, 0, 0, 1);
+		clearBits |= GL_COLOR_BUFFER_BIT;
+	} else if (backEnd.viewParms.linkedPass == linkedPortalPass::World) {
+		clearBits &= ~GL_COLOR_BUFFER_BIT;
+	}
 	if (clearBits)
 	{
 		qglClear( clearBits );
@@ -547,7 +558,8 @@ void RB_BeginDrawingView (void) {
 	backEnd.skyRenderedThisView = qfalse;
 
 	// clip to the plane of the portal
-	if ( backEnd.viewParms.isPortal && !backEnd.viewParms.portalMonitor ) {
+	if ( backEnd.viewParms.isPortal && !backEnd.viewParms.portalMonitor &&
+		backEnd.viewParms.linkedPass != linkedPortalPass::Sky ) {
 		float	plane[4];
 		double	plane2[4];
 
@@ -1624,6 +1636,7 @@ RB_DrawSurfs
 =============
 */
 #include "../../code/rd-common/tr_monitor_classic.inc"
+#include "tr_linked_sky.inc"
 
 const void	*RB_DrawSurfs( const void *data ) {
 	const drawSurfsCommand_t	*cmd;
@@ -1638,6 +1651,10 @@ const void	*RB_DrawSurfs( const void *data ) {
 	backEnd.refdef = cmd->refdef;
 	backEnd.viewParms = cmd->viewParms;
 
+	if (backEnd.viewParms.linkedPass != linkedPortalPass::None) {
+		RB_DrawLinkedPortal(*cmd);
+		return cmd + 1;
+	}
 	if (backEnd.viewParms.portalMonitor) {
 		RB_DrawPortalMonitor(*cmd);
 		return cmd + 1;
