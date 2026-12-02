@@ -20,6 +20,7 @@ void CG_JAR_Equip(void);
 void CG_JAR_Selection(void);
 void CG_JAR_NPCLoadout(void);
 void CG_JAR_NPCTeams(void);
+void CG_JAR_NPCOrder(void);
 void CG_JAR_Controller(void);
 
 void CG_JAR_PropFrame(void);

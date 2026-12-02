@@ -1622,6 +1622,7 @@ static serverCommand_t	commands[] = {
 	{ "jarselection", CG_JAR_Selection },
 	{ "jarnpcloadout", CG_JAR_NPCLoadout },
 	{ "jarnpcteams", CG_JAR_NPCTeams },
+	{ "jarnpcorder", CG_JAR_NPCOrder },
 	{ "jarcontroller", CG_JAR_Controller },
 	{ "chat",				CG_Chat_f },
 	{ "clientLevelShot",	CG_ClientLevelShot_f },

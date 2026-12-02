@@ -1,10 +1,13 @@
 // Server-confirmed selection details and typed property input. GPL-2.0-only.
 #include "../game/jar_mp_npc_loadout.h"
 #include "../game/teams.h"
-enum { CONTEXT_NPC_TEAMS_PAGE = 3 };
+enum { CONTEXT_NPC_TEAMS_PAGE = 3, CONTEXT_NPC_ORDERS_PAGE };
+static int contextOrderMode = -1, contextOrderLeader = -1, contextOrderActive;
+static unsigned contextOrderRevision, contextDistanceExpected;
+static float contextFollowDistance;
 static int contextNPCTeam = -1, contextNPCTarget = -1;
 static int contextWeapon;
-enum { CONTEXT_NPC_AMMO = 106 };
+enum { CONTEXT_NPC_AMMO = 106, CONTEXT_FOLLOW_DISTANCE };
 static int contextManualSupply = -1;
 static int contextAmmo, contextAmmoExpected;
 static int contextFireMode = -1; // Older servers only report the weapon.
@@ -27,7 +30,12 @@ static void ContextClearNPCTeams(void) {
  contextNPCTeam = contextNPCTarget = -1;
  if (contextPage == CONTEXT_NPC_TEAMS_PAGE) contextPage = 0;
 }
-static void ContextClear(void){ContextClearNPCTeams();contextIdentity=contextCatalog=0;contextWeapon=WP_NONE;contextManualSupply=contextFireMode=-1;contextKind=contextCaps=contextEditing=contextTransformPage=contextPage=contextControllerKind=0;}
+static void ContextClearNPCOrder(void) {
+ contextOrderMode = contextOrderLeader = -1;
+ if (contextEditing == CONTEXT_FOLLOW_DISTANCE) contextEditing = 0;
+ if (contextPage == CONTEXT_NPC_ORDERS_PAGE) contextPage = 0;
+}
+static void ContextClear(void){ContextClearNPCOrder();ContextClearNPCTeams();contextIdentity=contextCatalog=0;contextWeapon=WP_NONE;contextManualSupply=contextFireMode=-1;contextKind=contextCaps=contextEditing=contextTransformPage=contextPage=contextControllerKind=0;}
 static int ContextField(void){return contextCaps&JAR_CONTEXT_MASS?JAR_PROPERTY_MASS:contextCaps&JAR_CONTEXT_HEALTH?JAR_PROPERTY_HEALTH:contextCaps&JAR_CONTEXT_QUANTITY?JAR_PROPERTY_QUANTITY:0;}
 void CG_JAR_Selection(void){
  int entity,frame,frames,kind,caps,frozen,gravity,health,quantity;unsigned identity,catalog;float mass;
@@ -49,7 +57,10 @@ void CG_JAR_Selection(void){
  if(kind==JAR_CONTEXT_NPC&&SelectionNumber(CG_Argv(22),1,1,&loadout))caps|=JAR_CONTEXT_LOADOUT;
  int teamsAllowed;
  if(kind==JAR_CONTEXT_NPC&&SelectionNumber(CG_Argv(23),1,1,&teamsAllowed))caps|=JAR_CONTEXT_NPC_TEAMS;
+ int orderAllowed;
+ if(kind==JAR_CONTEXT_NPC&&SelectionNumber(CG_Argv(24),1,1,&orderAllowed))caps|=JAR_CONTEXT_NPC_ORDER;
  if((entity>=0&&(!identity||!kind))||(entity<0&&(identity||kind||caps)))return;
+ if(!(caps&JAR_CONTEXT_NPC_ORDER)||selectedEntity!=entity||contextIdentity!=identity)ContextClearNPCOrder();
  if(!(caps&JAR_CONTEXT_NPC_TEAMS)||selectedEntity!=entity||contextIdentity!=identity)ContextClearNPCTeams();
  if(selectedEntity!=entity||contextIdentity!=identity){poseEditing=qfalse;contextWeapon=WP_NONE;contextManualSupply=contextFireMode=-1;contextEditing=contextTransformPage=contextPage=contextControllerKind=0;}
  if(contextEditing==JAR_PROPERTY_ARMOR&&kind!=contextKind)contextEditing=0;
@@ -77,6 +88,23 @@ void CG_JAR_NPCTeams(void) {
      !SelectionNumber(CG_Argv(3), NPCTEAM_FREE, NPCTEAM_NUM_TEAMS - 1, &target)) return;
  contextNPCTeam = team;
  contextNPCTarget = target;
+}
+void CG_JAR_NPCOrder(void) {
+ unsigned identity, revision;
+ int mode, leader;
+ float distance;
+ if (!(contextCaps & JAR_CONTEXT_NPC_ORDER) || !JAR_MP_ParseId(CG_Argv(1), &identity) || identity != contextIdentity ||
+     !JAR_MP_ParseId(CG_Argv(2), &revision) || !SelectionNumber(CG_Argv(3), JAR_NPC_ORDER_AUTONOMOUS, JAR_NPC_ORDER_FOLLOW, &mode) ||
+     !JAR_ParseFloat(CG_Argv(4), &distance) || distance < 0 ||
+     !SelectionNumber(CG_Argv(5), -1, MAX_CLIENTS - 1, &leader) || (mode != JAR_NPC_ORDER_FOLLOW && leader != -1)) return;
+ int active = leader >= 0;
+ if (*CG_Argv(6) && !SelectionNumber(CG_Argv(6), 0, 1, &active)) return;
+ if (contextOrderMode >= 0 && revision - contextOrderRevision > UINT_MAX / 2) return;
+ contextOrderRevision = revision;
+ contextOrderMode = mode;
+ contextOrderLeader = leader;
+ contextOrderActive = active;
+ contextFollowDistance = distance;
 }
 void CG_JAR_NPCLoadout(void){
  unsigned identity;
@@ -106,16 +134,27 @@ static void ContextAmmoApply(void) {
  ContextProperty(va("npcammo_%d_%d_%d", contextWeapon, contextAmmoExpected, amount));
  contextEditing = 0;
 }
+static void ContextDistanceApply(void) {
+ float distance;
+ if (contextEditing != CONTEXT_FOLLOW_DISTANCE || contextOrderMode < 0) return;
+ if (!JAR_ParseFloat(contextInput, &distance) || distance < 0) {
+  MenuStatus("Enter a nonnegative follow distance.");
+  return;
+ }
+ ContextProperty(va("npcdistance_%u_%.9g", contextDistanceExpected, distance == 0 ? 0.f : distance));
+ contextEditing = 0;
+}
 static qboolean ContextInputKey(int key){
  if(contextEditing>=200)return ControllerInputKey(key);
  if(!contextEditing)return qfalse;
  if(key&K_CHAR_FLAG){
-  JAR_NumberAppend(contextInput,sizeof(contextInput),key&~K_CHAR_FLAG,contextEditing==JAR_PROPERTY_MASS||(contextEditing>=100&&contextEditing<106));
+  JAR_NumberAppend(contextInput,sizeof(contextInput),key&~K_CHAR_FLAG,contextEditing==JAR_PROPERTY_MASS||contextEditing==CONTEXT_FOLLOW_DISTANCE||(contextEditing>=100&&contextEditing<106));
   return qtrue;
  }
  if(key==A_BACKSPACE){size_t len=strlen(contextInput);if(len)contextInput[len-1]=0;return qtrue;}
  if(key==A_ENTER||key==A_KP_ENTER){
   if(contextEditing==CONTEXT_NPC_AMMO){ContextAmmoApply();return qtrue;}
+  if(contextEditing==CONTEXT_FOLLOW_DISTANCE){ContextDistanceApply();return qtrue;}
   if(contextEditing>=100){ContextTransformCommit();return qtrue;}
   char action[48];
   if(contextEditing==JAR_PROPERTY_MASS){

@@ -3,7 +3,7 @@
 #include <assert.h>
 #include <stdarg.h>
 cg_t cg;cgs_t cgs;centity_t cg_entities[MAX_GENTITIES];static cgameImport_t imports;cgameImport_t*trap=&imports;
-static snapshot_t snapshot;static int requests,keyHeld=1,previous,next;static char request[192];static const char*args[24]={"","81","","","99","1","0","1023","0","0","80","0","0","0","0","0","0","0","0","","",""};
+static snapshot_t snapshot;static int requests,keyHeld=1,previous,next;static char request[192];static const char*args[25]={"","81","","","99","1","0","1023","0","0","80","0","0","0","0","0","0","0","0","","",""};
 static int leftList,rightProperties,help;static char hoverText[128];
 static int undoTitles;
 static char undoText[128];
@@ -234,7 +234,7 @@ int main(void){
  snapshot.ps.weapon=WP_PHYSGUN;CG_JAR_DistanceIn();assert(!strcmp(request,"jar_distance out"));
  CG_JAR_DistanceOut();assert(!strcmp(request,"jar_distance in"));
  snapshot.ps.weapon=WP_BLASTER;CG_JAR_DistanceOut();assert(next==1);CG_JAR_DistanceIn();assert(previous==1);
- ContextMenuCases();NPCLoadoutMenuCases();NPCTeamMenuCases();NPCArmorMenuCases();MovementMenuCases();DirectionalMenuCases();SearchlightMenuCases();PortalMenuCases();TransformMenuCases();ControllerMenuCases();TransportMenuCases();MediaMenuCases();ControllerSwitchMenuCases();LaserClientCases();PropClientCases();NativeKeyCases();SearchMenuCases();FeedbackMenuCases();LogicControllerMenuCases();ActionMenuCases();
+ ContextMenuCases();NPCLoadoutMenuCases();NPCTeamMenuCases();NPCArmorMenuCases();NPCOrderMenuCases();MovementMenuCases();DirectionalMenuCases();SearchlightMenuCases();PortalMenuCases();TransformMenuCases();ControllerMenuCases();TransportMenuCases();MediaMenuCases();ControllerSwitchMenuCases();LaserClientCases();PropClientCases();NativeKeyCases();SearchMenuCases();FeedbackMenuCases();LogicControllerMenuCases();ActionMenuCases();
  TriggerMenuCases();LocationMenuCases();LogicMarkerCases();
  TriggerTransportMenuCases();
  StationMenuCases();UsableMenuCases();BreakableMenuCases();SmallCargoMenuCases();RackMenuCases();ShooterMenuCases();AnimatedMenuCases();DoorCameraMenuCases();WelderMenuCases();CrystalCrateMenuCases();LightMenuCases();MusicMenuCases();RopeClientCases();ReflectionMenuCases();

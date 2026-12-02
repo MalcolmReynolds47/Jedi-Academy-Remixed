@@ -296,6 +296,65 @@ static void NPCArmorMenuCases(void){
  sent=requests;Click(460,350);assert(requests==sent);
  args[21]="";args[22]="";CG_JAR_Key(A_ESCAPE,qtrue);
 }
+static void EchoOrder(const char *identity,const char *revision,const char *mode,const char *distance,const char *leader,const char *active){
+ args[1]=identity;args[2]=revision;args[3]=mode;args[4]=distance;args[5]=leader;args[6]=active;CG_JAR_NPCOrder();
+}
+static char orderStatus[64],followDistance[80];
+static int orderLinkDrawn,selectedOrders;
+static void OrderFont(int x,int y,const char *text,const float *color,int font,int limit,float scale){
+ if(x==570&&y==96&&!strcmp(text,"Orders"))++orderLinkDrawn;
+ if(x==402&&y==148)Q_strncpyz(orderStatus,text,sizeof(orderStatus));
+ if(x==402&&y==214)Q_strncpyz(followDistance,text,sizeof(followDistance));
+ for(int mode=0;mode<=2;++mode){
+  jarContextRect_t r=ContextOrderChoice(mode);
+  if(x==(int)r.x&&y==(int)r.y&&color[1]-color[0]>.2f)selectedOrders|=1<<mode;
+ }
+ FontDraw(x,y,text,color,font,limit,scale);
+}
+static void DrawOrderFixture(void){
+ orderLinkDrawn=selectedOrders=0;orderStatus[0]=followDistance[0]=0;
+ imports.R_Font_DrawString=OrderFont;CG_JAR_Draw();imports.R_Font_DrawString=FontDraw;
+}
+static void NPCOrderMenuCases(void){
+ args[1]="81";CG_JAR_ContextDown();args[24]="";SelectNPCForTeams("110","2","");
+ EchoOrder("110","1","1","48","-1","0");Click(593,104);DrawOrderFixture();assert(!orderLinkDrawn&&!contextPage);
+ args[24]="1";SelectNPCForTeams("110","2","1");EchoNPCTeams("110","2","1");
+ EchoOrder("111","0","0","0","-1","0");EchoOrder("110","-1","0","0","-1","0");
+ EchoOrder("110","0","3","0","-1","0");EchoOrder("110","0","0","inf","-1","0");
+ EchoOrder("110","0","2","24","9999","0");EchoOrder("110","0","0","0","2","0");
+ DrawOrderFixture();assert(!orderLinkDrawn);
+ EchoOrder("110","0","0","0","-1","");Click(540,104);assert(contextPage==CONTEXT_NPC_TEAMS_PAGE);
+ Click(593,104);DrawOrderFixture();
+ assert(orderLinkDrawn==1&&selectedOrders==1&&!strcmp(orderStatus,"Using native AI")&&!strcmp(followDistance,"Follow distance: 0"));
+ int sent=requests;Click(430,180);assert(requests==sent);Click(490,180);
+ assert(!strcmp(request,"jar_property npcorder_0_1 110")&&contextOrderMode==JAR_NPC_ORDER_AUTONOMOUS);
+ EchoOrder("110","1","1","0","-1","1");DrawOrderFixture();assert(selectedOrders==2&&!strcmp(orderStatus,"Holding position"));
+ Click(438,220);ContextType("1a2.5");keyHeld=0;CG_JAR_Key(menuKey,qfalse);CG_JAR_MenuUp();CG_JAR_Draw();keyHeld=1;
+ assert(contextEditing==CONTEXT_FOLLOW_DISTANCE&&menuPinned);
+ EchoOrder("110","2","2","77.25","1","1");EchoOrder("110","1","1","0","-1","0");DrawOrderFixture();
+ assert(contextOrderRevision==2&&contextFollowDistance==77.25f&&!strcmp(followDistance,"Follow distance: 12.5_"));
+ Click(590,220);assert(!strcmp(request,"jar_property npcdistance_1_12.5 110")&&!contextEditing);
+ cg.clientNum=0;cgs.clientinfo[1].infoValid=qtrue;Q_strncpyz(cgs.clientinfo[1].cleanname,"Partner",sizeof(cgs.clientinfo[1].cleanname));
+ DrawOrderFixture();assert(!selectedOrders&&!strcmp(orderStatus,"Following Partner"));
+ EchoOrder("110","2","2","77.25","1","0");DrawOrderFixture();assert(!strcmp(orderStatus,"Waiting for Partner"));
+ Click(570,180);assert(!strcmp(request,"jar_property npcorder_2_2 110"));
+ EchoOrder("110","3","2","0","0","1");DrawOrderFixture();assert(selectedOrders==4&&!strcmp(orderStatus,"Following you"));
+ sent=requests;Click(570,180);assert(requests==sent);
+ EchoOrder("110","3","2","0","0","0");DrawOrderFixture();assert(!strcmp(orderStatus,"Waiting for you"));
+ EchoOrder("110","4","2","0","-1","0");DrawOrderFixture();assert(!selectedOrders&&!strcmp(orderStatus,"Follow order: no leader"));
+ EchoOrder("110","5","2","4","-1","2");assert(contextOrderRevision==4);
+ Click(438,220);ContextType("-1");CG_JAR_Key(A_ENTER,qtrue);assert(contextEditing&&requests==sent);
+ Click(438,220);ContextType("1e100");CG_JAR_Key(A_ENTER,qtrue);assert(contextEditing&&requests==sent);
+ Click(438,220);ContextType("-0");CG_JAR_Key(A_KP_ENTER,qtrue);assert(!strcmp(request,"jar_property npcdistance_4_0 110"));
+ Click(438,220);SelectNPCForTeams("112","2","1");assert(!contextEditing&&!contextPage);
+ EchoOrder("110","8","1","10","-1","0");DrawOrderFixture();assert(!orderLinkDrawn);
+ EchoOrder("112","4294967295","1","0","-1","0");EchoOrder("112","0","0","8","-1","0");
+ assert(contextOrderMode==JAR_NPC_ORDER_AUTONOMOUS&&contextOrderRevision==0);
+ Click(593,104);Click(438,220);args[24]="0";SelectNPCForTeams("112","2","1");
+ EchoOrder("112","1","1","4","-1","0");DrawOrderFixture();assert(!orderLinkDrawn&&!contextEditing&&!contextPage);
+ args[24]="1";SelectNPCForTeams("112","4","");EchoOrder("112","1","1","4","-1","0");DrawOrderFixture();assert(!orderLinkDrawn);
+ cgs.clientinfo[1].infoValid=qfalse;cgs.clientinfo[1].cleanname[0]=0;args[22]=args[23]=args[24]="";CG_JAR_Key(A_ESCAPE,qtrue);
+}
 static void ContextMenuCases(void){
  args[1]="81";CG_JAR_ContextDown();args[1]="64";args[2]="1";args[3]="3";args[4]="99";args[5]="1";args[6]="0";args[7]="639";args[8]="0";args[9]="0";args[10]="80.25";args[11]="0";args[12]="0";
  CG_JAR_Selection();assert(ContextField()==JAR_PROPERTY_MASS&&contextMass==80.25f);
