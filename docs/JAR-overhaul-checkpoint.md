@@ -2,9 +2,9 @@
 
 ## Current multiplayer status
 
-As of December 2, 2026, **1.376.0 is staged for review**. The latest local
-installation is 1.350.0. All 76 files in the staged archive verified, and all
-166 automated suites passed. The staged sequence adds the multiplayer Portal
+As of December 2, 2026, **1.377.0 is the current review build**. The latest
+local installation is 1.350.0. All 166 automated suites passed. The full
+release checks its file manifest and requires the four playable multiplayer maps. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
 visibility boundaries in 1.352.0, adds bounce and speed gel in 1.353.0,
 and fixes the invisible gel texture in 1.354.0. In 1.355.0, attached pickups
@@ -33,6 +33,7 @@ In 1.373.0 stationary multiplayer NPCs no longer transmit a new movement timesta
 In 1.374.0, bandwidth-limited clients can negotiate compression for large multiplayer snapshots.
 Version 1.375.0 adds two original maps, six sandbox guns, Arc Sling, Gravity Pulse and Phase Warden. The guns use six separate inventory slots and protocol 1052. The hosting computer and all clients must use a matching multiplayer build.
 Version 1.376.0 lets players arm compatible multiplayer NPCs from Context and keep their loadouts in duplicates and saved worlds. Full release ZIPs require playable Ashfall Freight Switchyard, Cirrus Relay, Construct and Flatgrass packs, including their map-picker art.
+Version 1.377.0 displays rectangular levelshots in the multiplayer hosting menu. Local Windows With-Maps setup ZIPs carry all four maps and install them offline. The public setup can import the converted pack or generate it from a local Garry’s Mod installation.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include hands-on portal placement, how the

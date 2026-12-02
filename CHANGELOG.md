@@ -1,3 +1,9 @@
+# JA:R 1.377.0
+
+- Local Windows With-Maps setup ZIPs include all four playable maps. Extract and run setup to install them offline.
+
+- Multiplayer hosting now shows the rectangular map previews for Ashfall Freight Switchyard, Cirrus Relay, Construct and Flatgrass. Classic also draws rectangular thumbnails generated for maps that lack a preview.
+
 # JA:R 1.376.0
 
 - Full release ZIPs now require **Ashfall Freight Switchyard**, **Cirrus Relay**, **Construct** and **Flatgrass**. The build checks their playable map files, previews and hosting-menu entries. The Windows setup ZIP bundles the two originals and can convert or import the two Garry's Mod maps offline.
