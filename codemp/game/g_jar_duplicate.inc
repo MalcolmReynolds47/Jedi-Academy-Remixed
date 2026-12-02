@@ -11,11 +11,29 @@ typedef struct {
  int vehicleMotion;vec3_t vehicleDrift;float vehicleSpeed;
  int actorGravity,actorFriction;
  int npcLoadout; // Zero leaves the native NPC's spawn equipment intact.
- int npcFireMode;
+ int npcFireMode,npcManualAmmo;
+ unsigned npcAmmoPools;
+ int npcAmmo[AMMO_ROCKETS-AMMO_BLASTER+1];
  jarGalakShieldState_t shield;
 } jarCopyNode_t;
 typedef struct {int first,second;vec3_t a,b;float length;int kind;vec4_t ra,rb;jarRopePath_t path;vec3_t copyWorldNormal;} jarCopyRope_t;
 typedef struct {int count,ropes;jarCopyNode_t node[MAX_GENTITIES];jarCopyRope_t rope[JAR_MP_ATTACHMENT_LIMIT];vec3_t copyOrigin;} jarCopy_t;
+// Handheld NPC guns use the four consecutive native pools from blaster through rockets.
+static unsigned CopyNPCAmmoMask(int manual,unsigned edited){
+ const unsigned handheld=(2u<<AMMO_ROCKETS)-(1u<<AMMO_BLASTER);
+ return manual?handheld:edited;
+}
+static qboolean CopyNPCAmmoValid(const jarCopyNode_t*n,int kind){
+ if((n->npcManualAmmo!=0&&n->npcManualAmmo!=1)||
+    (n->npcAmmoPools&~CopyNPCAmmoMask(1,0))||
+    (kind!=2&&(n->npcManualAmmo||n->npcAmmoPools)))return qfalse;
+ const unsigned mask=CopyNPCAmmoMask(n->npcManualAmmo,n->npcAmmoPools);
+ for(int pool=AMMO_BLASTER;pool<=AMMO_ROCKETS;++pool){
+  const int amount=n->npcAmmo[pool-AMMO_BLASTER];
+  if(amount < -1 || (amount && !(mask&(1u<<pool))))return qfalse;
+ }
+ return qtrue;
+}
 static qboolean CopyHiddenBeacon(const jarCopyNode_t*n){return n->id==JAR_MP_BEACON_ID&&n->controller.active==JAR_MP_BEACON_HIDDEN;}
 static int CopyPlacementMask(const jarCopyNode_t*n){
  return n->id==JAR_MP_CRYSTAL_CRATE_ID&&(n->controller.flags&JAR_MP_CRYSTAL_CRATE_SHOT_ONLY)?MASK_SOLID:MASK_PLAYERSOLID;
@@ -101,7 +119,7 @@ static qboolean CopyControllersValid(const jarCopy_t*c){
   if(kind==JAR_DOOR_CAMERA_CONTROLLER&&(n->poseFrame||n->mass!=JAR_MP_DOOR_CAMERA_MASS))return qfalse;
   if(kind==JAR_WELDER_CONTROLLER&&(n->poseFrame))return qfalse;
   if(kind==JAR_CRYSTAL_CRATE_CONTROLLER&&(n->poseFrame||n->controllerRemaining||n->stationUseRemaining||n->output[1]))return qfalse;
-  if(!GalakShieldValid(n))return qfalse;
+  if(!CopyNPCAmmoValid(n,entry->kind)||!GalakShieldValid(n))return qfalse;
   if(!SectionCityDamageValid(n->id,n->cityDamage))return qfalse;
   if(n->npcLoadout && (entry->kind!=2 || JAR_MP_NPCWeaponIndex(n->npcLoadout)<0))return qfalse;
   if(n->npcFireMode<JAR_NPC_FIRE_NATIVE || n->npcFireMode>JAR_NPC_FIRE_ALTERNATE ||
@@ -183,7 +201,13 @@ static void CopyControllerCapture(jarCopyNode_t*n,const gentity_t*e){
   if(n->id==JAR_GALAK_NPC_ID && e->client->NPC_class==CLASS_GALAKMECH && e->NPC->behaviorState!=BS_CINEMATIC)
    CaptureGalakShield(&n->shield,e);
   n->npcLoadout=objects[e->s.number].npcLoadout;
-  n->npcFireMode=objects[e->s.number].npcFireMode;
+  const jarObject_t *object=&objects[e->s.number];
+  n->npcFireMode=object->npcFireMode;
+  n->npcManualAmmo=object->npcManualAmmo;
+  n->npcAmmoPools=object->npcAmmoPools;
+  const unsigned ammoMask=CopyNPCAmmoMask(n->npcManualAmmo,n->npcAmmoPools);
+  for(int pool=AMMO_BLASTER;pool<=AMMO_ROCKETS;++pool)
+   if(ammoMask&(1u<<pool))n->npcAmmo[pool-AMMO_BLASTER]=e->client->ps.ammo[pool];
   n->actorGravity=e->client->ps.stats[STAT_JAR_ACTOR_GRAVITY];
   n->actorFriction=e->client->ps.stats[STAT_JAR_ACTOR_FRICTION];
  }
@@ -397,7 +421,7 @@ void JAR_MP_CopyNPCReady(gentity_t*e){
  if(tr.startsolid||tr.allsolid){G_FreeEntity(e);return;}
  // NPC_Begin has now assigned the native class and weapon. A refused override
  // follows the same rollback path as a blocked or failed native actor spawn.
- if (o->npcFireMode!=JAR_NPC_FIRE_NATIVE && !JAR_MP_NPCLoadoutEligible(e)) {
+ if ((o->npcFireMode!=JAR_NPC_FIRE_NATIVE || o->npcManualAmmo || o->npcAmmoPools) && !JAR_MP_NPCLoadoutEligible(e)) {
   G_FreeEntity(e);
   return;
  }
@@ -405,6 +429,10 @@ void JAR_MP_CopyNPCReady(gentity_t*e){
   G_FreeEntity(e);
   return;
  }
+ // Apply after native equipment finishes, so its starting ammunition cannot overwrite a saved pool.
+ const unsigned ammoMask=CopyNPCAmmoMask(o->npcManualAmmo,o->npcAmmoPools);
+ for(int pool=AMMO_BLASTER;pool<=AMMO_ROCKETS;++pool)
+  if(ammoMask&(1u<<pool))e->client->ps.ammo[pool]=o->copyNPCAmmo[pool-AMMO_BLASTER];
  VectorCopy(lo,e->r.mins);VectorCopy(hi,e->r.maxs);
  Move(e,o->copyOrigin);VectorCopy(o->copyAngles,e->r.currentAngles);VectorCopy(o->copyAngles,e->s.angles);VectorCopy(o->copyAngles,e->s.apos.trBase);SetClientViewAngle(e,o->copyAngles);
  e->health=e->client->ps.stats[STAT_HEALTH]=o->copyHealth;o->copyPending=0;VectorCopy(o->velocity,e->client->ps.velocity);
@@ -511,7 +539,10 @@ static qboolean PlaceCopyState(gentity_t*p,const jarCopy_t*copy,const vec3_t anc
   }else if(timers&&section==JAR_MP_SECTION_YAVIN){
    SectionYavinRestore(e->s.number,timers->yavin[yavin++]);
   }
-  if(e->client){o->npcLoadout=node->npcLoadout;o->npcFireMode=node->npcFireMode;o->copyPending=1;o->copyHealth=node->health;o->copyFrozen=node->frozen;o->copyDeadline=level.time+3000;VectorCopy(point,o->copyOrigin);VectorCopy(node->angles,o->copyAngles);o->copyVehicleMotion=node->vehicleMotion;VectorCopy(node->vehicleDrift,o->copyVehicleDrift);o->copyVehicleSpeed=node->vehicleSpeed;
+  if(e->client){
+   o->npcManualAmmo=node->npcManualAmmo;o->npcAmmoPools=node->npcAmmoPools;
+   memcpy(o->copyNPCAmmo,node->npcAmmo,sizeof(o->copyNPCAmmo));
+   o->npcLoadout=node->npcLoadout;o->npcFireMode=node->npcFireMode;o->copyPending=1;o->copyHealth=node->health;o->copyFrozen=node->frozen;o->copyDeadline=level.time+3000;VectorCopy(point,o->copyOrigin);VectorCopy(node->angles,o->copyAngles);o->copyVehicleMotion=node->vehicleMotion;VectorCopy(node->vehicleDrift,o->copyVehicleDrift);o->copyVehicleSpeed=node->vehicleSpeed;
    o->copyShield=node->shield;
    if(node->shield.armorLost==GALAK_SHIELD_HEALTH) GalakUnshieldedBounds(e->r.mins,e->r.maxs);
    e->client->ps.stats[STAT_JAR_ACTOR_GRAVITY]=node->actorGravity;e->client->ps.stats[STAT_JAR_ACTOR_FRICTION]=node->actorFriction;

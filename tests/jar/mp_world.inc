@@ -275,6 +275,90 @@ static void NPCFireModeWorldCases(jarWorld_t *world,jarWorld_t *decoded){
  puts("MP NPC fire modes: primary/alternate copy, native equipment, legacy bytes, mixed JRW28 and deferred rollback passed.");
 }
 
+static void NPCAmmoWorldCases(jarWorld_t *world,jarWorld_t *decoded){
+ vec3_t source={200,0,80},dest={550,0,80};
+ byte legacy[WORLD_HEADER+WORLD_NODE+4],bytes[WORLD_HEADER+2*WORLD_AMMO_NODE+4],damaged[sizeof(bytes)];
+ WorldFixture();
+ gentity_t *host=&g_entities[0],*trooper=SpawnAt(host,3001,source,vec3_origin);
+ assert(trooper);CopyReady(trooper);
+ jarObject_t *object=&objects[trooper->s.number];
+ int *ammo=trooper->client->ps.ammo;
+ ammo[AMMO_BLASTER]=0;ammo[AMMO_POWERCELL]=-1;ammo[AMMO_METAL_BOLTS]=129;ammo[AMMO_ROCKETS]=INT_MAX;
+ assert(WorldCapture(world) && WorldEncode(world,legacy)==sizeof(legacy));
+ assert(WorldDecode(legacy,sizeof(legacy),decoded) && !decoded->copy.node[0].npcManualAmmo && !decoded->copy.node[0].npcAmmoPools);
+
+ // Manual saves all native handheld pools, even if none was explicitly edited.
+ for(int manual=1;manual>=0;--manual){
+  object->npcManualAmmo=manual;
+  object->npcAmmoPools=manual?0:(1u<<AMMO_BLASTER)|(1u<<AMMO_POWERCELL);
+  CopyAssembly(host,trooper->s.number);
+  const jarCopyNode_t *node=&copies[0].node[0];
+  assert(copies[0].count==1 && node->npcManualAmmo==manual && node->npcAmmoPools==object->npcAmmoPools);
+  assert(node->npcAmmo[0]==0 && node->npcAmmo[1]==-1 && node->npcAmmo[2]==(manual?129:0) && node->npcAmmo[3]==(manual?INT_MAX:0));
+  ammo[AMMO_POWERCELL]=88; // The clipboard is a snapshot, independent of later shots or edits.
+  assert(PlaceCopy(host,&copies[0],dest,NULL,NULL));
+  gentity_t *clone=&g_entities[players[0].selected];
+  assert(clone!=trooper && objects[clone->s.number].copyPending);
+  for(int i=0;i<AMMO_MAX;++i)clone->client->ps.ammo[i]=71;
+  CopyReady(clone);
+  const int *restored=clone->client->ps.ammo;
+  assert(clone->inuse && !objects[clone->s.number].copyPending && clone->s.weapon==WP_BLASTER);
+  assert(restored[AMMO_BLASTER]==0 && restored[AMMO_POWERCELL]==-1);
+  assert(restored[AMMO_METAL_BOLTS]==(manual?129:71) && restored[AMMO_ROCKETS]==(manual?INT_MAX:71));
+  assert(restored[AMMO_THERMAL]==71 && restored[AMMO_NONE]==71);
+  Undo(host,qfalse);assert(trooper->inuse && !clone->inuse && !objects[clone->s.number].npcAmmoPools);
+  ammo[AMMO_POWERCELL]=-1;
+ }
+ assert(WorldCapture(world));
+ int size=WorldEncode(world,bytes),at=0;
+ assert(size==WORLD_HEADER+WORLD_AMMO_NODE+4 && WorldGet(bytes,&at)==WORLD_JRW29);
+ assert(WorldDecode(bytes,size,decoded) && !decoded->copy.node[0].npcManualAmmo && decoded->copy.node[0].npcAmmo[1]==-1);
+ const struct {int word;unsigned value;} invalid[]={
+  {0,2},{0,UINT_MAX},{1,1u<<AMMO_THERMAL},{1,0},{2,INT_MAX+1u},{3,UINT_MAX-1u},{4,50}
+ };
+ decoded->generation=123;
+ for(int i=0;i<ARRAY_LEN(invalid);++i){
+  memcpy(damaged,bytes,size);at=WORLD_HEADER+WORLD_FIRE_MODE_NODE+4*invalid[i].word;
+  WorldPut(damaged,&at,invalid[i].value);WorldTestHash(damaged,size);
+  assert(!WorldDecode(damaged,size,decoded) && decoded->generation==123);
+ }
+ memcpy(damaged,bytes,size);at=WORLD_HEADER;WorldPut(damaged,&at,CopyId(1));WorldTestHash(damaged,size);
+ assert(!WorldDecode(damaged,size,decoded) && !WorldDecode(bytes,size-1,decoded));
+ object->npcAmmoPools=0;
+ assert(WorldCapture(world) && WorldEncode(world,bytes)==sizeof(legacy) && !memcmp(bytes,legacy,sizeof(legacy)));
+ object->npcManualAmmo=1;object->npcAmmoPools=1u<<AMMO_POWERCELL;object->npcFireMode=JAR_NPC_FIRE_ALTERNATE;
+ gentity_t *prop=CopySpawn(1,0,850);assert(prop);
+ assert(WorldCapture(world) && world->copy.count==2);
+ for(int i=0;i<2;++i){
+  at=0;size=WorldEncode(world,bytes);
+  assert(WorldGet(bytes,&at)==WORLD_JRW29 && WorldDecode(bytes,size,decoded));
+  assert(decoded->copy.node[i].npcManualAmmo==1 && decoded->copy.node[i].npcAmmoPools==(1u<<AMMO_POWERCELL));
+  assert(decoded->copy.node[i].npcAmmo[3]==INT_MAX && decoded->copy.node[i].npcFireMode==JAR_NPC_FIRE_ALTERNATE);
+  assert(!decoded->copy.node[1-i].npcManualAmmo && !decoded->copy.node[1-i].npcAmmoPools);
+  jarCopyNode_t tmp=world->copy.node[0];world->copy.node[0]=world->copy.node[1];world->copy.node[1]=tmp;
+ }
+
+ // Ammo alone still requires an eligible native NPC; a refused actor rolls back the entire restore.
+ object->npcFireMode=JAR_NPC_FIRE_NATIVE;
+ assert(WorldSave("npc-ammo") && WorldClear() && WorldLoad("npc-ammo"));
+ int failed=0;
+ for(int i=MAX_CLIENTS;i<level.num_entities;++i)if(objects[i].npcManualAmmo){
+  assert(objects[i].copyPending);g_entities[i].client->NPC_class=CLASS_RANCOR;CopyReady(&g_entities[i]);++failed;break;
+ }
+ assert(failed==1 && !CopyCount(MAX_CLIENTS) && worldAutoBlocked);
+ assert(WorldLoad("npc-ammo"));
+ int actors=0;
+ for(int i=MAX_CLIENTS;i<level.num_entities;++i)if(objects[i].npcManualAmmo){
+  gentity_t *e=&g_entities[i];CopyReady(e);assert(e->inuse && e->s.weapon==WP_BLASTER && !objects[i].npcLoadout);
+  assert(objects[i].npcAmmoPools==(1u<<AMMO_POWERCELL));
+  assert(e->client->ps.ammo[AMMO_BLASTER]==0 && e->client->ps.ammo[AMMO_POWERCELL]==-1 &&
+         e->client->ps.ammo[AMMO_METAL_BOLTS]==129 && e->client->ps.ammo[AMMO_ROCKETS]==INT_MAX);
+  ++actors;
+ }
+ assert(actors==1 && CopyCount(MAX_CLIENTS)==2 && WorldClear());
+ puts("MP NPC ammunition: legacy bytes, manual and native pools, signed JRW29, frozen clipboard and deferred rollback passed.");
+}
+
 static void NPCLoadoutWorldCases(void){
  static jarWorld_t world,decoded;
  byte bytes[WORLD_HEADER+2*WORLD_LOADOUT_NODE+WORLD_GALAK_BYTES+WORLD_ACTOR_MOVEMENT_BYTES+4];
@@ -356,5 +440,6 @@ static void NPCLoadoutWorldCases(void){
  NPCLoadoutPolicyCases(WP_PORTABLE_EMPLACED,WP_EMPLACED_GUN,"weapon_portable_emplaced",&decoded);
  NPCLoadoutPolicyCases(WP_PORTABLE_TURRET,WP_TURRET,"weapon_portable_turret",&decoded);
  NPCFireModeWorldCases(&world,&decoded);
+ NPCAmmoWorldCases(&world,&decoded);
  puts("MP NPC loadouts: native defaults, duplication, journal integrity, server weapon rules and deferred rollback passed.");
 }
