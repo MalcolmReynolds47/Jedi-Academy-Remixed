@@ -646,6 +646,8 @@ def main():
     modules = ['jar_mp.x86_64.exe', 'jampgamex86_64.dll', 'cgamex86_64.dll', 'rdjar-mp-vanilla_x86_64.dll']
     if verify in (compare_portals, compare_feeds, compare_linked_sky, verify_wall, verify_legacy, compare_galak):
         modules.append('rdjar-mp-rend2_x86_64.dll')
+    if verify == compare_galak:
+        modules.extend(('jar-effects.pk3', 'jar-legacy-npcs.pk3'))
     for name in modules:
         with (package / name).open('rb') as src:
             result['module_sha256'][name] = hashlib.file_digest(src, 'sha256').hexdigest()

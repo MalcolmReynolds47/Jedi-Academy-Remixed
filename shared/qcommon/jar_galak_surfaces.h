@@ -1,6 +1,7 @@
 // Galak uses model-specific surface bits without changing other NPC/vehicle bits.
 // Two spare bits carry beam phase for native client effects. GPL-2.0-only.
 #pragma once
+#define JAR_GALAK_SHIELD (1u<<14)
 #define JAR_GALAK_CHARGING (1u<<30)
 #define JAR_GALAK_FIRING (1u<<31)
 #define JAR_GALAK_BEAM_MASK (JAR_GALAK_CHARGING|JAR_GALAK_FIRING)

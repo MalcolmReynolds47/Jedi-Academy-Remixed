@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import zipfile
 
+from jar_galak_shield import shield_md3
+
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('jar_appearance_builder', ROOT / 'scripts/build-appearance.py')
 appearance = importlib.util.module_from_spec(spec)
@@ -58,6 +60,11 @@ def build(source, output, game_data):
                                         sha256=hashlib.sha256(data).hexdigest(),
                                         source_sha256=hashlib.sha256(original).hexdigest(),
                                         removed_primitives=['sound', 'forcefeedback'])
+        shield_path = 'models/jar/galak_shield.md3'
+        shield = shield_md3()
+        dst.writestr(zipfile.ZipInfo(shield_path, (2026, 10, 12, 0, 0, 0)), shield,
+                     compress_type=zipfile.ZIP_DEFLATED)
+        manifest['galak_shield'] = dict(path=shield_path, sha256=hashlib.sha256(shield).hexdigest())
         source_manifest = json.loads(src.read('jar/appearance-manifest.json'))
         manifest['sources'] = [row for row in source_manifest['sources'] if row['destination'] in names]
         manifest['notice'] = source_manifest['notice']

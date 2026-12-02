@@ -110,6 +110,28 @@ def exercise_galak(mod, profile, run, stack, player, free_port):
     return dict(origin=node[7:10], health_after_depletion=depleted[4], health_after_antenna=hit[0][4] if hit else 0)
 
 
+def visible_shield(run, who):
+    """Compare the same fixed camera while the shield is up, depleted, and recharged."""
+    from PIL import Image
+    import numpy as np
+
+    images = []
+    for phase in ('initial', 'depleted', 'regenerated'):
+        with Image.open(run / f'{who}-{phase}.png') as image:
+            images.append(np.asarray(image.convert('RGB'), dtype=np.int16))
+    height, width = images[0].shape[:2]
+    y, x = np.ogrid[:height, :width]
+    # Sample both sides of the bubble, outside the mech and the horizon line.
+    dx, dy = abs(x - width//2), y - height//2
+    sides = (dx > .04*width) & (dx < .11*width) & (dy > -.097*height) & (dy < .107*height) & (abs(dy) > .01*height)
+    counts = []
+    for active in (images[0], images[2]):
+        brightened = (active - images[1]).mean(axis=2) > 10
+        counts.append(int((brightened & sides).sum()))
+    assert min(counts) > sides.sum() * .08, (who, counts, 'shield missing outside mech')
+    return dict(initial_pixels=counts[0], regenerated_pixels=counts[1], sampled_pixels=int(sides.sum()))
+
+
 def compare_galak(tool, run):
     import subprocess
     changes = {}
@@ -140,4 +162,5 @@ def compare_galak(tool, run):
     assert len(common) > 100
     for tick in common:
         assert recordings['Host'][tick] == recordings['Late'][tick], tick
-    return dict(phases_by_camera=changes, shared_snapshots=len(common))
+    pixels = {who: visible_shield(run, who) for who in recordings}
+    return dict(phases_by_camera=changes, shared_snapshots=len(common), shield_pixels=pixels)

@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-As of December 2, 2026, **1.365.0 is staged for review**. The latest local
+As of December 2, 2026, **1.366.0 is staged for review**. The latest local
 installation is 1.350.0. All 75 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
@@ -22,6 +22,7 @@ In 1.362.0, objects in front of inactive portals and powered-off screens occlude
 In 1.363.0, consecutive Physgun wheel commands each move the current grip by 24 units.
 In 1.364.0 the server preserves mouse rotation while a player holds USE with the Physgun.
 In 1.365.0 the Mark II droid completes its deployment and fires on a visible player.
+In 1.366.0 both multiplayer renderers draw the Galak Mech shield at its antenna emitter.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include portal placement and orientation,
@@ -70,7 +71,14 @@ regeneration after 5.05 seconds. On the next depletion a disruptor shot hit
 the exposed antenna. Both clients saw the cap replace the antenna and the
 blue beam sweep during the firing phase. The original shield bubble was
 invisible on both renderers, and loading the damaged mech from a world save
-restored its generator. Separate computers and single-player remain untested.
+restored its generator.
+
+Version 1.366.0 draws the swept shield profile using the retail iridescent
+material. Two fixed cameras on Flatgrass show the bubble around the mech at
+spawn and after recharge. It disappears while depleted. The image regression
+samples both sides outside the body and fails on the 1.365.0 screenshots.
+World reload still restores a destroyed generator. Separate computers and
+single-player remain untested.
 [Galak combat regression](../scripts/mp_listen_galak.py)
 [Graphical regression](../scripts/mp_listen_legacy_actors.py)
 

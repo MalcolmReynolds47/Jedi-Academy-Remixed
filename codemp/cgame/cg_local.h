@@ -1350,6 +1350,7 @@ typedef struct cgMedia_s {
 	qhandle_t escortShader;
 
 	qhandle_t halfShieldModel;
+	qhandle_t galakShieldModel;
 	qhandle_t halfShieldShader;
 
 	qhandle_t demp2Shell;

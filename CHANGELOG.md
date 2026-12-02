@@ -1,3 +1,7 @@
+# JA:R 1.366.0
+
+- Galak Mech now displays its original iridescent shield bubble in multiplayer. It follows the emitter and disappears when the shield drops.
+
 # JA:R 1.365.0
 
 - The multiplayer Mark II droid now finishes deploying its shield and fires its blaster at a visible player. It can retract and move again.

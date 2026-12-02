@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import struct
 import zipfile
 
 p = argparse.ArgumentParser()
@@ -51,10 +52,19 @@ with zipfile.ZipFile(a.source) as sp, zipfile.ZipFile(a.pack) as mp:
     names = set(mp.namelist())
     expected = {n for n in sp.namelist() if n.startswith(('jar/saber/', 'jar/sound/', 'jar/fx/mbii/', 'jar/m/', 'effects/jar/', 'jar/licenses/')) or n == 'shaders/jar_mbii.shader'}
     muzzle_path = 'effects/jar/sandbox/e11_muzzle.efx'
-    assert names == expected | {'jar/mp-effects-manifest.json', muzzle_path}
+    shield_path = 'models/jar/galak_shield.md3'
+    assert names == expected | {'jar/mp-effects-manifest.json', muzzle_path, shield_path}
     assert len(names) == len(mp.infolist()) and mp.testzip() is None
     manifest = json.loads(mp.read('jar/mp-effects-manifest.json'))
     assert {row['path'] for row in manifest['files']} == expected
+    shield = mp.read(shield_path)
+    assert manifest['galak_shield'] == dict(path=shield_path, sha256=hashlib.sha256(shield).hexdigest())
+    assert shield[:4] == b'IDP3' and struct.unpack_from('<i', shield, 104)[0] == len(shield)
+    verts, tris, indices, shaders, uv, positions, end = struct.unpack_from('<7i', shield, 164+80)
+    assert 164+end == len(shield) and shield[164+shaders:].startswith(b'gfx/effects/irid_shield\0')
+    assert max(struct.unpack_from(f'<{tris*3}i', shield, 164+indices)) < verts
+    xyz = [struct.unpack_from('<3h', shield, 164+positions+8*i) for i in range(verts)]
+    assert min(p[2] for p in xyz) <= -90*64 and max(p[0] for p in xyz) >= 70*64
     muzzle = manifest['retail_muzzle']
     assert muzzle['path'] == muzzle_path and muzzle['source_path'] == 'effects/blaster/muzzle_flash.efx'
     stock_pack, stock_key = base[muzzle['source_path']]
