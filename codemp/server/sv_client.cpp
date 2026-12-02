@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "server.h"
 #include "qcommon/stringed_ingame.h"
 #include "game/jar_mp_policy.h"
+#include "sv_legacy_usercmd.h"
 
 #ifdef USE_INTERNAL_ZLIB
 #include "zlib/zlib.h"
@@ -1377,15 +1378,8 @@ static void SV_UserMove( client_t *cl, msg_t *msg, qboolean delta ) {
 	for ( i = 0 ; i < cmdCount ; i++ ) {
 		cmd = &cmds[i];
 		MSG_ReadDeltaUsercmdKey( msg, key, oldcmd, cmd );
-		if ( sv_legacyFixes->integer ) {
-			// block "charge jump" and other nonsense
-			if ( cmd->forcesel == FP_LEVITATION || cmd->forcesel >= NUM_FORCE_POWERS ) {
-				cmd->forcesel = 0xFFu;
-			}
-
-			// affects speed calculation
-			cmd->angles[ROLL] = 0;
-		}
+		// The next delta refers to the sender's command, including fields that
+		// the server may sanitize before handing this command to the game.
 		oldcmd = cmd;
 	}
 
@@ -1409,6 +1403,8 @@ static void SV_UserMove( client_t *cl, msg_t *msg, qboolean delta ) {
 	// if this is the first usercmd we have received
 	// this gamestate, put the client into the world
 	if ( cl->state == CS_PRIMED ) {
+		if (sv_legacyFixes->integer)
+			SV_ApplyLegacyUsercmdFixes(cmds[0], nullptr);
 		SV_ClientEnterWorld( cl, &cmds[0] );
 		// the moves can be processed normaly
 	}
@@ -1441,6 +1437,8 @@ static void SV_UserMove( client_t *cl, msg_t *msg, qboolean delta ) {
 		if ( cmds[i].serverTime <= cl->lastUsercmd.serverTime ) {
 			continue;
 		}
+		if (sv_legacyFixes->integer)
+			SV_ApplyLegacyUsercmdFixes(cmds[i], SV_GameClientNum(cl - svs.clients));
 		SV_ClientThink (cl, &cmds[ i ]);
 	}
 }

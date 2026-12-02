@@ -2,7 +2,7 @@
 #include "mp_capacity_snapshot.inc"
 #include "mp_crowd_demo.inc"
 #include "../../codemp/game/jar_mp_teleport_volume.h"
-#include "../../codemp/game/bg_jar_physgun_input.h"
+#include "../../codemp/server/sv_legacy_usercmd.h"
 #include "../../shared/qcommon/jar_galak_surfaces.h"
 #include "../../codemp/server/sv_entity_visibility.h"
 
@@ -218,6 +218,26 @@ int main(int argc, char **argv){
         MSG_BeginReading(&message);MSG_ReadDeltaUsercmdKey(&message,12,&before,&decoded);
         assert(decoded.buttons==sent.buttons&&decoded.angles[YAW]==12345&&decoded.angles[PITCH]==222);
         assert(JAR_UnpackPhysgunAxis(decoded.angles[ROLL])==20.5f&&JAR_UnpackPhysgunAxis(decoded.angles[ROLL]>>8)==-8.75f);
+        holding.weapon=WP_PHYSGUN;
+        decoded.forcesel=FP_LEVITATION;
+        SV_ApplyLegacyUsercmdFixes(decoded,&holding);
+        assert(decoded.angles[ROLL]==sent.angles[ROLL]&&decoded.buttons==sent.buttons&&decoded.forcesel==0xFF);
+        auto checkCleared=[&](const playerState_t* player,int buttons) {
+            auto cmd=sent;
+            cmd.buttons=buttons;
+            SV_ApplyLegacyUsercmdFixes(cmd,player);
+            assert(cmd.angles[ROLL]==0&&!(cmd.buttons&BUTTON_JAR_PHYSGUN_TURN));
+        };
+        checkCleared(nullptr,sent.buttons);
+        checkCleared(&holding,BUTTON_ATTACK);
+        checkCleared(&holding,sent.buttons | BUTTON_ALT_ATTACK);
+        auto inactive=holding;
+        inactive.stats[STAT_JAR_PHYSGUN_HOLD]=0;
+        checkCleared(&inactive,sent.buttons);
+        inactive=holding;inactive.weapon=WP_TOOLGUN;
+        checkCleared(&inactive,sent.buttons);
+        inactive=holding;inactive.m_iVehicleNum=1;
+        checkCleared(&inactive,sent.buttons);
         holding.viewangles[ROLL]=15;holding.delta_angles[ROLL]=11;
         JAR_RestorePhysgunCommandView(&holding,&decoded);
         assert(decoded.buttons==BUTTON_ATTACK&&decoded.angles[ROLL]==ANGLE2SHORT(15)-11);

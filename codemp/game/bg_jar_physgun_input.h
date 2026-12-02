@@ -1,10 +1,15 @@
 // JA:R on-foot Physgun input within the existing usercmd wire format. GPL-2.0-only.
 #pragma once
 
+static inline int JAR_PhysgunHolding(const playerState_t* ps,int buttons)
+{
+	return ps && ps->weapon == WP_PHYSGUN && ps->stats[STAT_JAR_PHYSGUN_HOLD] > 0 &&
+		!ps->m_iVehicleNum && (buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK)) == BUTTON_ATTACK;
+}
+
 static inline int JAR_PhysgunTurnActive(const playerState_t* ps,int buttons,int catcher)
 {
-	return !catcher && ps->weapon == WP_PHYSGUN && ps->stats[STAT_JAR_PHYSGUN_HOLD] &&
-		!ps->m_iVehicleNum && (buttons & (BUTTON_ATTACK | BUTTON_USE | BUTTON_ALT_ATTACK)) == (BUTTON_ATTACK | BUTTON_USE);
+	return !catcher && (buttons & BUTTON_USE) && JAR_PhysgunHolding(ps,buttons);
 }
 
 static inline int JAR_PhysgunTurnAxis(float degrees,float* remainder)

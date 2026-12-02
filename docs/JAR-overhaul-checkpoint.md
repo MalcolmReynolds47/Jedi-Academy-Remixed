@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-As of December 2, 2026, **1.363.0 is staged for review**. The latest local
+As of December 2, 2026, **1.364.0 is staged for review**. The latest local
 installation is 1.350.0. All 75 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
@@ -20,6 +20,7 @@ the position and velocity at which the player's collision hull hits the entrance
 Version 1.361.0 draws a map's authored sky from the direction of the portal exit.
 In 1.362.0, objects in front of inactive portals and powered-off screens occlude them.
 In 1.363.0, consecutive Physgun wheel commands each move the current grip by 24 units.
+In 1.364.0 the server preserves mouse rotation while a player holds USE with the Physgun.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include portal placement and orientation,
@@ -44,6 +45,26 @@ checks the distance limits and wheel input with an active editing cooldown.
 The graphical test uses two clients on one computer and invokes the commands
 bound to the wheel. Physical mouse feel and USE-drag still need a hands-on check.
 [Two-client regression](../scripts/mp_listen_prop_grip.py)
+
+## Multiplayer Physgun USE rotation
+
+A recording from the 1.363.0 listen server showed why the camera could lock
+while the held crate stayed still. The default server movement checks cleared
+the field carrying the mouse deltas before the game module received it.
+In 1.364.0 the server retains those deltas for an on-foot player who is
+actually holding an object with the Physgun. Ordinary movement commands
+still receive the stock roll and Force-selection checks.
+
+Replaying the same relative mouse input with the same stock crate kept the
+camera stationary in both versions. In 1.364.0 the crate turned about 13
+degrees sideways and 9 degrees upward around the original off-center beam
+contact. Releasing USE restored mouse look while the player continued to
+hold the crate. A connected player repeated the turn on a Box3D cargo crate
+and a native target-position marker. On a listen server the two recordings
+matched in 862 shared snapshots. On a dedicated server two connected clients
+matched in 864. The pivot drifted less than 0.001 game units in all four cases.
+These runs used one computer and the engine input journal. Physical mouse
+feel still needs owner acceptance. [Graphical regression](../scripts/mp_listen_physgun_turn.py)
 
 ## Multiplayer rack clearance
 
@@ -10677,10 +10698,10 @@ supported edit on the selected entity in the Context menu.
 | CTX-MOUNTED-CHARGE | Edit player-planted single-player explosives | 1.245 adds live arming and detonation status, bounded health and blast editing, and proximity expiry with conflict-aware Revert for charges on owned props. 1.247 extends the tab to standalone charges on map surfaces, including older records and pasted copies. Native save fields and Duplicate retain edits. In-game selection, detonation and full save/reload remain open. |
 | CTX-MOVER-POSE | Safely edit and revert the pose of native single-player movers | 1.209 routes brush mover and portable angular mover placement through the native pusher. Translation checks scenery along the path and carries supported riders. Blocked poses roll back, and a blocked Revert can be retried. Native fixtures cover rider clearance, trajectory rebasing and frozen release. Interactive confirmation remains open. |
 | PHY-PORTABLE-DECK | Carry riders and cargo during manual single-player lift and bobbing-platform movement | 1.210 uses the native push and staged cargo transaction for Physgun drag, grab-point rotation, Toolgun Rotate and Context pose edits. Supported actors, released props, seated vehicles and mounted prop charges follow an accepted move. 1.271 adds supported Sandbox racks and their shelf pickups to planned vertical and angular cargo. 1.327 uses qualified model hulls for lift and bobbing cargo sweeps, deck rotation arcs and staged prop overlap checks. A native fixture passes an obstacle within a prop box but outside its hull, blocks an obstacle against the body, and rejects a rotation blocked between two clear poses. A blocked step retains the deck and cargo state. 1.328 tests the deck against the cached prop hull before carrying it. Supported overhangs remain eligible, and a diagonal prop whose box alone touches the deck stays in place during lift and rotation. 1.329 preserves the measured vertical gap between the supported part of a prop and the deck when turning or tilting it. The fixture retains a 0.75-unit gap on a sloped overhang through both yaw and pitch. Native and solver clearance still gate the move. Interactive confirmation remains open. |
-| PHY-GRAB-POINT | SP and MP Physgun grab at the clicked point and preserve pickup facing | 1.153 adds MD3 surface picking in SP and for ordinary MP props, plus posed Ghoul2 surface picking for eligible actors and props. Other entities use their native collision or controller geometry. USE rotates around the contact. 1.325 passes the multiplayer player view pitch and roll to the shared rotation code, matching the single-player camera-relative axes. The multiplayer command and solver fixture checks a tilted turn, a fixed off-center beam endpoint and an unchanged player view. Ordinary holding follows camera yaw, while looking up lifts the object and reveals its underside. Fixtures cover off-center pickup, empty mesh space, wall occlusion, camera-relative rotation, fling and blocked motion. In 1.363.0, host and guest recordings confirm off-center pickup, yaw following and level pitch on a retail crate. Hands-on rotation remains open. |
+| PHY-GRAB-POINT | SP and MP Physgun grab at the clicked point and preserve pickup facing | 1.153 adds MD3 surface picking in SP and for ordinary MP props, plus posed Ghoul2 surface picking for eligible actors and props. Other entities use their native collision or controller geometry. USE rotates around the contact. 1.325 passes the multiplayer player view pitch and roll to the shared rotation code, matching the single-player camera-relative axes. The multiplayer command and solver fixture checks a tilted turn, a fixed off-center beam endpoint and an unchanged player view. Ordinary holding follows camera yaw, while looking up lifts the object and reveals its underside. Fixtures cover off-center pickup, empty mesh space, wall occlusion, camera-relative rotation, fling and blocked motion. In 1.363.0, host and guest recordings confirm off-center pickup, yaw following and level pitch on a retail crate. A 1.364.0 listen-server input replay checks rotation about the same crate contact and return to mouse look. Hands-on feel remains open. |
 | PHY-PANEL-TURN | Check clearance throughout grab-point turns of model-backed walls, doors and buttons | 1.294 checks short angular sweeps for single-player Physgun and Toolgun turns and the corresponding multiplayer native Rotate path. Tests cover a blocker between clear endpoints and a successful off-center turn. In-game clearance remains unverified. |
 | PHY-VEHICLE-TURN | Turn single-player vehicles safely around the clicked point | 1.295 checks the hull, seated NPC pilot and attached droid along the complete Physgun or Toolgun turn. Level turns preserve vertical clearance. The native fixture covers yaw at floor height, a pitch arc blocked only at the pilot's intermediate position, and all-member rollback. In-game riding, turns and full saves remain open. |
-| MP-PHY-INPUT | Fixed camera and inverted wheel during MP Physgun holds | 1.132 routes bound USE and mouse motion to the held entity while the camera angles remain fixed. A server-confirmed hold gates the gesture. Native and Box3D use the same accepted input and movement commands preserve the existing wire layout. In 1.363.0 both listen-server players extended the grip with two quick wheel-up commands and restored the distance with two wheel-down commands. Physical wheel and USE-drag feel remain open. |
+| MP-PHY-INPUT | Fixed camera and inverted wheel during MP Physgun holds | 1.132 routes bound USE and mouse motion to the held entity while the camera angles remain fixed. A server-confirmed hold gates the gesture. Native and Box3D use the same accepted input and movement commands preserve the existing wire layout. In 1.363.0 both listen-server players extended the grip with two quick wheel-up commands and restored the distance with two wheel-down commands. In 1.364.0 the server also passes the USE-drag payload through its default movement checks. A successful listen-server replay measures fixed camera angles during the turn and ordinary mouse look after release. Physical wheel and USE-drag feel remain open. |
 | SP-POINTER | Repeated Sandbox clicks at a stationary pointer | 1.132 resolves pointer focus on click-down after a refresh. A still-visible page button keeps its focus, and active text fields retain their input handling. Interactive confirmation remains open. |
 | PHY-GRIP | Harmless Force-grip-style native holding | Implemented; owner accepted (17). |
 | PHY-RATE | Smoother physics | Implemented; owner accepted (18). SP 1.148 scales Box3D workers with awake body count, up to eight on supported CPUs, and reuses the current frame's qualified prop set during proxy selection and pose publication. In three runs of 180 fixed steps with 4,096 initially awake props, the median of the 95th-percentile solver times fell from 10.66 ms to 2.30 ms, with identical final poses and velocities. Full-scene frame times and interactive stress checks remain open. |

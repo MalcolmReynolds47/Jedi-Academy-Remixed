@@ -1,3 +1,7 @@
+# JA:R 1.364.0
+
+- In multiplayer, holding USE and dragging the mouse with the Physgun now turns the held object on servers using the default movement fixes. Releasing USE returns mouse control to the camera.
+
 # JA:R 1.363.0
 
 - Rapid mouse-wheel input now moves a held multiplayer Physgun prop one step per tick. Wheel input and Sandbox edits no longer delay each other.

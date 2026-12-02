@@ -9,6 +9,16 @@ from mp_listen_platforms import listen_players, place
 from mp_world_smoke import checksum, legacy_header
 
 
+def write_grip_scene(worlds, catalog=24888884, position=(-550., -490., 18.),
+                     bounds=(-23.25, -25.109375, 0., 23.25, 25.109375, 66.46875)):
+    seed = legacy_header((worlds / 'seed.0.jrw').read_bytes())
+    struct.pack_into('<2I', seed, 12, 1, 0)
+    seed += struct.pack('<6I16f', catalog, 1, 1, 0, 0, 0, 400., *position, 0., 0., 0.,
+                        *bounds, 0., 0., 0.)
+    seed += struct.pack('<I', checksum(seed))
+    (worlds / 'grip.0.jrw').write_bytes(seed)
+
+
 def exercise_grip(mod, profile, run, stack, player, free_port):
     host, guest = listen_players(mod, profile, run, stack, player, free_port)
     for client in (host, guest):
@@ -22,13 +32,7 @@ def exercise_grip(mod, profile, run, stack, player, free_port):
         assert 'MWHEELDOWN = "jar_distance_out"' in bindings, bindings
     worlds = host.profile / 'jar/worlds'
     host.do('jar_world_clear', 'jar_world_save seed')
-    seed = legacy_header((worlds / 'seed.0.jrw').read_bytes())
-    struct.pack_into('<2I', seed, 12, 1, 0)
-    # Put a retail cargo crate ten units to one side of the initial aim ray.
-    seed += struct.pack('<6I16f', 24888884, 1, 1, 0, 0, 0, 400., -550., -490., 18.,
-                        0., 0., 0., -23.25, -25.109375, 0., 23.25, 25.109375, 66.46875, 0., 0., 0.)
-    seed += struct.pack('<I', checksum(seed))
-    (worlds / 'grip.0.jrw').write_bytes(seed)
+    write_grip_scene(worlds)
     # Each observer has a separate parking spot so swapping roles cannot telefrag either player.
     for holder, observer, parking_y in ((host, guest, -900), (guest, host, -1150)):
         place(observer, -750, parking_y, 48, 60)
