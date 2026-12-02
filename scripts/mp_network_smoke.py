@@ -1494,7 +1494,7 @@ def position(client, point):
 def check_network_clients(port, executable, run, protocol, light_ids=None, music_id=None, pure_game_data=None,
                           section_ids=None, *, map_name='mp/ffa3', physgun_id=None, section_save=None,
                           movement_markers=False, directional_trigger=False, searchlight=False, portals=False, angular=False,
-                          console_npcs=False, space_volume=False, crowd_session=False, portal_gun=False, gel=False, phase_warden=False, arsenal=False, npc_loadout=False, npc_fire_mode=False, npc_ammo=False, npc_teams=False, npc_armor=False, fragment_modules=()):
+                          console_npcs=False, space_volume=False, crowd_session=False, portal_gun=False, gel=False, phase_warden=False, arsenal=False, npc_loadout=False, npc_fire_mode=False, npc_ammo=False, npc_teams=False, npc_armor=False, npc_orders=False, fragment_modules=()):
     assert Path(executable).is_file(), f'Missing native wire probe: {executable}'
     clients = []
     lights = {}
@@ -1572,6 +1572,9 @@ def check_network_clients(port, executable, run, protocol, light_ids=None, music
             from mp_fragment_clearance import check_fragment_clearance
             result = check_fragment_clearance(clients, section_save, run, fragment_modules)
             (run / 'fragment-clearance.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
+        if npc_orders:
+            from mp_npc_order_smoke import check_npc_orders
+            order_result, after_disconnect = check_npc_orders(clients, section_save, join_late)
         if npc_armor:
             from mp_npc_armor_smoke import check_npc_armor
             result = check_npc_armor(clients, section_save, join_late)
@@ -1681,7 +1684,15 @@ def check_network_clients(port, executable, run, protocol, light_ids=None, music
                                  all(name.encode('ascii') in packet for name, *_ in connected))
             assert all(name.encode('ascii') in both for name, *_ in connected), both
             assert b'JARWireRejected' not in both, both
-            for _, sock, probe, _ in connected:
+            remaining = connected
+            if npc_orders:
+                guest = clients[1]
+                send(guest, 'disconnect')
+                server_status(b'jar-order-leader-left', lambda packet: guest[0].encode() not in packet)
+                order_result['disconnected_leader'] = after_disconnect()
+                (run / 'npc-orders.json').write_text(json.dumps(order_result, indent=2) + '\n', encoding='utf-8')
+                remaining = [client for client in connected if client is not guest]
+            for _, sock, probe, _ in remaining:
                 sock.send(probe.packet('disconnect'))
             server_status(b'jar-wire-closed', lambda packet:
                           all(name.encode('ascii') not in packet for name, *_ in connected))

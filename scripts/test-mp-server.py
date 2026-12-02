@@ -58,6 +58,7 @@ parser.add_argument('--forces', action='store_true', help='Qualify native actor/
 parser.add_argument('--network-fragment-clearance', action='store_true', help='Check tilted fragment saves, clipboard wall placement and protected player clearance')
 parser.add_argument('--network-arsenal', action='store_true', help='Exercise sandbox and portable turret guns with two clients and a late joiner')
 parser.add_argument('--network-npc-loadout', action='store_true', help='Equip a native shooter through Context and verify combat, permissions, late joins, copies and world restore')
+parser.add_argument('--network-npc-orders', action='store_true', help='Verify NPC Wait and Follow orders, actual gunfire, movement and leader disconnects')
 parser.add_argument('--network-npc-armor', action='store_true', help='Verify NPC armor edits, damage, permissions and persistence over the wire')
 parser.add_argument('--network-npc-teams', action='store_true', help='Verify NPC faction and target changes in live combat and restored worlds')
 parser.add_argument('--network-npc-ammo', action='store_true', help='Verify finite and unlimited NPC ammunition in real combat and saved worlds')
@@ -67,7 +68,7 @@ section_scenarios = (args.network_section, args.network_hazard_sections, args.ne
                      args.network_sentinel_section, args.network_hoth_section, args.network_rift_section,
                      args.network_shaft_section, args.network_korriban_section, args.network_yavin_section)
 interactive_scenarios = (args.network_directional, args.network_searchlight, args.network_portals, args.network_portal_gun, args.network_gel,
-                         args.network_console_npcs, args.network_space, args.network_crowd, args.network_phase_warden, args.network_arsenal, args.network_npc_loadout, args.network_npc_fire_mode, args.network_npc_ammo, args.network_npc_teams, args.network_npc_armor, args.network_fragment_clearance)
+                         args.network_console_npcs, args.network_space, args.network_crowd, args.network_phase_warden, args.network_arsenal, args.network_npc_loadout, args.network_npc_fire_mode, args.network_npc_ammo, args.network_npc_teams, args.network_npc_armor, args.network_npc_orders, args.network_fragment_clearance)
 section_interaction = (args.network_sentinel_section or args.network_shaft_section or args.network_rift_section or
                        args.network_korriban_section or args.network_yavin_section or any(interactive_scenarios))
 fixture_count = sum(section_scenarios) + sum(interactive_scenarios) + args.network_angular
@@ -95,7 +96,7 @@ if args.default_paths and not args.wire_probe:
 run = root / 'build' / ('mp-smoke-' + time.strftime('%Y%m%d-%H%M%S-') + secrets.token_hex(3))
 mod = run / 'JediAcademyRemixedMP'
 mod.mkdir(parents=True)
-if args.network_portal_gun or args.network_gel or args.network_phase_warden or args.network_arsenal or args.network_npc_loadout or args.network_npc_fire_mode or args.network_npc_ammo or args.network_npc_teams or args.network_npc_armor or args.network_fragment_clearance:
+if args.network_portal_gun or args.network_gel or args.network_phase_warden or args.network_arsenal or args.network_npc_loadout or args.network_npc_fire_mode or args.network_npc_ammo or args.network_npc_teams or args.network_npc_armor or args.network_npc_orders or args.network_fragment_clearance:
     (mod / '.jar-test-runtime').touch()
 map_name = args.map or 'mp/ffa3'
 if section_fixture:
@@ -141,7 +142,7 @@ else:
 if build == (root/'build/jar/Release').resolve():
     for pack in ('jar-legacy-npcs.pk3','jar-mp-legacy-droids.pk3','jar-yt1300.pk3'):
         shutil.copy2(root/'build'/pack,mod/pack)
-if args.network_phase_warden and not args.network_pure:
+if (args.network_phase_warden or args.network_npc_orders) and not args.network_pure:
     pack = build / 'jar-mp-player-models.pk3'
     if pack.is_file():
         shutil.copy2(pack, mod / pack.name)
@@ -169,7 +170,7 @@ if args.network_clients:
     # The real first-connect profile menu normally leaves players spectating.
     # The wire-only probe has no UI to dismiss it, so use native auto-join.
     settings['g_teamAutoJoin'] = '1'
-if args.network_portal_gun or args.network_gel or args.network_phase_warden or args.network_arsenal or args.network_npc_loadout or args.network_npc_fire_mode or args.network_npc_ammo or args.network_npc_teams or args.network_npc_armor or args.network_fragment_clearance:
+if args.network_portal_gun or args.network_gel or args.network_phase_warden or args.network_arsenal or args.network_npc_loadout or args.network_npc_fire_mode or args.network_npc_ammo or args.network_npc_teams or args.network_npc_armor or args.network_npc_orders or args.network_fragment_clearance:
     # Only the wire clients supply usercmds. Keep idle players stationary between controlled movement steps.
     settings['g_forceClientUpdateRate'] = '0'
 if args.network_gel or args.network_arsenal:
@@ -324,7 +325,7 @@ with (run / 'stdout.log').open('wb') as log:
                                   searchlight=args.network_searchlight, portals=args.network_portals, portal_gun=args.network_portal_gun, gel=args.network_gel,
                                   angular=args.network_angular, console_npcs=args.network_console_npcs,
                                   space_volume=args.network_space, crowd_session=args.network_crowd, phase_warden=args.network_phase_warden, arsenal=args.network_arsenal,
-                                  npc_loadout=args.network_npc_loadout, npc_fire_mode=args.network_npc_fire_mode, npc_ammo=args.network_npc_ammo, npc_teams=args.network_npc_teams, npc_armor=args.network_npc_armor,
+                                  npc_loadout=args.network_npc_loadout, npc_fire_mode=args.network_npc_fire_mode, npc_ammo=args.network_npc_ammo, npc_teams=args.network_npc_teams, npc_armor=args.network_npc_armor, npc_orders=args.network_npc_orders,
                                   fragment_modules=fragment_modules)
             if args.network_sentinel_section:
                 from mp_world_smoke import check_sentinel_journal
