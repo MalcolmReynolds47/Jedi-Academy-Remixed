@@ -117,8 +117,8 @@ SECTION_SPEAKERS = {
 }
 
 
-def section_map_data():
-    """Native RBSP with one flat solid floor and a single visible cluster."""
+def section_map_data(*, wall=False):
+    """Native RBSP with a flat solid floor, one visible cluster and an optional test wall."""
     extent = 8192
     entities = ['{ "classname" "worldspawn" }',
                 '{ "classname" "info_player_intermission" "origin" "0 0 64" }']
@@ -130,15 +130,20 @@ def section_map_data():
     lumps[1] = struct.pack('<64s2i', b'textures/common/caulk', 0, 1)
     planes = [(-1, 0, 0, extent), (1, 0, 0, extent), (0, -1, 0, extent),
               (0, 1, 0, extent), (0, 0, -1, 128), (0, 0, 1, 0)]
+    if wall:
+        # Upright world brush beside the standing player's test lane.
+        planes.extend([(-1, 0, 0, -1024), (1, 0, 0, 1072), (0, -1, 0, 160),
+                       (0, 1, 0, 160), (0, 0, -1, 0), (0, 0, 1, 220)])
+    brushes = len(planes) // 6
     lumps[2] = b''.join(struct.pack('<4f', *plane) + struct.pack('<4f', *(-v for v in plane))
                         for plane in planes)
     bounds = (-extent, -extent, -128, extent, extent, 4096)
     lumps[3] = struct.pack('<9i', 10, -1, -2, *bounds)
-    leaf = struct.pack('<12i', 0, 0, *bounds, 0, 0, 0, 1)
+    leaf = struct.pack('<12i', 0, 0, *bounds, 0, 0, 0, brushes)
     lumps[4] = leaf * 2
-    lumps[6] = struct.pack('<i', 0)
-    lumps[7] = struct.pack('<6f4i', *bounds, 0, 0, 0, 1)
-    lumps[8] = struct.pack('<3i', 0, len(planes), 0)
+    lumps[6] = b''.join(struct.pack('<i', i) for i in range(brushes))
+    lumps[7] = struct.pack('<6f4i', *bounds, 0, 0, 0, brushes)
+    lumps[8] = b''.join(struct.pack('<3i', 6*i, 6, 0) for i in range(brushes))
     lumps[9] = b''.join(struct.pack('<3i', index * 2, 0, -1) for index in range(len(planes)))
     offset = 8 + 8 * len(lumps)
     header = bytearray(struct.pack('<4sI', b'RBSP', 1))
@@ -148,15 +153,15 @@ def section_map_data():
     return bytes(header) + b''.join(lumps)
 
 
-def write_section_map(mod_directory):
+def write_section_map(mod_directory, *, wall=False):
     path = mod_directory / 'maps' / f'{SECTION_MAP}.bsp'
     path.parent.mkdir()
-    path.write_bytes(section_map_data())
+    path.write_bytes(section_map_data(wall=wall))
 
 
-def write_section_map_pack(path):
+def write_section_map_pack(path, *, wall=False):
     with zipfile.ZipFile(path, 'w') as archive:
-        archive.writestr(f'maps/{SECTION_MAP}.bsp', section_map_data())
+        archive.writestr(f'maps/{SECTION_MAP}.bsp', section_map_data(wall=wall))
 
 
 class WireTimeout(AssertionError):
@@ -1477,7 +1482,7 @@ def position(client, point):
 def check_network_clients(port, executable, run, protocol, light_ids=None, music_id=None, pure_game_data=None,
                           section_ids=None, *, map_name='mp/ffa3', physgun_id=None, section_save=None,
                           movement_markers=False, directional_trigger=False, searchlight=False, portals=False, angular=False,
-                          console_npcs=False, space_volume=False, crowd_session=False, portal_gun=False, gel=False, phase_warden=False, arsenal=False, npc_loadout=False, npc_fire_mode=False):
+                          console_npcs=False, space_volume=False, crowd_session=False, portal_gun=False, gel=False, phase_warden=False, arsenal=False, npc_loadout=False, npc_fire_mode=False, fragment_modules=()):
     assert Path(executable).is_file(), f'Missing native wire probe: {executable}'
     clients = []
     lights = {}
@@ -1551,6 +1556,10 @@ def check_network_clients(port, executable, run, protocol, light_ids=None, music
             extra_clients.append(client)
             return client
 
+        if fragment_modules:
+            from mp_fragment_clearance import check_fragment_clearance
+            result = check_fragment_clearance(clients, section_save, run, fragment_modules)
+            (run / 'fragment-clearance.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
         if npc_fire_mode:
             from mp_npc_fire_mode_smoke import check_npc_fire_mode
             result = check_npc_fire_mode(clients, section_save, join_late)

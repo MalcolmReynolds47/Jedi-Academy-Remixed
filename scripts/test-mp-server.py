@@ -55,6 +55,7 @@ parser.add_argument('--capacity', action='store_true', help='Verify prop exhaust
 parser.add_argument('--world', action='store_true', help='Exercise native world save/load and map-start restore before connecting bots')
 parser.add_argument('--vehicles', action='store_true', help='Also qualify frozen native vehicle families in the isolated world test')
 parser.add_argument('--forces', action='store_true', help='Qualify native actor/vehicle rope and thruster movement in the isolated world')
+parser.add_argument('--network-fragment-clearance', action='store_true', help='Check tilted fragment saves, clipboard wall placement and protected player clearance')
 parser.add_argument('--network-arsenal', action='store_true', help='Exercise sandbox and portable turret guns with two clients and a late joiner')
 parser.add_argument('--network-npc-loadout', action='store_true', help='Equip a native shooter through Context and verify combat, permissions, late joins, copies and world restore')
 parser.add_argument('--network-npc-fire-mode', action='store_true', help='Check NPC fire modes, actual volleys, permissions, save/restore and late join')
@@ -63,7 +64,7 @@ section_scenarios = (args.network_section, args.network_hazard_sections, args.ne
                      args.network_sentinel_section, args.network_hoth_section, args.network_rift_section,
                      args.network_shaft_section, args.network_korriban_section, args.network_yavin_section)
 interactive_scenarios = (args.network_directional, args.network_searchlight, args.network_portals, args.network_portal_gun, args.network_gel,
-                         args.network_console_npcs, args.network_space, args.network_crowd, args.network_phase_warden, args.network_arsenal, args.network_npc_loadout, args.network_npc_fire_mode)
+                         args.network_console_npcs, args.network_space, args.network_crowd, args.network_phase_warden, args.network_arsenal, args.network_npc_loadout, args.network_npc_fire_mode, args.network_fragment_clearance)
 section_interaction = (args.network_sentinel_section or args.network_shaft_section or args.network_rift_section or
                        args.network_korriban_section or args.network_yavin_section or any(interactive_scenarios))
 fixture_count = sum(section_scenarios) + sum(interactive_scenarios) + args.network_angular
@@ -91,13 +92,13 @@ if args.default_paths and not args.wire_probe:
 run = root / 'build' / ('mp-smoke-' + time.strftime('%Y%m%d-%H%M%S-') + secrets.token_hex(3))
 mod = run / 'JediAcademyRemixedMP'
 mod.mkdir(parents=True)
-if args.network_portal_gun or args.network_gel or args.network_phase_warden or args.network_arsenal or args.network_npc_loadout or args.network_npc_fire_mode:
+if args.network_portal_gun or args.network_gel or args.network_phase_warden or args.network_arsenal or args.network_npc_loadout or args.network_npc_fire_mode or args.network_fragment_clearance:
     (mod / '.jar-test-runtime').touch()
 map_name = args.map or 'mp/ffa3'
 if section_fixture:
     from mp_network_smoke import SECTION_MAP, write_section_map, write_section_map_pack
     if not args.network_pure:
-        write_section_map(mod)
+        write_section_map(mod, wall=args.network_fragment_clearance)
     map_name = SECTION_MAP
 if (args.world or args.vehicles or args.forces or args.rigid or args.attachments) and not section_fixture:
     from mp_network_smoke import write_section_map
@@ -121,7 +122,7 @@ if args.network_pure:
         mod_packs.append(build / 'jar-gmod-maps.pk3')
     if section_fixture:
         fixture_pack = layout / 'jar-wire-section.pk3'
-        write_section_map_pack(fixture_pack)
+        write_section_map_pack(fixture_pack, wall=args.network_fragment_clearance)
         mod_packs.append(fixture_pack)
     for copied_root in (server_copy, client_game_data):
         for folder, packs in (('base', stock_packs), (build.name, mod_packs)):
@@ -165,7 +166,7 @@ if args.network_clients:
     # The real first-connect profile menu normally leaves players spectating.
     # The wire-only probe has no UI to dismiss it, so use native auto-join.
     settings['g_teamAutoJoin'] = '1'
-if args.network_portal_gun or args.network_gel or args.network_phase_warden or args.network_arsenal or args.network_npc_loadout or args.network_npc_fire_mode:
+if args.network_portal_gun or args.network_gel or args.network_phase_warden or args.network_arsenal or args.network_npc_loadout or args.network_npc_fire_mode or args.network_fragment_clearance:
     # Only the wire clients supply usercmds. Keep idle players stationary between controlled movement steps.
     settings['g_forceClientUpdateRate'] = '0'
 if args.network_gel or args.network_arsenal:
@@ -309,6 +310,10 @@ with (run / 'stdout.log').open('wb') as log:
             if args.map == 'gm_construct':
                 catalog = (root/'codemp/game/jar_mp_catalog.h').read_text()
                 physgun = int(re.search(r'\{(\d+),4,2,"weapon_physgun",', catalog)[1])
+            fragment_modules = ()
+            if args.network_fragment_clearance:
+                game_dir = server_game_data / mod.name if args.network_pure else mod
+                fragment_modules = (build / 'jar_server.x86_64.exe', game_dir / 'jampgamex86_64.dll')
             network_client_count = check_network_clients(port, wire_probe.resolve(), run, protocol, lights, music, client_game_data, section,
                                   map_name=map_name, physgun_id=physgun,
                                   section_save=(rcon, mod / 'jar/worlds') if section_interaction else None,
@@ -316,7 +321,8 @@ with (run / 'stdout.log').open('wb') as log:
                                   searchlight=args.network_searchlight, portals=args.network_portals, portal_gun=args.network_portal_gun, gel=args.network_gel,
                                   angular=args.network_angular, console_npcs=args.network_console_npcs,
                                   space_volume=args.network_space, crowd_session=args.network_crowd, phase_warden=args.network_phase_warden, arsenal=args.network_arsenal,
-                                  npc_loadout=args.network_npc_loadout, npc_fire_mode=args.network_npc_fire_mode)
+                                  npc_loadout=args.network_npc_loadout, npc_fire_mode=args.network_npc_fire_mode,
+                                  fragment_modules=fragment_modules)
             if args.network_sentinel_section:
                 from mp_world_smoke import check_sentinel_journal
                 check_sentinel_journal(run, mod, rcon)
