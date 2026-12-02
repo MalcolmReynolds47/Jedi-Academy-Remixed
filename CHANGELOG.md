@@ -1,3 +1,7 @@
+# JA:R 1.363.0
+
+- Rapid mouse-wheel input now moves a held multiplayer Physgun prop one step per tick. Wheel input and Sandbox edits no longer delay each other.
+
 # JA:R 1.362.0
 
 - In multiplayer, a crate or wall in front of an inactive portal or powered-off camera screen now hides its black surface. The opening stays black when you can see it directly.

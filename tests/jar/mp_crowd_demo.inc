@@ -27,7 +27,7 @@ static void DemoGameState(msg_t *msg) {
         throw std::runtime_error("Unsupported demo terrain data");
 }
 
-enum class DemoView { Crowd, Rider, Vehicle, Timing, Throw, PlayerGrip, Alert };
+enum class DemoView { Crowd, Rider, Vehicle, Timing, Throw, PlayerGrip, PropGrip, Alert };
 
 static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
     clSnapshot_t frame{};
@@ -66,6 +66,26 @@ static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
     }
     if (view == DemoView::Timing) {
         printf("%d %d\n", frame.serverTime, (frame.snapFlags & SNAPFLAG_RATE_DELAYED) != 0);
+        return;
+    }
+    if (view == DemoView::PropGrip) {
+        const auto &p = frame.ps;
+        printf("%d %d %d %.9g,%.9g,%.9g %.9g,%.9g,%.9g", frame.serverTime, p.clientNum,
+               p.stats[STAT_JAR_PHYSGUN_HOLD] - 1, p.origin[0], p.origin[1], p.origin[2] + p.viewheight,
+               p.viewangles[PITCH], p.viewangles[YAW], p.viewangles[ROLL]);
+        for (int i = 0; i < frame.numEntities; ++i) {
+            const auto &e = cl.parseEntities[(frame.parseEntitiesNum + i) & (MAX_PARSE_ENTITIES - 1)];
+            if (e.eType != ET_GENERAL)
+                continue;
+            if (e.generic1 == 250)
+                printf(" p,%d,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g", e.number,
+                       e.pos.trBase[0], e.pos.trBase[1], e.pos.trBase[2],
+                       e.apos.trBase[PITCH], e.apos.trBase[YAW], e.apos.trBase[ROLL]);
+            if (e.generic1 == 252)
+                printf(" b,%d,%d,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g", e.otherEntityNum, e.otherEntityNum2,
+                       e.origin2[0], e.origin2[1], e.origin2[2], e.angles2[0], e.angles2[1], e.angles2[2]);
+        }
+        puts("");
         return;
     }
     if (view == DemoView::PlayerGrip) {

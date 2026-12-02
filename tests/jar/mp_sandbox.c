@@ -402,6 +402,16 @@ int main(void){
   PhysgunAim(&g_entities[0],&hit);assert(hit.entityNum==a&&fabsf(hit.endpos[0]-194)<.01f);
   players[0].freezeLatch=0;JAR_MP_Fire(&g_entities[0],qfalse);
   assert(players[0].held==a&&fabsf(players[0].distance-194)<.01f);
+  // A burst in one packet counts every wheel tick even during an edit cooldown.
+  const int nextEdit=players[0].nextRequest=level.time+100;
+  Q_strncpyz(argument,"out",sizeof(argument));
+  for(int i=0;i<2;++i)assert(JAR_MP_Command(&g_entities[0],"jar_distance"));
+  assert(fabsf(players[0].distance-242)<.01f&&players[0].nextRequest==nextEdit);
+  Q_strncpyz(argument,"in",sizeof(argument));
+  for(int i=0;i<2;++i)assert(JAR_MP_Command(&g_entities[0],"jar_distance"));
+  assert(fabsf(players[0].distance-194)<.01f&&players[0].nextRequest==nextEdit);
+  players[0].distance=2040;Command(0,"jar_distance","out");assert(players[0].distance==2048);
+  players[0].distance=48;Command(0,"jar_distance","in");assert(players[0].distance==48);
   vec3_t contact;
   JAR_GripPoint(&players[0].grip,g_entities[a].r.currentOrigin,g_entities[a].r.currentAngles,contact);
   assert(Distance(contact,hit.endpos)<.01f);
@@ -411,8 +421,7 @@ int main(void){
  clients[0].pers.cmd.buttons=BUTTON_ALT_ATTACK;level.previousTime=level.time;level.time+=25;JAR_MP_Frame();assert(players[0].freezeLatch);JAR_MP_Fire(&g_entities[0],qtrue);assert(objects[a].frozen);
  clients[0].pers.cmd.buttons=0;level.previousTime=level.time;level.time+=25;JAR_MP_Frame();assert(players[0].held==ENTITYNUM_NONE&&!players[0].freezeLatch);
  aimed=a;JAR_MP_Fire(&g_entities[0],qtrue);assert(!objects[a].frozen&&players[0].held==ENTITYNUM_NONE);players[0].freezeLatch=0;
- players[0].distance=144;Command(0,"jar_distance","out");assert(players[0].distance==168);Command(0,"jar_distance","in");assert(players[0].distance==144);
- players[0].distance=2040;Command(0,"jar_distance","out");assert(players[0].distance==2048);players[0].distance=48;Command(0,"jar_distance","in");assert(players[0].distance==48);
+ players[0].distance=144;Command(0,"jar_distance","out");assert(players[0].distance==144);
  // A rope references endpoint generations through delete callbacks, not reused slots.
  players[0].tool=4;aimed=a;Tool(&g_entities[0],qfalse);aimed=ENTITYNUM_WORLD;Tool(&g_entities[0],qfalse);int rope=Last(0);assert(rope!=a&&g_entities[rope].s.generic1==251);
  G_FreeEntity(&g_entities[a]);assert(!g_entities[rope].inuse);assert(players[0].first==ENTITYNUM_NONE);

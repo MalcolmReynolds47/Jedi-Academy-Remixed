@@ -529,6 +529,7 @@ def main():
     from mp_listen_platforms import compare_rides, compare_vehicle_lift, exercise_rides, exercise_vehicle_lift
     from mp_listen_targets import compare_targets, exercise_targets
     from mp_listen_throws import compare_throws, exercise_throws
+    from mp_listen_prop_grip import compare_grip, exercise_grip
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--game-data', type=Path, required=True)
@@ -562,6 +563,9 @@ def main():
                            const=(partial(exercise_follow, player=Player, free_port=free_port),
                                   partial(compare_follow, read_demo=read_demo)),
                            help='Check friendly NPCs following the host and guest around a wall of props')
+    scenarios.add_argument('--prop-grip', dest='scenario', action='store_const',
+                           const=(partial(exercise_grip, player=Player, free_port=free_port), compare_grip),
+                           help='Measure the hit point, pickup facing and wheel distance on both listen clients')
     scenarios.add_argument('--physgun-throws', dest='scenario', action='store_const',
                            const=(partial(exercise_throws, player=Player, free_port=free_port), compare_throws),
                            help='Check NPC throws, post-landing combat, player holds and opt-out on a listen server')
@@ -601,6 +605,8 @@ def main():
         for path in package.iterdir():
             if path.suffix.lower() in ('.pk3', '.dll', '.exe'):
                 link_asset(path, mod / path.name)
+        if verify is compare_grip:
+            link_asset(package / 'jar-mp-controls.cfg', mod / 'jar-mp-controls.cfg')
         if args.crowd_timedemo:
             from mp_crowd_timedemo import replay
             result = replay(mod, data / 'profiles', run, args.crowd_timedemo.resolve(), Player, free_port, link_asset)

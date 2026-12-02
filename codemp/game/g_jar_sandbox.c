@@ -1082,6 +1082,17 @@ qboolean JAR_MP_Command(gentity_t*p,const char*command){
  if(!JAR_MP_IsCommand(command))return qfalse;
  if(!p||p->s.number<0||p->s.number>=MAX_CLIENTS)return qtrue;
  jarPlayer_t*cl=&players[p->s.number];
+ // Each wheel tick moves the current grip. It does not consume an editing request.
+ if(!strcmp(command,"jar_distance")){
+  if(!sandbox.integer||cl->held==ENTITYNUM_NONE||!Alive(p)||
+     p->client->ps.weapon!=WP_PHYSGUN||JAR_MP_ActorControlled(p))return qtrue;
+  char direction[16];
+  trap->Argv(1,direction,sizeof(direction));
+  const float maximum=SectionRoot(cl->held)?SECTION_AIM_RANGE:JAR_PHYSGUN_MAX_DISTANCE;
+  if(!strcmp(direction,"out"))cl->distance=JAR_PhysgunWheelDistance(cl->distance,maximum,1);
+  else if(!strcmp(direction,"in"))cl->distance=JAR_PhysgunWheelDistance(cl->distance,maximum,-1);
+  return qtrue;
+ }
  if(!strcmp(command,"jar_setting")){char value[32];trap->Argv(1,value,sizeof(value));if(!strcmp(value,"show")){SettingsEcho(p);return qtrue;}}
  if(!strcmp(command,"jar_select")){char mode[16];trap->Argv(1,mode,sizeof(mode));if(!strcmp(mode,"close")){cl->contextOpen=0;cl->selected=ENTITYNUM_NONE;return qtrue;}}
  // A player can always revoke control of their own body, even while frozen.
@@ -1134,11 +1145,6 @@ qboolean JAR_MP_Command(gentity_t*p,const char*command){
  }}
  else if(!Q_stricmp(command,"jar_undo"))Undo(p,qfalse);
  else if(!Q_stricmp(command,"jar_cleanup"))Undo(p,qtrue);
- else if(!Q_stricmp(command,"jar_distance")){
-  const float maximum=SectionRoot(cl->held)?SECTION_AIM_RANGE:JAR_PHYSGUN_MAX_DISTANCE;
-  if(!strcmp(arg,"in"))cl->distance=JAR_PhysgunWheelDistance(cl->distance,maximum,-1);
-  if(!strcmp(arg,"out"))cl->distance=JAR_PhysgunWheelDistance(cl->distance,maximum,1);
- }
  else if(!Q_stricmp(command,"jar_select"))ContextSelect(p,arg);
  else if(!Q_stricmp(command,"jar_property")){
   if(!ContextRequest(p))return qtrue;
