@@ -1,5 +1,8 @@
 // Server-confirmed selection details and typed property input. GPL-2.0-only.
 #include "../game/jar_mp_npc_loadout.h"
+#include "../game/teams.h"
+enum { CONTEXT_NPC_TEAMS_PAGE = 3 };
+static int contextNPCTeam = -1, contextNPCTarget = -1;
 static int contextWeapon;
 enum { CONTEXT_NPC_AMMO = 106 };
 static int contextManualSupply = -1;
@@ -19,7 +22,11 @@ static void MenuClose(void);
 static void MenuStatus(const char*message);
 static void ContextProperty(const char*action);
 #include "cg_jar_transform.inc"
-static void ContextClear(void){contextIdentity=contextCatalog=0;contextWeapon=WP_NONE;contextManualSupply=contextFireMode=-1;contextKind=contextCaps=contextEditing=contextTransformPage=contextPage=contextControllerKind=0;}
+static void ContextClearNPCTeams(void) {
+ contextNPCTeam = contextNPCTarget = -1;
+ if (contextPage == CONTEXT_NPC_TEAMS_PAGE) contextPage = 0;
+}
+static void ContextClear(void){ContextClearNPCTeams();contextIdentity=contextCatalog=0;contextWeapon=WP_NONE;contextManualSupply=contextFireMode=-1;contextKind=contextCaps=contextEditing=contextTransformPage=contextPage=contextControllerKind=0;}
 static int ContextField(void){return contextCaps&JAR_CONTEXT_MASS?JAR_PROPERTY_MASS:contextCaps&JAR_CONTEXT_HEALTH?JAR_PROPERTY_HEALTH:contextCaps&JAR_CONTEXT_QUANTITY?JAR_PROPERTY_QUANTITY:0;}
 void CG_JAR_Selection(void){
  int entity,frame,frames,kind,caps,frozen,gravity,health,quantity;unsigned identity,catalog;float mass;
@@ -38,7 +45,10 @@ void CG_JAR_Selection(void){
  if(kind==JAR_CONTEXT_PLAYER&&SelectionNumber(CG_Argv(21),0,SHRT_MAX,&armor))caps|=JAR_CONTEXT_ARMOR;
  int loadout;
  if(kind==JAR_CONTEXT_NPC&&SelectionNumber(CG_Argv(22),1,1,&loadout))caps|=JAR_CONTEXT_LOADOUT;
+ int teamsAllowed;
+ if(kind==JAR_CONTEXT_NPC&&SelectionNumber(CG_Argv(23),1,1,&teamsAllowed))caps|=JAR_CONTEXT_NPC_TEAMS;
  if((entity>=0&&(!identity||!kind))||(entity<0&&(identity||kind||caps)))return;
+ if(!(caps&JAR_CONTEXT_NPC_TEAMS)||selectedEntity!=entity||contextIdentity!=identity)ContextClearNPCTeams();
  if(selectedEntity!=entity||contextIdentity!=identity){poseEditing=qfalse;contextWeapon=WP_NONE;contextManualSupply=contextFireMode=-1;contextEditing=contextTransformPage=contextPage=contextControllerKind=0;}
  selectedEntity=entity;poseFrame=frame;poseFrames=frames;contextIdentity=identity;contextCatalog=catalog;
  contextKind=kind;contextCaps=caps;contextFrozen=frozen;contextGravity=gravity;contextMass=mass;contextHealth=health;contextArmor=armor;contextQuantity=quantity;
@@ -55,6 +65,15 @@ void CG_JAR_Selection(void){
  if(!(caps&(JAR_CONTEXT_CONTROLLER|JAR_CONTEXT_MOVEMENT))&&contextEditing>=200)contextEditing=0;
  if(contextEditing&&contextEditing<100&&contextEditing!=ContextField()&&
     !(contextEditing==JAR_PROPERTY_ARMOR&&(caps&JAR_CONTEXT_ARMOR)))contextEditing=0;
+}
+void CG_JAR_NPCTeams(void) {
+ unsigned identity;
+ int team, target;
+ if (!(contextCaps & JAR_CONTEXT_NPC_TEAMS) || !JAR_MP_ParseId(CG_Argv(1), &identity) || identity != contextIdentity ||
+     !SelectionNumber(CG_Argv(2), NPCTEAM_FREE, NPCTEAM_NUM_TEAMS - 1, &team) ||
+     !SelectionNumber(CG_Argv(3), NPCTEAM_FREE, NPCTEAM_NUM_TEAMS - 1, &target)) return;
+ contextNPCTeam = team;
+ contextNPCTarget = target;
 }
 void CG_JAR_NPCLoadout(void){
  unsigned identity;

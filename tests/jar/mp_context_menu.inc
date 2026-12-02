@@ -211,6 +211,58 @@ static void NPCLoadoutMenuCases(void){
  args[1]="102";args[2]="21";CG_JAR_NPCLoadout();assert(contextWeapon==WP_NONE);
  CG_JAR_Key(A_ESCAPE,qtrue);
 }
+static void SelectNPCForTeams(const char *identity,const char *kind,const char *allowed){
+ args[1]="64";args[2]=args[3]="0";args[4]=identity;args[5]=kind;args[6]="3001";args[7]="195";
+ args[8]=args[9]=args[10]=args[11]=args[12]="0";args[22]="1";args[23]=allowed;
+ CG_JAR_Selection();
+}
+static void EchoNPCTeams(const char *identity,const char *own,const char *target){
+ args[1]=identity;args[2]=own;args[3]=target;CG_JAR_NPCTeams();
+}
+static int teamLinkDrawn,teamChoicesDrawn,teamHighlights[2];
+static void NPCTeamFont(int x,int y,const char *text,const float *color,int font,int limit,float scale){
+ if(!strcmp(text,"NPC teams"))++teamLinkDrawn;
+ for(int row=0;row<2;++row)for(int team=0;team<NPCTEAM_NUM_TEAMS;++team){
+  jarContextRect_t r=ContextTeamChoice(row,team);
+  if(x!=(int)r.x||y!=(int)r.y)continue;
+  static const char*const labels[]={"Free","Enemy","Player","Neutral"};
+  assert(!strcmp(text,labels[team]));++teamChoicesDrawn;
+  if(color[1]-color[0]>.2f)teamHighlights[row]|=1<<team;
+ }
+ FontDraw(x,y,text,color,font,limit,scale);
+}
+static void CheckTeamPage(int own,int target){
+ teamLinkDrawn=teamChoicesDrawn=teamHighlights[0]=teamHighlights[1]=0;
+ imports.R_Font_DrawString=NPCTeamFont;CG_JAR_Draw();imports.R_Font_DrawString=FontDraw;
+ assert(teamLinkDrawn==(own>=0)&&teamChoicesDrawn==(own>=0?8:0));
+ assert(teamHighlights[0]==(own>=0?1<<own:0)&&teamHighlights[1]==(target>=0?1<<target:0));
+}
+static void NPCTeamMenuCases(void){
+ args[1]="81";CG_JAR_ContextDown();
+ SelectNPCForTeams("102","2","");EchoNPCTeams("102","1","2");
+ Click(540,105);assert(contextPage==0);CheckTeamPage(-1,-1);
+ SelectNPCForTeams("102","2","1");CheckTeamPage(-1,-1);
+ EchoNPCTeams("101","1","2");EchoNPCTeams("102","1","4");EchoNPCTeams("102","-1","2");
+ Click(540,105);assert(contextPage==0);CheckTeamPage(-1,-1);
+ EchoNPCTeams("102","1","2");Click(540,105);assert(contextPage==CONTEXT_NPC_TEAMS_PAGE);
+ CheckTeamPage(NPCTEAM_ENEMY,NPCTEAM_PLAYER);
+ for(int row=0;row<2;++row)for(int team=0;team<NPCTEAM_NUM_TEAMS;++team){
+  int confirmed=row?NPCTEAM_PLAYER:NPCTEAM_ENEMY;
+  int sent=requests;
+  jarContextRect_t r=ContextTeamChoice(row,team);
+  Click((int)r.x+8,(int)r.y+4);
+  if(team==confirmed){assert(requests==sent);continue;}
+  char expected[64];snprintf(expected,sizeof(expected),"jar_property %s_%d_%d 102",row?"npctarget":"npcteam",confirmed,team);
+  assert(requests==sent+1&&!strcmp(request,expected));
+  CheckTeamPage(NPCTEAM_ENEMY,NPCTEAM_PLAYER);
+ }
+ EchoNPCTeams("102","3","0");CheckTeamPage(NPCTEAM_NEUTRAL,NPCTEAM_FREE);
+ SelectNPCForTeams("102","2","0");assert(contextPage==0);EchoNPCTeams("102","1","2");CheckTeamPage(-1,-1);
+ SelectNPCForTeams("102","2","1");EchoNPCTeams("102","1","2");Click(540,105);
+ SelectNPCForTeams("109","2","1");EchoNPCTeams("102","3","1");assert(contextPage==0);CheckTeamPage(-1,-1);
+ SelectNPCForTeams("109","4","1");EchoNPCTeams("109","1","2");CheckTeamPage(-1,-1);
+ args[22]=args[23]="";CG_JAR_Key(A_ESCAPE,qtrue);
+}
 static void ContextMenuCases(void){
  args[1]="81";CG_JAR_ContextDown();args[1]="64";args[2]="1";args[3]="3";args[4]="99";args[5]="1";args[6]="0";args[7]="639";args[8]="0";args[9]="0";args[10]="80.25";args[11]="0";args[12]="0";
  CG_JAR_Selection();assert(ContextField()==JAR_PROPERTY_MASS&&contextMass==80.25f);

@@ -937,6 +937,33 @@ static void ContextLoadoutClick(void){
   }
  }
 }
+static const jarContextRect_t contextTeamsLink = {514, 96, 108, 20};
+static jarContextRect_t ContextTeamChoice(int row, int team) {
+ jarContextRect_t r = {402 + 55.f * team, 170 + 56.f * row, 53, 20};
+ return r;
+}
+static void ContextTeamsDraw(void) {
+ static const char *const names[NPCTEAM_NUM_TEAMS] = {"Free", "Enemy", "Player", "Neutral"};
+ for (int row = 0; row < 2; ++row) {
+  ContextText(402, 148 + 56.f * row, row ? "Target team" : "Own faction", .5f, qfalse);
+  for (int team = NPCTEAM_FREE; team < NPCTEAM_NUM_TEAMS; ++team) {
+   jarContextRect_t r = ContextTeamChoice(row, team);
+   ContextText(r.x, r.y, names[team], .48f, team == (row ? contextNPCTarget : contextNPCTeam));
+  }
+ }
+}
+static void ContextTeamsClick(void) {
+ for (int row = 0; row < 2; ++row) {
+  for (int team = NPCTEAM_FREE; team < NPCTEAM_NUM_TEAMS; ++team) {
+   jarContextRect_t r = ContextTeamChoice(row, team);
+   if (ContextBox(r.x, r.y, r.w, r.h)) {
+    int current = row ? contextNPCTarget : contextNPCTeam;
+    if (current != team) ContextProperty(va("%s_%d_%d", row ? "npctarget" : "npcteam", current, team));
+    return;
+   }
+  }
+ }
+}
 static void ContextClick(void){
  if(JAR_ContextHit(JC_CLOSE,0,cursorX,cursorY)){MenuClose();return;}
  if(ContextBox(8,418,200,20)){contextEditing=0;trap->SendClientCommand("jar_release");return;}
@@ -944,6 +971,9 @@ static void ContextClick(void){
  if(JAR_ContextHit(JC_WORLD,0,cursorX,cursorY)){contextEditing=0;ContextPick();return;}
  if(JAR_ContextHit(JC_SELF,0,cursorX,cursorY)){contextEditing=0;trap->SendClientCommand("jar_select self");return;}
  if(JAR_ContextHit(JC_REFRESH,0,cursorX,cursorY)){ContextTransformReload();ContextProperty("refresh");return;}
+ if(contextNPCTeam>=0&&ContextBox(contextTeamsLink.x,contextTeamsLink.y,contextTeamsLink.w,contextTeamsLink.h)){
+  poseEditing=qfalse;contextEditing=0;contextPage=CONTEXT_NPC_TEAMS_PAGE;return;
+ }
  for(int i=0;i<3;++i)if(JAR_ContextHit(JC_TAB,i,cursorX,cursorY)){
   if(i==1&&!(contextCaps&(JAR_CONTEXT_CONTROLLER|JAR_CONTEXT_GRAVITY|JAR_CONTEXT_MOVEMENT)))return;
   if(i==2&&!poseFrames&&!(contextCaps&JAR_CONTEXT_LOADOUT))return;
@@ -953,6 +983,7 @@ static void ContextClick(void){
  if(selectedEntity<0)return;
  const char*actions[]={"freeze","release","activate","remove","copy","paste","rope","thruster","weld","hinge","detach"};
  for(int i=0;i<11;++i)if(ContextActionAvailable(i)&&JAR_ContextHit(JC_ACTION,i,cursorX,cursorY)){contextEditing=0;ContextProperty(actions[i]);return;}
+ if(contextPage==CONTEXT_NPC_TEAMS_PAGE){ContextTeamsClick();return;}
  if(contextPage==1){
   contextEditing=0;
   if(contextCaps&JAR_CONTEXT_MOVEMENT){
@@ -998,9 +1029,11 @@ static void DrawContext(void){
  }
  Q_strncpyz(shortName,name,sizeof(shortName));ContextText(402,76,shortName,.43f,qfalse);
  ContextWidget(JC_INFO,0,selectedEntity<0?"Click an entity in the world":va("%s #%d",contextKinds[contextKind],selectedEntity));
+ if(contextNPCTeam>=0)ContextText(contextTeamsLink.x,contextTeamsLink.y,"NPC teams",.5f,contextPage==CONTEXT_NPC_TEAMS_PAGE);
  ContextWidget(JC_SELF,0,"Select myself");ContextWidget(JC_REFRESH,0,"Refresh");
  if(selectedEntity>=0){
-  if(contextPage==1){
+  if(contextPage==CONTEXT_NPC_TEAMS_PAGE)ContextTeamsDraw();
+  else if(contextPage==1){
    if(contextCaps&JAR_CONTEXT_MOVEMENT){
     ContextFieldDraw(148,"Gravity",contextEditing==CONTEXT_ACTOR_GRAVITY?contextInput:contextActorGravity<0?"Map":va("%d",contextActorGravity),CONTEXT_ACTOR_GRAVITY);
     ContextFieldDraw(176,"Ground friction",contextEditing==CONTEXT_ACTOR_FRICTION?contextInput:contextActorFriction<0?"Default":va("%d",contextActorFriction),CONTEXT_ACTOR_FRICTION);
