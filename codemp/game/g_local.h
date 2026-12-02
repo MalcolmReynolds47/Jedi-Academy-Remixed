@@ -884,6 +884,9 @@ typedef struct level_locals_s {
 	struct gentity_s	*gentities;
 	int			gentitySize;
 	int			num_entities;		// current number, <= MAX_GENTITIES
+	// Previously issued non-player slots that are available for reuse.
+	uint32_t	freedEntitySlots[(ENTITYNUM_MAX_NORMAL + 31) / 32];
+	int		freedEntityCount;
 
 	int			warmupTime;			// restart match at this time
 

@@ -1,3 +1,7 @@
+# JA:R 1.368.0
+
+- Multiplayer servers now track freed entity slots, reducing the time spent allocating new NPCs, props and transient effects in crowded maps.
+
 # JA:R 1.367.0
 
 - Multiplayer world saves and the Duplicator preserve Galak Mech’s damaged generator, remaining shield armor and recharge timer.

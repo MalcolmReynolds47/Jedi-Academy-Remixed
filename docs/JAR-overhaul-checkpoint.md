@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-As of December 2, 2026, **1.367.0 is staged for review**. The latest local
+As of December 2, 2026, **1.368.0 is staged for review**. The latest local
 installation is 1.350.0. All 75 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
@@ -24,6 +24,7 @@ In 1.364.0 the server preserves mouse rotation while a player holds USE with the
 In 1.365.0 the Mark II droid completes its deployment and fires on a visible player.
 In 1.366.0 both multiplayer renderers draw the Galak Mech shield at its antenna emitter.
 In 1.367.0 Galak retains shield armor, generator damage and recharge progress when restored or duplicated.
+In 1.368.0 multiplayer servers look up released entity slots directly when spawning NPCs, props and effects.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include hands-on portal placement, how the
@@ -31,6 +32,22 @@ bounce and speed gels feel under player control, and a hosted game with a second
 computer over the Internet. The requested Internet test includes late joining
 and comparing NPC combat and fall damage between players. Remaining spawnable
 map sections are [last in the backlog](#spawnable-map-sections-come-last).
+
+## Multiplayer entity allocation
+
+The server previously searched from the first non-player slot for every spawn.
+It now records freed slots at the end of native teardown and clears each slot
+from the index when native code reinitializes it. The index resets with the
+map. Both implementations choose the lowest eligible slot, prefer growing the
+pool to reusing a recently freed slot, and keep a reserve for critical entities.
+
+Filling all 16,222 optional slots with the native allocation benchmark took
+105.836 ms on the previous implementation and 0.128 ms on the indexed one
+(medians of seven runs). This measures slot selection and test initialization.
+NPC AI, assets, rendering and network time are outside that measurement.
+The native regression also compares mixed allocations with the old search
+across map resets, recently freed slots and different allocation limits.
+[Native test and benchmark](../tests/jar/mp_entity_pool.cpp)
 
 ## Multiplayer gel movement
 

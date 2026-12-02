@@ -642,10 +642,13 @@ void G_SetMovedir( vec3_t angles, vec3_t movedir ) {
 	VectorClear( angles );
 }
 
+static void G_RecordEntitySlot(int slot, qboolean available);
+
 void G_InitGentity( gentity_t *e ) {
 	e->inuse = qtrue;
 	e->classname = "noclass";
 	e->s.number = e - g_entities;
+	G_RecordEntitySlot(e->s.number, qfalse);
 	e->r.ownerNum = ENTITYNUM_NONE;
 	e->s.modelGhoul2 = 0; //assume not
 
@@ -895,6 +898,7 @@ void G_FreeEntity( gentity_t *ed ) {
 	ed->classname = "freed";
 	ed->freetime = level.time;
 	ed->inuse = qfalse;
+	G_RecordEntitySlot((int)(ed - g_entities), qtrue);
 }
 
 /*
