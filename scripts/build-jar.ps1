@@ -114,6 +114,8 @@ Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-mp-player-
     '--game-data', $GameDataPath, '--output', (Join-Path $jarMPPrivate 'jar-mp-player-models.pk3'),
     '--companion', (Join-Path $jarRoot 'build\jar-legacy-npcs.pk3'),
     '--companion', (Join-Path $jarRoot 'build\jar-mp-legacy-droids.pk3'))
+Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-play-maps.py'),
+    '--output', (Join-Path $jarMPPrivate 'jar-play-maps.pk3'))
 if (!$LocalMapPack) {
     $jarInstalledMapPack = Join-Path $GameDataPath 'JediAcademyRemixed\jar-gmod-maps.pk3'
     if (Test-Path -LiteralPath $jarInstalledMapPack -PathType Leaf) {

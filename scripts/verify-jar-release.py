@@ -35,6 +35,9 @@ def verify(path, version, build_id):
                 copyfileobj(compressed, source)
                 mp_digest = logical_hash(source,json.loads(archive.read(transport[RECIPE])))
             entries[prefix+MP] = None
+        if tuple(map(int, version.split('.'))) >= (1, 375, 0):
+            if prefix + 'JediAcademyRemixedMP/jar-play-maps.pk3' not in entries:
+                raise ValueError('Multiplayer map pack is missing')
         info = json.loads(archive.read(entries[prefix+'JediAcademyRemixed/build-info.json']).decode('utf-8-sig'))
         if (info['Version'], info['BuildId']) != (version, build_id):
             raise ValueError('Build identity mismatch')

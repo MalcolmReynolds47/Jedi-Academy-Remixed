@@ -66,7 +66,7 @@ $jarRequired = @('JediAcademyRemixed/jar-appearance.pk3', 'jar_sp.x86_64.exe', '
     'JediAcademyRemixed/vcruntime140.dll', 'JediAcademyRemixed/vcruntime140_1.dll')
 
 $jarAllowed += @('JediAcademyRemixedMP/jar-interface.pk3','JediAcademyRemixedMP/jar-effects.pk3')
-$jarAllowed += 'JediAcademyRemixedMP/jar-mp-player-models.pk3'
+$jarAllowed += @('JediAcademyRemixedMP/jar-mp-player-models.pk3','JediAcademyRemixedMP/jar-play-maps.pk3')
 $jarLocalMapFiles = @('JediAcademyRemixed/jar-gmod-maps.pk3','JediAcademyRemixedMP/jar-gmod-maps.pk3')
 $jarAllowed += $jarLocalMapFiles
 $jarRequired += @('JediAcademyRemixedMP/jar-effects.pk3','JediAcademyRemixedMP/jar-interface.pk3','JediAcademyRemixedMP/jar-sandbox-icons.pk3','jar_mp.x86_64.exe','JediAcademyRemixedMP/Box3D-LICENSE.txt','JediAcademyRemixedMP/Box3D-SOURCE.json','JediAcademyRemixedMP/jar_mp.x86_64.exe','JediAcademyRemixedMP/jar_server.x86_64.exe','JediAcademyRemixedMP/jampgamex86_64.dll','JediAcademyRemixedMP/cgamex86_64.dll','JediAcademyRemixedMP/uix86_64.dll','JediAcademyRemixedMP/rdjar-mp-vanilla_x86_64.dll')
