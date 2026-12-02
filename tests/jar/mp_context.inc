@@ -177,6 +177,50 @@ static void NPCTeamOwnerCases(void){
  puts("MP NPC owners: red, blue, spectator and free-for-all follow the same faction rules as combat.");
 }
 
+static void NPCArmorContextCases(void){
+ WorldFixture();
+ const int previousShared=sharedEditing.integer;
+ sharedEditing.integer=0;
+ gentity_t *host=&g_entities[0], *guest=&g_entities[1];
+ gentity_t *npc=SpawnAt(host,3001,(vec3_t){160,0,80},vec3_origin);
+ assert(npc); CopyReady(npc);
+ const int n=npc->s.number;
+ int *armor=&npc->client->ps.stats[STAT_ARMOR];
+ assert(*armor==0 && JAR_MP_NPCKeepsArmor(npc) && !JAR_MP_NPCKeepsArmor(host));
+ aimed=n; Command(0,"jar_select",""); Command(1,"jar_select","");
+ assert((ContextCaps(host,n)&JAR_CONTEXT_ARMOR) && players[1].selected!=n);
+ ContextRaw(0,"npcarmor_0_21","0"); Command(1,"jar_property","npcarmor_0_21");
+ Command(0,"jar_property","armor_21");
+ const char *invalid[]={"npcarmor_0_-1","npcarmor_0_1.5","npcarmor_0_inf","npcarmor_0_2147483648","npcarmor_3_7"};
+ for (unsigned i=0;i<ARRAY_LEN(invalid);++i) Command(0,"jar_property",invalid[i]);
+ assert(*armor==0 && !ContextUndoReady(host,n));
+ Command(0,"jar_property","npcarmor_0_2147483647");
+ Command(0,"jar_property","npcarmor_2147483647_2147483647");
+ assert(*armor==INT_MAX && ContextUndoReady(host,n));
+ Command(0,"jar_property","property_undo"); assert(*armor==0);
+ sharedEditing.integer=1; Command(1,"jar_select",""); assert(players[1].selected==n);
+ Command(0,"jar_property","npcarmor_0_91"); Command(1,"jar_property","npcarmor_91_3");
+ Command(1,"jar_property","npcarmor_3_91"); assert(*armor==91 && !ContextUndoReady(host,n));
+ Command(0,"jar_property","property_undo"); assert(*armor==91 && ContextUndoReady(guest,n));
+ *armor=80; JAR_MP_NPCArmorSpent(npc); *armor=91; // A pickup can refill an already-spent balance.
+ Command(1,"jar_property","property_undo"); assert(*armor==91 && !ContextUndoReady(guest,n));
+ Command(0,"jar_property","npcarmor_91_0"); Command(1,"jar_property","health_20");
+ assert(*armor==0 && ContextUndoReady(host,n));
+ Command(0,"jar_property","property_undo"); assert(*armor==91 && npc->health==20);
+ sharedEditing.integer=0; Command(1,"jar_property","npcarmor_91_4"); assert(*armor==91);
+ objects[n].copyPending=1;
+ assert(!(ContextCaps(host,n)&JAR_CONTEXT_ARMOR)); objects[n].copyPending=0;
+ npc->think=NPC_Begin; assert(!JAR_MP_NPCArmorEditable(npc)); npc->think=NULL;
+ npc->client->NPC_class=CLASS_GALAKMECH; assert(!JAR_MP_NPCKeepsArmor(npc));
+ Command(0,"jar_property","npcarmor_91_0"); assert(*armor==91);
+ npc->client->NPC_class=CLASS_VEHICLE; assert(!(ContextCaps(host,n)&JAR_CONTEXT_ARMOR));
+ npc->client->NPC_class=CLASS_STORMTROOPER; npc->s.eFlags|=EF_DEAD; assert(!JAR_MP_NPCArmorEditable(npc));
+ npc->s.eFlags&=~EF_DEAD; npc->s.eFlags|=EF_NODRAW; assert(!JAR_MP_NPCArmorEditable(npc));
+ npc->s.eFlags&=~EF_NODRAW; sandbox.integer=0; assert(!JAR_MP_NPCKeepsArmor(npc));
+ sandbox.integer=1; sharedEditing.integer=previousShared;
+ puts("MP NPC armor: protected balances, stale forms and Revert, permissions and native shield exclusions passed.");
+}
+
 static void NPCTeamContextCases(void){
  WorldFixture();
  const int oldShared=sharedEditing.integer;

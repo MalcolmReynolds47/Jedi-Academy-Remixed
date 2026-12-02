@@ -329,7 +329,7 @@ void CG_CheckLocalSounds( playerState_t *ps, playerState_t *ops ) {
 	// hit changes
 	if ( ps->persistant[PERS_HITS] > ops->persistant[PERS_HITS] ) {
 		armor  = ps->persistant[PERS_ATTACKEE_ARMOR] & 0xff;
-		health = ps->persistant[PERS_ATTACKEE_ARMOR] >> 8;
+		health = (ps->persistant[PERS_ATTACKEE_ARMOR] >> 8) & 0xff;
 
 		if (armor > health/2)
 		{	// We also hit shields along the way, so consider them "pierced".

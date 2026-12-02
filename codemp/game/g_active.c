@@ -818,7 +818,7 @@ void ClientTimerActions( gentity_t *ent, int msec ) {
 		}
 
 		// count down armor when over max
-		if ( client->ps.stats[STAT_ARMOR] > client->ps.stats[STAT_MAX_HEALTH] ) {
+		if ( client->ps.stats[STAT_ARMOR] > client->ps.stats[STAT_MAX_HEALTH] && !JAR_MP_NPCKeepsArmor(ent) ) {
 			client->ps.stats[STAT_ARMOR]--;
 		}
 	}
@@ -1279,6 +1279,8 @@ void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
 		return;
 	}
 
+	const qboolean vitalsChanged = ent->health != ent->client->idleHealth ||
+                               ent->client->ps.stats[STAT_ARMOR] != ent->client->idleArmor;
 	buttons = ucmd->buttons;
 
 	if (ent->r.svFlags & SVF_BOT)
@@ -1291,7 +1293,7 @@ void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
 	if ( !VectorCompare( vec3_origin, ent->client->ps.velocity )
 		|| actionPressed || ucmd->forwardmove || ucmd->rightmove || ucmd->upmove
 		|| !G_StandingAnim( ent->client->ps.legsAnim )
-		|| (ent->health+ent->client->ps.stats[STAT_ARMOR]) != ent->client->idleHealth
+		|| vitalsChanged
 		|| VectorLength(viewChange) > 10
 		|| ent->client->ps.legsTimer > 0
 		|| ent->client->ps.torsoTimer > 0
@@ -1310,7 +1312,7 @@ void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
 
 		if ( !VectorCompare( vec3_origin, ent->client->ps.velocity )
 			|| actionPressed || ucmd->forwardmove || ucmd->rightmove || ucmd->upmove
-			|| (ent->health+ent->client->ps.stats[STAT_ARMOR]) != ent->client->idleHealth
+			|| vitalsChanged
 			|| ent->client->ps.zoomMode
 			|| (ent->client->ps.weaponstate != WEAPON_READY && ent->client->ps.weapon != WP_SABER)
 			|| (ent->client->ps.weaponTime > 0 && ent->client->ps.weapon == WP_SABER)
@@ -1349,7 +1351,8 @@ void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
 			}
 		}
 		//
-		ent->client->idleHealth = (ent->health+ent->client->ps.stats[STAT_ARMOR]);
+		ent->client->idleHealth = ent->health;
+		ent->client->idleArmor = ent->client->ps.stats[STAT_ARMOR];
 		VectorCopy(ent->client->ps.viewangles, ent->client->idleViewAngles);
 		if ( ent->client->idleTime < level.time )
 		{

@@ -713,7 +713,7 @@ struct gclient_s {
 
 	int			idleTime;		//keep track of when to play an idle anim on the client.
 
-	int			idleHealth;		//stop idling if health decreases
+	int			idleHealth, idleArmor;	// stop idling when damage changes either balance
 	vec3_t		idleViewAngles;	//stop idling if viewangles change
 
 	int			forcePowerSoundDebounce; //if > level.time, don't do certain sound events again (drain sound, absorb sound, etc)
@@ -1403,6 +1403,9 @@ void G_WriteSessionData( void );
 qboolean JAR_MP_NPCLoadoutEligible(gentity_t *ent);
 qboolean JAR_MP_NPCEquipLoadout(gentity_t *ent, int weapon);
 void JAR_MP_NPCFireCommand(gentity_t *ent, usercmd_t *cmd);
+qboolean JAR_MP_NPCArmorEditable(gentity_t *ent);
+qboolean JAR_MP_NPCKeepsArmor(gentity_t *ent);
+void JAR_MP_NPCArmorSpent(gentity_t *ent);
 qboolean JAR_MP_NPCTeamsEditable(gentity_t *ent);
 qboolean JAR_MP_NPCSetTeams(gentity_t *ent, int team, int target);
 qboolean JAR_MP_NPCTargetTeamAssigned(const gentity_t *actor);

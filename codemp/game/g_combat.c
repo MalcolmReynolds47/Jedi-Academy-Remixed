@@ -2978,6 +2978,8 @@ int CheckArmor (gentity_t *ent, int damage, int dflags)
 		client->ps.stats[STAT_ARMOR] -= save;
 	}
 
+	if (client->ps.stats[STAT_ARMOR] < count && ent->NPC)
+		JAR_MP_NPCArmorSpent(ent);
 	return save;
 }
 
@@ -4934,7 +4936,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 		} else {
 			attacker->client->ps.persistant[PERS_HITS]++;
 		}
-		attacker->client->ps.persistant[PERS_ATTACKEE_ARMOR] = (targ->health<<8)|(client->ps.stats[STAT_ARMOR]);
+		attacker->client->ps.persistant[PERS_ATTACKEE_ARMOR] = (Q_min(targ->health, 255) << 8) | Q_max(0, Q_min(client->ps.stats[STAT_ARMOR], 255));
 	}
 
 	// always give half damage if hurting self... but not in siege.  Heavy weapons need a counter.

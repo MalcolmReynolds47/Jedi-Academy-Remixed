@@ -51,6 +51,9 @@ static qboolean ContextUndoReady(gentity_t*p,int n){
          u->revision==objects[n].npcTeamRevision[target] &&
          u->after==(target ? e->client->enemyTeam : e->client->playerTeam);
  }
+ if (u->field==JAR_PROPERTY_ARMOR && n>=MAX_CLIENTS)
+  return JAR_MP_NPCArmorEditable(e) && !objects[n].copyPending &&
+         u->revision==objects[n].npcArmorRevision && u->after==e->client->ps.stats[STAT_ARMOR];
  if (u->revision!=objects[n].propertyRevision) return qfalse;
  if (u->field==JAR_PROPERTY_NPC_FIRE_MODE)
   return JAR_MP_NPCLoadoutEligible(e) && e->client->ps.weapon==u->editedWeapon && objects[n].npcFireMode==u->after;
@@ -68,7 +71,7 @@ static int ContextCaps(gentity_t*p,int n){
  gentity_t*e=&g_entities[n];int kind=ContextKind(n),caps=JAR_CONTEXT_DETACH;
  if(objects[n].copyPending||(e->client&&(e->s.eFlags&EF_NODRAW)))return 0;
  if(MovementActorEligible(e))caps|=JAR_CONTEXT_MOVEMENT;
- if(kind==JAR_CONTEXT_PLAYER)caps|=JAR_CONTEXT_ARMOR;
+ if(kind==JAR_CONTEXT_PLAYER || (kind==JAR_CONTEXT_NPC && JAR_MP_NPCArmorEditable(e)))caps|=JAR_CONTEXT_ARMOR;
  if(kind==JAR_CONTEXT_NPC&&JAR_MP_NPCLoadoutEligible(e))caps|=JAR_CONTEXT_LOADOUT;
  if(kind==JAR_CONTEXT_NPC&&ContextNPCTeamsEditable(n))caps|=JAR_CONTEXT_NPC_TEAMS;
  if(n==p->s.number)return caps|JAR_CONTEXT_HEALTH|JAR_CONTEXT_RELEASE|(ContextUndoReady(p,n)?JAR_CONTEXT_UNDO:0);
@@ -356,6 +359,29 @@ static void ContextEditNPCSupply(gentity_t *p,int n,const char *arg,qboolean edi
  Tell(p,editAmount?"NPC ammo changed.":"NPC ammo supply changed.");
 }
 
+static void ContextEditNPCArmor(gentity_t *p, int n, const char *arg) {
+ gentity_t *npc=&g_entities[n];
+ if (!JAR_MP_NPCArmorEditable(npc) || objects[n].copyPending) {
+  Tell(p,"Select a living NPC with ordinary armor."); SelectionEcho(p); return;
+ }
+ const int before=npc->client->ps.stats[STAT_ARMOR];
+ char prefix[32];
+ Com_sprintf(prefix,sizeof(prefix),"npcarmor_%d_",before);
+ if (strncmp(arg,prefix,strlen(prefix))) {
+  Tell(p,"NPC armor changed. Check the current amount."); SelectionEcho(p); return;
+ }
+ int next;
+ if (!JAR_ParseInt(arg+strlen(prefix),&next) || next<0) {
+  Tell(p,"Enter a nonnegative whole armor amount."); SelectionEcho(p); return;
+ }
+ if (next==before) { SelectionEcho(p); return; }
+ npc->client->ps.stats[STAT_ARMOR]=next;
+ players[p->s.number].propertyUndo=(jarPropertyUndo_t){
+  .entity=n, .identity=ContextIdentity(n), .field=JAR_PROPERTY_ARMOR,
+  .revision=++objects[n].npcArmorRevision, .before=before, .after=next};
+ SelectionChanged(n); Tell(p,"NPC armor changed.");
+}
+
 static qboolean ContextSetTeamField(int n, qboolean target, int value, qboolean assigned) {
  gentity_t *e = &g_entities[n];
  if (!JAR_MP_NPCSetTeams(e, target ? e->client->playerTeam : value, target ? value : e->client->enemyTeam))
@@ -398,6 +424,7 @@ static qboolean ContextScalar(gentity_t*p,const char*arg){
  int n=players[p->s.number].selected,field=0,required=0;double value=0;const char*number=NULL;
  jarPropertyUndo_t*u=&players[p->s.number].propertyUndo;
  if(ContextController(p,arg))return qtrue;
+ if (!strncmp(arg,"npcarmor_",9)) { ContextEditNPCArmor(p,n,arg); return qtrue; }
  if (!strncmp(arg,"npcteam_",8) || !strncmp(arg,"npctarget_",10)) {
   ContextEditTeam(p,n,arg,!strncmp(arg,"npctarget_",10));
   return qtrue;
@@ -479,7 +506,11 @@ static qboolean ContextScalar(gentity_t*p,const char*arg){
   if(u->field==JAR_PROPERTY_TRANSFORM){if(!ContextTransformApply(n,u->oldOrigin,u->oldAngles)){Tell(p,"Previous placement is obstructed or no longer editable; You can retry Revert property.");SelectionEcho(p);return qtrue;}memset(u,0,sizeof(*u));SelectionChanged(n);Tell(p,"Previous properties restored.");return qtrue;}
   int caps=ContextCaps(p,n),cap=u->field==JAR_PROPERTY_MASS?JAR_CONTEXT_MASS:u->field==JAR_PROPERTY_GRAVITY?JAR_CONTEXT_GRAVITY:u->field==JAR_PROPERTY_HEALTH?JAR_CONTEXT_HEALTH:u->field==JAR_PROPERTY_QUANTITY?JAR_CONTEXT_QUANTITY:u->field==JAR_PROPERTY_ARMOR?JAR_CONTEXT_ARMOR:JAR_CONTEXT_MOVEMENT;
   if(!(caps&cap)){Tell(p,"Property is no longer editable.");SelectionEcho(p);return qtrue;}
-  ContextApply(n,u->field,u->before);memset(u,0,sizeof(*u));SelectionChanged(n);Tell(p,"Previous properties restored.");return qtrue;
+  if (u->field==JAR_PROPERTY_ARMOR && n>=MAX_CLIENTS) {
+   g_entities[n].client->ps.stats[STAT_ARMOR]=(int)u->before;
+   ++objects[n].npcArmorRevision;
+  } else ContextApply(n,u->field,u->before);
+  memset(u,0,sizeof(*u));SelectionChanged(n);Tell(p,"Previous properties restored.");return qtrue;
  }
  if(!strncmp(arg,"transform_",10)){
   vec3_t origin,angles;if(!(ContextCaps(p,n)&JAR_CONTEXT_TRANSFORM)||!ContextTransformParse(arg+10,origin,angles)){Tell(p,"Placement requires finite angles and coordinates inside the map. Release the Physgun first and freeze actors.");SelectionEcho(p);return qtrue;}
@@ -491,7 +522,7 @@ static qboolean ContextScalar(gentity_t*p,const char*arg){
  }
  if(!strncmp(arg,"mass_",5)){field=JAR_PROPERTY_MASS;required=JAR_CONTEXT_MASS;number=arg+5;}
  else if(!strncmp(arg,"health_",7)){field=JAR_PROPERTY_HEALTH;required=JAR_CONTEXT_HEALTH;number=arg+7;}
- else if(!strncmp(arg,"armor_",6)){field=JAR_PROPERTY_ARMOR;required=JAR_CONTEXT_ARMOR;number=arg+6;}
+ else if(!strncmp(arg,"armor_",6) && n<MAX_CLIENTS){field=JAR_PROPERTY_ARMOR;required=JAR_CONTEXT_ARMOR;number=arg+6;}
  else if(!strncmp(arg,"quantity_",9)){field=JAR_PROPERTY_QUANTITY;required=JAR_CONTEXT_QUANTITY;number=arg+9;}
  else if(!strncmp(arg,"actor_gravity_",14)){field=JAR_PROPERTY_ACTOR_GRAVITY;required=JAR_CONTEXT_MOVEMENT;number=arg+14;}
  else if(!strncmp(arg,"actor_friction_",15)){field=JAR_PROPERTY_ACTOR_FRICTION;required=JAR_CONTEXT_MOVEMENT;number=arg+15;}

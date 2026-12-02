@@ -154,6 +154,7 @@ gentity_t*NPC_SpawnTypeAt(gentity_t*p,char*n,char*t,qboolean vehicle,const vec3_
 // classes remain available to exercise a refused native initialization.
 // The native AI tests exercise translation to combat state. These stand-ins
 // let the sandbox test isolate permissions, shared edits and journal restore.
+void NPC_Begin(gentity_t *ent) { (void)ent; }
 static gentity_t *fixtureTeamLocked;
 qboolean JAR_MP_NPCTeamsEditable(gentity_t *e){
  return e && e->inuse && e->s.eType==ET_NPC && e->NPC && e->client && e->health>0 &&
@@ -533,7 +534,7 @@ int main(void){
  Command(1,"jar_undo","");assert(!g_entities[b].inuse);
  Command(1,"jar_spawn",key);b=Last(1);cleanupDisconnect.integer=0;JAR_MP_Disconnect(1);assert(g_entities[b].inuse&&objects[b].owner==MAX_CLIENTS+1);assert(!Edit(&g_entities[1],b));
  ActorCases();DuplicateCases();VehicleCases();ForceCases();WorldCases();GalakWorldCases();NPCLoadoutWorldCases();AutoSaveCases();RigidCases();FallenObjectCases();AttachmentCases();PoseCases();LargePlacementCases();SkeletalCases();JointCases();AliasCases();ContextCases();VehicleSeatCases();VehicleMotionCases();TransformCases();RopePathCases();
- MovementContextCases();PlayerContextCases();NPCLoadoutContextCases();NPCSupplyContextCases();NPCTeamContextCases();NPCTeamOwnerCases();NPCThrowCases();
+ MovementContextCases();PlayerContextCases();NPCLoadoutContextCases();NPCSupplyContextCases();NPCArmorContextCases();NPCTeamContextCases();NPCTeamOwnerCases();NPCThrowCases();
  ConstraintLoadCases();
  RopeLengthCases();
  CapacitySandboxCases();ToolParityCases();PlayToolCases();ControllerCases();StaticBrushCases();ControllerPropertyCases();ContextWorldCases();TransportTargetCases();VehicleTeleportCases();VehiclePushCases();MediaCases();ControllerSwitchCases();LightCases();MusicCases();SectionCases();LaserCases();FeedbackCases();LogicControllerCases();HoldableCatalogCases();ActionControllerCases();

@@ -32,11 +32,13 @@
 
 enum { JAR_NPC_TEAM_FACTION = 1, JAR_NPC_TEAM_TARGET = 2 };
 typedef struct {int triggerHelper,triggerExtent,triggerActive,activationActor;unsigned activationActorEpoch;int itemConsumed,transientPickup;int laserHelper,laserActive;char controllerText[64];int mediaHelper,mediaActive;int output[2],distanceInput[2],activationClient;unsigned activationEpoch;int jointKind;vec4_t jointA,jointB;int owner,catalog,heldBy,frozen,first,second,thruster,thrustBy,noGravity,nextImpact,npcLoadout,npcFireMode,copyPending,copyHealth,copyFrozen,copyDeadline,thrustMounted,copyVehicleMotion;unsigned order,poseRevision,contextIdentity,propertyRevision;vec3_t velocity,angular,anchorA,anchorB,copyOrigin,copyAngles,thrustAnchor,thrustAxis,copyVehicleDrift;float length,mass,thrustForce,copyVehicleSpeed;jarRopePath_t ropePath;jarGalakShieldState_t copyShield;
+ unsigned npcArmorRevision;
  int npcManualAmmo;
  unsigned npcAmmoPools;
  int copyNPCAmmo[AMMO_ROCKETS-AMMO_BLASTER+1];
  unsigned npcTeamOverrides, npcTeamRevision[2];
  int copyNPCTeam, copyNPCTarget;
+ unsigned copyNPCArmor;
 } jarObject_t;
 enum { JAR_GRIP_EXPIRY_MS=100, JAR_GRIP_SAMPLE_MS=10, JAR_GRIP_SAMPLES=JAR_GRIP_EXPIRY_MS/JAR_GRIP_SAMPLE_MS+2 };
 typedef struct {
@@ -424,6 +426,28 @@ qboolean JAR_MP_NPCTargetTeamAssigned(const gentity_t *actor)
  if (!sandbox.integer || !actor || !actor->NPC || actor->s.number < MAX_CLIENTS || actor->s.number >= ENTITYNUM_WORLD)
   return qfalse;
  return (objects[actor->s.number].npcTeamOverrides & JAR_NPC_TEAM_TARGET) != 0;
+}
+
+extern void NPC_Begin(gentity_t *ent);
+
+qboolean JAR_MP_NPCArmorEditable(gentity_t *ent)
+{
+ return ent && ent->inuse && ent->s.eType == ET_NPC && ent->NPC && ent->client &&
+        ent->s.number >= MAX_CLIENTS && ent->s.number < ENTITYNUM_WORLD &&
+        ent == &g_entities[ent->s.number] && ent->client->ps.clientNum == ent->s.number &&
+        ent->health > 0 && !(ent->s.eFlags & (EF_DEAD | EF_NODRAW)) && ent->think != NPC_Begin &&
+        !ent->m_pVehicle && ent->client->NPC_class != CLASS_VEHICLE && ent->client->NPC_class != CLASS_GALAKMECH;
+}
+
+qboolean JAR_MP_NPCKeepsArmor(gentity_t *ent)
+{
+ return sandbox.integer && JAR_MP_NPCArmorEditable(ent);
+}
+
+void JAR_MP_NPCArmorSpent(gentity_t *ent)
+{
+ if (ent->NPC && sandbox.integer && ent->s.number >= MAX_CLIENTS && ent->s.number < ENTITYNUM_WORLD)
+  ++objects[ent->s.number].npcArmorRevision;
 }
 
 qboolean JAR_MP_NPCManualAmmo(const gentity_t *ent)
