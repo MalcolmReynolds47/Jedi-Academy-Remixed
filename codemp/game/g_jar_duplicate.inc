@@ -11,6 +11,7 @@ typedef struct {
  int vehicleMotion;vec3_t vehicleDrift;float vehicleSpeed;
  int actorGravity,actorFriction;
  int npcLoadout; // Zero leaves the native NPC's spawn equipment intact.
+ int npcFireMode;
  jarGalakShieldState_t shield;
 } jarCopyNode_t;
 typedef struct {int first,second;vec3_t a,b;float length;int kind;vec4_t ra,rb;jarRopePath_t path;vec3_t copyWorldNormal;} jarCopyRope_t;
@@ -103,6 +104,8 @@ static qboolean CopyControllersValid(const jarCopy_t*c){
   if(!GalakShieldValid(n))return qfalse;
   if(!SectionCityDamageValid(n->id,n->cityDamage))return qfalse;
   if(n->npcLoadout && (entry->kind!=2 || JAR_MP_NPCWeaponIndex(n->npcLoadout)<0))return qfalse;
+  if(n->npcFireMode<JAR_NPC_FIRE_NATIVE || n->npcFireMode>JAR_NPC_FIRE_ALTERNATE ||
+     (n->npcFireMode!=JAR_NPC_FIRE_NATIVE && entry->kind!=2))return qfalse;
   if(n->actorGravity<0||n->actorGravity>JAR_MP_ACTOR_MOVEMENT_MAX+1||
      n->actorFriction<0||n->actorFriction>JAR_MP_ACTOR_MOVEMENT_MAX+1||
      (entry->kind!=2&&(n->actorGravity||n->actorFriction)))return qfalse;
@@ -180,6 +183,7 @@ static void CopyControllerCapture(jarCopyNode_t*n,const gentity_t*e){
   if(n->id==JAR_GALAK_NPC_ID && e->client->NPC_class==CLASS_GALAKMECH && e->NPC->behaviorState!=BS_CINEMATIC)
    CaptureGalakShield(&n->shield,e);
   n->npcLoadout=objects[e->s.number].npcLoadout;
+  n->npcFireMode=objects[e->s.number].npcFireMode;
   n->actorGravity=e->client->ps.stats[STAT_JAR_ACTOR_GRAVITY];
   n->actorFriction=e->client->ps.stats[STAT_JAR_ACTOR_FRICTION];
  }
@@ -393,6 +397,10 @@ void JAR_MP_CopyNPCReady(gentity_t*e){
  if(tr.startsolid||tr.allsolid){G_FreeEntity(e);return;}
  // NPC_Begin has now assigned the native class and weapon. A refused override
  // follows the same rollback path as a blocked or failed native actor spawn.
+ if (o->npcFireMode!=JAR_NPC_FIRE_NATIVE && !JAR_MP_NPCLoadoutEligible(e)) {
+  G_FreeEntity(e);
+  return;
+ }
  if (o->npcLoadout && (!NPCLoadoutAllowed(o->npcLoadout) || !JAR_MP_NPCEquipLoadout(e,o->npcLoadout))) {
   G_FreeEntity(e);
   return;
@@ -500,7 +508,7 @@ static qboolean PlaceCopyState(gentity_t*p,const jarCopy_t*copy,const vec3_t anc
   }else if(timers&&section==JAR_MP_SECTION_YAVIN){
    SectionYavinRestore(e->s.number,timers->yavin[yavin++]);
   }
-  if(e->client){o->npcLoadout=node->npcLoadout;o->copyPending=1;o->copyHealth=node->health;o->copyFrozen=node->frozen;o->copyDeadline=level.time+3000;VectorCopy(point,o->copyOrigin);VectorCopy(node->angles,o->copyAngles);o->copyVehicleMotion=node->vehicleMotion;VectorCopy(node->vehicleDrift,o->copyVehicleDrift);o->copyVehicleSpeed=node->vehicleSpeed;
+  if(e->client){o->npcLoadout=node->npcLoadout;o->npcFireMode=node->npcFireMode;o->copyPending=1;o->copyHealth=node->health;o->copyFrozen=node->frozen;o->copyDeadline=level.time+3000;VectorCopy(point,o->copyOrigin);VectorCopy(node->angles,o->copyAngles);o->copyVehicleMotion=node->vehicleMotion;VectorCopy(node->vehicleDrift,o->copyVehicleDrift);o->copyVehicleSpeed=node->vehicleSpeed;
    o->copyShield=node->shield;
    if(node->shield.armorLost==GALAK_SHIELD_HEALTH) GalakUnshieldedBounds(e->r.mins,e->r.maxs);
    e->client->ps.stats[STAT_JAR_ACTOR_GRAVITY]=node->actorGravity;e->client->ps.stats[STAT_JAR_ACTOR_FRICTION]=node->actorFriction;

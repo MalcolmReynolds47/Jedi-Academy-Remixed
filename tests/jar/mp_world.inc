@@ -197,6 +197,84 @@ static void NPCLoadoutPolicyCases(int weapon,int mounted,char *classname,jarWorl
  bg_itemlist[3]=oldItem;bg_numItems=oldItems;
 }
 
+static void NPCFireModeWorldCases(jarWorld_t *world,jarWorld_t *decoded){
+ byte bytes[WORLD_HEADER+2*WORLD_FIRE_MODE_NODE+4],legacy[WORLD_HEADER+WORLD_NODE+4];
+ vec3_t source={200,0,80},destination={550,0,80};
+ WorldFixture();
+ const int oldItems=bg_numItems;gitem_t oldItem=bg_itemlist[3];
+ bg_itemlist[3]=(gitem_t){.classname="weapon_prism_carbine",.giType=IT_WEAPON,.giTag=WP_PRISM_CARBINE};
+ bg_numItems=4;
+ gentity_t *host=&g_entities[0],*first=SpawnAt(host,3001,source,vec3_origin);
+ assert(first);CopyReady(first);
+ assert(WorldCapture(world));
+ int at=0,legacySize=WorldEncode(world,legacy);
+ assert(legacySize==sizeof(legacy) && WorldGet(legacy,&at)==WORLD_JRW18);
+ for(int mode=JAR_NPC_FIRE_PRIMARY;mode<=JAR_NPC_FIRE_ALTERNATE;++mode){
+  objects[first->s.number].npcFireMode=mode;
+  CopyAssembly(host,first->s.number);
+  assert(copies[0].count==1 && copies[0].node[0].npcFireMode==mode && !copies[0].node[0].npcLoadout);
+  assert(PlaceCopy(host,&copies[0],destination,NULL,NULL));
+  gentity_t *clone=&g_entities[players[0].selected];
+  assert(clone!=first && objects[clone->s.number].copyPending);
+  // A mode-only paste must preserve the weapon, inventory and ammunition assigned by native initialization.
+  clone->client->ps.stats[STAT_WEAPONS]=(1<<WP_BLASTER)|(1<<WP_BRYAR_PISTOL);
+  clone->client->ps.ammo[AMMO_BLASTER]=37;
+  CopyReady(clone);
+  assert(clone->inuse && !objects[clone->s.number].copyPending && objects[clone->s.number].npcFireMode==mode);
+  assert(clone->s.weapon==WP_BLASTER && clone->client->ps.stats[STAT_WEAPONS]==((1<<WP_BLASTER)|(1<<WP_BRYAR_PISTOL)));
+  assert(clone->client->ps.ammo[AMMO_BLASTER]==37);
+  Undo(host,qfalse);assert(!clone->inuse && !objects[clone->s.number].npcFireMode && first->inuse);
+ }
+ assert(WorldCapture(world));
+ int size=WorldEncode(world,bytes);at=0;
+ assert(size==WORLD_HEADER+WORLD_FIRE_MODE_NODE+4 && WorldGet(bytes,&at)==WORLD_JRW28);
+ assert(WorldDecode(bytes,size,decoded) && decoded->copy.node[0].npcFireMode==JAR_NPC_FIRE_ALTERNATE);
+ assert(!decoded->copy.node[0].npcLoadout);
+ const unsigned badModes[]={0,3,UINT_MAX};
+ decoded->generation=42;
+ for(int i=0;i<ARRAY_LEN(badModes);++i){
+  at=WORLD_HEADER+WORLD_LOADOUT_NODE;WorldPut(bytes,&at,badModes[i]);WorldTestHash(bytes,size);
+  assert(!WorldDecode(bytes,size,decoded) && decoded->generation==42);
+ }
+ size=WorldEncode(world,bytes);at=WORLD_HEADER;
+ WorldPut(bytes,&at,CopyId(1));WorldTestHash(bytes,size);
+ assert(!WorldDecode(bytes,size,decoded) && !WorldDecode(bytes,size-1,decoded));
+ objects[first->s.number].npcFireMode=JAR_NPC_FIRE_NATIVE;
+ assert(WorldCapture(world) && WorldEncode(world,bytes)==legacySize && !memcmp(legacy,bytes,legacySize));
+ assert(WorldDecode(bytes,legacySize,decoded) && !decoded->copy.node[0].npcFireMode);
+
+ objects[first->s.number].npcFireMode=JAR_NPC_FIRE_ALTERNATE;
+ gentity_t *second=SpawnAt(host,3001,destination,vec3_origin);assert(second);CopyReady(second);
+ assert(JAR_MP_NPCEquipLoadout(second,WP_PRISM_CARBINE));objects[second->s.number].npcLoadout=WP_PRISM_CARBINE;
+ assert(WorldCapture(world) && world->copy.count==2);
+ for(int i=0;i<2;++i){
+  at=0;size=WorldEncode(world,bytes);
+  assert(WorldGet(bytes,&at)==WORLD_JRW28 && WorldDecode(bytes,size,decoded));
+  assert(decoded->copy.node[i].npcFireMode==JAR_NPC_FIRE_ALTERNATE && !decoded->copy.node[i].npcLoadout);
+  assert(!decoded->copy.node[1-i].npcFireMode && decoded->copy.node[1-i].npcLoadout==WP_PRISM_CARBINE);
+  jarCopyNode_t firstNode=world->copy.node[0];world->copy.node[0]=world->copy.node[1];world->copy.node[1]=firstNode;
+ }
+ objects[second->s.number].npcFireMode=JAR_NPC_FIRE_PRIMARY;
+ assert(WorldSave("npc-fire-mode") && WorldClear() && WorldLoad("npc-fire-mode"));
+ int failed=0;
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].npcFireMode==JAR_NPC_FIRE_ALTERNATE){
+  assert(objects[n].copyPending && !objects[n].npcLoadout);
+  g_entities[n].client->NPC_class=CLASS_RANCOR;CopyReady(&g_entities[n]);++failed;break;
+ }
+ assert(failed==1 && !CopyCount(MAX_CLIENTS) && worldAutoBlocked);
+ assert(WorldLoad("npc-fire-mode"));
+ int actors=0;
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].npcFireMode){
+  gentity_t *e=&g_entities[n];assert(objects[n].copyPending);CopyReady(e);
+  assert(e->inuse && !objects[n].copyPending);
+  if(objects[n].npcFireMode==JAR_NPC_FIRE_ALTERNATE)assert(e->s.weapon==WP_BLASTER && !objects[n].npcLoadout);
+  else assert(objects[n].npcFireMode==JAR_NPC_FIRE_PRIMARY && e->s.weapon==WP_PRISM_CARBINE);
+  ++actors;
+ }
+ assert(actors==2 && WorldClear());bg_itemlist[3]=oldItem;bg_numItems=oldItems;
+ puts("MP NPC fire modes: primary/alternate copy, native equipment, legacy bytes, mixed JRW28 and deferred rollback passed.");
+}
+
 static void NPCLoadoutWorldCases(void){
  static jarWorld_t world,decoded;
  byte bytes[WORLD_HEADER+2*WORLD_LOADOUT_NODE+WORLD_GALAK_BYTES+WORLD_ACTOR_MOVEMENT_BYTES+4];
@@ -232,7 +310,7 @@ static void NPCLoadoutWorldCases(void){
  assert(WorldCapture(&world));
  at=0;size=WorldEncode(&world,bytes);
  assert(size==WORLD_HEADER+WORLD_LOADOUT_NODE+4 && WorldGet(bytes,&at)==WORLD_JRW27);
- assert(WorldDecode(bytes,size,&decoded) && decoded.copy.node[0].npcLoadout==WP_PRISM_CARBINE);
+ assert(WorldDecode(bytes,size,&decoded) && decoded.copy.node[0].npcLoadout==WP_PRISM_CARBINE && !decoded.copy.node[0].npcFireMode);
  const unsigned badGear[]={0,WP_SABER,0xffffffffu};
  decoded.generation=42;
  for(int i=0;i<ARRAY_LEN(badGear);++i){
@@ -277,5 +355,6 @@ static void NPCLoadoutWorldCases(void){
  bg_itemlist[3]=oldItem;bg_numItems=oldItems;
  NPCLoadoutPolicyCases(WP_PORTABLE_EMPLACED,WP_EMPLACED_GUN,"weapon_portable_emplaced",&decoded);
  NPCLoadoutPolicyCases(WP_PORTABLE_TURRET,WP_TURRET,"weapon_portable_turret",&decoded);
+ NPCFireModeWorldCases(&world,&decoded);
  puts("MP NPC loadouts: native defaults, duplication, journal integrity, server weapon rules and deferred rollback passed.");
 }
