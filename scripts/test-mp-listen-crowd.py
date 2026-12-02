@@ -241,7 +241,9 @@ def crowd_scale(mod, profile, run, stack, rate_limited_guest=False):
         for client in (host, guest):
             client.record(name)
             client.do('screenshot_png ' + name)
-        results[name] = measure(host, [guest], name, 35)
+        # Independently paced clients can miss each other's first or last server ticks.
+        # Record extra time for the 30-second window of matching snapshots.
+        results[name] = measure(host, [guest], name, 45 if rate_limited_guest else 35)
         # Exercise the same client command as the spawn card and the Z binding.
         host.do(f'cmd jar_spawn {REBEL}')
         time.sleep(1.5)
@@ -456,7 +458,9 @@ def compare_crowd_scale(tool, run):
             stable.append(steady[1])
         common = sorted(set(stable[0]) & set(stable[1]))
         fired = {n for t in common for n in npcs if host[t][n][1] & EF_FIRING}
-        assert fired and common[-1] - common[0] >= 30000
+        assert fired, (name, 'no NPC firing in matching snapshots')
+        shared_ms = common[-1] - common[0]
+        assert shared_ms >= 30000, (name, 'shared crowd duration in ms', shared_ms)
         gaps = {peer: distribution([b-a for a,b in zip(ticks,ticks[1:])])
                 for peer, ticks in zip(('host','guest'), stable)}
         delayed = {}
@@ -466,7 +470,7 @@ def compare_crowd_scale(tool, run):
             delayed[peer] = sum(flags[t] for t in ticks)
         assert delayed['host'] == 0 and bool(delayed['guest']) == limited, (name, delayed)
         results[name] = dict(npcs=count, props=16, shared_crowd_snapshots=len(common), initial_visibility=initial_visibility,
-                             steady_crowd_ms=common[-1]-common[0], distinct_npcs_firing=len(fired),
+                             steady_crowd_ms=shared_ms, distinct_npcs_firing=len(fired),
                              snapshot_gaps_server_ms=gaps, rate_delayed_snapshots=delayed,
                              extra_npc_undone=True, cleanup_seen_by_both=True)
     return results

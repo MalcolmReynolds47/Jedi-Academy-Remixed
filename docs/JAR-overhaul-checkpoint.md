@@ -76,7 +76,12 @@ so the server also linked 4,096 thruster visuals. Version 1.370.0 keeps a link t
 entity so unlinking takes constant time. With the same physics module and
 test scene, median host game work per rendered frame fell from 259 ms to 5 ms.
 Both players received updates every 25 ms (median), matching the one-crate
-reference. These measurements used two clients on one computer.
+reference. With the thrusters removed, both engine versions delivered 25 ms
+updates at 4,096 crates. Median host game work fell from 11 ms to 4 ms in
+that comparison, using the packaged 1.370.0 game module with each engine.
+All measurements used two clients on one computer. The packaged build also
+restored 4,094 crates with their thrusters and returned all 64 collision
+sectors to their original counts after clearing them.
 The dedicated server also saved and restored 513 frozen NPCs and rejected a
 4,097-prop world before placing any objects.
 [Connected-player regression](../scripts/mp_listen_capacity.py)
@@ -537,8 +542,15 @@ The graphical `scripts/test-mp-listen-crowd.py --crowd-scale` scenario
 records both players during 35-second fights at 192 and 384 NPCs and then
 spawns and undoes an additional NPC. The `--crowd-scale-paced` variant
 sets the UDP guest to 25,000 bytes per second with the LAN override off.
-Both runs compare NPC identities, flags and positions, Undo, cleanup and
-the time between snapshots.
+It records for 45 seconds so the independently paced clients have enough
+overlapping timestamps for the 30-second comparison. Both runs compare NPC
+identities, flags and positions, Undo, cleanup and the time between snapshots.
+
+On packaged 1.370.0, the host and rate-limited guest recordings shared 45.425
+seconds of combat with 192 NPCs and 44.625 seconds with 384. At 384 NPCs,
+116 distinct NPCs fired in matching snapshots. Both players saw the extra NPC
+removed by Undo and the world cleared. The host's median update interval was
+50 ms and the bandwidth-limited guest's was 725 ms.
 
 In a 1.349.0 replay, both players briefly lost visibility of the same NPC
 under the Flatgrass platform. It returned in the same slot at a height of
