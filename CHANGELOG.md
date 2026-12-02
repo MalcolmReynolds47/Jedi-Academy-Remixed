@@ -1,3 +1,9 @@
+# JA:R 1.383.0
+
+- Open **C → NPC teams** to change a multiplayer NPC's faction or its target team. Each choice has its own Revert. The server checks ownership and the NPC's current setting before applying an edit.
+- In team games a red player’s allied NPC follows its owner. Opposing NPCs stop following that player when they have no target.
+- Duplicate and saved worlds keep an edited faction or target team. NPCs with their original settings still use their native teams.
+
 # JA:R 1.382.0
 
 - Windows setup ZIPs named **With-Maps** now require the verified Construct and Flatgrass pack even when built without an extra flag. Both original JA:R maps also ship in the setup.
