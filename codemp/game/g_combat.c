@@ -2952,6 +2952,8 @@ int CheckArmor (gentity_t *ent, int damage, int dflags)
 	if(client->NPC_class==CLASS_GALAKMECH && client->ps.stats[STAT_ARMOR]>0){client->ps.stats[STAT_ARMOR]=Q_max(0,client->ps.stats[STAT_ARMOR]-damage);return damage;}
 	// armor
 	count = client->ps.stats[STAT_ARMOR];
+	if (count <= 0)
+		return 0;
 
 	if (dflags & DAMAGE_HALF_ABSORB)
 	{	// Half the damage gets absorbed by the shields, rather than 100%

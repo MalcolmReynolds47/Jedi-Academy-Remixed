@@ -17,7 +17,10 @@ static double ContextValue(int n,int field){
  switch(field){case JAR_PROPERTY_MASS:return objects[n].mass;case JAR_PROPERTY_GRAVITY:return (float)objects[n].noGravity;
   case JAR_PROPERTY_ACTOR_GRAVITY:case JAR_PROPERTY_ACTOR_FRICTION:return g_entities[n].client->ps.stats[MovementPropertyStat(field)]-1;
   case JAR_PROPERTY_HEALTH:return g_entities[n].health;case JAR_PROPERTY_QUANTITY:return g_entities[n].count;
-  case JAR_PROPERTY_ARMOR:return g_entities[n].client->ps.stats[STAT_ARMOR];
+  case JAR_PROPERTY_ARMOR:{
+   const int amount=g_entities[n].client->ps.stats[STAT_ARMOR];
+   return n<MAX_CLIENTS ? amount : Q_max(0,amount);
+  }
   default:return 0;}
 }
 static qboolean ContextControllerCurrent(int n,const jarControllerState_t*expected){
@@ -101,7 +104,7 @@ static void SelectionEcho(gentity_t*p){
   PhysicsProp(n)?e->s.frame:0,PhysicsPoseCount(n),ContextIdentity(n),ContextKind(n),id,caps&~(JAR_CONTEXT_MOVEMENT|JAR_CONTEXT_ARMOR|JAR_CONTEXT_LOADOUT|JAR_CONTEXT_NPC_TEAMS),o->frozen,o->noGravity,o->mass,e->client?e->health:0,e->item?e->count:0,
   e->r.currentOrigin[0],e->r.currentOrigin[1],e->r.currentOrigin[2],AngleNormalize360(e->r.currentAngles[0]),AngleNormalize360(e->r.currentAngles[1]),AngleNormalize360(e->r.currentAngles[2]),
   movement?e->client->ps.stats[STAT_JAR_ACTOR_GRAVITY]-1:-2,movement?e->client->ps.stats[STAT_JAR_ACTOR_FRICTION]-1:-2,
-  (caps&JAR_CONTEXT_ARMOR)?e->client->ps.stats[STAT_ARMOR]:-1,(caps&JAR_CONTEXT_LOADOUT)!=0,(caps&JAR_CONTEXT_NPC_TEAMS)!=0));
+  (caps&JAR_CONTEXT_ARMOR)?(int)ContextValue(n,JAR_PROPERTY_ARMOR):-1,(caps&JAR_CONTEXT_LOADOUT)!=0,(caps&JAR_CONTEXT_NPC_TEAMS)!=0));
  if(caps&JAR_CONTEXT_NPC_TEAMS)
   trap->SendServerCommand(p->s.number,va("jarnpcteams %u %d %d",ContextIdentity(n),e->client->playerTeam,e->client->enemyTeam));
  if(caps&JAR_CONTEXT_LOADOUT){
@@ -364,7 +367,7 @@ static void ContextEditNPCArmor(gentity_t *p, int n, const char *arg) {
  if (!JAR_MP_NPCArmorEditable(npc) || objects[n].copyPending) {
   Tell(p,"Select a living NPC with ordinary armor."); SelectionEcho(p); return;
  }
- const int before=npc->client->ps.stats[STAT_ARMOR];
+ const int before=(int)ContextValue(n,JAR_PROPERTY_ARMOR);
  char prefix[32];
  Com_sprintf(prefix,sizeof(prefix),"npcarmor_%d_",before);
  if (strncmp(arg,prefix,strlen(prefix))) {

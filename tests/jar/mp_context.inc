@@ -194,6 +194,8 @@ static void NPCArmorContextCases(void){
  const char *invalid[]={"npcarmor_0_-1","npcarmor_0_1.5","npcarmor_0_inf","npcarmor_0_2147483648","npcarmor_3_7"};
  for (unsigned i=0;i<ARRAY_LEN(invalid);++i) Command(0,"jar_property",invalid[i]);
  assert(*armor==0 && !ContextUndoReady(host,n));
+ // Map scripts may leave negative armor. The editor shows an empty balance.
+ *armor=-3; assert(ContextValue(n,JAR_PROPERTY_ARMOR)==0);
  Command(0,"jar_property","npcarmor_0_2147483647");
  Command(0,"jar_property","npcarmor_2147483647_2147483647");
  assert(*armor==INT_MAX && ContextUndoReady(host,n));
