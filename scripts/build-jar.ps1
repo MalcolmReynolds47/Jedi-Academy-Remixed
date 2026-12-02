@@ -269,7 +269,7 @@ foreach ($launcher in @(@('jar_sp.x86_64', "$Configuration"), @('jar_mp.x86_64',
 }
 $jarHead = & git -C $jarRoot rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { throw 'Cannot capture source revision' }
-$jarSources = & git -C $jarRoot ls-files --cached --others --exclude-standard -- code codemp shared scripts tests tools cmake CMakeLists.txt README-JAR.md docs assets lib/box3d
+$jarSources = & git -C $jarRoot ls-files --cached --others --exclude-standard -- code codemp shared scripts tests tools cmake CMakeLists.txt README-JAR.md docs assets mapsrc lib/box3d
 if ($LASTEXITCODE -ne 0) { throw 'Cannot enumerate source provenance' }
 $jarSourceHashes = foreach ($relative in ($jarSources | Sort-Object -Unique)) {
     $source = Join-Path $jarRoot $relative
