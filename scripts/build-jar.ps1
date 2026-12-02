@@ -104,6 +104,7 @@ Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.p
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration), '--network-angular')
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration), '--network-console-npcs')
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration), '--network-arsenal')
+Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration), '--network-npc-loadout')
 # A fresh, verified staging path prevents the previous flat runtime layout
 # from leaking old DLLs into a newly packaged release.
 if (Test-Path -LiteralPath $jarStage) {
