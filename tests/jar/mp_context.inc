@@ -333,13 +333,13 @@ static void MovementContextCases(void){
  assert(PlaceCopy(p,&copies[0],(float[3]){900,0,100},NULL,NULL));
  gentity_t*pasted=&g_entities[players[0].selected];CopyReady(pasted);
  assert(pasted!=npc&&pasted->client->ps.stats[STAT_JAR_ACTOR_GRAVITY]==1&&pasted->client->ps.stats[STAT_JAR_ACTOR_FRICTION]==11);
- static jarWorld_t saved,decoded;static byte bytes[WORLD_BYTES];assert(WorldCapture(&saved));
+ static jarWorld_t saved,decoded;static byte bytes[WORLD_BYTES];assert(WorldTestCaptureLegacy(&saved));
  int size=WorldEncode(&saved,bytes),at=0;assert(size&&WorldGet(bytes,&at)==WORLD_JRW24&&WorldDecode(bytes,size,&decoded));
  assert(decoded.copy.node[0].controller.speed==125&&decoded.copy.node[1].controller.speed==0);
  players[0].selected=npc->s.number;
  Command(0,"jar_property","actor_gravity_12000");Command(0,"jar_property","actor_friction_317");
  assert(npc->client->ps.gravity==12000&&npc->client->ps.stats[STAT_JAR_ACTOR_FRICTION]==318);
- assert(WorldCapture(&saved));
+ assert(WorldTestCaptureLegacy(&saved));
  size=WorldEncode(&saved,bytes);at=0;
  assert(size&&WorldGet(bytes,&at)==WORLD_JRW25&&WorldDecode(bytes,size,&decoded));
  assert(WorldClear()&&PlaceCopy(NULL,&decoded.copy,vec3_origin,decoded.velocity,decoded.angular));

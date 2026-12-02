@@ -34,6 +34,12 @@ static int WorldTestArgc(void){return worldArgs;}
 static void WorldTestPrint(const char*fmt,...){va_list args;va_start(args,fmt);vsnprintf(worldMessage,sizeof(worldMessage),fmt,args);va_end(args);}
 static void WorldFixture(void){ActorFixture();Q_strncpyz(level.mapname,"maps/mp/ffa3.bsp",sizeof(level.mapname));worldWriteFail=worldShortRead=0;worldChecksum=777;}
 static void WorldTestHash(byte*data,int size){int at=size-4;unsigned hash=WorldHash(data,at);WorldPut(data,&at,hash);}
+// Construct authentic pre-armor layouts for the format-specific offset and checksum tests below.
+static qboolean WorldTestCaptureLegacy(jarWorld_t *world){
+ if(!WorldCapture(world))return qfalse;
+ for(int i=0;i<world->copy.count;++i)world->copy.node[i].npcArmor=0;
+ return qtrue;
+}
 static void WorldCases(void){
  assert(atexit(WorldTestClearFiles)==0);
  imports.FS_Open=WorldTestOpen;imports.FS_Read=WorldTestRead;imports.FS_Write=WorldTestWrite;imports.FS_Close=WorldTestClose;imports.Print=WorldTestPrint;imports.Cvar_VariableStringBuffer=WorldTestCvar;imports.Argc=WorldTestArgc;
@@ -44,7 +50,7 @@ static void WorldCases(void){
  objects[prop->s.number].mass=200;objects[prop->s.number].frozen=1;objects[prop->s.number].noGravity=1;objects[prop->s.number].thruster=1;VectorSet(objects[prop->s.number].velocity,12,34,0);
  CopyLink(0,prop->s.number,npc->s.number);gentity_t*worldRope=CopyLink(1,prop->s.number,ENTITYNUM_WORLD);VectorSet(objects[worldRope->s.number].anchorB,500,300,100);
  // File records are bounded and transactional even when a checksum is recomputed.
- static jarWorld_t captured,decoded;static byte good[WORLD_BYTES],bad[WORLD_BYTES];assert(WorldCapture(&captured));assert(captured.copy.count==2&&captured.copy.ropes==2&&captured.copy.rope[1].second==-1);
+ static jarWorld_t captured,decoded;static byte good[WORLD_BYTES],bad[WORLD_BYTES];assert(WorldTestCaptureLegacy(&captured));assert(captured.copy.count==2&&captured.copy.ropes==2&&captured.copy.rope[1].second==-1);
  int size=WorldEncode(&captured,good);assert(size==WORLD_HEADER+2*WORLD_NODE+2*WORLD_ROPE+4&&WorldDecode(good,size,&decoded));assert(decoded.copy.node[1].health==173&&decoded.copy.node[1].thruster&&decoded.copy.rope[1].b[0]==500&&decoded.velocity[0][1]==34);
  // Spin roundtrip and old v1 records default to zero angular motion.
  captured.angular[0][2]=1.25f;int spinning=WorldEncode(&captured,bad);assert(WorldDecode(bad,spinning,&decoded)&&decoded.angular[0][2]==1.25f);
@@ -61,7 +67,7 @@ static void WorldCases(void){
  assert(WorldSave("test"));assert(worldFileCount==2||worldFileCount==1); // Missing reads do not create revisions.
  objects[prop->s.number].mass=250;assert(WorldSave("test"));assert(worldFileCount==2);
  // A partial write only damages the older revision. Latest verified data survives.
- worldWriteFail=1;assert(!WorldSave("test"));worldWriteFail=0;assert(worldFiles[1].size==size);
+ const int verifiedSize=worldFiles[1].size;worldWriteFail=1;assert(!WorldSave("test"));worldWriteFail=0;assert(worldFiles[1].size==verifiedSize);
  assert(!WorldLoad("test")&&CopyCount(0)==2&&CopyCount(1)==2); // Never overwrite a live world implicitly.
  // Holding or occupying any saved entity refuses the whole save.
  objects[prop->s.number].heldBy=1;int writes=worldWrites;assert(!WorldSave("test")&&worldWrites==writes);objects[prop->s.number].heldBy=0;
@@ -222,7 +228,7 @@ static void NPCFireModeWorldCases(jarWorld_t *world,jarWorld_t *decoded){
  bg_numItems=4;
  gentity_t *host=&g_entities[0],*first=SpawnAt(host,3001,source,vec3_origin);
  assert(first);CopyReady(first);
- assert(WorldCapture(world));
+ assert(WorldTestCaptureLegacy(world));
  int at=0,legacySize=WorldEncode(world,legacy);
  assert(legacySize==sizeof(legacy) && WorldGet(legacy,&at)==WORLD_JRW18);
  for(int mode=JAR_NPC_FIRE_PRIMARY;mode<=JAR_NPC_FIRE_ALTERNATE;++mode){
@@ -241,7 +247,7 @@ static void NPCFireModeWorldCases(jarWorld_t *world,jarWorld_t *decoded){
   assert(clone->client->ps.ammo[AMMO_BLASTER]==37);
   Undo(host,qfalse);assert(!clone->inuse && !objects[clone->s.number].npcFireMode && first->inuse);
  }
- assert(WorldCapture(world));
+ assert(WorldTestCaptureLegacy(world));
  int size=WorldEncode(world,bytes);at=0;
  assert(size==WORLD_HEADER+WORLD_FIRE_MODE_NODE+4 && WorldGet(bytes,&at)==WORLD_JRW28);
  assert(WorldDecode(bytes,size,decoded) && decoded->copy.node[0].npcFireMode==JAR_NPC_FIRE_ALTERNATE);
@@ -256,13 +262,13 @@ static void NPCFireModeWorldCases(jarWorld_t *world,jarWorld_t *decoded){
  WorldPut(bytes,&at,CopyId(1));WorldTestHash(bytes,size);
  assert(!WorldDecode(bytes,size,decoded) && !WorldDecode(bytes,size-1,decoded));
  objects[first->s.number].npcFireMode=JAR_NPC_FIRE_NATIVE;
- assert(WorldCapture(world) && WorldEncode(world,bytes)==legacySize && !memcmp(legacy,bytes,legacySize));
+ assert(WorldTestCaptureLegacy(world) && WorldEncode(world,bytes)==legacySize && !memcmp(legacy,bytes,legacySize));
  assert(WorldDecode(bytes,legacySize,decoded) && !decoded->copy.node[0].npcFireMode);
 
  objects[first->s.number].npcFireMode=JAR_NPC_FIRE_ALTERNATE;
  gentity_t *second=SpawnAt(host,3001,destination,vec3_origin);assert(second);CopyReady(second);
  assert(JAR_MP_NPCEquipLoadout(second,WP_PRISM_CARBINE));objects[second->s.number].npcLoadout=WP_PRISM_CARBINE;
- assert(WorldCapture(world) && world->copy.count==2);
+ assert(WorldTestCaptureLegacy(world) && world->copy.count==2);
  for(int i=0;i<2;++i){
   at=0;size=WorldEncode(world,bytes);
   assert(WorldGet(bytes,&at)==WORLD_JRW28 && WorldDecode(bytes,size,decoded));
@@ -300,7 +306,7 @@ static void NPCAmmoWorldCases(jarWorld_t *world,jarWorld_t *decoded){
  jarObject_t *object=&objects[trooper->s.number];
  int *ammo=trooper->client->ps.ammo;
  ammo[AMMO_BLASTER]=0;ammo[AMMO_POWERCELL]=-1;ammo[AMMO_METAL_BOLTS]=129;ammo[AMMO_ROCKETS]=INT_MAX;
- assert(WorldCapture(world) && WorldEncode(world,legacy)==sizeof(legacy));
+ assert(WorldTestCaptureLegacy(world) && WorldEncode(world,legacy)==sizeof(legacy));
  assert(WorldDecode(legacy,sizeof(legacy),decoded) && !decoded->copy.node[0].npcManualAmmo && !decoded->copy.node[0].npcAmmoPools);
 
  // Manual saves all native handheld pools, even if none was explicitly edited.
@@ -325,7 +331,7 @@ static void NPCAmmoWorldCases(jarWorld_t *world,jarWorld_t *decoded){
   Undo(host,qfalse);assert(trooper->inuse && !clone->inuse && !objects[clone->s.number].npcAmmoPools);
   ammo[AMMO_POWERCELL]=-1;
  }
- assert(WorldCapture(world));
+ assert(WorldTestCaptureLegacy(world));
  int size=WorldEncode(world,bytes),at=0;
  assert(size==WORLD_HEADER+WORLD_AMMO_NODE+4 && WorldGet(bytes,&at)==WORLD_JRW29);
  assert(WorldDecode(bytes,size,decoded) && !decoded->copy.node[0].npcManualAmmo && decoded->copy.node[0].npcAmmo[1]==-1);
@@ -341,10 +347,10 @@ static void NPCAmmoWorldCases(jarWorld_t *world,jarWorld_t *decoded){
  memcpy(damaged,bytes,size);at=WORLD_HEADER;WorldPut(damaged,&at,CopyId(1));WorldTestHash(damaged,size);
  assert(!WorldDecode(damaged,size,decoded) && !WorldDecode(bytes,size-1,decoded));
  object->npcAmmoPools=0;
- assert(WorldCapture(world) && WorldEncode(world,bytes)==sizeof(legacy) && !memcmp(bytes,legacy,sizeof(legacy)));
+ assert(WorldTestCaptureLegacy(world) && WorldEncode(world,bytes)==sizeof(legacy) && !memcmp(bytes,legacy,sizeof(legacy)));
  object->npcManualAmmo=1;object->npcAmmoPools=1u<<AMMO_POWERCELL;object->npcFireMode=JAR_NPC_FIRE_ALTERNATE;
  gentity_t *prop=CopySpawn(1,0,850);assert(prop);
- assert(WorldCapture(world) && world->copy.count==2);
+ assert(WorldTestCaptureLegacy(world) && world->copy.count==2);
  for(int i=0;i<2;++i){
   at=0;size=WorldEncode(world,bytes);
   assert(WorldGet(bytes,&at)==WORLD_JRW29 && WorldDecode(bytes,size,decoded));
@@ -389,7 +395,7 @@ static void NPCTeamWorldCases(jarWorld_t *world,jarWorld_t *decoded){
  object->npcLoadout=WP_PRISM_CARBINE;object->npcFireMode=JAR_NPC_FIRE_ALTERNATE;
  object->npcManualAmmo=1;object->npcAmmoPools=1u<<AMMO_POWERCELL;
  trooper->client->ps.ammo[AMMO_POWERCELL]=-1;trooper->client->ps.ammo[AMMO_METAL_BOLTS]=231;
- assert(WorldCapture(world) && WorldEncode(world,legacy)==sizeof(legacy));
+ assert(WorldTestCaptureLegacy(world) && WorldEncode(world,legacy)==sizeof(legacy));
  int at=0;assert(WorldGet(legacy,&at)==WORLD_JRW29 && WorldDecode(legacy,sizeof(legacy),decoded));
  assert(!decoded->copy.node[0].npcTeamOverrides);
 
@@ -416,10 +422,10 @@ static void NPCTeamWorldCases(jarWorld_t *world,jarWorld_t *decoded){
   Undo(host,qfalse);assert(trooper->inuse && !clone->inuse && !objects[clone->s.number].npcTeamOverrides);
  }
  object->npcTeamOverrides=0;
- assert(WorldCapture(world) && WorldEncode(world,bytes)==sizeof(legacy) && !memcmp(bytes,legacy,sizeof(legacy)));
+ assert(WorldTestCaptureLegacy(world) && WorldEncode(world,bytes)==sizeof(legacy) && !memcmp(bytes,legacy,sizeof(legacy)));
  // A deliberately selected Free faction differs from an unassigned field although both store a zero value.
  assert(JAR_MP_NPCSetTeams(trooper,NPCTEAM_FREE,NPCTEAM_PLAYER));object->npcTeamOverrides=JAR_NPC_TEAM_FACTION;
- assert(WorldCapture(world));
+ assert(WorldTestCaptureLegacy(world));
  const int size=WorldEncode(world,bytes);at=0;
  assert(size==WORLD_HEADER+WORLD_TEAM_NODE+4 && WorldGet(bytes,&at)==WORLD_JRW30 && WorldDecode(bytes,size,decoded));
  assert(decoded->copy.node[0].npcTeamOverrides==JAR_NPC_TEAM_FACTION && !decoded->copy.node[0].npcTeam && !decoded->copy.node[0].npcTarget);
@@ -451,6 +457,67 @@ static void NPCTeamWorldCases(jarWorld_t *world,jarWorld_t *decoded){
  puts("MP NPC teams: independent Free/faction/target, neutral gear, legacy bytes, JRW30 integrity and locked-group rollback passed.");
 }
 
+static void NPCArmorWorldCases(jarWorld_t *world,jarWorld_t *decoded){
+ byte bytes[WORLD_HEADER+2*WORLD_ARMOR_NODE+4],damaged[sizeof(bytes)];
+ WorldFixture();
+ gentity_t *host=&g_entities[0],*actor=SpawnAt(host,3001,(float[3]){200,0,80},vec3_origin);
+ assert(actor);CopyReady(actor);assert(JAR_MP_NPCArmorEditable(actor));
+ const int balances[]={83,0,INT_MAX};
+ for(int i=0;i<ARRAY_LEN(balances);++i){
+  actor->client->ps.stats[STAT_ARMOR]=balances[i];
+  CopyAssembly(host,actor->s.number);assert(copies[0].count==1);
+  const unsigned encoded=(unsigned)balances[i]+1u;
+  assert(copies[0].node[0].npcArmor==encoded);
+  assert(WorldCapture(world) && world->copy.node[0].npcArmor==encoded);
+  int at=0,size=WorldEncode(world,bytes);
+  assert(size==WORLD_HEADER+WORLD_ARMOR_NODE+4 && WorldGet(bytes,&at)==WORLD_JRW31);
+  assert(WorldDecode(bytes,size,decoded) && decoded->copy.node[0].npcArmor==encoded);
+  actor->client->ps.stats[STAT_ARMOR]=13;
+  assert(PlaceCopy(host,&copies[0],(float[3]){650,0,80},NULL,NULL));
+  gentity_t *clone=&g_entities[players[0].selected];assert(clone!=actor && objects[clone->s.number].copyPending);
+  clone->client->ps.stats[STAT_ARMOR]=51;CopyReady(clone);
+  assert(clone->inuse && !objects[clone->s.number].copyPending && clone->client->ps.stats[STAT_ARMOR]==balances[i]);
+  Undo(host,qfalse);assert(actor->inuse && !clone->inuse);
+ }
+ const unsigned badWords[]={0,0x80000001u,UINT_MAX};
+ int size=WorldEncode(world,bytes);decoded->generation=91;
+ for(int i=0;i<ARRAY_LEN(badWords);++i){
+  memcpy(damaged,bytes,size);int at=WORLD_HEADER+WORLD_TEAM_NODE;
+  WorldPut(damaged,&at,badWords[i]);WorldTestHash(damaged,size);
+  assert(!WorldDecode(damaged,size,decoded) && decoded->generation==91);
+ }
+ const unsigned invalidIds[]={CopyId(1),CopyId(3)};
+ for(int i=0;i<ARRAY_LEN(invalidIds);++i){
+  memcpy(damaged,bytes,size);int at=WORLD_HEADER;WorldPut(damaged,&at,invalidIds[i]);WorldTestHash(damaged,size);
+  assert(!WorldDecode(damaged,size,decoded) && decoded->generation==91);
+ }
+ // ICARUS can assign negative native armor. Capture it as an exhausted balance.
+ actor->client->ps.stats[STAT_ARMOR]=-13;
+ assert(WorldCapture(world) && world->copy.node[0].npcArmor==1u);
+ // An older journal omits the balance, so a native spawn can retain nonzero armor.
+ assert(WorldTestCaptureLegacy(world));size=WorldEncode(world,bytes);
+ assert(WorldDecode(bytes,size,decoded) && !decoded->copy.node[0].npcArmor);
+ assert(PlaceCopy(host,&decoded->copy,(float[3]){650,0,80},NULL,NULL));
+ gentity_t *native=&g_entities[players[0].selected];native->client->ps.stats[STAT_ARMOR]=51;
+ CopyReady(native);assert(native->inuse && native->client->ps.stats[STAT_ARMOR]==51);Undo(host,qfalse);
+ // The saved zero is authoritative, including when native spawn later supplies armor.
+ actor->client->ps.stats[STAT_ARMOR]=0;
+ assert(CopySpawn(1,0,900) && WorldSave("npc-armor") && WorldClear() && WorldLoad("npc-armor"));
+ int processed=0;
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].copyNPCArmor){
+  gentity_t *pending=&g_entities[n];assert(pending->inuse && objects[n].copyPending);
+  pending->client->NPC_class=CLASS_GALAKMECH;CopyReady(pending);++processed;break;
+ }
+ assert(processed==1 && !CopyCount(MAX_CLIENTS) && worldAutoBlocked && WorldLoad("npc-armor"));
+ processed=0;
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].copyNPCArmor){
+  gentity_t *pending=&g_entities[n];pending->client->ps.stats[STAT_ARMOR]=18;CopyReady(pending);
+  assert(pending->inuse && !objects[n].copyPending && !pending->client->ps.stats[STAT_ARMOR]);++processed;
+ }
+ assert(processed==1 && CopyCount(MAX_CLIENTS)==2 && WorldClear());
+ puts("MP NPC armor persistence: spent, zero and full-width balances, native defaults, JRW31 and deferred rollback passed.");
+}
+
 static void NPCLoadoutWorldCases(void){
  static jarWorld_t world,decoded;
  byte bytes[WORLD_HEADER+2*WORLD_LOADOUT_NODE+WORLD_GALAK_BYTES+WORLD_ACTOR_MOVEMENT_BYTES+4];
@@ -465,7 +532,7 @@ static void NPCLoadoutWorldCases(void){
  assert(trooper->client->ps.weapon==WP_BLASTER);
  CopyAssembly(host,trooper->s.number);
  assert(copies[0].count==1 && !copies[0].node[0].npcLoadout);
- assert(WorldCapture(&world));
+ assert(WorldTestCaptureLegacy(&world));
  int size=WorldEncode(&world,bytes),at=0;
  assert(size==WORLD_HEADER+WORLD_NODE+4 && WorldGet(bytes,&at)==WORLD_JRW18);
  assert(WorldDecode(bytes,size,&decoded) && !decoded.copy.node[0].npcLoadout);
@@ -483,7 +550,7 @@ static void NPCLoadoutWorldCases(void){
  Undo(host,qfalse);
  assert(!g_entities[cloneSlot].inuse && !objects[cloneSlot].npcLoadout && trooper->inuse);
 
- assert(WorldCapture(&world));
+ assert(WorldTestCaptureLegacy(&world));
  at=0;size=WorldEncode(&world,bytes);
  assert(size==WORLD_HEADER+WORLD_LOADOUT_NODE+4 && WorldGet(bytes,&at)==WORLD_JRW27);
  assert(WorldDecode(bytes,size,&decoded) && decoded.copy.node[0].npcLoadout==WP_PRISM_CARBINE && !decoded.copy.node[0].npcFireMode);
@@ -502,7 +569,7 @@ static void NPCLoadoutWorldCases(void){
  gentity_t *mech=SpawnAt(host,JAR_GALAK_NPC_ID,destination,vec3_origin);
  CopyReady(mech);mech->client->ps.stats[STAT_ARMOR]=300;
  trooper->client->ps.stats[STAT_JAR_ACTOR_FRICTION]=30;
- assert(WorldCapture(&world));
+ assert(WorldTestCaptureLegacy(&world));
  for(int i=0;i<2;++i){
   at=0;size=WorldEncode(&world,bytes);
   assert(WorldGet(bytes,&at)==WORLD_JRW27 && WorldDecode(bytes,size,&decoded));
@@ -534,5 +601,6 @@ static void NPCLoadoutWorldCases(void){
  NPCFireModeWorldCases(&world,&decoded);
  NPCAmmoWorldCases(&world,&decoded);
  NPCTeamWorldCases(&world,&decoded);
+ NPCArmorWorldCases(&world,&decoded);
  puts("MP NPC loadouts: native defaults, duplication, journal integrity, server weapon rules and deferred rollback passed.");
 }

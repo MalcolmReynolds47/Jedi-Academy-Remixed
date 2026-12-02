@@ -12,6 +12,8 @@ typedef struct {
  int actorGravity,actorFriction;
  int npcLoadout; // Zero leaves the native NPC's spawn equipment intact.
  unsigned npcTeamOverrides;
+ // A zero word leaves native spawning in charge. A present balance is stored plus one.
+ unsigned npcArmor;
  int npcTeam,npcTarget;
  int npcFireMode,npcManualAmmo;
  unsigned npcAmmoPools;
@@ -127,6 +129,7 @@ static qboolean CopyControllersValid(const jarCopy_t*c){
   if(kind==JAR_DOOR_CAMERA_CONTROLLER&&(n->poseFrame||n->mass!=JAR_MP_DOOR_CAMERA_MASS))return qfalse;
   if(kind==JAR_WELDER_CONTROLLER&&(n->poseFrame))return qfalse;
   if(kind==JAR_CRYSTAL_CRATE_CONTROLLER&&(n->poseFrame||n->controllerRemaining||n->stationUseRemaining||n->output[1]))return qfalse;
+  if(n->npcArmor && (entry->kind!=2 || n->id==JAR_GALAK_NPC_ID || n->npcArmor>(unsigned)INT_MAX+1u))return qfalse;
   if(!CopyNPCTeamsValid(n,entry->kind)||!CopyNPCAmmoValid(n,entry->kind)||!GalakShieldValid(n))return qfalse;
   if(!SectionCityDamageValid(n->id,n->cityDamage))return qfalse;
   if(n->npcLoadout && (entry->kind!=2 || JAR_MP_NPCWeaponIndex(n->npcLoadout)<0))return qfalse;
@@ -204,11 +207,15 @@ static qboolean CopyControllersValid(const jarCopy_t*c){
  while(head<tail){const jarCopyNode_t*n=&c->node[queue[head++]];for(int o=0;o<2;++o)if(n->output[o]&&!--incoming[n->output[o]-1])queue[tail++]=n->output[o]-1;}
  return tail==c->count&&musicRanksUsed==highestRank;
 }
-static void CopyControllerCapture(jarCopyNode_t*n,const gentity_t*e){
+static void CopyControllerCapture(jarCopyNode_t*n,gentity_t*e){
  if(e->client&&e->NPC&&!ActorVehicle(e)){
   if(n->id==JAR_GALAK_NPC_ID && e->client->NPC_class==CLASS_GALAKMECH && e->NPC->behaviorState!=BS_CINEMATIC)
    CaptureGalakShield(&n->shield,e);
   n->npcLoadout=objects[e->s.number].npcLoadout;
+  if(JAR_MP_NPCArmorEditable(e)){
+   const int balance=e->client->ps.stats[STAT_ARMOR];
+   n->npcArmor=(unsigned)(balance>0?balance:0)+1u;
+  }
   const jarObject_t *object=&objects[e->s.number];
   n->npcTeamOverrides=object->npcTeamOverrides;
   if(n->npcTeamOverrides&JAR_NPC_TEAM_FACTION)n->npcTeam=e->client->playerTeam;
@@ -428,6 +435,7 @@ void JAR_MP_CopyNPCReady(gentity_t*e){
  if(!e||!e->inuse||e->s.number<MAX_CLIENTS||e->s.number>=ENTITYNUM_WORLD)return;jarObject_t*o=&objects[e->s.number];
  if(o->copyPending<=0)return;
  if(!e->client||e->health<=0||o->owner<1||o->owner>MAX_CLIENTS+1){G_FreeEntity(e);return;}
+ if(o->copyNPCArmor && !JAR_MP_NPCArmorEditable(e)){G_FreeEntity(e);return;}
  // Native initialization settles actors toward the floor. Reapply the saved
  // transform only after checking that the destination is still unoccupied.
  if (GalakShieldChanged(&o->copyShield) && e->NPC && e->client->NPC_class==CLASS_GALAKMECH)
@@ -455,6 +463,7 @@ void JAR_MP_CopyNPCReady(gentity_t*e){
  for(int pool=AMMO_BLASTER;pool<=AMMO_ROCKETS;++pool)
   if(ammoMask&(1u<<pool))e->client->ps.ammo[pool]=o->copyNPCAmmo[pool-AMMO_BLASTER];
  if(o->npcTeamOverrides && !factionFirst && !CopyRestoreNPCTeams(e,o)){G_FreeEntity(e);return;}
+ if(o->copyNPCArmor)e->client->ps.stats[STAT_ARMOR]=(int)(o->copyNPCArmor-1u);
  VectorCopy(lo,e->r.mins);VectorCopy(hi,e->r.maxs);
  Move(e,o->copyOrigin);VectorCopy(o->copyAngles,e->r.currentAngles);VectorCopy(o->copyAngles,e->s.angles);VectorCopy(o->copyAngles,e->s.apos.trBase);SetClientViewAngle(e,o->copyAngles);
  e->health=e->client->ps.stats[STAT_HEALTH]=o->copyHealth;o->copyPending=0;VectorCopy(o->velocity,e->client->ps.velocity);
@@ -562,6 +571,7 @@ static qboolean PlaceCopyState(gentity_t*p,const jarCopy_t*copy,const vec3_t anc
    SectionYavinRestore(e->s.number,timers->yavin[yavin++]);
   }
   if(e->client){
+   o->copyNPCArmor=node->npcArmor;
    o->npcTeamOverrides=node->npcTeamOverrides;o->copyNPCTeam=node->npcTeam;o->copyNPCTarget=node->npcTarget;
    o->npcManualAmmo=node->npcManualAmmo;o->npcAmmoPools=node->npcAmmoPools;
    memcpy(o->copyNPCAmmo,node->npcAmmo,sizeof(o->copyNPCAmmo));
