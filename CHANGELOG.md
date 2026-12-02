@@ -1,3 +1,8 @@
+# JA:R 1.385.0
+
+- Select a ground NPC with **C → Orders** to choose **Wait here**, **Follow me**, or **Autonomous**. Wait stops the NPC from walking or firing. An allied follower approaches the player who issued the order. Set its follow distance or enter zero for the default.
+- An NPC waits when its leader is unavailable. A pasted follower can follow the player placing it. A saved follower retains its order and distance and waits for someone to claim it after loading.
+
 # JA:R 1.384.0
 
 - In multiplayer Sandbox, select an ordinary NPC with **C**, open **Properties**, and edit **Armor**. Damage spends the balance. Revert works until someone changes the armor or a hit spends it.
