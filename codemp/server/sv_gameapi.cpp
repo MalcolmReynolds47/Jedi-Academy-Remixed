@@ -3179,8 +3179,11 @@ void SV_BindGame( void ) {
 		gi.BSPModelAt = CM_BSPModelAt;
 		gi.JAR_PickPropModel = SV_JAR_PickPropModel;
 		gi.JAR_VisitModelHull = JAR_MP_VisitModelHull;
+		gi.JAR_ModelPlacement = SV_ModelPlacement;
 		GetGameAPI = (GetGameAPI_t)gvm->GetModuleAPI;
 		ret = GetGameAPI( GAME_API_VERSION, &gi );
+		// An older native module can still use the unchanged prefix of the imports.
+		if (!ret) ret = GetGameAPI( GAME_API_PREVIOUS_IMPORT_VERSION, &gi );
 		if ( !ret ) {
 			//free VM?
 			svs.gameStarted = qfalse;

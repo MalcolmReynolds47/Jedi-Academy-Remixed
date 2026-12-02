@@ -441,6 +441,8 @@ int SV_PointContents( const vec3_t p, int passEntityNum );
 // returns the CONTENTS_* value from the world and all entities at the given point.
 
 
+int SV_ModelPlacement(const char* model, int frame, const vec3_t origin, const vec3_t angles,
+                      int passEntityNum, int contentmask, int traceFlags, float contactTolerance);
 void SV_Trace( trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int passEntityNum, int contentmask, int capsule, int traceFlags, int useLod );
 // mins and maxs are relative
 

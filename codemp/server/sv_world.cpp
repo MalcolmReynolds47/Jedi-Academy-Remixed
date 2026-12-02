@@ -460,6 +460,8 @@ Ghoul2 Insert Start
 	int			passEntityNum;
 	int			contentmask;
 	int			capsule;
+	const JarSweepHull* placement;
+	float contactTolerance;
 
 	int			traceFlags;
 	int			useLod;
@@ -644,6 +646,14 @@ static void SV_ClipMoveToEntities( moveclip_t *clip ) {
 		}
 
 		const int boxMask = ammoRack ? clip->contentmask | CONTENTS_BODY : clip->contentmask;
+		if (clip->placement && touch->r.bmodel) {
+			if (!CM_ModelPlacement(*clip->placement,clip->start,clipHandle,origin,angles,boxMask,clip->contactTolerance))
+				continue;
+			clip->trace.startsolid=clip->trace.allsolid=qtrue;
+			clip->trace.fraction=0;
+			clip->trace.entityNum=touchlist[i];
+			return;
+		}
 		if (clip->capsule || !SV_TracePropHull(trace, *touch, clip->start, clip->end, clip->mins, clip->maxs))
 			CM_TransformedBoxTrace ( &trace, (float *)clip->start, (float *)clip->end,
 				(float *)clip->mins, (float *)clip->maxs, clipHandle, boxMask,
@@ -851,6 +861,41 @@ Ghoul2 Insert Start
 Ghoul2 Insert End
 */
 	}
+}
+
+
+int SV_ModelPlacement(const char* model, int frame, const vec3_t origin, const vec3_t angles,
+                      int passEntityNum, int contentmask, int traceFlags, float contactTolerance)
+{
+    if (!model || !origin || !angles || !std::isfinite(contactTolerance) ||
+        passEntityNum<0 || (passEntityNum>=sv.num_entities && passEntityNum!=ENTITYNUM_NONE) ||
+        (traceFlags & ~JAR_TRACE_SPAWN_OVERLAP)) return -1;
+    for (int i=0; i<3; ++i) if (!std::isfinite(origin[i])) return -1;
+    const auto* hull=JAR_MP_TraceHull(model,frame,angles);
+    if (!hull) return -1;
+
+    moveclip_t clip{};
+    clip.placement=&hull->Sweep();
+    clip.contactTolerance=std::max(0.f,std::min(.5f,contactTolerance));
+    if (CM_ModelPlacement(*clip.placement,origin,0,vec3_origin,vec3_origin,
+                          contentmask,clip.contactTolerance)) return 1;
+
+    vec3_t low,high;
+    JAR_SweepBounds(*clip.placement,low,high);
+    VectorCopy(origin,clip.start);
+    VectorCopy(origin,clip.end);
+    for (int i=0; i<3; ++i) {
+        clip.boxmins[i]=origin[i]+low[i]-1;
+        clip.boxmaxs[i]=origin[i]+high[i]+1;
+    }
+    clip.mins=low;
+    clip.maxs=high;
+    clip.passEntityNum=passEntityNum;
+    clip.contentmask=contentmask;
+    clip.traceFlags=traceFlags;
+    clip.trace.fraction=1;
+    SV_ClipMoveToEntities(&clip);
+    return clip.trace.startsolid || clip.trace.allsolid || clip.trace.fraction<1;
 }
 
 /*

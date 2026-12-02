@@ -18,6 +18,59 @@ int testContents=0;int CM_TotalMapContents(){return testContents;}
 #include "../../code/qcommon/cm_jar_geometry.inc"
 #include "../../code/qcommon/cm_jar_bsp.inc"
 #ifdef JAR_CM_MP
+#include "../../codemp/qcommon/jar_mp_hull_position.h"
+
+static JarSweepHull BoxShape(float x, float y, float z, float xy, float halfZ) {
+    JarSweepHull shape{};
+    shape.pointCount=8;
+    shape.faceCount=6;
+    for (int i=0; i<8; ++i) {
+        shape.points[i][0]=x+(i&1?xy:-xy);
+        shape.points[i][1]=y+(i&2?xy:-xy);
+        shape.points[i][2]=z+(i&4?halfZ:-halfZ);
+    }
+    for (int i=0; i<6; ++i) shape.faces[i][i/2]=i%2?-1.f:1.f;
+    return shape;
+}
+
+static void CheckStationaryPlacement() {
+    using namespace jar::placement;
+    const auto overlaps=[](const JarSweepHull& shape,std::initializer_list<Plane> brush,double tolerance) {
+        Hull hull(shape);
+        return hull.Overlaps(static_cast<int>(brush.size()),[&](int i) { return brush.begin()[i]; },tolerance);
+    };
+    const auto floor={Plane{{0,0,1},0}};
+    const JarSweepHull resting=BoxShape(0,0,.675f,4,1);
+    assert(overlaps(resting,floor,0));
+    assert(!overlaps(resting,floor,.5));
+    assert(overlaps(BoxShape(0,0,.45f,4,1),floor,.5));
+    assert(overlaps(BoxShape(0,0,-.21f,.05f,.05f),floor,.5));
+    const auto wafer={Plane{{0,0,1},0},Plane{{0,0,-1},.1}};
+    assert(overlaps(BoxShape(0,0,0,2,2),wafer,.5));
+
+    // A 45-degree cross-section has empty corners inside its enclosing box.
+    auto diamond=BoxShape(0,0,0,1,1);
+    const float c=std::sqrt(.5f);
+    const auto rotate=[&](float* point) {
+        const float x=point[0],y=point[1];
+        point[0]=c*(x-y);
+        point[1]=c*(x+y);
+    };
+    for (int i=0; i<diamond.pointCount; ++i) rotate(diamond.points[i]);
+    for (int i=0; i<diamond.faceCount; ++i) rotate(diamond.faces[i]);
+    // Both brush faces alone cross the model. Together they enclose a corner
+    // outside the diamond, even though the two ordinary boxes intersect.
+    assert(!overlaps(diamond,{Plane{{-1,0,0},-1},Plane{{0,-1,0},-1}},0));
+    assert(overlaps(diamond,{Plane{{-1,0,0},-.6},Plane{{0,-1,0},-.6}},0));
+    // A beveled wall made from an oblique plane cuts an empty box corner.
+    assert(!overlaps(diamond,{Plane{{-c,-c,0},-1.1}},0));
+    assert(overlaps(diamond,{Plane{{-c,-c,0},-.8}},0));
+    assert(!overlaps(diamond,{Plane{{-c,-c,0},-.8}},.5));
+    // Exercise an edge crossing without an original hull vertex in the brush.
+    assert(overlaps(diamond,{Plane{{1,0,0},.01},Plane{{-1,0,0},.01},
+                             Plane{{0,1,0},.01},Plane{{0,-1,0},.01}},0));
+}
+
 #include "../../codemp/qcommon/cm_jar_bsp_registry.inc"
 int CM_FindSubBSP(int model){return model>=2&&model<6 ? (model-2)/2 : -1;}
 cmodel_t* CM_ClipHandleToModel(clipHandle_t handle, clipMap_t **map){
@@ -132,6 +185,7 @@ int main(){
  NumSubBSP=2;
  Q_strncpyz(SubBSP[0].name,"maps/first.bsp",MAX_QPATH);Q_strncpyz(SubBSP[1].name,"maps/mp/second.bsp",MAX_QPATH);
 #ifdef JAR_CM_MP
+ CheckStationaryPlacement();
  CheckRegistry();
  CheckHothSky();
 #endif

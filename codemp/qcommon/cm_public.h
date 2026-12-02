@@ -33,6 +33,9 @@ clipHandle_t CM_InlineModel( int index );		// 0 = world, 1 + are bmodels
 clipHandle_t CM_TempBoxModel( const vec3_t mins, const vec3_t maxs, int capsule );
 
 void		CM_ModelBounds( clipHandle_t model, vec3_t mins, vec3_t maxs );
+struct JarSweepHull;
+bool CM_ModelPlacement(const JarSweepHull& shape, const vec3_t origin, clipHandle_t model,
+                       const vec3_t brushOrigin, const vec3_t brushAngles, int mask, float tolerance);
 void		CM_GetWorldBounds( vec3_t mins, vec3_t maxs );
 
 int			CM_NumInlineModels( void );

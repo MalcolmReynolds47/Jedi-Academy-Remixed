@@ -29,7 +29,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #define Q3_INFINITE			16777216
 
-#define	GAME_API_VERSION	9
+#define	GAME_API_VERSION	10
+#define GAME_API_PREVIOUS_IMPORT_VERSION 9
 
 // entity->svFlags
 // the server does not know how to interpret most of the values
@@ -1102,6 +1103,9 @@ typedef struct gameImport_s {
 	qboolean (*JAR_PickPropModel)(const char* model, int frame, const vec3_t origin, const vec3_t angles,
 		const vec3_t start, const vec3_t end, float* fraction, vec3_t normal);
 	qboolean (*JAR_VisitModelHull)(const char*,int,void*,void (*)(void*,const float*));
+	// Stationary clearance: -1 for unavailable hull, 0 for clear, 1 for blocked.
+	int (*JAR_ModelPlacement)(const char* model, int frame, const vec3_t origin, const vec3_t angles,
+		int passEntityNum, int contentmask, int traceFlags, float contactTolerance);
 } gameImport_t;
 
 typedef struct gameExport_s {

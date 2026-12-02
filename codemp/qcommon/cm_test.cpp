@@ -170,6 +170,8 @@ static void CM_WalkBoxLeafs(vec3_t mins, vec3_t maxs, int nodenum, const Visit& 
 	}
 }
 
+#include "cm_jar_model_placement.inc"
+
 void CM_BoxLeafnums_r(leafList_t* ll, int nodenum) {
 	CM_WalkBoxLeafs(ll->bounds[0], ll->bounds[1], nodenum, [ll](int leaf) {
 		ll->storeLeafs(ll, leaf);
