@@ -71,6 +71,8 @@ def exercise_teams(a, b, identity):
 
 def exercise_npc_context(mod, profile, run, stack, player, free_port):
     host, a, guest, b = join_context_players(mod, profile, run, stack, player, free_port)
+    for window in (a, b):
+        window.sync_mouse = True
     host.do('d_npcfreeze 1', 'jar_worldEditing 1')
     place(host, -145, 0, 48, 0)
     place(guest, 145, 0, 48, 180)
@@ -87,7 +89,16 @@ def exercise_npc_context(mod, profile, run, stack, player, free_port):
         if window is a:
             original = identity, native
         assert (identity, native) == original
-        window.click(568, 55)
+        # Opening C can recenter SDL's relative pointer. Check the initial tab
+        # on screen before any weapon edits so a lost navigation click is visible.
+        for attempt in range(1, 4):
+            window.click(568, 55)
+            try:
+                selected_label(window, f'loadout-open-{attempt}', 152, 169, 460, 52)
+                break
+            except AssertionError:
+                if attempt == 3:
+                    raise
 
     # The menu presents stock and custom guns in two columns. Real clicks
     # must update both inspectors, including a peer whose menu stays open.
