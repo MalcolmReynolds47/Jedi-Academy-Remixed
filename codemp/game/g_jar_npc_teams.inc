@@ -1,4 +1,5 @@
 // Native NPC hostility must also be queryable outside an NPC AI think.
+#include "jar_mp_player_faction.h"
 extern void AI_DeleteSelfFromGroup(gentity_t *self);
 extern void NPC_Begin(gentity_t *ent);
 
@@ -13,8 +14,7 @@ qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *ent)
 	if (side == TEAM_SPECTATOR || ent->client->tempSpectate >= level.time) return qfalse;
 	int other = ent->client->playerTeam;
 	if (!ent->NPC) {
-		other = level.gametype < GT_TEAM || side == TEAM_BLUE ? NPCTEAM_PLAYER :
-		        side == TEAM_RED ? NPCTEAM_ENEMY : NPCTEAM_NEUTRAL;
+		other = JAR_MP_PlayerFaction(level.gametype, side);
 	}
 	if (other == faction) return qfalse;
 	if (other == target || (target == NPCTEAM_FREE && ent->client->NPC_class != self->client->NPC_class))

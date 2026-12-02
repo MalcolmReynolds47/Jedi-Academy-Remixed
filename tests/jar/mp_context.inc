@@ -158,6 +158,25 @@ static void NPCSupplyContextCases(void){
  printf("MP NPC supply: strict amount and gun, native and manual modes, spent ammo Revert, unlimited and full integer range passed.\n");
 }
 
+static void NPCTeamOwnerCases(void){
+ WorldFixture();
+ gentity_t *owner=&g_entities[0], *npc=SpawnAt(owner,3001,(vec3_t){160,0,80},vec3_origin);
+ assert(npc);CopyReady(npc);
+ const int oldMode=level.gametype;
+ const team_t oldSide=owner->client->sess.sessionTeam;
+ level.gametype=GT_TEAM;
+ // Human playerTeam is Player for both sides in team deathmatch.
+ owner->client->playerTeam=NPCTEAM_PLAYER;owner->client->sess.sessionTeam=TEAM_RED;
+ npc->client->playerTeam=NPCTEAM_ENEMY;assert(JAR_MP_NPCLeader(npc)==owner);
+ npc->client->playerTeam=NPCTEAM_PLAYER;assert(!JAR_MP_NPCLeader(npc));
+ owner->client->sess.sessionTeam=TEAM_BLUE;assert(JAR_MP_NPCLeader(npc)==owner);
+ owner->client->sess.sessionTeam=TEAM_SPECTATOR;assert(!JAR_MP_NPCLeader(npc));
+ level.gametype=GT_FFA;owner->client->sess.sessionTeam=TEAM_FREE;assert(JAR_MP_NPCLeader(npc)==owner);
+ npc->client->playerTeam=NPCTEAM_ENEMY;assert(!JAR_MP_NPCLeader(npc));
+ owner->client->sess.sessionTeam=oldSide;level.gametype=oldMode;
+ puts("MP NPC owners: red, blue, spectator and free-for-all follow the same faction rules as combat.");
+}
+
 static void NPCTeamContextCases(void){
  WorldFixture();
  const int oldShared=sharedEditing.integer;

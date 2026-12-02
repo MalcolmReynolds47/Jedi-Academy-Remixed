@@ -15,6 +15,7 @@
 #include "jar_mp_catalog.h"
 #include "jar_mp_arsenal.h"
 #include "jar_mp_npc_loadout.h"
+#include "jar_mp_player_faction.h"
 #include "jar_mp_section_admission.h"
 #include "jar_mp_policy.h"
 #include "jar_mp_context.h"
@@ -483,7 +484,7 @@ gentity_t *JAR_MP_NPCLeader(const gentity_t *entity)
  if (owner < 0 || owner >= MAX_CLIENTS || !Alive(&g_entities[owner]))
   return NULL;
  gentity_t *player = &g_entities[owner];
- return player->client->playerTeam == entity->client->playerTeam ? player : NULL;
+ return JAR_MP_PlayerFaction(level.gametype, player->client->sess.sessionTeam) == entity->client->playerTeam ? player : NULL;
 }
 
 qboolean JAR_MP_AllowNPCOverlap(const gentity_t* entity){
