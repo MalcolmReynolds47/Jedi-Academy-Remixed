@@ -188,33 +188,27 @@ SV_UnlinkEntity
 ===============
 */
 void SV_UnlinkEntity( sharedEntity_t *gEnt ) {
-	svEntity_t		*ent;
-	svEntity_t		*scan;
-	worldSector_t	*ws;
-
-	ent = SV_SvEntityForGentity( gEnt );
+	svEntity_t *ent = SV_SvEntityForGentity( gEnt );
+	worldSector_t *sector = ent->worldSector;
 
 	gEnt->r.linked = qfalse;
-
-	ws = ent->worldSector;
-	if ( !ws ) {
-		return;		// not linked in anywhere
-	}
-	ent->worldSector = NULL;
-
-	if ( ws->entities == ent ) {
-		ws->entities = ent->nextEntityInWorldSector;
+	if ( !sector ) {
 		return;
 	}
 
-	for ( scan = ws->entities ; scan ; scan = scan->nextEntityInWorldSector ) {
-		if ( scan->nextEntityInWorldSector == ent ) {
-			scan->nextEntityInWorldSector = ent->nextEntityInWorldSector;
-			return;
-		}
+	svEntity_t *prev = ent->prevEntityInWorldSector;
+	svEntity_t *next = ent->nextEntityInWorldSector;
+	if ( prev ) {
+		prev->nextEntityInWorldSector = next;
+	} else {
+		sector->entities = next;
 	}
-
-	Com_Printf( "WARNING: SV_UnlinkEntity: not found in worldSector\n" );
+	if ( next ) {
+		next->prevEntityInWorldSector = prev;
+	}
+	ent->worldSector = NULL;
+	ent->prevEntityInWorldSector = NULL;
+	ent->nextEntityInWorldSector = NULL;
 }
 
 
@@ -354,7 +348,11 @@ void SV_LinkEntity( sharedEntity_t *gEnt ) {
 
 	// link it in
 	ent->worldSector = node;
+	ent->prevEntityInWorldSector = NULL;
 	ent->nextEntityInWorldSector = node->entities;
+	if ( node->entities ) {
+		node->entities->prevEntityInWorldSector = ent;
+	}
 	node->entities = ent;
 
 	gEnt->r.linked = qtrue;

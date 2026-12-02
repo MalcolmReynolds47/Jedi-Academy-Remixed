@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-As of December 2, 2026, **1.369.0 is staged for review**. The latest local
+As of December 2, 2026, **1.370.0 is staged for review**. The latest local
 installation is 1.350.0. All 75 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
@@ -26,6 +26,7 @@ In 1.366.0 both multiplayer renderers draw the Galak Mech shield at its antenna 
 In 1.367.0 Galak retains shield armor, generator damage and recharge progress when restored or duplicated.
 In 1.368.0 multiplayer servers look up released entity slots directly when spawning NPCs, props and effects.
 In 1.369.0 the spawn menu, Duplicator and world loader use that count to check available space before placement.
+In 1.370.0 the server removes an entity directly from its collision sector when updating its position.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include hands-on portal placement, how the
@@ -68,7 +69,14 @@ spawn, freeing a slot for another paste. Two more Undos left the original
 4,094 crates in their original positions. The server saved, cleared and
 reloaded them. The host and guest saw the same three nearby props at the limit.
 In the four-second recording, the median gap between recorded server updates
-was 200 ms for both players. The cause of this pacing is still open.
+was 200 ms for both players. A controlled repeat with one nearby frozen crate
+and 4,095 distant frozen crates traced the delay to repeated scans of the
+server's collision-sector lists. The scene stored a thruster on each crate,
+so the server also linked 4,096 thruster visuals. Version 1.370.0 keeps a link to the preceding
+entity so unlinking takes constant time. With the same physics module and
+test scene, median host game work per rendered frame fell from 259 ms to 5 ms.
+Both players received updates every 25 ms (median), matching the one-crate
+reference. These measurements used two clients on one computer.
 The dedicated server also saved and restored 513 frozen NPCs and rejected a
 4,097-prop world before placing any objects.
 [Connected-player regression](../scripts/mp_listen_capacity.py)

@@ -36,6 +36,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 typedef struct svEntity_s {
 	struct worldSector_s *worldSector;
+	struct svEntity_s *prevEntityInWorldSector;
 	struct svEntity_s *nextEntityInWorldSector;
 
 	entityState_t	baseline;		// for delta compression of initial sighting

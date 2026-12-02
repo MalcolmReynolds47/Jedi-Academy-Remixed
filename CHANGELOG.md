@@ -1,3 +1,7 @@
+# JA:R 1.370.0
+
+- Multiplayer servers now unlink each prop directly from its collision sector. With 4,096 frozen crates carrying thrusters on Flatgrass, the host and guest both went from receiving updates every 200 ms to every 25 ms (median).
+
 # JA:R 1.369.0
 
 - The multiplayer spawn menu, Duplicator and world loader now check entity capacity using the count maintained by the server. Large assemblies still reserve space for their helpers before placement.
