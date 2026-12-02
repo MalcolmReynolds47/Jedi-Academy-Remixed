@@ -193,6 +193,10 @@ Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.p
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.py'),
     '--game-data', $GameDataPath, '--build', $jarMPPrivate,
     '--wire-probe', (Join-Path $jarBuild "$Configuration\jar_mp_transport_tests.exe"),
+    '--network-npc-ammo')
+Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.py'),
+    '--game-data', $GameDataPath, '--build', $jarMPPrivate,
+    '--wire-probe', (Join-Path $jarBuild "$Configuration\jar_mp_transport_tests.exe"),
     '--network-pure', '--network-gel')
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.py'),
     '--game-data', $GameDataPath, '--build', $jarMPPrivate,
