@@ -1557,7 +1557,7 @@ def check_network_clients(port, executable, run, protocol, light_ids=None, music
             (run / 'npc-loadout.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
         if arsenal:
             from mp_arsenal_smoke import check_arsenal
-            result = check_arsenal(clients, join_late)
+            result = check_arsenal(clients, join_late, section_save)
             (run / 'arsenal.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
         if gel:
             from mp_gel_smoke import check_gel

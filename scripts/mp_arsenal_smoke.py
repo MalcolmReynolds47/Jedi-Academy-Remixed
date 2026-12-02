@@ -1,4 +1,5 @@
 """Check real weapon grants, replicated missiles/beams, pickups and late joins."""
+from collections import defaultdict
 from pathlib import Path
 import re
 from mp_network_smoke import player_origin, position, send, snapshot, step
@@ -22,13 +23,59 @@ def selected(client, slot):
     return snapshot(client, lambda _: frame(client)[0] == slot and frame(client)[1] & (1 << slot))
 
 
-def check_arsenal(clients, join_late):
+def check_portable_pickups(owner, observer, save, ids):
+    from mp_world_smoke import decode
+
+    rcon, directory = save
+    original_items = {e[1] for e in frame(owner)[2] if e[0] == 'item'}
+    def pickups(client):
+        return {e[1]: int(e[4]) for e in frame(client)[2] if e[0] == 'item' and e[1] not in original_items}
+
+    models = set()
+    for index, (name, ident) in enumerate(zip(('emplaced', 'turretwp'), ids)):
+        slot = 27 + index
+        position(owner, (-600 + 350 * index, -500, 30))
+        disable = 'disable_weapon_' + name
+        rcon('set ' + disable + ' 1')
+        try:
+            before = pickups(owner)
+            menu_command(owner, f'equip {ident}')
+            menu_command(owner, f'spawn {ident}')
+            deadline = int(snapshot(owner)[1]) + 300
+            snapshot(owner, lambda f: int(f[1]) >= deadline)
+            assert not frame(owner)[1] & (1 << slot) and pickups(owner) == before, (name, frame(owner))
+        finally:
+            rcon('set ' + disable + ' 0')
+        menu_command(owner, f'spawn {ident}')
+        snapshot(owner, lambda _: len(pickups(owner)) == index + 1)
+        models.update(pickups(owner).values())
+
+    assert len(models) == 2
+    snapshot(observer, lambda _: set(pickups(observer).values()) == models)
+    assert '2 objects' in rcon('jar_world_save portable_guns')
+    saved = sorted(node[0] for node in decode(directory / 'portable_guns.0.jrw')['nodes'])
+    assert saved == sorted(ids), saved
+    rcon('jar_world_clear')
+    for client in (owner, observer):
+        snapshot(client, lambda _: not pickups(client))
+    assert 'Loaded portable_guns' in rcon('jar_world_load portable_guns')
+    for client in (owner, observer):
+        snapshot(client, lambda _: set(pickups(client).values()) == models)
+    rcon('jar_world_clear')
+    for client in (owner, observer):
+        snapshot(client, lambda _: not pickups(client))
+    return dict(saved_catalog_ids=saved, restored_item_models=sorted(models), legacy_disables_checked=2)
+
+def check_arsenal(clients, join_late, save):
     owner, observer = clients
     source = (Path(__file__).resolve().parents[1] / 'codemp/game/jar_mp_catalog.h').read_text()
-    names = ('prism_carbine', 'bankshot_pistol', 'bloom_launcher', 'arc_relay', 'vector_driver', 'gravity_mortar')
+    names = ('prism_carbine', 'bankshot_pistol', 'bloom_launcher', 'arc_relay', 'vector_driver',
+             'gravity_mortar', 'emplaced', 'turretwp')
     ids = [int(re.search(r'\{(\d+),4,2,"weapon_' + name + r'",', source)[1]) for name in names]
     frame(owner)
     frame(observer)
+    position(observer, (-600, 500, 30))
+    persistence = check_portable_pickups(owner, observer, save, ids[-2:])
     # Put players clear of each other on the fixture's flat floor.
     position(owner, (-600, -500, 30))
     position(observer, (-600, 500, 30))
@@ -43,22 +90,35 @@ def check_arsenal(clients, join_late):
         target = f'{x + 1200} {y} {z + 190}'
         mode_evidence = []
         for trigger in (1, 2):
-            native = {21:7, 22:4, 23:10, 24:24, 25:25, 26:8}[slot]
+            native = {21:7, 22:4, 23:10, 24:24, 25:25, 26:8, 27:(18 if trigger == 1 else 8), 28:18}[slot]
             kind = 'beam' if slot in (24, 25) else 'missile'
-            previous = {e[1] for e in frame(observer)[2] if e[0] == kind}
+            previous = {tuple(e[:2] + e[8:9]) for e in frame(observer)[2] if e[0] == kind}
             seen = set()
-            minimum = {21:3, 23:8}.get(slot, 1)
+            minimum = {21:3, 23:8, 28:trigger}.get(slot, 1)
             for attempt in range(68):
                 view = step(owner, view, f'gunshot {slot} {trigger if attempt % 4 == 0 else 0} {target}')
                 # Catch up the observer to this shot without inspecting stale frames.
                 snapshot(observer, lambda f: int(f[1]) >= int(view[1]) - 30)
-                seen.update(e[1] for e in frame(observer)[2] if e[0] == kind and int(e[2]) == native and e[1] not in previous)
+                emitted = [e for e in frame(observer)[2] if e[0] == kind and int(e[2]) == native
+                           and tuple(e[:2] + e[8:9]) not in previous]
+                if slot in (27, 28):
+                    # Check simultaneous shots from one trigger press. Compare the emitted
+                    # origins so two copies of a single bolt cannot pass as a paired shot.
+                    by_time = defaultdict(set)
+                    trajectory = '6' if (slot, trigger) == (27, 2) else '2'
+                    for missile in emitted:
+                        if missile[3] == trajectory:
+                            by_time[missile[8]].add(tuple(missile[5:8]))
+                    seen = max(by_time.values(), key=len, default=set())
+                else:
+                    seen.update(e[1] for e in emitted)
                 if len(seen) >= minimum:
                     break
             assert len(seen) >= minimum, (name, trigger, minimum, seen, frame(observer))
             mode_evidence.append(len(seen))
         evidence[name] = mode_evidence
-    all_guns = sum(1 << slot for slot in range(21, 27))
+    all_guns = sum(1 << slot for slot in range(21, 29))
+    assert not frame(owner)[1] & ((1 << 17) | (1 << 18)), 'Handheld grants leaked mounted weapon slots'
     assert frame(owner)[1] & all_guns == all_guns
     # Switch away, then select the first acquired gun through a normal usercmd.
     for attempt in range(45):
@@ -129,5 +189,5 @@ def check_arsenal(clients, join_late):
                 break
         impulses.append(vz)
     assert impulses[0] > 150 and impulses[1] < -250, ('vector surface reaction', impulses)
-    return dict(shots=evidence, owner_mask=frame(owner)[1], pickup_mask=frame(observer)[1],
+    return dict(shots=evidence, portable_pickups=persistence, owner_mask=frame(owner)[1], pickup_mask=frame(observer)[1],
                 relay_health_before=before, relay_health_after=after, surface_impulses=impulses, late_join=True)

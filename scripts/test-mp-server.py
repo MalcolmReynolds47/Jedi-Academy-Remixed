@@ -55,7 +55,7 @@ parser.add_argument('--capacity', action='store_true', help='Verify prop exhaust
 parser.add_argument('--world', action='store_true', help='Exercise native world save/load and map-start restore before connecting bots')
 parser.add_argument('--vehicles', action='store_true', help='Also qualify frozen native vehicle families in the isolated world test')
 parser.add_argument('--forces', action='store_true', help='Qualify native actor/vehicle rope and thruster movement in the isolated world')
-parser.add_argument('--network-arsenal', action='store_true', help='Exercise the six sandbox guns with two clients and a late joiner')
+parser.add_argument('--network-arsenal', action='store_true', help='Exercise sandbox and portable turret guns with two clients and a late joiner')
 parser.add_argument('--network-npc-loadout', action='store_true', help='Equip a native shooter through Context and verify combat, permissions, late joins, copies and world restore')
 args = parser.parse_args()
 section_scenarios = (args.network_section, args.network_hazard_sections, args.network_city_section,
