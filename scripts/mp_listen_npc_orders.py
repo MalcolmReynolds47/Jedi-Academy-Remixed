@@ -37,9 +37,14 @@ def exercise_npc_orders(mod, profile, run, stack, player, free_port):
     identity = None
     for window in (a, b):
         window.sync_mouse = True
+        window.foreground_input = True
         window.client.do('centerview')
-        offset = len(window.client.text())
         window.open()
+        window.cvar('com_unfocused', 0)
+        # Opening C performs a level trace at eye height. Select the torso
+        # through the world pane as a player would, including on short Rebels.
+        offset = len(window.client.text())
+        window.click(320, 265)
         state = observed(window, offset, (0, 0, -1), identity)
         identity = state[0]
         # C opens with relative mouse capture. Verify navigation before issuing

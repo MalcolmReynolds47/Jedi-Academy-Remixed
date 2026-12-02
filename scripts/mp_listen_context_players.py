@@ -33,6 +33,7 @@ class ContextWindow:
     def __init__(self, client, *, sync_mouse=False):
         self.client = client
         self.sync_mouse = sync_mouse
+        self.foreground_input = False
         self.user32 = ctypes.WinDLL('user32', use_last_error=True)
         self.user32.PostMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
         self.user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
@@ -65,6 +66,9 @@ class ContextWindow:
 
     def focus(self):
         # Route SDL input to this test window without moving the desktop cursor.
+        if self.foreground_input:
+            self.user32.SetForegroundWindow.argtypes = (wintypes.HWND,)
+            self.user32.SetForegroundWindow(self.hwnd)
         self.post(WM_ACTIVATE, 1, 0)
         self.post(WM_SETFOCUS, 0, 0)
         time.sleep(.15)
