@@ -574,6 +574,7 @@ def main():
     from mp_listen_throws import compare_throws, exercise_throws
     from mp_listen_portal_travel import compare_crossings, exercise_crossings
     from mp_listen_context_players import compare_player_context, exercise_player_context
+    from mp_listen_npc_armor import compare_npc_armor, exercise_npc_armor
     from mp_listen_npc_loadouts import compare_npc_context, exercise_npc_context
     from mp_listen_play_tools import compare_play_tools, exercise_play_tools
     from mp_listen_tool_pivot import compare_tool_pivot, exercise_tool_pivot
@@ -627,6 +628,9 @@ def main():
     scenarios.add_argument('--physgun-rotation', dest='scenario', action='store_const',
                            const=(partial(exercise_turn, player=Player, free_port=free_port), compare_turn),
                            help='Replay relative mouse movement during and after a connected player’s Physgun USE gesture')
+    scenarios.add_argument('--context-npc-armor', dest='scenario', action='store_const',
+                           const=(partial(exercise_npc_armor, player=Player, free_port=free_port), compare_npc_armor),
+                           help='Edit a native soldier armor value in both player inspectors, including stale drafts')
     scenarios.add_argument('--context-npc-weapons', dest='scenario', action='store_const',
                            const=(partial(exercise_npc_context, player=Player, free_port=free_port), compare_npc_context),
                            help='Equip and revert a soldier weapon through two players using the C menu')
@@ -699,7 +703,7 @@ def main():
         for path in package.iterdir():
             if path.suffix.lower() in ('.pk3', '.dll', '.exe'):
                 link_asset(path, mod / path.name)
-        if verify in (compare_grip, compare_turn, verify_nulldriver, compare_player_context, compare_npc_context):
+        if verify in (compare_grip, compare_turn, verify_nulldriver, compare_player_context, compare_npc_context, compare_npc_armor):
             link_asset(package / 'jar-mp-controls.cfg', mod / 'jar-mp-controls.cfg')
         if args.crowd_timedemo:
             from mp_crowd_timedemo import replay
@@ -723,7 +727,7 @@ def main():
         modules.append('jar-effects.pk3')
     if verify in (compare_crossings, compare_gel_course):
         modules.append('jar-gmod-maps.pk3')
-    if verify in (compare_player_context, compare_npc_context):
+    if verify in (compare_player_context, compare_npc_context, compare_npc_armor):
         modules.extend(('jar-mp-controls.cfg', 'jar-play-maps.pk3', 'rdjar-mp-rend2_x86_64.dll'))
     for name in modules:
         with (package / name).open('rb') as src:
