@@ -224,6 +224,21 @@ static void SectionForget(int);
 static void SectionReset(void);
 static void SectionFireSync(int);
 static qboolean CatalogBody(const jarMPEntry_t*e){return e->kind==1||(e->kind==5&&!SectionCard(e));}
+static qboolean CatalogModelHull(const jarMPEntry_t* entry){
+ return entry->kind==1||(entry->kind==5&&(!strcmp(entry->name,"misc_model")||!strcmp(entry->name,"misc_model_static")));
+}
+
+// The native box trace is a cheap broad phase. Where a model supplies its
+// own collision geometry, confirm an apparent obstruction against that shape.
+static qboolean PlacementClear(const jarMPEntry_t* entry,int frame,const vec3_t point,const vec3_t angles,
+                               const vec3_t mins,const vec3_t maxs,int mask,int flags,float contactTolerance){
+ trace_t hit;
+ trap->Trace(&hit,point,mins,maxs,point,ENTITYNUM_NONE,mask,qfalse,flags,0);
+ if(!hit.startsolid&&!hit.allsolid)return qtrue;
+ if(!CatalogModelHull(entry)||!trap->JAR_ModelPlacement)return qfalse;
+ return trap->JAR_ModelPlacement(entry->model,frame,point,angles,ENTITYNUM_NONE,mask,flags,contactTolerance)==0;
+}
+
 static qboolean NativeMapProp(int n){return objects[n].owner==MAX_CLIENTS+1&&g_entities[n].classname&&
  !strcmp(g_entities[n].classname,"jar_construct_furniture");}
 
@@ -557,7 +572,7 @@ static void TrackTemporaryPickup(gentity_t*pickup,int owner,unsigned group){
 }
 #include "g_jar_rack.inc"
 #include "g_jar_door_camera.inc"
-static gentity_t *SpawnAtPoseState(gentity_t*p,unsigned id,const vec3_t point,const vec3_t angles,int frame,const jarControllerState_t*saved){
+static gentity_t *SpawnAtPoseState(gentity_t*p,unsigned id,const vec3_t point,const vec3_t angles,int frame,const jarControllerState_t*saved,float contactTolerance){
  int index;const jarMPEntry_t*item=Entry(id,&index);gentity_t*e=NULL;vec3_t mins,maxs;
  if(SectionCard(item)){
   jarMPSectionAdmission_t data;
@@ -586,9 +601,9 @@ static gentity_t *SpawnAtPoseState(gentity_t*p,unsigned id,const vec3_t point,co
    DoorCameraBounds(angles,saved->pushSpeed/(float)JAR_MP_DOOR_CAMERA_MILLI,mins,maxs);
   if(controller==JAR_PORTAL_SURFACE_CONTROLLER&&saved)
    JAR_MP_PortalHull(saved->speed,saved->pushSpeed,angles,mins,maxs);
-  if(!hiddenBeacon){
-   trace_t space;trap->Trace(&space,point,mins,maxs,point,ENTITYNUM_NONE,shotOnly?MASK_SOLID:MASK_PLAYERSOLID,qfalse,JAR_TRACE_SPAWN_OVERLAP,0);
-   if(space.startsolid||space.allsolid){Tell(p,"Not enough clear space for the prop's full hull.");return NULL;}
+  if(!hiddenBeacon&&!PlacementClear(item,frame,point,angles,mins,maxs,shotOnly?MASK_SOLID:MASK_PLAYERSOLID,
+                                   JAR_TRACE_SPAWN_OVERLAP,contactTolerance)){
+   Tell(p,"Not enough clear space for the prop's full hull.");return NULL;
   }
  }else if(frame)return NULL;
  if(item->kind==2||item->kind==3){
@@ -647,7 +662,7 @@ static gentity_t *SpawnAtPoseState(gentity_t*p,unsigned id,const vec3_t point,co
  if(e->m_pVehicle){trace_t space;trap->Trace(&space,point,e->r.mins,e->r.maxs,point,e->s.number,MASK_PLAYERSOLID,qfalse,JAR_TRACE_SPAWN_OVERLAP,0);if(space.startsolid||space.allsolid){G_FreeEntity(e);Tell(p,"Not enough space for the native vehicle hull.");return NULL;}}
  return e;
 }
-static gentity_t *SpawnAtPose(gentity_t*p,unsigned id,const vec3_t point,const vec3_t angles,int frame){return SpawnAtPoseState(p,id,point,angles,frame,NULL);}
+static gentity_t *SpawnAtPose(gentity_t*p,unsigned id,const vec3_t point,const vec3_t angles,int frame){return SpawnAtPoseState(p,id,point,angles,frame,NULL,0);}
 static gentity_t *SpawnAt(gentity_t*p,unsigned id,const vec3_t point,const vec3_t angles){return SpawnAtPose(p,id,point,angles,0);}
 static qboolean SpawnPairedFeedback(gentity_t*p,gentity_t*root,const vec3_t point,const vec3_t angles,qboolean directional){
  vec3_t forward,right;AngleVectors(angles,forward,right,NULL);

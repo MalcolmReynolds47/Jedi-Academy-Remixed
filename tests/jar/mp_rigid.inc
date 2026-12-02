@@ -54,6 +54,45 @@ static void RigidModelHullCases(void){
  imports.JAR_VisitModelHull=NULL;
  PhysicsReset();
 }
+static int placementChecks,placementFailure;
+static float expectedPlacementTolerance;
+
+static int ModelPlacementFixture(const char* model,int frame,const vec3_t point,const vec3_t angles,
+                                 int pass,int mask,int flags,float tolerance){
+ assert(model&&*model&&frame==0&&point[0]==100&&angles[YAW]==0);
+ assert(pass==ENTITYNUM_NONE&&mask==MASK_PLAYERSOLID&&flags==JAR_TRACE_SPAWN_OVERLAP);
+ assert(tolerance==expectedPlacementTolerance);
+ return ++placementChecks==placementFailure;
+}
+
+static void ModelPlacementCases(void){
+ RigidFixture();
+ gentity_t* player=&g_entities[0];
+ gentity_t* prop=CopySpawn(1,0,100);
+ CopyAssembly(player,prop->s.number);
+ assert(copies[0].count==1);
+ const vec3_t destination={100,0,80};
+ G_FreeEntity(prop);
+ const int live=LiveCount();
+ imports.JAR_ModelPlacement=ModelPlacementFixture;
+ blocked=1;
+ for(int restoring=0;restoring<=1;++restoring){
+  expectedPlacementTolerance=restoring?.5f:0;
+  gentity_t* owner=restoring?NULL:player;
+  // Reject each stage independently, including a new obstruction just before linking.
+  for(placementFailure=1;placementFailure<=3;++placementFailure){
+   placementChecks=0;
+   assert(!PlaceCopy(owner,&copies[0],destination,NULL,NULL));
+   assert(placementChecks==placementFailure&&LiveCount()==live);
+  }
+  placementChecks=placementFailure=0;
+  assert(PlaceCopy(owner,&copies[0],destination,NULL,NULL));
+  assert(placementChecks==3&&LiveCount()==live+1);
+  for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(g_entities[n].inuse&&objects[n].owner)G_FreeEntity(&g_entities[n]);
+ }
+ blocked=0;imports.JAR_ModelPlacement=NULL;
+ printf("MP model placement: strict clipboard, resting world, and rollback at all three clearance checks passed.\n");
+}
 static void PortableMapModelCases(void){
  const unsigned ids[]={88708799u,99343814u};
  const char *classes[]={"misc_model","misc_model_static"};
@@ -199,7 +238,7 @@ static void RigidCityNearCases(void){
  imports.EntitiesInBox=previous;
 }
 static void RigidCases(void){
- RigidModelHullCases();
+ RigidModelHullCases();ModelPlacementCases();
  RigidProxyTurnover();RigidCityNearCases();
  RigidFixture();gentity_t*a=CopySpawn(1,0,100);int n=a->s.number;assert(a&&a->r.mins[0]==-12&&a->r.maxs[0]==20&&a->s.generic1==250&&a->s.origin2[2]==-4);
  RigidSteps(160);assert(JAR_RigidTriangles()==2&&JAR_RigidSteps()>=479);assert(fabsf(a->r.currentOrigin[2]-4)<.5f&&fabsf(objects[n].velocity[2])<1);

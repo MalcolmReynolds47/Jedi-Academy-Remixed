@@ -419,7 +419,10 @@ static qboolean PlaceCopyState(gentity_t*p,const jarCopy_t*copy,const vec3_t anc
                               const jarSectionStates_t *timers){
  const char *failure="Assembly placement failed and was rolled back. Existing objects preserved.";
  int mapped[MAX_GENTITIES],index,ropeCount=0,newActors=0,propCount=0,newProps=0,newMedia=0;
- trace_t tr;static jarMPSectionAdmission_t sections[JAR_MP_SECTION_COUNT];qboolean sectionRead[JAR_MP_SECTION_COUNT]={0};
+ // Server world loads replay settled poses. A half game unit covers shallow
+ // solver contact without moving saved anchors. Fresh player pastes stay strict.
+ const float contactTolerance=p?0.0f:0.5f;
+ static jarMPSectionAdmission_t sections[JAR_MP_SECTION_COUNT];qboolean sectionRead[JAR_MP_SECTION_COUNT]={0};
  if(copy->count<0||copy->count>MAX_GENTITIES||copy->ropes<0||copy->ropes>JAR_MP_ATTACHMENT_LIMIT||!CopyControllersValid(copy))return qfalse;
  for(int r=0;r<copy->ropes;++r)if(!CopyLinkValid(&copy->rope[r],copy->count)||!CopyLinkEndpoints(copy,&copy->rope[r]))return qfalse;
  if(!copy->count){Tell(p,"Right click a spawned object to copy its connected assembly first.");return qfalse;}
@@ -480,9 +483,9 @@ static qboolean PlaceCopyState(gentity_t*p,const jarCopy_t*copy,const vec3_t anc
   if(node->id==JAR_MP_PORTAL_SURFACE_ID)
    JAR_MP_PortalHull(node->controller.speed,node->controller.pushSpeed,node->angles,low,high);
   if(node->id==JAR_WALL_CATALOG_ID&&!node->controller.active)WallMarkerHull(low,high);
-  if(!CopyHiddenBeacon(node)){
-   trap->Trace(&tr,point,low,high,point,ENTITYNUM_NONE,CopyPlacementMask(node),qfalse,section?0:JAR_TRACE_SPAWN_OVERLAP,0);
-   if(tr.startsolid||tr.allsolid){Tell(p,"Not enough clear space for the whole assembly. Nothing pasted.");return qfalse;}
+  if(!CopyHiddenBeacon(node)&&!PlacementClear(item,node->poseFrame,point,node->angles,low,high,CopyPlacementMask(node),
+                                              section?0:JAR_TRACE_SPAWN_OVERLAP,contactTolerance)){
+   Tell(p,"Not enough clear space for the whole assembly. Nothing pasted.");return qfalse;
   }
  }
  unsigned group=++order;int made=0,sentinel=0,shaft=0,rift=0,korriban=0,yavin=0;byte before[MAX_GENTITIES];for(int n=0;n<MAX_GENTITIES;++n)before[n]=(byte)g_entities[n].inuse;
@@ -490,7 +493,7 @@ static qboolean PlaceCopyState(gentity_t*p,const jarCopy_t*copy,const vec3_t anc
   const jarMPEntry_t*entry=Entry(node->id,&index);
   const jarMPSectionKind_t section=SectionKind(entry);
   const qboolean hiddenBeacon=CopyHiddenBeacon(node);
-  gentity_t*e=section?SectionSpawn(p,index,point,node->angles,&sections[section]):SpawnAtPoseState(p,node->id,point,node->angles,node->poseFrame,&node->controller);
+  gentity_t*e=section?SectionSpawn(p,index,point,node->angles,&sections[section]):SpawnAtPoseState(p,node->id,point,node->angles,node->poseFrame,&node->controller,contactTolerance);
   if(!e)goto fail;
   mapped[made++]=e->s.number;jarObject_t*o=&objects[e->s.number];o->order=group;o->mass=node->mass;o->thruster=node->thruster;o->thrustBy=node->thruster?o->owner:0;o->noGravity=node->noGravity;CopyThrustApply(o,node);o->frozen=e->client?0:node->frozen;if(velocity)VectorCopy(velocity[i],o->velocity);if(angular&&PhysicsProp(e->s.number))VectorCopy(angular[i],o->angular);
   if(e->item)e->count=node->count;if(node->itemConsumed)ConsumePickup(e);if(!CopyControllerApply(e,node))goto fail;
@@ -520,7 +523,8 @@ static qboolean PlaceCopyState(gentity_t*p,const jarCopy_t*copy,const vec3_t anc
    SectionHull(e->r.mins,e->r.maxs,e->r.currentAngles,low,high);
   }
   else {VectorCopy(e->r.mins,low);VectorCopy(e->r.maxs,high);}
-  if(!hiddenBeacon){trap->Trace(&tr,point,low,high,point,ENTITYNUM_NONE,CopyPlacementMask(node),qfalse,section?0:JAR_TRACE_SPAWN_OVERLAP,0);if(tr.startsolid||tr.allsolid)goto fail;}
+  if(!hiddenBeacon&&!PlacementClear(entry,node->poseFrame,point,node->angles,low,high,CopyPlacementMask(node),
+                                    section?0:JAR_TRACE_SPAWN_OVERLAP,contactTolerance))goto fail;
  }
  for(int i=0;i<copy->ropes;++i){const jarCopyRope_t*link=&placedLinks[i];gentity_t*e=G_TrySpawn();if(!e)goto fail;Track(e,p?p->s.number:MAX_CLIENTS,-1);jarObject_t*o=&objects[e->s.number];o->order=group;
   o->first=(link->first<0?ENTITYNUM_WORLD:mapped[link->first])+1;o->second=(link->second<0?ENTITYNUM_WORLD:mapped[link->second])+1;CopyLinkApply(o,link);

@@ -117,9 +117,7 @@ static qboolean PhysicsPoseHull(int catalog,int frame,const vec3_t angle,vec3_t 
  else if(jarMPCatalog[catalog-1].id==JAR_MP_WELDER_ID){if(frame)return qfalse;PhysicsWelderHull(mins,maxs);}
  else {
   const jarMPEntry_t* entry=&jarMPCatalog[catalog-1];
-  const qboolean modelHull=entry->kind==1||
-   (entry->kind==5&&(!strcmp(entry->name,"misc_model")||!strcmp(entry->name,"misc_model_static")));
-  if(!modelHull||!JAR_RigidModelHull(entry->model,frame,PhysicsVisitModelHull,angle,mins,maxs))
+  if(!CatalogModelHull(entry)||!JAR_RigidModelHull(entry->model,frame,PhysicsVisitModelHull,angle,mins,maxs))
    PhysicsRotateBounds(low,high,angle,mins,maxs);
  }
  return qtrue;
