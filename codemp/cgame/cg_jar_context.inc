@@ -1,6 +1,8 @@
 // Server-confirmed selection details and typed property input. GPL-2.0-only.
 #include "../game/jar_mp_npc_loadout.h"
 static int contextWeapon;
+static int contextFireMode = -1; // Older servers only report the weapon.
+
 static const char*contextKinds[]={"No selection","Prop","NPC","Vehicle","Player","Pickup","Entity"};
 static unsigned contextIdentity,contextCatalog;
 static int contextKind,contextCaps,contextFrozen,contextGravity,contextHealth,contextArmor,contextQuantity;
@@ -14,7 +16,7 @@ static void MenuClose(void);
 static void MenuStatus(const char*message);
 static void ContextProperty(const char*action);
 #include "cg_jar_transform.inc"
-static void ContextClear(void){contextIdentity=contextCatalog=0;contextWeapon=WP_NONE;contextKind=contextCaps=contextEditing=contextTransformPage=contextPage=contextControllerKind=0;}
+static void ContextClear(void){contextIdentity=contextCatalog=0;contextWeapon=WP_NONE;contextFireMode=-1;contextKind=contextCaps=contextEditing=contextTransformPage=contextPage=contextControllerKind=0;}
 static int ContextField(void){return contextCaps&JAR_CONTEXT_MASS?JAR_PROPERTY_MASS:contextCaps&JAR_CONTEXT_HEALTH?JAR_PROPERTY_HEALTH:contextCaps&JAR_CONTEXT_QUANTITY?JAR_PROPERTY_QUANTITY:0;}
 void CG_JAR_Selection(void){
  int entity,frame,frames,kind,caps,frozen,gravity,health,quantity;unsigned identity,catalog;float mass;
@@ -34,7 +36,7 @@ void CG_JAR_Selection(void){
  int loadout;
  if(kind==JAR_CONTEXT_NPC&&SelectionNumber(CG_Argv(22),1,1,&loadout))caps|=JAR_CONTEXT_LOADOUT;
  if((entity>=0&&(!identity||!kind))||(entity<0&&(identity||kind||caps)))return;
- if(selectedEntity!=entity||contextIdentity!=identity){poseEditing=qfalse;contextWeapon=WP_NONE;contextEditing=contextTransformPage=contextPage=contextControllerKind=0;}
+ if(selectedEntity!=entity||contextIdentity!=identity){poseEditing=qfalse;contextWeapon=WP_NONE;contextFireMode=-1;contextEditing=contextTransformPage=contextPage=contextControllerKind=0;}
  selectedEntity=entity;poseFrame=frame;poseFrames=frames;contextIdentity=identity;contextCatalog=catalog;
  contextKind=kind;contextCaps=caps;contextFrozen=frozen;contextGravity=gravity;contextMass=mass;contextHealth=health;contextArmor=armor;contextQuantity=quantity;
  contextActorGravity=actorGravity;contextActorFriction=actorFriction;
@@ -43,7 +45,7 @@ void CG_JAR_Selection(void){
  if(!(caps&JAR_CONTEXT_TRANSFORM)&&contextEditing>=100&&contextEditing<106)contextEditing=0;
  if(!(caps&JAR_CONTEXT_CONTROLLER))contextControllerKind=0;
  if(!(caps&JAR_CONTEXT_LOADOUT)){
-  contextWeapon=WP_NONE;
+  contextWeapon=WP_NONE;contextFireMode=-1;
   if(contextPage==2&&!poseFrames)contextPage=0;
  }
  if(!(caps&(JAR_CONTEXT_CONTROLLER|JAR_CONTEXT_MOVEMENT))&&contextEditing>=200)contextEditing=0;
@@ -52,9 +54,13 @@ void CG_JAR_Selection(void){
 }
 void CG_JAR_NPCLoadout(void){
  unsigned identity;
- int weapon;
- if((contextCaps&JAR_CONTEXT_LOADOUT)&&JAR_MP_ParseId(CG_Argv(1),&identity)&&identity==contextIdentity&&
-    JAR_ParseInt(CG_Argv(2),&weapon)&&JAR_MP_NPCWeaponIndex(weapon)>=0)contextWeapon=weapon;
+ int weapon, mode = -1;
+ if (!(contextCaps & JAR_CONTEXT_LOADOUT) || !JAR_MP_ParseId(CG_Argv(1), &identity) || identity != contextIdentity ||
+     !JAR_ParseInt(CG_Argv(2), &weapon) || JAR_MP_NPCWeaponIndex(weapon) < 0) return;
+ const char *field = CG_Argv(3);
+ if (*field && !SelectionNumber(field, JAR_NPC_FIRE_NATIVE, JAR_NPC_FIRE_ALTERNATE, &mode)) return;
+ contextWeapon = weapon;
+ contextFireMode = mode;
 }
 static void ContextProperty(const char*action){if(selectedEntity>=0&&contextIdentity){char command[192];Com_sprintf(command,sizeof(command),"jar_property %s %u",action,contextIdentity);trap->SendClientCommand(command);}}
 static qboolean ContextInputKey(int key){

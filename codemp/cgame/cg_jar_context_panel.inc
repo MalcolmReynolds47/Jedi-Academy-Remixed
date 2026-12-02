@@ -858,15 +858,36 @@ static jarContextRect_t ContextWeaponRect(int index){
  jarContextRect_t rect={402+112.f*(index%2),170+23.f*(index/2),108,20};
  return rect;
 }
+static jarContextRect_t ContextFireModeRect(int mode) {
+ jarContextRect_t rect = {460 + 54.f * mode, 152, 52, 17};
+ return rect;
+}
 static void ContextLoadoutDraw(void){
  int current=JAR_MP_NPCWeaponIndex(contextWeapon);
- ContextText(402,148,current<0?"Reading equipped weapon...":va("Equipped: %s",jarMPNPCWeapons[current].label),.45f,qfalse);
+ ContextText(402,contextFireMode >= 0 ? 138 : 148,current<0?"Reading equipped weapon...":va("Equipped: %s",jarMPNPCWeapons[current].label),.45f,qfalse);
+ if (contextFireMode >= 0) {
+  static const char *const labels[] = {"Native", "Primary", "Alternate"};
+  ContextText(402, 152, "Fire mode", .43f, qfalse);
+  for (int mode = JAR_NPC_FIRE_NATIVE; mode <= JAR_NPC_FIRE_ALTERNATE; ++mode) {
+   jarContextRect_t r = ContextFireModeRect(mode);
+   ContextText(r.x, r.y, labels[mode], .45f, mode == contextFireMode);
+  }
+ }
  for(int i=0;i<JAR_MP_NPC_WEAPON_COUNT;++i){
   jarContextRect_t r=ContextWeaponRect(i);
   ContextText(r.x,r.y,jarMPNPCWeapons[i].label,.43f,i==current||ContextBox(r.x,r.y,r.w,r.h));
  }
 }
 static void ContextLoadoutClick(void){
+ if (contextFireMode >= 0) {
+  for (int mode = JAR_NPC_FIRE_NATIVE; mode <= JAR_NPC_FIRE_ALTERNATE; ++mode) {
+   jarContextRect_t r = ContextFireModeRect(mode);
+   if (ContextBox(r.x, r.y, r.w, r.h)) {
+    if (mode != contextFireMode) ContextProperty(va("npcfire_%d_%d", contextWeapon, mode));
+    return;
+   }
+  }
+ }
  for(int i=0;i<JAR_MP_NPC_WEAPON_COUNT;++i){
   jarContextRect_t r=ContextWeaponRect(i);
   if(ContextBox(r.x,r.y,r.w,r.h)){

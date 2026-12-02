@@ -110,6 +110,23 @@ static void MovementMenuCases(void){
  CG_JAR_Key(A_ESCAPE,qtrue);
  args[19]=args[20]="";
 }
+static int npcModesDrawn, npcModesSelected;
+static void NPCModeFont(int x,int y,const char *text,const float *color,int font,int limit,float scale){
+ const char *labels[]={"Native","Primary","Alternate"};
+ for(int mode=0;mode<3;++mode)if(!strcmp(text,labels[mode])){
+  npcModesDrawn|=1<<mode;
+  if(color[1]-color[0]>.2f)npcModesSelected|=1<<mode;
+ }
+ FontDraw(x,y,text,color,font,limit,scale);
+}
+static void CheckNPCModes(int mode){
+ npcModesDrawn=npcModesSelected=0;
+ imports.R_Font_DrawString=NPCModeFont;
+ CG_JAR_Draw();
+ imports.R_Font_DrawString=FontDraw;
+ assert(npcModesDrawn==(mode<0?0:7));
+ assert(npcModesSelected==(mode<0?0:1<<mode));
+}
 static void NPCLoadoutMenuCases(void){
  args[1]="81";CG_JAR_ContextDown();
  args[1]="64";args[2]=args[3]="0";args[4]="101";args[5]="2";args[6]="3001";args[7]="195";
@@ -118,7 +135,9 @@ static void NPCLoadoutMenuCases(void){
  Click(568,55);assert(contextPage==2);CG_JAR_Draw();
  args[1]="100";args[2]="21";CG_JAR_NPCLoadout();assert(contextWeapon==WP_NONE);
  args[1]="101";args[2]="-1";CG_JAR_NPCLoadout();assert(contextWeapon==WP_NONE);
- args[2]="21";CG_JAR_NPCLoadout();assert(contextWeapon==WP_PRISM_CARBINE);CG_JAR_Draw();
+ // Legacy replies keep the gun picker and omit all firing mode controls.
+ args[2]="21";args[3]="";CG_JAR_NPCLoadout();assert(contextWeapon==WP_PRISM_CARBINE);CheckNPCModes(-1);
+ int sent=requests;Click(540,160);assert(requests==sent);
  for(int i=0;i<JAR_MP_NPC_WEAPON_COUNT;++i){
   jarContextRect_t rect=ContextWeaponRect(i);
   assert(rect.x+rect.w<=622&&rect.y+rect.h<=374);
@@ -126,8 +145,27 @@ static void NPCLoadoutMenuCases(void){
   char expected[64];snprintf(expected,sizeof(expected),"jar_property weapon_%d 101",jarMPNPCWeapons[i].weapon);
   assert(!strcmp(request,expected)&&contextWeapon==WP_PRISM_CARBINE);
  }
- args[1]="64";args[2]="0";CG_JAR_Selection();assert(contextPage==2&&contextWeapon==WP_PRISM_CARBINE);
- args[4]="102";CG_JAR_Selection();assert(contextPage==0&&contextWeapon==WP_NONE);
+ args[3]="0";CG_JAR_NPCLoadout();CheckNPCModes(JAR_NPC_FIRE_NATIVE);
+ for(int mode=0;mode<=2;++mode){
+  jarContextRect_t rect=ContextFireModeRect(mode);
+  jarContextRect_t gun=ContextWeaponRect(0);
+  assert(rect.y>=138&&rect.y+rect.h<=gun.y&&rect.x+rect.w<=622);
+  sent=requests;Click((int)rect.x+10,(int)rect.y+4);
+  if(mode==0){assert(requests==sent);continue;}
+  char expected[64];snprintf(expected,sizeof(expected),"jar_property npcfire_21_%d 101",mode);
+  assert(requests==sent+1&&!strcmp(request,expected));
+  CheckNPCModes(JAR_NPC_FIRE_NATIVE); // A request cannot update the confirmed mode.
+ }
+ args[3]="1";CG_JAR_NPCLoadout();CheckNPCModes(JAR_NPC_FIRE_PRIMARY);
+ args[1]="102";args[3]="2";CG_JAR_NPCLoadout();CheckNPCModes(JAR_NPC_FIRE_PRIMARY);
+ args[1]="101";args[2]="28";args[3]="3";CG_JAR_NPCLoadout();CheckNPCModes(JAR_NPC_FIRE_PRIMARY);
+ assert(contextWeapon==WP_PRISM_CARBINE);
+ args[2]="21";args[3]="2";CG_JAR_NPCLoadout();CheckNPCModes(JAR_NPC_FIRE_ALTERNATE);
+ Click(483,160);assert(!strcmp(request,"jar_property npcfire_21_0 101"));CheckNPCModes(JAR_NPC_FIRE_ALTERNATE);
+ args[3]="";CG_JAR_NPCLoadout();CheckNPCModes(-1); // Never retain mode support from a previous echo.
+ args[3]="2";CG_JAR_NPCLoadout();
+ args[1]="64";args[2]=args[3]="0";CG_JAR_Selection();assert(contextPage==2&&contextWeapon==WP_PRISM_CARBINE);
+ args[4]="102";CG_JAR_Selection();assert(contextPage==0&&contextWeapon==WP_NONE&&contextFireMode<0);
  args[1]="101";args[2]="21";CG_JAR_NPCLoadout();assert(contextWeapon==WP_NONE);
  args[1]="64";args[2]="0";args[22]="";CG_JAR_Selection();Click(568,55);
  assert(!(contextCaps&JAR_CONTEXT_LOADOUT)&&contextPage==0);
