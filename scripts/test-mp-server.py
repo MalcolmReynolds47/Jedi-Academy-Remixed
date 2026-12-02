@@ -57,12 +57,13 @@ parser.add_argument('--vehicles', action='store_true', help='Also qualify frozen
 parser.add_argument('--forces', action='store_true', help='Qualify native actor/vehicle rope and thruster movement in the isolated world')
 parser.add_argument('--network-arsenal', action='store_true', help='Exercise sandbox and portable turret guns with two clients and a late joiner')
 parser.add_argument('--network-npc-loadout', action='store_true', help='Equip a native shooter through Context and verify combat, permissions, late joins, copies and world restore')
+parser.add_argument('--network-npc-fire-mode', action='store_true', help='Check NPC fire modes, actual volleys, permissions, save/restore and late join')
 args = parser.parse_args()
 section_scenarios = (args.network_section, args.network_hazard_sections, args.network_city_section,
                      args.network_sentinel_section, args.network_hoth_section, args.network_rift_section,
                      args.network_shaft_section, args.network_korriban_section, args.network_yavin_section)
 interactive_scenarios = (args.network_directional, args.network_searchlight, args.network_portals, args.network_portal_gun, args.network_gel,
-                         args.network_console_npcs, args.network_space, args.network_crowd, args.network_phase_warden, args.network_arsenal, args.network_npc_loadout)
+                         args.network_console_npcs, args.network_space, args.network_crowd, args.network_phase_warden, args.network_arsenal, args.network_npc_loadout, args.network_npc_fire_mode)
 section_interaction = (args.network_sentinel_section or args.network_shaft_section or args.network_rift_section or
                        args.network_korriban_section or args.network_yavin_section or any(interactive_scenarios))
 fixture_count = sum(section_scenarios) + sum(interactive_scenarios) + args.network_angular
@@ -90,7 +91,7 @@ if args.default_paths and not args.wire_probe:
 run = root / 'build' / ('mp-smoke-' + time.strftime('%Y%m%d-%H%M%S-') + secrets.token_hex(3))
 mod = run / 'JediAcademyRemixedMP'
 mod.mkdir(parents=True)
-if args.network_portal_gun or args.network_gel or args.network_phase_warden or args.network_arsenal or args.network_npc_loadout:
+if args.network_portal_gun or args.network_gel or args.network_phase_warden or args.network_arsenal or args.network_npc_loadout or args.network_npc_fire_mode:
     (mod / '.jar-test-runtime').touch()
 map_name = args.map or 'mp/ffa3'
 if section_fixture:
@@ -164,7 +165,7 @@ if args.network_clients:
     # The real first-connect profile menu normally leaves players spectating.
     # The wire-only probe has no UI to dismiss it, so use native auto-join.
     settings['g_teamAutoJoin'] = '1'
-if args.network_portal_gun or args.network_gel or args.network_phase_warden or args.network_arsenal or args.network_npc_loadout:
+if args.network_portal_gun or args.network_gel or args.network_phase_warden or args.network_arsenal or args.network_npc_loadout or args.network_npc_fire_mode:
     # Only the wire clients supply usercmds. Keep idle players stationary between controlled movement steps.
     settings['g_forceClientUpdateRate'] = '0'
 if args.network_gel or args.network_arsenal:
@@ -315,7 +316,7 @@ with (run / 'stdout.log').open('wb') as log:
                                   searchlight=args.network_searchlight, portals=args.network_portals, portal_gun=args.network_portal_gun, gel=args.network_gel,
                                   angular=args.network_angular, console_npcs=args.network_console_npcs,
                                   space_volume=args.network_space, crowd_session=args.network_crowd, phase_warden=args.network_phase_warden, arsenal=args.network_arsenal,
-                                  npc_loadout=args.network_npc_loadout)
+                                  npc_loadout=args.network_npc_loadout, npc_fire_mode=args.network_npc_fire_mode)
             if args.network_sentinel_section:
                 from mp_world_smoke import check_sentinel_journal
                 check_sentinel_journal(run, mod, rcon)

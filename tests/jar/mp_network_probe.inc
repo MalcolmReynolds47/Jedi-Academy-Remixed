@@ -78,7 +78,7 @@ static int NetworkProbe(){
  bool pureServer=false,sectionFixture=false,constructMap=false;
  int selectedEntity=-1;
  unsigned loadoutIdentity=0;
- int loadoutWeapon=0;
+ int loadoutWeapon=0,loadoutMode=-1;
  unsigned selectedIdentity=0,selectedCatalog=0;
  float selectedMass=0;
  int equippedWeapon=0;
@@ -118,6 +118,8 @@ static int NetworkProbe(){
    if(!serverId)return 2;
    std::cout<<"pureinfo "<<pureServer<<' '<<static_cast<uint32_t>(clc.checksumFeed)<<' '
     <<ProbeValue(pakNames)<<' '<<ProbeValue(pakSums)<<std::endl;
+  }else if(action=="loadoutmode"){
+   std::cout<<"loadoutmode "<<loadoutIdentity<<' '<<loadoutWeapon<<' '<<loadoutMode<<std::endl;
   }else if(action=="loadout"){
    std::cout<<"loadout "<<loadoutIdentity<<' '<<loadoutWeapon<<std::endl;
   }else if(action=="arsenal"){
@@ -128,7 +130,7 @@ static int NetworkProbe(){
    if(hex.empty()||hex.size()%8||hex.size()>MAX_MSGLEN*2||hex.find_first_not_of("0123456789abcdef")!=std::string::npos)return 2;
    for(size_t i=0;i<hex.size();i+=2)output[i/2]=static_cast<byte>(std::stoi(hex.substr(i,2),nullptr,16));
    std::cout<<"blockchecksum "<<Com_BlockChecksum(output.data(),static_cast<int>(hex.size()/2))<<std::endl;
-  }else if(action=="prime"||action=="enter"||action=="aim"||action=="disconnect"||action=="spawn"||action=="undo"||action=="follow"||action=="select"||action=="activate"||action=="pure"||action=="setviewpos"||action=="equip"||action=="physgun"||action=="move"||action=="use"||action=="npcspawn"||action=="cleanup"||action=="space_height"||action=="notarget"||action=="toolmode"||action=="toolshot"||action=="gunshot"||action=="npcweapon"||action=="copy"||action=="paste"){
+  }else if(action=="prime"||action=="enter"||action=="aim"||action=="disconnect"||action=="spawn"||action=="undo"||action=="follow"||action=="select"||action=="activate"||action=="pure"||action=="setviewpos"||action=="equip"||action=="physgun"||action=="move"||action=="use"||action=="npcspawn"||action=="cleanup"||action=="space_height"||action=="notarget"||action=="toolmode"||action=="toolshot"||action=="gunshot"||action=="npcweapon"||action=="npcfire"||action=="revert"||action=="god"||action=="copy"||action=="paste"){
    byte data[1024]{};msg_t message;MSG_Init(&message,data,sizeof data);
    MSG_WriteLong(&message,serverId);MSG_WriteLong(&message,clc.netchan.incomingSequence);MSG_WriteLong(&message,clc.serverCommandSequence);
    if(action=="enter"||action=="aim"||action=="physgun"||action=="move"||action=="use"||action=="toolshot"||action=="gunshot"){
@@ -199,7 +201,7 @@ static int NetworkProbe(){
      text="jar_tool "+std::to_string(mode);
     }
     if(action=="npcspawn")text="npc spawn stormtrooper2";
-    if(action=="notarget")text="notarget";
+    if(action=="notarget"||action=="god")text=action;
     if(action=="spawn"){
      unsigned id;if(!(request>>id)||!id)return 2;
      text="jar_spawn "+std::to_string(id);
@@ -227,15 +229,20 @@ static int NetworkProbe(){
      Com_sprintf(ray,sizeof ray,"jar_select ray_%.4f_%.4f_%.4f_%.6f_%.6f_%.6f",
       eye[0],eye[1],eye[2],direction[0],direction[1],direction[2]);
      selectedEntity=-1;selectedIdentity=selectedCatalog=0;selectedMass=0;
-     loadoutIdentity=0;loadoutWeapon=0;
+     loadoutIdentity=0;loadoutWeapon=0;loadoutMode=-1;
      text=ray;
     }
-    if(action=="npcweapon"||action=="copy"||action=="paste"){
+    if(action=="npcfire"){
+     int weapon,mode;unsigned identity;
+     if(!(request>>weapon>>mode>>identity)||weapon<=WP_NONE||weapon>=WP_NUM_WEAPONS||mode<0||mode>2||!identity)return 2;
+     text="jar_property npcfire_"+std::to_string(weapon)+'_'+std::to_string(mode)+' '+std::to_string(identity);
+    }
+    if(action=="npcweapon"||action=="copy"||action=="paste"||action=="revert"){
      unsigned identity;
      int weapon=0;
      if(action=="npcweapon"&&(!(request>>weapon)||weapon<=WP_NONE||weapon>=WP_NUM_WEAPONS))return 2;
      if(!(request>>identity)||!identity)return 2;
-     text="jar_property "+(action=="npcweapon"?"weapon_"+std::to_string(weapon):action)+' '+std::to_string(identity);
+     text="jar_property "+(action=="npcweapon"?"weapon_"+std::to_string(weapon):action=="revert"?"property_undo":action)+' '+std::to_string(identity);
     }
     if(action=="activate"){
      unsigned identity;if(!(request>>identity)||!identity||identity!=selectedIdentity)return 2;
@@ -295,6 +302,7 @@ static int NetworkProbe(){
       if(!strncmp(text,"jarnpcloadout ",14)){
        std::istringstream fields(text+14);
        if(!(fields>>loadoutIdentity>>loadoutWeapon))return 3;
+       if(!(fields>>loadoutMode))loadoutMode=-1;
       }
       if(!strncmp(text,"jarselection ",13)){
        std::istringstream fields(text+13);int frame,frameCount,kind,capabilities,frozen,noGravity;
@@ -355,7 +363,8 @@ static int NetworkProbe(){
       const bool active=serverId&&!(flags&SNAPFLAG_NOT_ACTIVE);
       if(inspectArsenal && active) {
        const char *kind = current.eType==ET_PLAYER?"player":current.eType==ET_NPC?"npc":current.eType==ET_MISSILE?"missile":
-        current.eType==ET_ITEM?"item":current.eType==ET_EVENTS+EV_DISRUPTOR_MAIN_SHOT?"beam":NULL;
+        current.eType==ET_ITEM?"item":current.eType==ET_EVENTS+EV_DISRUPTOR_MAIN_SHOT?"beam":
+        current.eType==ET_EVENTS+EV_DISRUPTOR_SNIPER_SHOT?"sniper":NULL;
        if(kind) {
         if(!arsenalFrame.empty())arsenalFrame+=';';
         arsenalFrame+=std::string(kind)+','+std::to_string(index)+','+std::to_string(current.weapon)+','+std::to_string(current.pos.trType)+','+std::to_string(current.modelindex);
@@ -363,6 +372,9 @@ static int NetworkProbe(){
         if(current.eType==ET_MISSILE){
          arsenalFrame+=','+std::to_string(current.pos.trTime);
          for(float coord:current.pos.trDelta)arsenalFrame+=','+std::to_string(coord);
+         arsenalFrame+=','+std::to_string((current.eFlags&EF_ALT_FIRING)!=0)+','+std::to_string(current.generic1);
+        }else if(current.eType==ET_EVENTS+EV_DISRUPTOR_MAIN_SHOT||current.eType==ET_EVENTS+EV_DISRUPTOR_SNIPER_SHOT){
+         arsenalFrame+=','+std::to_string(current.eventParm);
         }
        }
       }
