@@ -61,6 +61,18 @@ using the count (medians of seven runs). The allocator was identical in both
 runs. These timings cover the checks and slot allocations only.
 [Native test and benchmark](../tests/jar/mp_entity_pool.cpp)
 
+On the packaged 1.369.0 listen server, a connected player copied a crate with
+4,094 props already in the world. Pasting it and using a prop spawn card brought
+the total to 4,096. The next paste was refused. Undo removed the previous
+spawn, freeing a slot for another paste. Two more Undos left the original
+4,094 crates in their original positions. The server saved, cleared and
+reloaded them. The host and guest saw the same three nearby props at the limit.
+In the four-second recording, the median gap between recorded server updates
+was 200 ms for both players. The cause of this pacing is still open.
+The dedicated server also saved and restored 513 frozen NPCs and rejected a
+4,097-prop world before placing any objects.
+[Connected-player regression](../scripts/mp_listen_capacity.py)
+
 ## Multiplayer gel movement
 
 On staged 1.367.0 the Classic listen host painted an orange run-up and a blue

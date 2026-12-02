@@ -535,6 +535,7 @@ def compare_falls(tool, run):
 
 def main():
     from mp_listen_alerts import compare_alerts, exercise_alerts
+    from mp_listen_capacity import compare_prop_limit, exercise_prop_limit
     from mp_listen_camera_feeds import compare_feeds, exercise_feeds
     from mp_listen_portals import compare_linked_sky, compare_portals, exercise_linked_sky, exercise_portals
     from mp_listen_gel_course import compare_gel_course, exercise_gel_course
@@ -625,6 +626,9 @@ def main():
     scenarios.add_argument('--nulldriver', dest='scenario', action='store_const',
                            const=(partial(exercise_nulldriver, player=Player, free_port=free_port), verify_nulldriver),
                            help='Spawn Nulldriver from its NPC card, undo and restore it for a late client')
+    scenarios.add_argument('--prop-limit', dest='scenario', action='store_const',
+                           const=(partial(exercise_prop_limit, player=Player, free_port=free_port), compare_prop_limit),
+                           help='Exercise spawn, paste, Undo and recovery at the multiplayer prop limit')
     scenarios.add_argument('--crowd-scale', dest='scenario', action='store_const', const=(crowd_scale, compare_crowd_scale),
                            help='Measure 192 and 384 fighting NPCs and undo a spawn at each population')
     scenarios.add_argument('--crowd-scale-paced', dest='scenario', action='store_const',
