@@ -75,11 +75,9 @@ static void NPC_CheckAttacker( gentity_t *other, int mod )
 	if ( other->flags & FL_NOTARGET )
 		return;
 
-//	if ( NPC->svFlags & SVF_LOCKEDENEMY )
-//	{//IF LOCKED, CANNOT CHANGE ENEMY!!!!!
-//		return;
-//	}
-	//rwwFIXMEFIXME: support this
+	if (NPC_KeepsScriptEnemy(NPCS.NPC) ||
+	    (JAR_MP_NPCTargetTeamAssigned(NPCS.NPC) && !NPC_ValidEnemyFor(NPCS.NPC, other)))
+		return;
 
 	//If we haven't taken a target, just get mad
 	if ( NPCS.NPC->enemy == NULL )//was using "other", fixed to NPC

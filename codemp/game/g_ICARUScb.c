@@ -1438,9 +1438,10 @@ int Q3_GetFloat( int entID, int type, const char *name, float *value )
 		return 0;
 		break;
 
-	case SET_LOCKED_ENEMY://## %t="BOOL_TYPES" # Keep current enemy until dead
-		return 0;
-		break;
+	case SET_LOCKED_ENEMY:
+		if (!ent->NPC) return 0;
+		*value = (ent->NPC->scriptFlags & SCF_LOCKED_ENEMY) != 0;
+		return 1;
 	case SET_CROUCHED://## %t="BOOL_TYPES" # Force NPC to crouch
 		return 0;
 		break;
@@ -4365,8 +4366,10 @@ Q3_SetLockedEnemy
 */
 static void Q3_SetLockedEnemy ( int entID, qboolean locked)
 {
-	G_DebugPrint( WL_WARNING, "Q3_SetLockedEnemy: NOT SUPPORTED IN MP\n");
-	return;
+	gNPC_t *info = g_entities[entID].NPC;
+	if (!info) return;
+	if (locked) info->scriptFlags |= SCF_LOCKED_ENEMY;
+	else info->scriptFlags &= ~SCF_LOCKED_ENEMY;
 }
 
 char cinematicSkipScript[1024];

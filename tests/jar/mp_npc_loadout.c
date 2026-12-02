@@ -6,6 +6,13 @@
 #include <limits.h>
 
 gentity_t g_entities[MAX_GENTITIES];
+level_locals_t level;
+static int explicitTarget;
+qboolean JAR_MP_NPCTargetTeamAssigned(const gentity_t *ent) { return explicitTarget; }
+void G_ClearEnemy(gentity_t *actor) { actor->enemy = NULL; }
+void AI_DeleteSelfFromGroup(gentity_t *actor) { actor->NPC->group = NULL; }
+void NPC_Begin(gentity_t *actor) { (void)actor; }
+#include "game/g_jar_npc_teams.inc"
 int WeaponReadyAnim[WP_NUM_WEAPONS];
 static gclient_t client;
 static gNPC_t npc;
@@ -43,6 +50,71 @@ void NPC_SetAnim(gentity_t *actor, int parts, int anim, int flags)
 
 #include "game/g_jar_npc_loadout.inc"
 
+static void checkTeams(gentity_t *actor)
+{
+    static gNPC_t watcherAI;
+    static gclient_t watcherClient, human;
+    gentity_t *watcher = &g_entities[MAX_CLIENTS+1], *player = &g_entities[0];
+    level.time = 1000;
+    level.num_entities = MAX_CLIENTS+2;
+    *watcher = *actor;
+    watcher->s.number = MAX_CLIENTS+1;
+    watcher->NPC = &watcherAI;
+    watcher->client = &watcherClient;
+    watcher->client->ps.clientNum = watcher->s.number;
+    watcher->client->playerTeam = NPCTEAM_PLAYER;
+    watcher->client->enemyTeam = NPCTEAM_ENEMY;
+    watcher->client->NPC_class = CLASS_REBEL;
+    player->inuse = qtrue;
+    player->health = 100;
+    player->s.eType = ET_PLAYER;
+    player->client = &human;
+    actor->client->enemyTeam = NPCTEAM_PLAYER;
+    actor->enemy = player;
+    watcher->enemy = actor;
+    actor->NPC->attackHoldTime = 5000;
+    assert(JAR_MP_NPCTeamsEditable(actor) && !JAR_MP_NPCTeamsEditable(player));
+    assert(JAR_MP_NPCSetTeams(actor, NPCTEAM_ENEMY, NPCTEAM_PLAYER));
+    assert(actor->enemy == player && actor->NPC->attackHoldTime == 5000 && watcher->enemy == actor);
+    assert(!JAR_MP_NPCSetTeams(actor, -1, NPCTEAM_PLAYER));
+    assert(!JAR_MP_NPCSetTeams(actor, NPCTEAM_ENEMY, NPCTEAM_NUM_TEAMS));
+    actor->NPC->scriptFlags = SCF_LOCKED_ENEMY;
+    assert(!JAR_MP_NPCTeamsEditable(actor) && !JAR_MP_NPCSetTeams(actor, NPCTEAM_PLAYER, NPCTEAM_ENEMY));
+    assert(NPC_KeepsScriptEnemy(actor));
+    actor->NPC->scriptFlags = 0;
+    watcherAI.scriptFlags = SCF_LOCKED_ENEMY;
+    assert(JAR_MP_NPCSetTeams(actor, NPCTEAM_PLAYER, NPCTEAM_ENEMY));
+    assert(!actor->enemy && !actor->NPC->attackHoldTime && watcher->enemy == actor);
+    assert(actor->s.teamowner == NPCTEAM_PLAYER && actor->client->ps.persistant[PERS_TEAM] == NPCTEAM_PLAYER);
+    assert(actor->client->sess.sessionTeam == TEAM_BLUE);
+    watcherAI.scriptFlags = 0;
+    assert(JAR_MP_NPCSetTeams(actor, NPCTEAM_ENEMY, NPCTEAM_PLAYER));
+    assert(watcher->enemy == actor && NPC_ValidEnemyFor(actor, player));
+    assert(JAR_MP_NPCSetTeams(actor, NPCTEAM_PLAYER, NPCTEAM_ENEMY) && !watcher->enemy);
+    level.gametype = GT_TEAM;
+    human.sess.sessionTeam = TEAM_RED;
+    assert(NPC_ValidEnemyFor(actor, player));
+    human.sess.sessionTeam = TEAM_BLUE;
+    assert(!NPC_ValidEnemyFor(actor, player));
+    human.sess.sessionTeam = TEAM_SPECTATOR;
+    assert(!NPC_ValidEnemyFor(actor, player));
+    assert(JAR_MP_NPCSetTeams(watcher, NPCTEAM_NEUTRAL, NPCTEAM_FREE));
+    assert(watcher->client->sess.sessionTeam == TEAM_FREE);
+    assert(JAR_MP_NPCSetTeams(actor, NPCTEAM_ENEMY, NPCTEAM_NEUTRAL));
+    assert(NPC_ValidEnemyFor(actor, watcher));
+    watcher->client->NPC_class = CLASS_WAMPA;
+    watcher->enemy = player;
+    assert(JAR_MP_NPCSetTeams(actor, NPCTEAM_ENEMY, NPCTEAM_PLAYER));
+    assert(NPC_ValidEnemyFor(actor, watcher));
+    explicitTarget = 1;
+    assert(!NPC_ValidEnemyFor(actor, watcher));
+    explicitTarget = 0;
+    actor->NPC->charmedTime = level.time + 1;
+    assert(!JAR_MP_NPCTeamsEditable(actor));
+    actor->NPC->charmedTime = 0;
+    level.gametype = GT_FFA;
+}
+
 int main(void)
 {
 	gentity_t *actor = &g_entities[MAX_CLIENTS];
@@ -56,6 +128,7 @@ int main(void)
 	client.NPC_class = CLASS_STORMTROOPER;
 	client.playerTeam = NPCTEAM_ENEMY;
 	ps->weapon = actor->s.weapon = WP_BLASTER;
+	checkTeams(actor);
 	// No NPC is thinking during a client's Context request.
 	assert(JAR_MP_NPCLoadoutEligible(actor));
 	for (int i = 0; i < JAR_MP_NPC_WEAPON_COUNT; ++i) {

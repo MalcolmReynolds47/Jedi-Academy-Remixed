@@ -280,6 +280,8 @@ extern qboolean NPC_SetCombatPoint( int combatPointID );
 #define	MAX_COMBAT_POINT_CHECK	32
 
 extern qboolean NPC_ValidEnemy( gentity_t *ent );
+qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *ent);
+qboolean NPC_KeepsScriptEnemy(const gentity_t *self);
 extern qboolean NPC_CheckEnemyExt( qboolean checkAlerts ); //checkAlerts = qfalse
 extern qboolean NPC_IsHostileAlertOwner(gentity_t *source);
 extern qboolean NPC_FindPlayer( void );

@@ -1073,102 +1073,11 @@ NPC_ValidEnemy
 -------------------------
 */
 
-qboolean NPC_ValidEnemy( gentity_t *ent )
+#include "g_jar_npc_teams.inc"
+
+qboolean NPC_ValidEnemy(gentity_t *ent)
 {
-	int entTeam = TEAM_FREE;
-
-	//Must be a valid pointer
-	if ( ent == NULL )
-		return qfalse;
-
-	//Must not be me
-	if ( ent == NPCS.NPC )
-		return qfalse;
-
-	//Must not be deleted
-	if ( ent->inuse == qfalse )
-		return qfalse;
-
-	//Must be alive
-	if ( ent->health <= 0 )
-		return qfalse;
-
-	//In case they're in notarget mode
-	if ( ent->flags & FL_NOTARGET )
-		return qfalse;
-
-	//Must be an NPC
-	if ( ent->client == NULL )
-	{
-	//	if ( ent->svFlags&SVF_NONNPC_ENEMY )
-		if (ent->s.eType != ET_NPC)
-		{//still potentially valid
-			if ( ent->alliedTeam == NPCS.NPC->client->playerTeam )
-			{
-				return qfalse;
-			}
-			else
-			{
-				return qtrue;
-			}
-		}
-		else
-		{
-			return qfalse;
-		}
-	}
-	else if ( ent->client && ent->client->sess.sessionTeam == TEAM_SPECTATOR )
-	{//don't go after spectators
-		return qfalse;
-	}
-	else if ( ent->client && ent->client->tempSpectate >= level.time )
-	{//don't go after spectators
-		return qfalse;
-	}
-	if ( ent->NPC && ent->client )
-	{
-		entTeam = ent->client->playerTeam;
-	}
-	else if ( ent->client )
-	{
-		if (level.gametype < GT_TEAM)
-		{
-			entTeam = NPCTEAM_PLAYER;
-		}
-		else
-		{
-			if ( ent->client->sess.sessionTeam == TEAM_BLUE )
-			{
-				entTeam = NPCTEAM_PLAYER;
-			}
-			else if ( ent->client->sess.sessionTeam == TEAM_RED )
-			{
-				entTeam = NPCTEAM_ENEMY;
-			}
-			else
-			{
-				entTeam = NPCTEAM_NEUTRAL;
-			}
-		}
-	}
-	//Can't be on the same team
-	if ( ent->client->playerTeam == NPCS.NPC->client->playerTeam )
-		return qfalse;
-
-	//if haven't seen him in a while, give up
-	//if ( NPCInfo->enemyLastSeenTime != 0 && level.time - NPCInfo->enemyLastSeenTime > 7000 )//FIXME: make a stat?
-	//	return qfalse;
-	if ( entTeam == NPCS.NPC->client->enemyTeam //simplest case: they're on my enemy team
-		|| (NPCS.NPC->client->enemyTeam == NPCTEAM_FREE && ent->client->NPC_class != NPCS.NPC->client->NPC_class )//I get mad at anyone and this guy isn't the same class as me
-		|| (ent->client->NPC_class == CLASS_WAMPA && ent->enemy )//a rampaging wampa
-		|| (ent->client->NPC_class == CLASS_RANCOR && ent->enemy )//a rampaging rancor
-		|| (entTeam == NPCTEAM_FREE && ent->client->enemyTeam == NPCTEAM_FREE && ent->enemy && ent->enemy->client && (ent->enemy->client->playerTeam == NPCS.NPC->client->playerTeam||(ent->enemy->client->playerTeam != NPCTEAM_ENEMY&&NPCS.NPC->client->playerTeam==NPCTEAM_PLAYER))) //enemy is a rampaging non-aligned creature who is attacking someone on our team or a non-enemy (this last condition is used only if we're a good guy - in effect, we protect the innocent)
-		)
-	{
-		return qtrue;
-	}
-
-	return qfalse;
+	return NPC_ValidEnemyFor(NPCS.NPC, ent);
 }
 
 /*
@@ -1386,10 +1295,7 @@ qboolean NPC_FindEnemy( qboolean checkAlerts )
 		return qfalse;
 	}
 
-	//Don't want a new enemy
-	//rwwFIXMEFIXME: support for locked enemy
-	//if ( ( ValidEnemy( NPC->enemy ) ) && ( NPC->svFlags & SVF_LOCKEDENEMY ) )
-	//	return qtrue;
+	if (NPC_KeepsScriptEnemy(NPCS.NPC)) return qtrue;
 
 	//See if the player is closer than our current enemy
 	if ( NPC_CheckPlayerDistance() )

@@ -137,9 +137,9 @@ static qboolean NPC_SandboxTactics(void)
 	gNPC_t *info = NPCS.NPCInfo;
 	const playerState_t *ps = &NPCS.client->ps;
 	if (!JAR_MP_AutonomousNPC(npc) || npc->localAnimIndex > 1 ||
-	    NPCS.client->playerTeam == NPCTEAM_NEUTRAL ||
+	    (NPCS.client->playerTeam == NPCTEAM_NEUTRAL && !JAR_MP_NPCTargetTeamAssigned(npc)) ||
 	    NPCS.client->NPC_class == CLASS_BOBAFETT || npc->next_roff_time > level.time ||
-	    (info->scriptFlags & (SCF_FORCED_MARCH | SCF_FIRE_WEAPON | SCF_ALT_FIRE)) ||
+	    (info->scriptFlags & (SCF_FORCED_MARCH | SCF_FIRE_WEAPON | SCF_ALT_FIRE | SCF_LOCKED_ENEMY)) ||
 	    info->charmedTime > level.time || info->surrenderTime > level.time ||
 	    trap->ICARUS_TaskIDPending((sharedEntity_t *)npc, TID_MOVE_NAV) ||
 	    trap->ICARUS_TaskIDPending((sharedEntity_t *)npc, TID_ANGLE_FACE) ||

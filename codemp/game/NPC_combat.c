@@ -38,6 +38,8 @@ void ChangeWeapon( gentity_t *ent, int newWeapon );
 
 void G_ClearEnemy (gentity_t *self)
 {
+	if (self->NPC && self->enemy && (!self->enemy->inuse || self->enemy->health <= 0))
+		self->NPC->scriptFlags &= ~SCF_LOCKED_ENEMY;
 	NPC_CheckLookTarget( self );
 
 	if ( self->enemy )
@@ -394,6 +396,9 @@ void G_SetEnemy( gentity_t *self, gentity_t *enemy )
 		return;
 	}
 
+	if (NPC_KeepsScriptEnemy(self) && self->enemy != enemy) return;
+	if (JAR_MP_NPCTargetTeamAssigned(self) && !NPC_ValidEnemyFor(self, enemy)) return;
+
 	if ( self->NPC->confusionTime > level.time )
 	{//can't pick up enemies if confused
 		return;
@@ -441,7 +446,7 @@ void G_SetEnemy( gentity_t *self, gentity_t *enemy )
 		self->enemy = enemy;
 
 		//Special case- if player is being hunted by his own people, set their enemy team correctly
-		if ( self->client->playerTeam == NPCTEAM_PLAYER && enemy->s.number >= 0 && enemy->s.number < MAX_CLIENTS )
+		if ( !JAR_MP_NPCTargetTeamAssigned(self) && self->client->playerTeam == NPCTEAM_PLAYER && enemy->s.number >= 0 && enemy->s.number < MAX_CLIENTS )
 		{
 			self->client->enemyTeam = NPCTEAM_PLAYER;
 		}
@@ -1891,20 +1896,7 @@ gentity_t *NPC_CheckEnemy( qboolean findNew, qboolean tooFarOk, qboolean setEnem
 		return NULL;
 	}
 
-	//rwwFIXMEFIXME: support for this flag
-	/*
-	if ( NPC->svFlags & SVF_LOCKEDENEMY )
-	{//keep this enemy until dead
-		if ( NPC->enemy )
-		{
-			if ( (!NPC->NPC && !(NPC->svFlags & SVF_NONNPC_ENEMY) ) || NPC->enemy->health > 0 )
-			{//Enemy never had health (a train or info_not_null, etc) or did and is now dead (NPCs, turrets, etc)
-				return NULL;
-			}
-		}
-		NPC->svFlags &= ~SVF_LOCKEDENEMY;
-	}
-	*/
+	if (NPC_KeepsScriptEnemy(NPCS.NPC)) return NPCS.NPC->enemy;
 
 	if ( NPCS.NPC->enemy )
 	{
@@ -2049,7 +2041,7 @@ gentity_t *NPC_CheckEnemy( qboolean findNew, qboolean tooFarOk, qboolean setEnem
 		//FIXME: if we can't find any at all, go into independent NPC AI, pursue and kill
 	}
 
-	if ( NPCS.NPC->enemy && NPCS.NPC->enemy->client )
+	if (!JAR_MP_NPCTargetTeamAssigned(NPCS.NPC) && NPCS.NPC->enemy && NPCS.NPC->enemy->client)
 	{
 		if(NPCS.NPC->enemy->client->playerTeam)
 		{
