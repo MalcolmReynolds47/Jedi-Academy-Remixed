@@ -560,6 +560,9 @@ def main():
     scenarios.add_argument('--portal-travel', dest='scenario', action='store_const',
                            const=(partial(exercise_crossings, player=Player, free_port=free_port), compare_crossings),
                            help='Cross a paired wall and floor portal on a host and late joiner')
+    scenarios.add_argument('--portal-inclines', dest='scenario', action='store_const',
+                           const=(partial(exercise_crossings, player=Player, free_port=free_port, inclines=True), compare_crossings),
+                           help='Drop through a ramp and jump through a low ceiling on Construct')
     scenarios.add_argument('--linked-sky', dest='scenario', action='store_const',
                            const=(partial(exercise_linked_sky, player=Player, free_port=free_port), compare_linked_sky),
                            help='Compare the authored sky through a floor portal with the direct sky in Classic and Rend2')

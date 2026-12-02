@@ -26,8 +26,8 @@ In 1.366.0 both multiplayer renderers draw the Galak Mech shield at its antenna 
 In 1.367.0 Galak retains shield armor, generator damage and recharge progress when restored or duplicated.
 See the [release notes](../CHANGELOG.md).
 
-The remaining multiplayer playtests include ceiling and sloped portal surfaces,
-how the gel feels under player control, and a hosted game with a second
+The remaining multiplayer playtests include hands-on portal placement, how the
+bounce and speed gels feel under player control, and a hosted game with a second
 computer over the Internet. The requested Internet test includes late joining
 and comparing NPC combat and fall damage between players. Remaining spawnable
 map sections are [last in the backlog](#spawnable-map-sections-come-last).
@@ -41,7 +41,18 @@ normal gravity, then jumped into the wall at an angle and head-on. Both clients
 recorded all six crossings. Their snapshots agreed on position, velocity and
 facing. The traveler's rendered camera crossed to the exit and turned to the
 expected yaw. A head-on jump into the wall sent the player upward through the
-floor with an upward view. Both clients ran on one computer.
+floor with an upward view.
+
+On Construct the same two renderers tested a ceiling and a ramp that rises
+three units for every seven horizontal units. The host placed both openings
+using the Portal Gun before the second player joined. Each player jumped up
+through the ceiling and dropped onto the ramp portal from above. The recordings
+agree on exit velocity and facing in both directions. The rendered camera moved
+to the exit, and the player came to rest on the expected map surface. One low
+jump sent the player back onto the ramp opening for a second crossing before
+landing beneath the ceiling. The regression replays that return when it occurs.
+Both clients ran on one computer. Run `--portal-travel` for Flatgrass and
+`--portal-inclines` for Construct.
 [Two-client regression](../scripts/mp_listen_portal_travel.py)
 
 ## Multiplayer Physgun contact and wheel distance
