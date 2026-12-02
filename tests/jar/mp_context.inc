@@ -158,6 +158,44 @@ static void NPCSupplyContextCases(void){
  printf("MP NPC supply: strict amount and gun, native and manual modes, spent ammo Revert, unlimited and full integer range passed.\n");
 }
 
+static void NPCTeamContextCases(void){
+ WorldFixture();
+ const int oldShared=sharedEditing.integer;
+ sharedEditing.integer=0;
+ gentity_t *host=&g_entities[0], *guest=&g_entities[1];
+ gentity_t *npc=SpawnAt(host,3001,(vec3_t){160,0,80},vec3_origin);
+ assert(npc);CopyReady(npc);
+ const int n=npc->s.number;
+ npc->client->playerTeam=NPCTEAM_ENEMY;npc->client->enemyTeam=NPCTEAM_PLAYER;
+ aimed=n;Command(0,"jar_select","");Command(1,"jar_select","");
+ assert(players[0].selected==n && players[1].selected!=n && (ContextCaps(host,n)&JAR_CONTEXT_NPC_TEAMS));
+ assert(!(ContextCaps(host,0)&JAR_CONTEXT_NPC_TEAMS));
+ ContextRaw(0,"npcteam_1_2","0");Command(1,"jar_property","npcteam_1_2");
+ Command(0,"jar_property","npcteam_2_3");Command(0,"jar_property","npctarget_2_4");Command(0,"jar_property","npcteam_1_1.5");
+ Command(0,"jar_property","npcteam_1_1");
+ assert(!objects[n].npcTeamOverrides && npc->client->playerTeam==NPCTEAM_ENEMY);
+ sharedEditing.integer=1;Command(1,"jar_select","");
+ assert(players[1].selected==n);
+ Command(0,"jar_property","npcteam_1_3");Command(1,"jar_property","npctarget_2_0");
+ assert(npc->client->playerTeam==NPCTEAM_NEUTRAL && npc->client->enemyTeam==NPCTEAM_FREE);
+ assert(JAR_MP_NPCTargetTeamAssigned(npc) && ContextUndoReady(host,n) && ContextUndoReady(guest,n));
+ Command(0,"jar_property","property_undo");Command(1,"jar_property","property_undo");
+ assert(!objects[n].npcTeamOverrides && !JAR_MP_NPCTargetTeamAssigned(npc));
+ assert(npc->client->playerTeam==NPCTEAM_ENEMY && npc->client->enemyTeam==NPCTEAM_PLAYER);
+ // Restoring the same numeric value in another edit does not restore the old ownership of Revert.
+ Command(0,"jar_property","npctarget_2_1");Command(1,"jar_property","npctarget_1_3");
+ Command(1,"jar_property","npctarget_3_1");
+ assert(!ContextUndoReady(host,n));
+ Command(1,"jar_property","npctarget_1_1");Command(1,"jar_property","property_undo");
+ assert(JAR_MP_NPCTargetTeamAssigned(npc)&&npc->client->enemyTeam==NPCTEAM_NEUTRAL);
+ fixtureTeamLocked=npc;Command(1,"jar_property","npctarget_3_2");
+ assert(!(ContextCaps(guest,n)&JAR_CONTEXT_NPC_TEAMS)&&npc->client->enemyTeam==NPCTEAM_NEUTRAL);
+ fixtureTeamLocked=NULL;
+ objects[n].copyPending=1;Command(0,"jar_property","npcteam_1_2");assert(npc->client->playerTeam==NPCTEAM_ENEMY);
+ objects[n].copyPending=0;sharedEditing.integer=oldShared;
+ puts("MP NPC factions: independent team edits and Revert, stale values, lifetime, permissions and target locks passed.");
+}
+
 static void PlayerContextCases(void){
  WorldFixture();
  gentity_t*host=&g_entities[0];gentity_t*guest=&g_entities[1];

@@ -38,9 +38,16 @@ static int ContextAmmoPool(gentity_t *npc) {
 
 static qboolean ContextUndoReady(gentity_t*p,int n){
  const jarPropertyUndo_t*u=&players[p->s.number].propertyUndo;
- if (!u->field || u->entity!=n || u->identity!=ContextIdentity(n) || u->revision!=objects[n].propertyRevision)
+ if (!u->field || u->entity!=n || u->identity!=ContextIdentity(n))
   return qfalse;
  gentity_t *e=&g_entities[n];
+ if (u->field==JAR_PROPERTY_NPC_TEAM || u->field==JAR_PROPERTY_NPC_TARGET_TEAM) {
+  const int target = u->field==JAR_PROPERTY_NPC_TARGET_TEAM;
+  return !objects[n].copyPending && JAR_MP_NPCTeamsEditable(e) &&
+         u->revision==objects[n].npcTeamRevision[target] &&
+         u->after==(target ? e->client->enemyTeam : e->client->playerTeam);
+ }
+ if (u->revision!=objects[n].propertyRevision) return qfalse;
  if (u->field==JAR_PROPERTY_NPC_FIRE_MODE)
   return JAR_MP_NPCLoadoutEligible(e) && e->client->ps.weapon==u->editedWeapon && objects[n].npcFireMode==u->after;
  if (u->field==JAR_PROPERTY_NPC_AMMO || u->field==JAR_PROPERTY_NPC_SUPPLY) {
@@ -59,6 +66,7 @@ static int ContextCaps(gentity_t*p,int n){
  if(MovementActorEligible(e))caps|=JAR_CONTEXT_MOVEMENT;
  if(kind==JAR_CONTEXT_PLAYER)caps|=JAR_CONTEXT_ARMOR;
  if(kind==JAR_CONTEXT_NPC&&JAR_MP_NPCLoadoutEligible(e))caps|=JAR_CONTEXT_LOADOUT;
+ if(kind==JAR_CONTEXT_NPC&&JAR_MP_NPCTeamsEditable(e))caps|=JAR_CONTEXT_NPC_TEAMS;
  if(n==p->s.number)return caps|JAR_CONTEXT_HEALTH|JAR_CONTEXT_RELEASE|(ContextUndoReady(p,n)?JAR_CONTEXT_UNDO:0);
  if(Edit(p,n)&&!RemovalOccupied(e))caps|=JAR_CONTEXT_REMOVE;
  if(kind==JAR_CONTEXT_PROP&&!JAR_MP_NativeEmplacedOccupied(e))caps|=JAR_CONTEXT_FREEZE|JAR_CONTEXT_RELEASE|JAR_CONTEXT_GRAVITY|JAR_CONTEXT_MASS|JAR_CONTEXT_ROTATE|JAR_CONTEXT_POSE;
@@ -82,11 +90,13 @@ static void SelectionEcho(gentity_t*p){
  jarObject_t*o=&objects[n];gentity_t*e=&g_entities[n];unsigned id=o->catalog?jarMPCatalog[o->catalog-1].id:0;
  const int caps=ContextCaps(p,n);
  const qboolean movement=(caps&JAR_CONTEXT_MOVEMENT)!=0;
- trap->SendServerCommand(p->s.number,va("jarselection %d %d %d %u %d %u %d %d %d %.9g %d %d %.9g %.9g %.9g %.9g %.9g %.9g %d %d %d %d",n,
-  PhysicsProp(n)?e->s.frame:0,PhysicsPoseCount(n),ContextIdentity(n),ContextKind(n),id,caps&~(JAR_CONTEXT_MOVEMENT|JAR_CONTEXT_ARMOR|JAR_CONTEXT_LOADOUT),o->frozen,o->noGravity,o->mass,e->client?e->health:0,e->item?e->count:0,
+ trap->SendServerCommand(p->s.number,va("jarselection %d %d %d %u %d %u %d %d %d %.9g %d %d %.9g %.9g %.9g %.9g %.9g %.9g %d %d %d %d %d",n,
+  PhysicsProp(n)?e->s.frame:0,PhysicsPoseCount(n),ContextIdentity(n),ContextKind(n),id,caps&~(JAR_CONTEXT_MOVEMENT|JAR_CONTEXT_ARMOR|JAR_CONTEXT_LOADOUT|JAR_CONTEXT_NPC_TEAMS),o->frozen,o->noGravity,o->mass,e->client?e->health:0,e->item?e->count:0,
   e->r.currentOrigin[0],e->r.currentOrigin[1],e->r.currentOrigin[2],AngleNormalize360(e->r.currentAngles[0]),AngleNormalize360(e->r.currentAngles[1]),AngleNormalize360(e->r.currentAngles[2]),
   movement?e->client->ps.stats[STAT_JAR_ACTOR_GRAVITY]-1:-2,movement?e->client->ps.stats[STAT_JAR_ACTOR_FRICTION]-1:-2,
-  (caps&JAR_CONTEXT_ARMOR)?e->client->ps.stats[STAT_ARMOR]:-1,(caps&JAR_CONTEXT_LOADOUT)!=0));
+  (caps&JAR_CONTEXT_ARMOR)?e->client->ps.stats[STAT_ARMOR]:-1,(caps&JAR_CONTEXT_LOADOUT)!=0,(caps&JAR_CONTEXT_NPC_TEAMS)!=0));
+ if(caps&JAR_CONTEXT_NPC_TEAMS)
+  trap->SendServerCommand(p->s.number,va("jarnpcteams %u %d %d",ContextIdentity(n),e->client->playerTeam,e->client->enemyTeam));
  if(caps&JAR_CONTEXT_LOADOUT){
   const int pool=ContextAmmoPool(e);
   if(pool!=AMMO_NONE)
@@ -342,10 +352,52 @@ static void ContextEditNPCSupply(gentity_t *p,int n,const char *arg,qboolean edi
  Tell(p,editAmount?"NPC ammo changed.":"NPC ammo supply changed.");
 }
 
+static qboolean ContextSetTeamField(int n, qboolean target, int value, qboolean assigned) {
+ gentity_t *e = &g_entities[n];
+ if (!JAR_MP_NPCSetTeams(e, target ? e->client->playerTeam : value, target ? value : e->client->enemyTeam))
+  return qfalse;
+ jarObject_t *object = &objects[n];
+ const unsigned bit = target ? JAR_NPC_TEAM_TARGET : JAR_NPC_TEAM_FACTION;
+ if (assigned) object->npcTeamOverrides |= bit;
+ else object->npcTeamOverrides &= ~bit;
+ object->npcTeamRevision[target] = ++object->propertyRevision;
+ return qtrue;
+}
+
+static void ContextEditTeam(gentity_t *p, int n, const char *arg, qboolean target) {
+ gentity_t *e = &g_entities[n];
+ if (!(ContextCaps(p,n) & JAR_CONTEXT_NPC_TEAMS)) {
+  Tell(p,"Select a living NPC with editable teams."); SelectionEcho(p); return;
+ }
+ const int before = target ? e->client->enemyTeam : e->client->playerTeam;
+ char prefix[32];
+ Com_sprintf(prefix,sizeof(prefix),"%s_%d_",target ? "npctarget" : "npcteam",before);
+ if (strncmp(arg,prefix,strlen(prefix))) {
+  Tell(p,"The NPC's team setting changed. Choose again."); SelectionEcho(p); return;
+ }
+ int next;
+ if (!JAR_ParseInt(arg+strlen(prefix),&next) || next<NPCTEAM_FREE || next>=NPCTEAM_NUM_TEAMS) {
+  Tell(p,"Choose Free, Enemy, Player or Neutral."); SelectionEcho(p); return;
+ }
+ if (next==before) { SelectionEcho(p); return; }
+ const unsigned bit = target ? JAR_NPC_TEAM_TARGET : JAR_NPC_TEAM_FACTION;
+ const qboolean wasAssigned = (objects[n].npcTeamOverrides & bit)!=0;
+ if (!ContextSetTeamField(n,target,next,qtrue)) { SelectionEcho(p); return; }
+ players[p->s.number].propertyUndo = (jarPropertyUndo_t){
+  .entity=n, .identity=ContextIdentity(n), .field=target ? JAR_PROPERTY_NPC_TARGET_TEAM : JAR_PROPERTY_NPC_TEAM,
+  .revision=objects[n].npcTeamRevision[target], .before=before, .after=next, .previousTeamOverride=wasAssigned};
+ SelectionChanged(n);
+ Tell(p,target ? "NPC target team changed." : "NPC allegiance changed.");
+}
+
 static qboolean ContextScalar(gentity_t*p,const char*arg){
  int n=players[p->s.number].selected,field=0,required=0;double value=0;const char*number=NULL;
  jarPropertyUndo_t*u=&players[p->s.number].propertyUndo;
  if(ContextController(p,arg))return qtrue;
+ if (!strncmp(arg,"npcteam_",8) || !strncmp(arg,"npctarget_",10)) {
+  ContextEditTeam(p,n,arg,!strncmp(arg,"npctarget_",10));
+  return qtrue;
+ }
  if (!strncmp(arg,"npcammo_",8) || !strncmp(arg,"npcsupply_",10)) {
   ContextEditNPCSupply(p,n,arg,!strncmp(arg,"npcammo_",8));
   return qtrue;
@@ -388,6 +440,12 @@ static qboolean ContextScalar(gentity_t*p,const char*arg){
  }
  if(!strcmp(arg,"property_undo")){
   if(!ContextUndoReady(p,n)){Tell(p,"Revert requires an unchanged property on the same entity.");SelectionEcho(p);return qtrue;}
+  if (u->field==JAR_PROPERTY_NPC_TEAM || u->field==JAR_PROPERTY_NPC_TARGET_TEAM) {
+   const qboolean target = u->field==JAR_PROPERTY_NPC_TARGET_TEAM;
+   if (!ContextSetTeamField(n,target,(int)u->before,u->previousTeamOverride)) { SelectionEcho(p); return qtrue; }
+   memset(u,0,sizeof(*u)); SelectionChanged(n); Tell(p,"Previous NPC team setting restored.");
+   return qtrue;
+  }
   if (u->field==JAR_PROPERTY_NPC_AMMO || u->field==JAR_PROPERTY_NPC_SUPPLY) {
    if (u->field==JAR_PROPERTY_NPC_AMMO)
     ContextSetNPCAmmo(&g_entities[n],ContextAmmoPool(&g_entities[n]),(int)u->before,u->previousAmmoAssigned);
