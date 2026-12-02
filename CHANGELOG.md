@@ -1,3 +1,9 @@
+# JA:R 1.382.0
+
+- Windows setup ZIPs named **With-Maps** now require the verified Construct and Flatgrass pack even when built without an extra flag. Both original JA:R maps also ship in the setup.
+- In multiplayer, open **C → Loadout** on an armed humanoid NPC to change its ammo. **Native** uses the game's normal supply. **Manual** makes each shot and charged attack use that weapon's ammo cost. Set the amount to **-1** for unlimited shots.
+- Duplicating an NPC or saving its world keeps its ammo supply and assigned pools. A stale ammo edit is refused if another player edits the amount or the NPC spends it first.
+
 # JA:R 1.381.0
 
 - Multiplayer world saves can restore model props resting slightly into a supporting map surface. The prop and its attachments keep their saved positions.

@@ -16,6 +16,8 @@ In **Q → Weapons**, left-click a gun to equip it or right-click to place a pic
 
 To arm a soldier, select them with **C → Loadout** and click a gun. **Emplaced Gun** gives them a heavy turret bolt. **Turret Blaster** gives them a faster pulse. Choose **Native**, **Primary** or **Alternate** above the gun list to control which trigger the soldier uses. Native lets the AI choose. Changing the gun keeps the firing mode, and **Revert property** restores the preceding edit. A clipboard or saved world keeps these assignments. If the host disables one of the assigned guns, re-enable it before pasting or loading.
 
+In **C → Loadout**, **Supply** controls how the NPC uses ammunition. Choose **Manual** for a finite loadout and enter a whole number in **Ammo**. Use **-1** for unlimited ammo. The field edits the current gun's ammo pool, so guns that share ammo also share its balance. A weapon with zero ammo cost can fire at zero. **Native** restores the usual NPC firing rules. Applying an amount uses the balance you started editing. If the NPC has fired or someone else has changed it, check the new balance before applying again. Revert can restore an amount that has not since changed.
+
 Choose **Arc Sling** in the Q tool list. Left-click a loose prop or actor, then shoot where you want the marked point to land. Right-click cancels the mark. **Gravity Pulse** pushes nearby bodies away from the impact on left-click and draws them toward it on right-click. Both respect the server’s editing rules. The Context menu still selects entities, and holding Use with the Physgun rotates them.
 
 Spawn **Phase Warden** from **Q → NPCs**. Keep it in sight to hold it still while a teammate moves. If the last opposing lookout turns away, the Warden closes in and strikes.
