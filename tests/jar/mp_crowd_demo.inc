@@ -27,7 +27,7 @@ static void DemoGameState(msg_t *msg) {
         throw std::runtime_error("Unsupported demo terrain data");
 }
 
-enum class DemoView { Crowd, Rider, Vehicle, Timing, Throw, PlayerGrip, PropGrip, Alert };
+enum class DemoView { Crowd, Rider, Vehicle, Timing, Throw, PlayerGrip, PropGrip, Alert, ActorCombat };
 
 static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
     clSnapshot_t frame{};
@@ -51,6 +51,18 @@ static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
     cl.snapshots[sequence & PACKET_MASK] = frame;
     if (frame.snapFlags & SNAPFLAG_NOT_ACTIVE)
         return;
+    if (view == DemoView::ActorCombat) {
+        printf("%d %d %d", frame.serverTime, frame.ps.stats[STAT_HEALTH], frame.ps.stats[STAT_ARMOR]);
+        for (int i = 0; i < frame.numEntities; ++i) {
+            const auto &e = cl.parseEntities[(frame.parseEntitiesNum + i) & (MAX_PARSE_ENTITIES - 1)];
+            if (e.eType == ET_NPC)
+                printf(" n,%d,%d,%d,%d", e.number, e.NPC_class, e.legsAnim, e.torsoAnim);
+            if (e.eType == ET_MISSILE)
+                printf(" m,%d,%d,%d", e.number, e.weapon, e.pos.trTime);
+        }
+        puts("");
+        return;
+    }
     if (view == DemoView::Alert) {
         const auto &p = frame.ps;
         printf("%d %d %d %d %d %d %.9g %.9g", frame.serverTime, p.clientNum, p.stats[STAT_HEALTH],

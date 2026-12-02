@@ -46,6 +46,19 @@ The graphical test uses two clients on one computer and invokes the commands
 bound to the wheel. Physical mouse feel and USE-drag still need a hands-on check.
 [Two-client regression](../scripts/mp_listen_prop_grip.py)
 
+## Restored multiplayer Jedi Outcast NPCs
+
+On staged 1.364.0 the Classic listen server spawned Glider, Mark I, Mark II,
+Mine Monster, and Galak Mech through the NPC card command on Flatgrass.
+Each actor survived a world save and reload. A fresh Rend2 client joined
+after each restore. Screenshots and recordings from both players showed the
+model present and disappearing after cleanup. In a separate live combat
+trial Mark I, Mine Monster and Galak damaged the connected player. Glider
+remained neutral. Mark II tried to deploy, but neither recording contained
+a projectile in seven seconds and the target took no damage. Multiplayer
+Mark II combat and single-player legacy actor checks remain open.
+[Graphical regression](../scripts/mp_listen_legacy_actors.py)
+
 ## Multiplayer Nulldriver NPC
 
 On staged 1.364.0 a connected player used the NPC tab on Flatgrass to search
@@ -10800,7 +10813,7 @@ supported edit on the selected entity in the Context menu.
 | SP-MAP-CHEATS | Enable cheats whenever a single-player map loads | 1.144 sets `helpUsObi` before game initialization and systeminfo publication in the common local server startup. The Maps picker, console commands, campaign transitions and saved games use this startup. The native resource reload mode remains selectable through the existing commands. |
 | POSE-01 | Decorative model collision and selectable poses | Static frame selection implemented in SP (0.58): posed collision/Box3D bounds, context controls, copy, Revert and full-save restoration. 1.276 tests SP Apply and Revert with the selected frame's convex hull and checks mounted charges while preserving solver motion. 1.277 uses the same qualified hull for menu placement and Duplicate scenery checks. 1.278 seats ordinary copied assemblies using individual solid members and mounted charge support along the target surface normal. 1.279 adds a bounded scenery sweep for the complete free assembly when the initial placement collides. 0.63 adds MP MD3 prop poses with rotated collision/physics, context Revert and copied/saved frames. 0.64 adds all 556 available retail MD3 props and selected-hull spawn/restore validation. 0.65 adds 126 skeletal MP props, independent root poses and a direct frame field. Visual/contact/save/hub acceptance remains open. |
 | CRASH-01 | Noghri staff attack crash | Dump-backed impact fixes installed with native regression checks. Owner accepted attacks in feedback question 17 on 2026-10-11; this later acceptance supplements the original 32 accepted reports. |
-| NPC-REPORT | Desann, Mon Mothma, RebornBoss and Morgan Katarn spawn failures | Loaded-definition/class fixes installed; 0.80 adds the retail CLASS_MORGAN alias in SP/MP. Owner accepted these named NPCs in feedback question 16 on 2026-10-11. 1.237 distinguishes single-player native spawn failures and protects the campaign enemy tally. Nulldriver passed multiplayer NPC-card spawn, Undo, world restore, late-join rendering and cleanup on staged 1.364.0. Its single-player spawn retest and separate legacy actor rendering checks remain open. |
+| NPC-REPORT | Desann, Mon Mothma, RebornBoss and Morgan Katarn spawn failures | Loaded-definition/class fixes installed; 0.80 adds the retail CLASS_MORGAN alias in SP/MP. Owner accepted these named NPCs in feedback question 16 on 2026-10-11. 1.237 distinguishes single-player native spawn failures and protects the campaign enemy tally. Nulldriver passed multiplayer NPC-card spawn, Undo, world restore, late-join rendering and cleanup on staged 1.364.0. Its single-player spawn retest remains open. All five legacy actors passed multiplayer rendering on Classic and Rend2. See the restored multiplayer NPC checks above for combat coverage. |
 | NPC-LEGACY-SKIN | Admit compatible segmented single-player NPCs with explicit lower skins | 1.264 uses the same animation key for precaching, spawn and rendering, and requires an installed explicit custom lower skin. Native catalog tests passed, including missing assets, malformed names, and embedded default skins. In-game rendering and save/reload remain open. |
 | NPC-CATALOG-PARSE | Match native NPC parsing for recognized fields and definition boundaries | 1.265 keeps adjacent compact definitions separate and handles recognized fields with native tokenization. Native regression cases passed. The retail comparison found identical metadata and admission for all 201 records in both catalog modes. |
 | NPC-NATIVE-LOOKUP | Preserve NPC lookup after quoted brace values | 1.266 fixes native spawn, animation precache, model precache and template lookup together. The native production-function test verifies model, skin, animation and spawn selection after a quoted brace, with matching observed results for all 201 stock definitions. Interactive spawn with custom definitions remains open. |

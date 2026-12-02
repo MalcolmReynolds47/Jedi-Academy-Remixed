@@ -535,6 +535,7 @@ def main():
     from mp_listen_targets import compare_targets, exercise_targets
     from mp_listen_throws import compare_throws, exercise_throws
     from mp_listen_prop_grip import compare_grip, exercise_grip
+    from mp_listen_legacy_actors import compare_legacy_actors, exercise_legacy_actors
     from mp_listen_nulldriver import compare_nulldriver, exercise_nulldriver
     from mp_listen_physgun_turn import compare_turn, exercise_turn
 
@@ -589,6 +590,10 @@ def main():
                            const=(partial(exercise_vehicle_lift, player=Player, free_port=free_port),
                                   partial(compare_vehicle_lift, read_demo=read_demo)),
                            help='Check a connected driver riding a Swoop on a vertical lift')
+    verify_legacy = partial(compare_legacy_actors, read_demo=read_demo, roster=roster)
+    scenarios.add_argument('--legacy-actors', dest='scenario', action='store_const',
+                           const=(partial(exercise_legacy_actors, player=Player, free_port=free_port), verify_legacy),
+                           help='Check restored legacy NPCs on a Classic host and Rend2 late joiner')
     verify_nulldriver = partial(compare_nulldriver, read_demo=read_demo, roster=roster)
     scenarios.add_argument('--nulldriver', dest='scenario', action='store_const',
                            const=(partial(exercise_nulldriver, player=Player, free_port=free_port), verify_nulldriver),
@@ -635,7 +640,7 @@ def main():
     result['phases'] = phases
     result['module_sha256'] = {}
     modules = ['jar_mp.x86_64.exe', 'jampgamex86_64.dll', 'cgamex86_64.dll', 'rdjar-mp-vanilla_x86_64.dll']
-    if verify in (compare_portals, compare_feeds, compare_linked_sky, verify_wall):
+    if verify in (compare_portals, compare_feeds, compare_linked_sky, verify_wall, verify_legacy):
         modules.append('rdjar-mp-rend2_x86_64.dll')
     for name in modules:
         with (package / name).open('rb') as src:
