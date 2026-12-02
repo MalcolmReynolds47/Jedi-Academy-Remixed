@@ -54,6 +54,20 @@ qboolean JAR_MP_NPCTeamsEditable(gentity_t *actor)
 	       actor->think != NPC_Begin && !NPC_TeamControlLocked(actor);
 }
 
+static qboolean NPC_OrderCanInterruptState(bState_t state)
+{
+	// Flee, investigate, hunt and guard can be selected by ordinary native
+	// combat. Keep the script/controller-only states in charge of their actor.
+	switch (state)
+	{
+	case BS_ADVANCE_FIGHT: case BS_SLEEP: case BS_FOLLOW_LEADER:
+	case BS_JUMP: case BS_NOCLIP: case BS_REMOVE: case BS_CINEMATIC:
+		return qfalse;
+	default:
+		return qtrue;
+	}
+}
+
 qboolean JAR_MP_NPCOrderEligible(gentity_t *actor)
 {
 	if (!JAR_MP_NPCTeamsEditable(actor) || actor->localAnimIndex != 0 ||
@@ -62,8 +76,9 @@ qboolean JAR_MP_NPCOrderEligible(gentity_t *actor)
 		return qfalse;
 
 	const gNPC_t *info = actor->NPC;
-	if (info->defaultBehavior != BS_DEFAULT || info->behaviorState != BS_DEFAULT ||
-	    info->tempBehavior != BS_DEFAULT || info->surrenderTime > level.time ||
+	if (!NPC_OrderCanInterruptState(info->defaultBehavior) || !NPC_OrderCanInterruptState(info->behaviorState) ||
+	    !NPC_OrderCanInterruptState(info->tempBehavior) || info->surrenderTime > level.time || actor->client->leader ||
+	    trap->ICARUS_IsRunning(actor->s.number) ||
 	    (info->scriptFlags & (SCF_LEAN_LEFT | SCF_LEAN_RIGHT | SCF_ALT_FIRE)) ||
 	    (info->aiFlags & NPCAI_CUSTOM_GRAVITY) || actor->client->ps.saberLockTime > level.time)
 		return qfalse;

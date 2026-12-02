@@ -8,8 +8,10 @@
 gentity_t g_entities[MAX_GENTITIES];
 level_locals_t level;
 static int orderScriptTask = -1;
+static qboolean orderScriptRunning;
+static qboolean runningScript(int entity) { return orderScriptRunning; }
 static qboolean pendingTask(sharedEntity_t *ent, int type) { return type == orderScriptTask ? qtrue : qfalse; }
-static gameImport_t imports = { .ICARUS_TaskIDPending = pendingTask };
+static gameImport_t imports = { .ICARUS_TaskIDPending = pendingTask, .ICARUS_IsRunning = runningScript };
 gameImport_t *trap = &imports;
 static int explicitTarget;
 qboolean JAR_MP_NPCTargetTeamAssigned(const gentity_t *ent) { return explicitTarget; }
@@ -141,6 +143,16 @@ int main(void)
 	orderScriptTask = TID_SHOOT;
 	assert(!JAR_MP_NPCOrderEligible(actor));
 	orderScriptTask = -1;
+	orderScriptRunning = qtrue;
+	assert(!JAR_MP_NPCOrderEligible(actor));
+	orderScriptRunning = qfalse;
+	npc.tempBehavior = BS_FLEE;
+	npc.behaviorState = BS_STAND_GUARD;
+	assert(JAR_MP_NPCOrderEligible(actor));
+	actor->client->leader = &g_entities[0];
+	assert(!JAR_MP_NPCOrderEligible(actor));
+	actor->client->leader = NULL;
+	npc.tempBehavior = BS_DEFAULT;
 	npc.behaviorState = BS_CINEMATIC;
 	assert(!JAR_MP_NPCOrderEligible(actor));
 	npc.behaviorState = BS_DEFAULT;
