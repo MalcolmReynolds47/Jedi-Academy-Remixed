@@ -1,3 +1,9 @@
+# JA:R 1.376.0
+
+- Full release ZIPs now require **Ashfall Freight Switchyard**, **Cirrus Relay**, **Construct** and **Flatgrass**. The build checks their playable map files, previews and hosting-menu entries. The Windows setup ZIP bundles the two originals and can convert or import the two Garry's Mod maps offline.
+- Select a living multiplayer rifleman or pistol user with **C**, open **Loadout**, and choose one of ten stock guns or six sandbox guns. The new weapon appears in the NPC's hand and the AI uses it in combat. The server applies its editing and weapon rules.
+- **Revert property** restores the previous gun. Duplicating a soldier or saving and reloading a sandbox world preserves an assigned weapon. Jedi, creatures, vehicles and the Phase Warden keep their specialized attacks.
+
 # JA:R 1.375.0
 
 - Added two original multiplayer maps. Ride the cargo shuttle in **Ashfall Freight Switchyard**, or cross the gaps on **Cirrus Relay** using its launch pads. The recovery field returns fallen players to the deck.

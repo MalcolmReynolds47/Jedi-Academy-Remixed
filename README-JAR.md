@@ -106,7 +106,9 @@ toward Undo and Despawn All. NPCs can spawn over other NPCs in Sandbox.
 The multiplayer map picker includes **Ashfall Freight Switchyard**
 (`jar_switchyard`) and **Cirrus Relay** (`jar_skyrelay`). The full local
 release also includes **Construct** and **Flatgrass** for both game modes.
-Choose **Host JA:R Sandbox → Browse maps** in multiplayer.
+Choose **Host JA:R Sandbox → Browse maps** in multiplayer. The Windows setup
+ZIP ships both JA:R originals. It can create Construct and Flatgrass offline
+from a local Garry's Mod installation or import an existing converted maps pack.
 
 `scripts/build-jar.ps1` verifies all four maps. It can reuse an installed
 converted pack or its validated copy under `build/map-inputs`. Pass

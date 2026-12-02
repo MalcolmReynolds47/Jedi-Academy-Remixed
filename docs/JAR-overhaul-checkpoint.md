@@ -2,9 +2,9 @@
 
 ## Current multiplayer status
 
-As of December 2, 2026, **1.375.0 is staged for review**. The latest local
+As of December 2, 2026, **1.376.0 is staged for review**. The latest local
 installation is 1.350.0. All 76 files in the staged archive verified, and all
-165 automated suites passed. The staged sequence adds the multiplayer Portal
+166 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
 visibility boundaries in 1.352.0, adds bounce and speed gel in 1.353.0,
 and fixes the invisible gel texture in 1.354.0. In 1.355.0, attached pickups
@@ -32,6 +32,7 @@ In 1.372.0 hosts can lift a bandwidth ceiling while players are connected. The s
 In 1.373.0 stationary multiplayer NPCs no longer transmit a new movement timestamp every tick.
 In 1.374.0, bandwidth-limited clients can negotiate compression for large multiplayer snapshots.
 Version 1.375.0 adds two original maps, six sandbox guns, Arc Sling, Gravity Pulse and Phase Warden. The guns use six separate inventory slots and protocol 1052. The hosting computer and all clients must use a matching multiplayer build.
+Version 1.376.0 lets players arm compatible multiplayer NPCs from Context and keep their loadouts in duplicates and saved worlds. Full release ZIPs require playable Ashfall Freight Switchyard, Cirrus Relay, Construct and Flatgrass packs, including their map-picker art.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include hands-on portal placement, how the
@@ -437,6 +438,21 @@ work for multiplayer. The earlier single-player rope hold still applies.
     firing for all six guns, tool motion from both players’ perspectives, and
     Warden combat, save/restore and late joining. Hands-on balance and a
     two-computer Internet playtest remain open.
+    In 1.376.0, select a living gun-using humanoid with C and open Loadout
+    to equip a stock or sandbox gun. Server weapon restrictions and editing
+    permissions apply. Revert property restores the previous gun. Copies and
+    saved worlds preserve an assigned loadout after native NPC initialization.
+    A Classic listen host and a Rend2 client used the C menu on Cirrus Relay
+    to change a stormtrooper from E-11 to Prism to Gravity Mortar and revert
+    to Prism. Both inspectors showed the same changes. A separate dedicated
+    server test confirmed owner-only restrictions, a late joiner's weapon
+    snapshot and a three-bolt Prism volley after duplicating and reloading
+    the NPCs. The client also observed an NPC-fired Bloom seed burst into
+    eight flechettes. Both sessions used one computer.
+    The Windows setup ZIP includes the two original maps. An offline install
+    into a disposable GameData imported Construct and Flatgrass from a maps ZIP.
+    Converting a local Garry's Mod installation with the bundled tools produced
+    the same PK3 byte for byte. Repeating setup changed zero files.
 
 [November 17 multiplayer audit](JAR-multiplayer-audit-2026-11-17.md): verified release state, reproduced defects, test coverage, and recommended follow-up.
 
