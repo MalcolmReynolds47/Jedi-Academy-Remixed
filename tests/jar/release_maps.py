@@ -4,6 +4,7 @@ import importlib.util
 from io import BytesIO
 import json
 from pathlib import Path
+from struct import pack_into
 import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
@@ -22,14 +23,22 @@ ports = 'jar-gmod-maps.pk3'
 originals = 'jar-play-maps.pk3'
 
 
-def pack(converted, omit=None, extra=None):
+def pack(converted, omit=None, extra=None, empty_geometry=False):
+    # Only the package verifier consumes this small lump directory.
+    header = bytearray(b'RBSP\x01\x00\x00\x00' + bytes(144))
+    body = bytearray()
+    for index in (0, 7, 8, 10, 13):
+        if empty_geometry and index == 13:
+            continue
+        pack_into('<ii', header, 8 + 8 * index, 152 + len(body), 4)
+        body.extend(bytes(4))
     data = BytesIO()
     with ZipFile(data, 'w') as archive:
         for name in CONVERTED_MAPS if converted else ORIGINAL_MAPS:
             if name == omit:
                 continue
             prefix = 'jg_' if converted else ''
-            archive.writestr(f'maps/{name}.bsp', b'RBSP\x01\x00\x00\x00' + bytes(144))
+            archive.writestr(f'maps/{name}.bsp', bytes(header + body))
             archive.writestr(f'scripts/{prefix}{name}.arena', f'{{\nmap "{name}"\ntype "ffa"\n}}\n')
             archive.writestr(f'shaders/{prefix}{name}.shader', 'test')
             if converted:
@@ -72,6 +81,7 @@ with TemporaryDirectory() as directory:
         rejects(test, {key: val for key, val in files.items() if key != path})
         for omitted in CONVERTED_MAPS if is_port else ORIGINAL_MAPS:
             rejects(test, {**files, path: pack(is_port, omitted)})
+    rejects(test, {**files, mp + originals: pack(False, empty_geometry=True)})
     rejects(test, {**files, mp + ports: pack(True, extra='autoexec.cfg')})
     rejects(test, {**files, mp + ports: pack(True, extra='textures/jg/../autoexec.cfg')})
     print('Release maps: all four maps present; missing packs, individual omissions and unrelated files rejected.')

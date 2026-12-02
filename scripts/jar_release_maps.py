@@ -2,6 +2,7 @@
 from pathlib import Path, PurePosixPath
 import re
 from shutil import copyfileobj
+from struct import iter_unpack
 from zipfile import ZipFile
 
 ORIGINAL_MAPS = ('jar_switchyard', 'jar_skyrelay')
@@ -33,8 +34,17 @@ def check_map_pack(fileobj, converted=True):
                 if entry not in names or not archive.getinfo(entry).file_size:
                     raise ValueError(f'Missing or empty map content: {entry}')
             with archive.open(expected[0]) as bsp:
-                if bsp.read(8) != b'RBSP\x01\x00\x00\x00' or archive.getinfo(expected[0]).file_size < 152:
+                size = archive.getinfo(expected[0]).file_size
+                header, directory = bsp.read(8), bsp.read(18 * 8)
+                if header != b'RBSP\x01\x00\x00\x00' or len(directory) != 144:
                     raise ValueError(f'Invalid Jedi Academy BSP: {name}')
+                lumps = list(iter_unpack('<ii', directory))
+                if any(length < 0 or start < 0 or start + length > size or (length and start < 152)
+                       for start, length in lumps):
+                    raise ValueError(f'Invalid BSP lump in {name}')
+                # Native entities, world model, collision brushes, vertices and draw surfaces.
+                if any(lumps[index][1] == 0 for index in (0, 7, 8, 10, 13)):
+                    raise ValueError(f'Missing world geometry in {name}')
             with archive.open(expected[1]) as image:
                 signature = b'\x89PNG\r\n\x1a\n' if converted else b'\xff\xd8\xff'
                 if image.read(len(signature)) != signature:
