@@ -7,6 +7,11 @@ Jedi Academy Remixed for 64-bit Windows
 4. When setup finishes, open GameData and run jar_mp.x86_64.exe for multiplayer
    or jar_sp.x86_64.exe for single-player.
 
+Switchyard and Sky Relay are included in multiplayer. Setup also looks for a
+local Steam copy of Garry's Mod to convert Construct and Flatgrass offline. If
+you have the JA:R maps ZIP or jar-gmod-maps.pk3, put it beside Install JA-R.cmd
+before running setup. Use the same maps pack as your multiplayer host.
+
 The ZIP includes the game launchers, mod files and tools used to prepare media
 from your own game. You can read Install JA-R.cmd and install.py before running
 them. Setup runs offline and saves replaced files under GameData/JA-R Backups.
