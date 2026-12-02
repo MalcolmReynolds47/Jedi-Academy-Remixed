@@ -1,3 +1,8 @@
+# JA:R 1.378.0
+
+- The Emplaced Gun and Turret Gun cards now grant usable handheld weapons. Primary fire shoots a turret bolt. Alternate fire launches an arcing shell on the emplaced gun or a pair of parallel bolts on the turret blaster. Right-click either card to place its pickup.
+- The two handheld inventory slots use multiplayer protocol 1053. Hosts and guests need matching builds.
+
 # JA:R 1.377.0
 
 - Local Windows With-Maps setup ZIPs include all four playable maps. Extract and run setup to install them offline.

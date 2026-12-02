@@ -12,13 +12,13 @@ multiplayer-only friend package keeps its own installation instructions.
 
 Select **Ashfall Freight Switchyard** or **Cirrus Relay** in the multiplayer host menu. You can also start either map at the server console with `map jar_switchyard` or `map jar_skyrelay`. The shuttle carries players across the freight yard. On Relay, step on a launch pad to cross a gap.
 
-In **Q → Weapons**, left-click a gun to equip it or right-click to place a pickup. Try banking the Bankshot Pistol around a corner, chaining the Arc Relay through a group, or firing the Vector Driver at scenery to move yourself. Each gun shows both firing controls while equipped.
+In **Q → Weapons**, left-click a gun to equip it or right-click to place a pickup. Try banking the Bankshot Pistol around a corner, chaining the Arc Relay through a group, or firing the Vector Driver at scenery to move yourself. Each gun shows both firing controls while equipped. The portable emplaced gun fires a straight turret bolt or a shell that arcs down. The portable turret blaster fires one bolt or two side by side.
 
 Choose **Arc Sling** in the Q tool list. Left-click a loose prop or actor, then shoot where you want the marked point to land. Right-click cancels the mark. **Gravity Pulse** pushes nearby bodies away from the impact on left-click and draws them toward it on right-click. Both respect the server’s editing rules. The Context menu still selects entities, and holding Use with the Physgun rotates them.
 
 Spawn **Phase Warden** from **Q → NPCs**. Keep it in sight to hold it still while a teammate moves. If the last opposing lookout turns away, the Warden closes in and strikes.
 
-This release uses multiplayer protocol **1052**. Hosts and guests need matching builds. Protocol 1051 demos play in a 1051 client.
+This release uses multiplayer protocol **1053**. Hosts and guests need matching builds. Play older demos in a client matching the protocol number in the demo's filename.
 
 ## Player models and lightsabers
 
