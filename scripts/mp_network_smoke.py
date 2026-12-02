@@ -788,12 +788,24 @@ def check_console_npcs(clients, save):
     cleared = await_state(sock, probe, 'snapshot', lambda f: f[42] == '0' and not visible_actors(f))
     await_state(observer_sock, observer_probe, 'snapshot', lambda f: not visible_actors(f))
     await_state(sock, probe, 'snapshot', lambda f: int(f[1]) >= int(cleared[1])+250)
+    # Each teleport launches the player forward. Let the normal movement
+    # commands bring one viewpoint to rest, then click twice on the same ray.
+    position_wire_client(sock, probe, (0, 0, 24), 0, 4)
+    sight = aim(sock, probe, 0, pitch=28)
+    still_frames = 0
+    for _ in range(80):
+        previous = player_origin(sight)
+        sight = step(clients[0], sight, 'move 0 0 0')
+        still_frames = still_frames + 1 if player_origin(sight) == previous else 0
+        if still_frames >= 3:
+            break
+    assert still_frames >= 3, ('Spawn menu viewpoint never settled', player_origin(sight))
     menu_spawns = []
     for count in (1, 2):
-        position_wire_client(sock, probe, (0, 0, 24), 0, 4)
-        aim(sock, probe, 0, pitch=28)
         sock.send(probe.packet('spawn 36798905'))
         frame = await_state(sock, probe, 'snapshot', lambda f: int(f[42]) == count and len(visible_actors(f)) == count)
+        assert math.dist(player_origin(frame), player_origin(sight)) < .125
+        assert frame[6] == sight[6] and frame[8] == sight[8]
         menu_spawns.append(visible_actors(frame))
         await_state(sock, probe, 'snapshot', lambda f: int(f[1]) >= int(frame[1])+250)
     assert math.dist(*menu_spawns[-1].values()) < 32, menu_spawns
