@@ -855,13 +855,20 @@ static qboolean ContextActionAvailable(int action){
                    !JAR_ControllerRack(kind)&&(!canDisableAction||!contextController.inactive));
 }
 static jarContextRect_t ContextWeaponRect(int index){
- jarContextRect_t rect={402+112.f*(index%2),170+23.f*(index/2),108,20};
+ const int row=index/2;
+ jarContextRect_t rect={402+112.f*(index%2),contextManualSupply>=0?206+18.f*row:170+23.f*row,108,contextManualSupply>=0?17:20};
  return rect;
 }
 static jarContextRect_t ContextFireModeRect(int mode) {
  jarContextRect_t rect = {460 + 54.f * mode, 152, 52, 17};
  return rect;
 }
+static jarContextRect_t ContextSupplyRect(int manual) {
+ jarContextRect_t r = {460 + 54.f * manual, 169, 52, 17};
+ return r;
+}
+static const jarContextRect_t contextAmmoField = {402, 187, 160, 18};
+static const jarContextRect_t contextAmmoApply = {570, 187, 52, 18};
 static void ContextLoadoutDraw(void){
  int current=JAR_MP_NPCWeaponIndex(contextWeapon);
  ContextText(402,contextFireMode >= 0 ? 138 : 148,current<0?"Reading equipped weapon...":va("Equipped: %s",jarMPNPCWeapons[current].label),.45f,qfalse);
@@ -873,12 +880,46 @@ static void ContextLoadoutDraw(void){
    ContextText(r.x, r.y, labels[mode], .45f, mode == contextFireMode);
   }
  }
+ if (contextManualSupply >= 0) {
+  ContextText(402, 169, "Supply", .43f, qfalse);
+  for (int manual = 0; manual <= 1; ++manual) {
+   jarContextRect_t r = ContextSupplyRect(manual);
+   ContextText(r.x, r.y, manual ? "Manual" : "Native", .45f, manual == contextManualSupply);
+  }
+  ContextText(567, 169, "-1 unlimited", .36f, qfalse);
+  ContextFieldAt(contextAmmoField.x, contextAmmoField.y, contextAmmoField.w, "Ammo",
+                 contextEditing == CONTEXT_NPC_AMMO ? contextInput : va("%d", contextAmmo), CONTEXT_NPC_AMMO);
+  ContextButton(contextAmmoApply.x, contextAmmoApply.y, contextAmmoApply.w, "Apply");
+ }
  for(int i=0;i<JAR_MP_NPC_WEAPON_COUNT;++i){
   jarContextRect_t r=ContextWeaponRect(i);
   ContextText(r.x,r.y,jarMPNPCWeapons[i].label,.43f,i==current||ContextBox(r.x,r.y,r.w,r.h));
  }
 }
 static void ContextLoadoutClick(void){
+ if (contextManualSupply >= 0) {
+  const jarContextRect_t *r = &contextAmmoField;
+  if (ContextBox(r->x, r->y, r->w, r->h)) {
+   contextAmmoExpected = contextAmmo;
+   contextEditing = CONTEXT_NPC_AMMO;
+   contextInput[0] = 0;
+   return;
+  }
+  r = &contextAmmoApply;
+  if (ContextBox(r->x, r->y, r->w, r->h)) {
+   ContextAmmoApply();
+   return;
+  }
+  for (int manual = 0; manual <= 1; ++manual) {
+   jarContextRect_t supply = ContextSupplyRect(manual);
+   if (ContextBox(supply.x, supply.y, supply.w, supply.h)) {
+    contextEditing = 0;
+    if (manual != contextManualSupply) ContextProperty(va("npcsupply_%d_%d", contextWeapon, manual));
+    return;
+   }
+  }
+ }
+ contextEditing = 0;
  if (contextFireMode >= 0) {
   for (int mode = JAR_NPC_FIRE_NATIVE; mode <= JAR_NPC_FIRE_ALTERNATE; ++mode) {
    jarContextRect_t r = ContextFireModeRect(mode);
@@ -924,8 +965,9 @@ static void ContextClick(void){
   else if((contextCaps&JAR_CONTEXT_GRAVITY)&&ContextBox(402,148,220,20))ContextProperty("gravity");
   return;
  }
- if(contextPage==2){contextEditing=0;
+ if(contextPage==2){
   if(contextCaps&JAR_CONTEXT_LOADOUT){ContextLoadoutClick();return;}
+  contextEditing=0;
   if(!poseFrames)return;
   if(ContextBox(402,148,220,20)){poseEditing=qtrue;poseInput[0]=0;return;}
   if(ContextBox(402,214,104,20))ContextProperty("pose_prev");else if(ContextBox(514,214,104,20))ContextProperty("pose_next");

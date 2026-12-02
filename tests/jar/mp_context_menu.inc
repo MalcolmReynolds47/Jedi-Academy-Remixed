@@ -110,22 +110,30 @@ static void MovementMenuCases(void){
  CG_JAR_Key(A_ESCAPE,qtrue);
  args[19]=args[20]="";
 }
-static int npcModesDrawn, npcModesSelected;
+static int npcModesDrawn, npcModesSelected, npcSupplyDrawn, npcSupplySelected;
 static void NPCModeFont(int x,int y,const char *text,const float *color,int font,int limit,float scale){
  const char *labels[]={"Native","Primary","Alternate"};
- for(int mode=0;mode<3;++mode)if(!strcmp(text,labels[mode])){
+ for(int mode=0;mode<3;++mode)if(y==152&&!strcmp(text,labels[mode])){
   npcModesDrawn|=1<<mode;
   if(color[1]-color[0]>.2f)npcModesSelected|=1<<mode;
+ }
+ if(y==169&&(!strcmp(text,"Native")||!strcmp(text,"Manual"))){
+  int bit=!strcmp(text,"Manual")?2:1;
+  npcSupplyDrawn|=bit;
+  if(color[1]-color[0]>.2f)npcSupplySelected|=bit;
  }
  FontDraw(x,y,text,color,font,limit,scale);
 }
 static void CheckNPCModes(int mode){
- npcModesDrawn=npcModesSelected=0;
+ npcModesDrawn=npcModesSelected=npcSupplyDrawn=npcSupplySelected=0;
  imports.R_Font_DrawString=NPCModeFont;
  CG_JAR_Draw();
  imports.R_Font_DrawString=FontDraw;
  assert(npcModesDrawn==(mode<0?0:7));
  assert(npcModesSelected==(mode<0?0:1<<mode));
+ assert(npcSupplyDrawn==(contextManualSupply<0?0:3));
+ assert(npcSupplySelected==(contextManualSupply<0?0:1<<contextManualSupply));
+
 }
 static void NPCLoadoutMenuCases(void){
  args[1]="81";CG_JAR_ContextDown();
@@ -133,6 +141,7 @@ static void NPCLoadoutMenuCases(void){
  args[8]=args[9]=args[10]=args[11]=args[12]="0";args[22]="1";
  CG_JAR_Selection();assert(contextKind==JAR_CONTEXT_NPC&&(contextCaps&JAR_CONTEXT_LOADOUT));
  Click(568,55);assert(contextPage==2);CG_JAR_Draw();
+ args[4]=args[5]="";
  args[1]="100";args[2]="21";CG_JAR_NPCLoadout();assert(contextWeapon==WP_NONE);
  args[1]="101";args[2]="-1";CG_JAR_NPCLoadout();assert(contextWeapon==WP_NONE);
  // Legacy replies keep the gun picker and omit all firing mode controls.
@@ -163,8 +172,38 @@ static void NPCLoadoutMenuCases(void){
  args[2]="21";args[3]="2";CG_JAR_NPCLoadout();CheckNPCModes(JAR_NPC_FIRE_ALTERNATE);
  Click(483,160);assert(!strcmp(request,"jar_property npcfire_21_0 101"));CheckNPCModes(JAR_NPC_FIRE_ALTERNATE);
  args[3]="";CG_JAR_NPCLoadout();CheckNPCModes(-1); // Never retain mode support from a previous echo.
- args[3]="2";CG_JAR_NPCLoadout();
- args[1]="64";args[2]=args[3]="0";CG_JAR_Selection();assert(contextPage==2&&contextWeapon==WP_PRISM_CARBINE);
+ args[3]="2";args[4]="0";args[5]="8";CG_JAR_NPCLoadout();
+ assert(contextManualSupply==0&&contextAmmo==8);CheckNPCModes(JAR_NPC_FIRE_ALTERNATE);
+ for(int i=0;i<JAR_MP_NPC_WEAPON_COUNT;++i){
+  jarContextRect_t r=ContextWeaponRect(i);
+  assert(r.y>=contextAmmoField.y+contextAmmoField.h&&r.y+r.h<=374);
+  Click((int)r.x+4,(int)r.y+4);
+  char expected[64];snprintf(expected,sizeof(expected),"jar_property weapon_%d 101",jarMPNPCWeapons[i].weapon);
+  assert(!strcmp(request,expected));
+ }
+ sent=requests;Click(482,174);assert(requests==sent);
+ Click(535,174);assert(!strcmp(request,"jar_property npcsupply_21_1 101")&&contextManualSupply==0);
+ args[4]="1";CG_JAR_NPCLoadout();assert(contextManualSupply==1);CheckNPCModes(JAR_NPC_FIRE_ALTERNATE);
+ Click(455,194);keyHeld=0;CG_JAR_Key(menuKey,qfalse);CG_JAR_MenuUp();CG_JAR_Draw();keyHeld=1;
+ assert(contextEditing==CONTEXT_NPC_AMMO&&menuPinned);
+ ContextType("3a.7");
+ args[5]="6";CG_JAR_NPCLoadout();
+ assert(!strcmp(contextInput,"37")&&contextAmmo==6&&contextAmmoExpected==8);
+ Click(590,194);assert(!strcmp(request,"jar_property npcammo_21_8_37 101")&&!contextEditing);
+ sent=requests;Click(590,194);assert(requests==sent);
+ Click(440,194);ContextType("-2");CG_JAR_Key(A_ENTER,qtrue);assert(contextEditing&&requests==sent);
+ Click(440,194);ContextType("2147483648");CG_JAR_Key(A_ENTER,qtrue);assert(contextEditing&&requests==sent);
+ Click(440,194);ContextType("2147483647");CG_JAR_Key(A_ENTER,qtrue);
+ assert(!strcmp(request,"jar_property npcammo_21_6_2147483647 101")&&!contextEditing);
+ Click(440,194);ContextType("-1");CG_JAR_Key(A_KP_ENTER,qtrue);assert(!strcmp(request,"jar_property npcammo_21_6_-1 101"));
+ Click(440,194);ContextType("0");CG_JAR_Key(A_ENTER,qtrue);assert(!strcmp(request,"jar_property npcammo_21_6_0 101"));
+ Click(440,194);args[5]="-2";CG_JAR_NPCLoadout();assert(contextEditing&&contextAmmo==6);
+ args[5]="";CG_JAR_NPCLoadout();assert(contextEditing&&contextAmmo==6);
+ args[2]="28";args[5]="0";CG_JAR_NPCLoadout();assert(!contextEditing&&contextWeapon==28);
+ Click(440,194);args[4]=args[5]="";CG_JAR_NPCLoadout();assert(!contextEditing&&contextManualSupply<0);
+ CheckNPCModes(JAR_NPC_FIRE_ALTERNATE);
+ args[2]="21";CG_JAR_NPCLoadout();
+ args[1]="64";args[2]=args[3]="0";args[4]="101";args[5]="2";CG_JAR_Selection();assert(contextPage==2&&contextWeapon==WP_PRISM_CARBINE);
  args[4]="102";CG_JAR_Selection();assert(contextPage==0&&contextWeapon==WP_NONE&&contextFireMode<0);
  args[1]="101";args[2]="21";CG_JAR_NPCLoadout();assert(contextWeapon==WP_NONE);
  args[1]="64";args[2]="0";args[22]="";CG_JAR_Selection();Click(568,55);
