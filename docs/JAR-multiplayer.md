@@ -14,6 +14,8 @@ Select **Ashfall Freight Switchyard** or **Cirrus Relay** in the multiplayer hos
 
 In **Q → Weapons**, left-click a gun to equip it or right-click to place a pickup. Try banking the Bankshot Pistol around a corner, chaining the Arc Relay through a group, or firing the Vector Driver at scenery to move yourself. Each gun shows both firing controls while equipped. The portable emplaced gun fires a straight turret bolt or a shell that arcs down. The portable turret blaster fires one bolt or two side by side.
 
+To arm a soldier, select them with **C → Loadout** and click a gun. **Emplaced Gun** gives them a heavy turret bolt. **Turret Blaster** gives them a faster pulse. A clipboard or saved world keeps these assignments. If the host disables one of the assigned guns, re-enable it before pasting or loading.
+
 Choose **Arc Sling** in the Q tool list. Left-click a loose prop or actor, then shoot where you want the marked point to land. Right-click cancels the mark. **Gravity Pulse** pushes nearby bodies away from the impact on left-click and draws them toward it on right-click. Both respect the server’s editing rules. The Context menu still selects entities, and holding Use with the Physgun rotates them.
 
 Spawn **Phase Warden** from **Q → NPCs**. Keep it in sight to hold it still while a teammate moves. If the last opposing lookout turns away, the Warden closes in and strikes.

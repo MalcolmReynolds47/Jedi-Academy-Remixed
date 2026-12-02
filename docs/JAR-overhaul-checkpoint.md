@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-As of December 2, 2026, **1.378.0 is the current review build**. The latest
+As of December 2, 2026, **1.379.0 is the current review build**. The latest
 local installation is 1.350.0. All 166 automated suites passed. The full
 release checks its file manifest and requires the four playable multiplayer maps. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
@@ -37,6 +37,10 @@ Version 1.377.0 displays rectangular levelshots in the multiplayer hosting menu.
 Version 1.378.0 gives the two existing Emplaced Gun and Turret Gun cards handheld equipment slots. On 1.377.0 the emplaced gun reverted to a saber and the turret gun produced no shot. The original mounted slots still belong to their emplacements. The new inventory mask uses protocol 1053.
 
 A dedicated server and three local network clients verified the handheld grants, both firing modes, ground pickups and late joining. The turret blaster’s alternate shot produced two bolts from different muzzle positions on the same server tick. The original item-disable settings blocked the matching cards. A world saved by the 1.377.0 server with both pickups loaded on 1.378.0 and granted the new handheld slots on touch. Both a seated emplacement and an E-Web fired in their original mounted slot, then returned the player to their prior handheld weapon with the full inventory intact.
+Version 1.379.0 adds the portable Emplaced Gun and Turret Blaster to multiplayer humanoid NPC loadouts. On 1.378.0 the server rejected both choices and the soldier kept its E-11. Context, assembly paste and world restore now check the host's weapon rules for an assigned loadout. Clipboard contents and saved world data retain the assignment when a rule prevents placement.
+
+On Cirrus Relay, a Classic host and a joined Rend2 player equipped both guns using C and reverted each change to the soldier's original E-11. A separate dedicated server and three loopback clients observed the new gear on late join. After duplication and world restore, the guest recorded a heavy bolt at 1,899 units per second and a turret pulse at 2,350. While the restriction was active, the server declined to place the NPCs and their accompanying crate. Lifting it allowed the same saves to load. In two further sessions, a single soldier using each gun hit a player who did not return fire. Health fell from 77 to 41 in the emplaced-gun encounter and from 83 to 66 in the turret-blaster encounter.
+
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include hands-on portal placement, how the

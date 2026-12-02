@@ -1,3 +1,8 @@
+# JA:R 1.379.0
+
+- Humanoid NPCs that use guns can carry the Emplaced Gun and Turret Blaster. Select the NPC with C and choose either gun under Loadout.
+- Pasting an assembly or loading a saved world checks the host's current weapon settings before placing NPCs with assigned guns. Re-enable the weapon to use the same clipboard or save.
+
 # JA:R 1.378.0
 
 - The Emplaced Gun and Turret Gun cards now grant usable handheld weapons. Primary fire shoots a turret bolt. Alternate fire launches an arcing shell on the emplaced gun or a pair of parallel bolts on the turret blaster. Right-click either card to place its pickup.
