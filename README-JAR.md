@@ -101,7 +101,20 @@ NPCs and vehicles use the shared entity pool in both modes.
 Multiplayer Sandbox servers with cheats enabled also count `npc spawn`
 toward Undo and Despawn All. NPCs can spawn over other NPCs in Sandbox.
 
-## Local Garry's Mod map add-on
+## Sandbox maps in JA:R releases
+
+The multiplayer map picker includes **Ashfall Freight Switchyard**
+(`jar_switchyard`) and **Cirrus Relay** (`jar_skyrelay`). The full local
+release also includes **Construct** and **Flatgrass** for both game modes.
+Choose **Host JA:R Sandbox → Browse maps** in multiplayer.
+
+`scripts/build-jar.ps1` verifies all four maps. It can reuse an installed
+converted pack or its validated copy under `build/map-inputs`. Pass
+`-LocalMapPack` with the converted PK3 or a JA:R maps ZIP to supply the
+ports directly. To convert from a local Garry's Mod installation, pass
+`-GModPath` and use a Python environment with NumPy, Pillow and srctools.
+
+### Construct and Flatgrass
 
 `jar-gmod-maps.pk3` is installed in the single-player
 `JediAcademyRemixed` and multiplayer `JediAcademyRemixedMP` folders.

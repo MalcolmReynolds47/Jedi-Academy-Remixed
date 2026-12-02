@@ -7,6 +7,7 @@ from zipfile import ZipFile
 from tempfile import TemporaryFile
 from shutil import copyfileobj
 from jar_compact_release import SP, MP, RECIPE, EXPAND, README, logical_hash
+from jar_release_maps import CONVERTED_PACK, check_map_pack
 
 
 def verify(path, version, build_id):
@@ -38,6 +39,16 @@ def verify(path, version, build_id):
         if tuple(map(int, version.split('.'))) >= (1, 375, 0):
             if prefix + 'JediAcademyRemixedMP/jar-play-maps.pk3' not in entries:
                 raise ValueError('Multiplayer map pack is missing')
+        required_maps = {}
+        if tuple(map(int, version.split('.'))) >= (1, 376, 0):
+            required_maps = {
+                prefix + 'JediAcademyRemixedMP/jar-play-maps.pk3': False,
+                prefix + 'JediAcademyRemixedMP/' + CONVERTED_PACK: True,
+                prefix + 'JediAcademyRemixed/' + CONVERTED_PACK: True,
+            }
+            missing = required_maps.keys() - entries.keys()
+            if missing:
+                raise ValueError('Missing required map packs: ' + ', '.join(sorted(missing)))
         info = json.loads(archive.read(entries[prefix+'JediAcademyRemixed/build-info.json']).decode('utf-8-sig'))
         if (info['Version'], info['BuildId']) != (version, build_id):
             raise ValueError('Build identity mismatch')
@@ -50,12 +61,22 @@ def verify(path, version, build_id):
             expected[prefix+name] = digest
         if expected.keys() != entries.keys()-{manifest_name}:
             raise ValueError('Missing or duplicate package checksum')
+        checked_packs = set()
         for name, digest in expected.items():
             if entries[name] is None:
                 if digest != mp_digest: raise ValueError('Interface manifest mismatch')
                 continue
             with archive.open(entries[name]) as file:
-                if file_digest(file, 'sha256').hexdigest() != digest:
+                if name in required_maps and (required_maps[name], digest) not in checked_packs:
+                    with TemporaryFile() as pack:
+                        copyfileobj(file, pack)
+                        check_map_pack(pack, required_maps[name])
+                        pack.seek(0)
+                        actual = file_digest(pack, 'sha256').hexdigest()
+                    checked_packs.add((required_maps[name], digest))
+                else:
+                    actual = file_digest(file, 'sha256').hexdigest()
+                if actual != digest:
                     raise ValueError(f'Checksum mismatch for {name}')
     print(f'Verified {len(entries)} files in the staged JA:R {version} archive.')
 

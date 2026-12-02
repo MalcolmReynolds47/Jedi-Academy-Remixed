@@ -6,6 +6,7 @@ param(
     [int]$Parallel = 6,
     [string]$GameDataPath = 'C:\Program Files (x86)\Steam\steamapps\common\Jedi Academy\GameData',
     [string]$LocalMapPack,
+    [string]$GModPath,
     [string]$PythonExecutable = (Join-Path $env:USERPROFILE '.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe'),
     [switch]$Install,
     [switch]$SkipInstall
@@ -49,7 +50,14 @@ function Invoke-JarTool([string]$Program, [string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$Program failed with exit code $LASTEXITCODE" }
 }
 
+$jarRequiredMaps = Join-Path $jarRoot 'build/map-inputs/jar-gmod-maps.pk3'
+$jarMapArgs = @((Join-Path $PSScriptRoot 'prepare-release-maps.py'), '--game-data', $GameDataPath, '--output', $jarRequiredMaps)
+if ($LocalMapPack) { $jarMapArgs += @('--source', $LocalMapPack) }
+if ($GModPath) { $jarMapArgs += @('--gmod', $GModPath) }
+Invoke-JarTool $PythonExecutable $jarMapArgs
+
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\compact_release.py'))
+Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\release_maps.py'))
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-legacy-npcs.py'), '--game-data', $GameDataPath)
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-yt1300.py'), '--game-data', $GameDataPath)
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\yt1300_assets.py'), '--game-data', $GameDataPath)
@@ -116,19 +124,10 @@ Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-mp-player-
     '--companion', (Join-Path $jarRoot 'build\jar-mp-legacy-droids.pk3'))
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-play-maps.py'),
     '--output', (Join-Path $jarMPPrivate 'jar-play-maps.pk3'))
-if (!$LocalMapPack) {
-    $jarInstalledMapPack = Join-Path $GameDataPath 'JediAcademyRemixed\jar-gmod-maps.pk3'
-    if (Test-Path -LiteralPath $jarInstalledMapPack -PathType Leaf) {
-        $LocalMapPack = $jarInstalledMapPack
-    }
+foreach ($jarDestination in @($jarPrivate, $jarMPPrivate)) {
+    Copy-Item -LiteralPath $jarRequiredMaps -Destination (Join-Path $jarDestination 'jar-gmod-maps.pk3')
 }
-if ($LocalMapPack) {
-    Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\gmod_map_pack.py'), $LocalMapPack)
-    foreach ($jarDestination in @($jarPrivate, $jarMPPrivate)) {
-        Copy-Item -LiteralPath $LocalMapPack -Destination (Join-Path $jarDestination 'jar-gmod-maps.pk3')
-    }
-    Write-Host 'Local Construct and Flatgrass pack staged for SP and MP.'
-}
+Write-Host 'Construct and Flatgrass staged for SP and MP.'
 Copy-Item -LiteralPath (Join-Path $jarRoot 'build\jar-mp-legacy-droids.pk3') -Destination $jarMPPrivate
 foreach ($jarLegacyDestination in @($jarPrivate, $jarMPPrivate)) {
     Copy-Item -LiteralPath (Join-Path $jarRoot 'build\jar-legacy-npcs.pk3') -Destination $jarLegacyDestination
@@ -226,13 +225,11 @@ Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.p
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.py'), '--game-data', $GameDataPath,
     '--build', $jarMPPrivate, '--wire-probe', (Join-Path $jarBuild "$Configuration\jar_mp_transport_tests.exe"),
     '--network-pure', '--network-yavin-section')
-if ($LocalMapPack) {
-    foreach ($jarMap in @('gm_construct', 'gm_flatgrass')) {
-        Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.py'),
-            '--game-data', $GameDataPath, '--build', $jarMPPrivate,
-            '--wire-probe', (Join-Path $jarBuild "$Configuration\jar_mp_transport_tests.exe"),
-            '--network-pure', '--map', $jarMap)
-    }
+foreach ($jarMap in @('gm_construct', 'gm_flatgrass')) {
+    Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-mp-server.py'),
+        '--game-data', $GameDataPath, '--build', $jarMPPrivate,
+        '--wire-probe', (Join-Path $jarBuild "$Configuration\jar_mp_transport_tests.exe"),
+        '--network-pure', '--map', $jarMap)
 }
 
 New-Item -ItemType Directory -Path (Join-Path $jarPrivate 'tools') -Force | Out-Null

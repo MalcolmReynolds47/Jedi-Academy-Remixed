@@ -1,0 +1,77 @@
+"""Exercise the finished release verifier with complete and deliberately incomplete map packs."""
+from hashlib import sha256
+import importlib.util
+from io import BytesIO
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+
+scripts = Path(__file__).resolve().parents[2] / 'scripts'
+sys.path.insert(0, str(scripts))
+from jar_release_maps import CONVERTED_MAPS, ORIGINAL_MAPS, read_converted_pack
+
+spec = importlib.util.spec_from_file_location('release_verifier', scripts / 'verify-jar-release.py')
+verifier = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(verifier)
+
+sp = 'JediAcademyRemixed/'
+mp = 'JediAcademyRemixedMP/'
+ports = 'jar-gmod-maps.pk3'
+originals = 'jar-play-maps.pk3'
+
+
+def pack(converted, omit=None, extra=None):
+    data = BytesIO()
+    with ZipFile(data, 'w') as archive:
+        for name in CONVERTED_MAPS if converted else ORIGINAL_MAPS:
+            if name == omit:
+                continue
+            prefix = 'jg_' if converted else ''
+            archive.writestr(f'maps/{name}.bsp', b'RBSP\x01\x00\x00\x00' + bytes(144))
+            archive.writestr(f'scripts/{prefix}{name}.arena', f'{{\nmap "{name}"\ntype "ffa"\n}}\n')
+            archive.writestr(f'shaders/{prefix}{name}.shader', 'test')
+            if converted:
+                archive.writestr(f'levelshots/{name}.png', b'\x89PNG\r\n\x1a\n')
+            else:
+                archive.writestr(f'levelshots/{name}.jpg', b'\xff\xd8\xff')
+        if extra:
+            archive.writestr(extra, 'unexpected')
+    return data.getvalue()
+
+
+def release(path, files):
+    with ZipFile(path, 'w') as archive:
+        for name, content in files.items():
+            archive.writestr('JediAcademy/' + name, content)
+        archive.writestr('JediAcademy/JAR-SHA256SUMS.txt', ''.join(
+            f'{sha256(content).hexdigest()}  {name}\n' for name, content in files.items()))
+
+
+def rejects(path, files):
+    release(path, files)
+    try:
+        verifier.verify(path, '1.376.0', 'maptest')
+    except ValueError:
+        return
+    raise AssertionError('Incomplete maps were accepted by the full release verifier')
+
+
+with TemporaryDirectory() as directory:
+    test = Path(directory) / 'release.zip'
+    converted = pack(True)
+    files = {sp + 'build-info.json': json.dumps(dict(Version='1.376.0', BuildId='maptest')).encode(),
+             sp + ports: converted, mp + ports: converted, mp + originals: pack(False)}
+    release(test, files)
+    verifier.verify(test, '1.376.0', 'maptest')
+    output = BytesIO()
+    read_converted_pack(test, output)
+    assert output.getvalue() == converted
+    for path, is_port in ((sp + ports, True), (mp + ports, True), (mp + originals, False)):
+        rejects(test, {key: val for key, val in files.items() if key != path})
+        for omitted in CONVERTED_MAPS if is_port else ORIGINAL_MAPS:
+            rejects(test, {**files, path: pack(is_port, omitted)})
+    rejects(test, {**files, mp + ports: pack(True, extra='autoexec.cfg')})
+    rejects(test, {**files, mp + ports: pack(True, extra='textures/jg/../autoexec.cfg')})
+    print('Release maps: all four maps present; missing packs, individual omissions and unrelated files rejected.')
