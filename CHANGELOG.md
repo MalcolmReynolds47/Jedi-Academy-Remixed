@@ -1,3 +1,7 @@
+# JA:R 1.373.0
+
+- Multiplayer servers send fewer bytes for NPCs standing still. As soon as an NPC moves on any axis, its normal movement timing goes out with the update.
+
 # JA:R 1.372.0
 
 - When a host allows client-selected network rates, setting the server maximum to zero now removes the ceiling. Raising the ceiling lets connected players use the new allowance up to the rate they requested.

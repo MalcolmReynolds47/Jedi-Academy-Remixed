@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-As of December 2, 2026, **1.372.0 is staged for review**. The latest local
+As of December 2, 2026, **1.373.0 is staged for review**. The latest local
 installation is 1.350.0. All 75 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
@@ -29,6 +29,7 @@ In 1.369.0 the spawn menu, Duplicator and world loader use that count to check a
 In 1.370.0 the server removes an entity directly from its collision sector when updating its position.
 In 1.371.0 bandwidth-limited players receive fragments of large snapshots on deadlines based on the bytes sent.
 In 1.372.0 hosts can lift a bandwidth ceiling while players are connected. The server reapplies each player’s original request.
+In 1.373.0 stationary multiplayer NPCs no longer transmit a new movement timestamp every tick.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include hands-on portal placement, how the
@@ -587,6 +588,16 @@ across the whole recording, including the end of the fight. In the 1.372.0
 384-NPC bandwidth-limited guest recording, entity updates consumed 99.6% of
 those message bits. NPC trajectory timestamps used 12.4%, yaw values used
 14.3%, and NPC field-presence masks used 10.6%.
+
+In 1.373.0 the server uses a constant timestamp in its outgoing snapshot
+copy for an NPC with a linear-stop trajectory and exactly zero velocity.
+The movement simulation keeps its original time. On the first moving update
+the client receives the actual trajectory start time. Glass-shatter events
+retain their timestamp. The native `--idle-npc-demo <recording>` check applies
+both encodings to the same recorded states and counts the bit difference.
+For 102 full-crowd delta snapshots from the 1.372.0 rate-limited guest's
+384-NPC run, that difference was 10.68% of the message bytes. In a separate
+384-NPC fight from 1.371.0 the difference was 20.15%.
 
 In a 1.349.0 replay, both players briefly lost visibility of the same NPC
 under the Flatgrass platform. It returned in the same slot at a height of

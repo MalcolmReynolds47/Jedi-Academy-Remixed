@@ -7,6 +7,8 @@ struct DemoFieldCost {
 };
 struct DemoSnapshotCost {
     bool active = false;
+    bool compareIdle = false;
+    int savedBits = 0;
     long long deltaFrames = 0;
     long long messageBits = 0;
     long long entityBits = 0;
@@ -15,7 +17,39 @@ struct DemoSnapshotCost {
 };
 static DemoSnapshotCost demoCost;
 
+// Measure the exact entity record either encoder would send for this sample.
+// Gamestate baselines themselves are transmitted unchanged.
+static int DemoEntityBits(entityState_t *from, entityState_t *to, qboolean force) {
+    byte bytes[2048]{};
+    msg_t message;
+    MSG_Init(&message, bytes, sizeof(bytes));
+    MSG_WriteDeltaEntity(&message, from, to, force);
+    if (message.overflowed)
+        throw std::runtime_error("Demo comparison record overflow");
+    return message.bit;
+}
+
+static void CompareNpcRecord(entityState_t *from, entityState_t *to, int number) {
+    if (to->number == ENTITYNUM_NONE)
+        return; // Removal carries only the slot number and a flag.
+    const qboolean baseline = (qboolean)(from == &cl.entityBaselines[number]);
+    entityState_t oldWire, newWire;
+    if (baseline)
+        oldWire = *from;
+    else
+        SV_CopySnapshotEntity(&oldWire, from);
+    SV_CopySnapshotEntity(&newWire, to);
+    if (oldWire.pos.trTime != from->pos.trTime || newWire.pos.trTime != to->pos.trTime) {
+        demoCost.savedBits += DemoEntityBits(from, to, baseline) - DemoEntityBits(&oldWire, &newWire, baseline);
+    }
+}
+
 static void ReadProfiledDelta(msg_t *msg, entityState_t *from, entityState_t *to, int number) {
+    if (demoCost.compareIdle) {
+        MSG_ReadDeltaEntity(msg, from, to, number);
+        CompareNpcRecord(from, to, number);
+        return;
+    }
     if (!demoCost.active) {
         MSG_ReadDeltaEntity(msg, from, to, number);
         return;

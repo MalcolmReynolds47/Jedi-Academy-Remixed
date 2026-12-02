@@ -30,7 +30,7 @@ static void DemoGameState(msg_t *msg) {
 #include "../../codemp/game/jar_mp_portalgun.h"
 #include "../../codemp/game/jar_mp_gel.h"
 
-enum class DemoView { PortalTravel, GelMotion, Crowd, Rider, Vehicle, Timing, Delivery, FieldCost, Throw, PlayerGrip, PropGrip, Alert, ActorCombat };
+enum class DemoView { PortalTravel, GelMotion, Crowd, Rider, Vehicle, Timing, Delivery, FieldCost, IdleNpc, Throw, PlayerGrip, PropGrip, Alert, ActorCombat };
 
 static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
     clSnapshot_t frame{};
@@ -51,7 +51,27 @@ static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
         MSG_ReadDeltaPlayerstate(msg, prior ? &prior->vps : nullptr, &frame.vps, qtrue);
     const int entityStart = msg->bit;
     demoCost.active = view == DemoView::FieldCost && prior && !(frame.snapFlags & SNAPFLAG_NOT_ACTIVE);
+    demoCost.compareIdle = view == DemoView::IdleNpc && prior && !(frame.snapFlags & SNAPFLAG_NOT_ACTIVE);
+    demoCost.savedBits = 0;
     CL_ParsePacketEntities(msg, prior, &frame);
+    if (demoCost.compareIdle) {
+        int stopped = 0, nonzeroTimestamp = 0, moving = 0;
+        for (int i = 0; i < frame.numEntities; ++i) {
+            const auto &e = cl.parseEntities[(frame.parseEntitiesNum + i) & (MAX_PARSE_ENTITIES - 1)];
+            if (e.eType != ET_NPC || e.pos.trType != TR_LINEAR_STOP)
+                continue;
+            if (VectorCompare(e.pos.trDelta, vec3_origin) && (e.event & ~EV_EVENT_BITS) != EV_GLASS_SHATTER) {
+                ++stopped;
+                if (e.pos.trTime)
+                    ++nonzeroTimestamp;
+            } else {
+                ++moving;
+            }
+        }
+        printf("%d %d %d %d %d %d\n", frame.serverTime, msg->cursize, demoCost.savedBits,
+               stopped, nonzeroTimestamp, moving);
+    }
+    demoCost.compareIdle = false;
     if (demoCost.active) {
         ++demoCost.deltaFrames;
         demoCost.messageBits += msg->cursize * 8;
@@ -60,7 +80,7 @@ static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
     demoCost.active = false;
     frame.valid = qtrue;
     cl.snapshots[sequence & PACKET_MASK] = frame;
-    if (view == DemoView::FieldCost || (frame.snapFlags & SNAPFLAG_NOT_ACTIVE))
+    if (view == DemoView::FieldCost || view == DemoView::IdleNpc || (frame.snapFlags & SNAPFLAG_NOT_ACTIVE))
         return;
     if (view == DemoView::PortalTravel || view == DemoView::GelMotion) {
         const auto &p = frame.ps;

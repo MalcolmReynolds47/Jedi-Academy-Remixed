@@ -1,4 +1,15 @@
 // Native packet-entity encoder. GPL-2.0-only.
+// Keep the simulator's timestamp. On the wire a stopped NPC has the same
+// position and velocity at every evaluation time, including between snapshots.
+static void SV_CopySnapshotEntity(entityState_t *state, const entityState_t *source) {
+	*state = *source;
+	if (state->eType == ET_NPC && state->pos.trType == TR_LINEAR_STOP &&
+	    VectorCompare(state->pos.trDelta, vec3_origin) &&
+	    (state->event & ~EV_EVENT_BITS) != EV_GLASS_SHATTER) {
+		state->pos.trTime = 0;
+	}
+}
+
 static void SV_EmitPacketEntities( clientSnapshot_t *from, clientSnapshot_t *to, msg_t *msg ) {
 	entityState_t	*oldent, *newent;
 	int		oldindex, newindex;

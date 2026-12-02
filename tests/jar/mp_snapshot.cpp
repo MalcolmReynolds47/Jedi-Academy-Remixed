@@ -181,6 +181,39 @@ static void TeleportPilotSnapshotCases() {
     }
 }
 
+static void StoppedNpcSnapshotCases() {
+    entityState_t source{}, wire{};
+    source.eType = ET_NPC;
+    source.pos.trType = TR_LINEAR_STOP;
+    source.pos.trTime = 5800;
+    source.pos.trDuration = 50;
+    VectorSet(source.pos.trBase, -34.375f, 512.0f, 27.5f);
+    SV_CopySnapshotEntity(&wire, &source);
+    assert(wire.pos.trTime == 0 && source.pos.trTime == 5800);
+    wire.pos.trTime = source.pos.trTime;
+    assert(!memcmp(&wire, &source, sizeof(wire)));
+
+    for (int i = 0; i < 3; ++i) {
+        source.pos.trDelta[i] = -0.00001f;
+        SV_CopySnapshotEntity(&wire, &source);
+        assert(!memcmp(&wire, &source, sizeof(wire)));
+        source.pos.trDelta[i] = 0;
+    }
+    source.event = EV_GLASS_SHATTER | EV_EVENT_BIT1;
+    SV_CopySnapshotEntity(&wire, &source);
+    assert(wire.pos.trTime == source.pos.trTime);
+    source.event = 0;
+    source.pos.trType = TR_GRAVITY;
+    SV_CopySnapshotEntity(&wire, &source);
+    assert(wire.pos.trTime == source.pos.trTime);
+    source.pos.trType = TR_LINEAR_STOP;
+    for (auto type : {ET_PLAYER, ET_GENERAL, ET_MISSILE, ET_EVENTS}) {
+        source.eType = type;
+        SV_CopySnapshotEntity(&wire, &source);
+        assert(!memcmp(&wire, &source, sizeof(wire)));
+    }
+}
+
 int main(int argc, char **argv){
     if (argc == 4 && !strcmp(argv[1], "--retail-visibility"))
         return RetailVisibilityCase(argv[2], argv[3]);
@@ -194,6 +227,8 @@ int main(int argc, char **argv){
         return ReadCrowdDemo(argv[2], DemoView::Rider);
     if (argc == 3 && !strcmp(argv[1], "--vehicle-demo"))
         return ReadCrowdDemo(argv[2], DemoView::Vehicle);
+    if (argc == 3 && !strcmp(argv[1], "--idle-npc-demo"))
+        return ReadCrowdDemo(argv[2], DemoView::IdleNpc);
     if (argc == 3 && !strcmp(argv[1], "--field-cost-demo"))
         return ReadCrowdDemo(argv[2], DemoView::FieldCost);
     if (argc == 3 && !strcmp(argv[1], "--delivery-demo"))
@@ -210,6 +245,7 @@ int main(int argc, char **argv){
         return ReadCrowdDemo(argv[2], DemoView::PlayerGrip);
     if (argc == 3 && !strcmp(argv[1], "--throw-demo"))
         return ReadCrowdDemo(argv[2], DemoView::Throw);
+    StoppedNpcSnapshotCases();
     {
         playerState_t base{},holding{},received{};
         holding.stats[STAT_JAR_PHYSGUN_HOLD]=10001;
