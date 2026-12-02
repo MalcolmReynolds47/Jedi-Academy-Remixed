@@ -1620,6 +1620,7 @@ static serverCommand_t	commands[] = {
 	{ "jarundo", CG_JAR_UndoFeedback },
 	{ "jarstats", CG_JAR_Stats },
 	{ "jarselection", CG_JAR_Selection },
+	{ "jarnpcloadout", CG_JAR_NPCLoadout },
 	{ "jarcontroller", CG_JAR_Controller },
 	{ "chat",				CG_Chat_f },
 	{ "clientLevelShot",	CG_ClientLevelShot_f },

@@ -797,6 +797,11 @@ static void CullFallenObjects(void){
 #include "g_jar_forces.inc"
 #include "g_jar_physics.inc"
 #include "g_jar_joints.inc"
+extern int G_ItemDisabled(gitem_t*);
+static qboolean SandboxWeaponEnabled(gitem_t *item){
+ int disabled=(level.gametype==GT_DUEL||level.gametype==GT_POWERDUEL)?g_duelWeaponDisable.integer:g_weaponDisable.integer;
+ return (level.gametype==GT_JEDIMASTER||!(disabled&(1u<<item->giTag)))&&!G_ItemDisabled(item);
+}
 #include "g_jar_context.inc"
 static qboolean PhysgunMoveVehicle(gentity_t*,const vec3_t,const vec3_t,const vec3_t,float);
 static qboolean ToolRotate(int n,const vec3_t angles,const vec3_t contact){

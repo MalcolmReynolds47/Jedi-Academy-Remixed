@@ -854,6 +854,27 @@ static qboolean ContextActionAvailable(int action){
                    contextCatalog!=JAR_MP_GUN_RACK_ID&&contextCatalog!=JAR_MP_AMMO_RACK_ID&&
                    !JAR_ControllerRack(kind)&&(!canDisableAction||!contextController.inactive));
 }
+static jarContextRect_t ContextWeaponRect(int index){
+ jarContextRect_t rect={402+112.f*(index%2),170+23.f*(index/2),108,20};
+ return rect;
+}
+static void ContextLoadoutDraw(void){
+ int current=JAR_MP_NPCWeaponIndex(contextWeapon);
+ ContextText(402,148,current<0?"Reading equipped weapon...":va("Equipped: %s",jarMPNPCWeapons[current].label),.45f,qfalse);
+ for(int i=0;i<JAR_MP_NPC_WEAPON_COUNT;++i){
+  jarContextRect_t r=ContextWeaponRect(i);
+  ContextText(r.x,r.y,jarMPNPCWeapons[i].label,.43f,i==current||ContextBox(r.x,r.y,r.w,r.h));
+ }
+}
+static void ContextLoadoutClick(void){
+ for(int i=0;i<JAR_MP_NPC_WEAPON_COUNT;++i){
+  jarContextRect_t r=ContextWeaponRect(i);
+  if(ContextBox(r.x,r.y,r.w,r.h)){
+   ContextProperty(va("weapon_%d",jarMPNPCWeapons[i].weapon));
+   return;
+  }
+ }
+}
 static void ContextClick(void){
  if(JAR_ContextHit(JC_CLOSE,0,cursorX,cursorY)){MenuClose();return;}
  if(ContextBox(8,418,200,20)){contextEditing=0;trap->SendClientCommand("jar_release");return;}
@@ -861,7 +882,11 @@ static void ContextClick(void){
  if(JAR_ContextHit(JC_WORLD,0,cursorX,cursorY)){contextEditing=0;ContextPick();return;}
  if(JAR_ContextHit(JC_SELF,0,cursorX,cursorY)){contextEditing=0;trap->SendClientCommand("jar_select self");return;}
  if(JAR_ContextHit(JC_REFRESH,0,cursorX,cursorY)){ContextTransformReload();ContextProperty("refresh");return;}
- for(int i=0;i<3;++i)if(JAR_ContextHit(JC_TAB,i,cursorX,cursorY)){contextEditing=0;contextPage=i;return;}
+ for(int i=0;i<3;++i)if(JAR_ContextHit(JC_TAB,i,cursorX,cursorY)){
+  if(i==1&&!(contextCaps&(JAR_CONTEXT_CONTROLLER|JAR_CONTEXT_GRAVITY|JAR_CONTEXT_MOVEMENT)))return;
+  if(i==2&&!poseFrames&&!(contextCaps&JAR_CONTEXT_LOADOUT))return;
+  poseEditing=qfalse;contextEditing=0;contextPage=i;return;
+ }
  if(JAR_ContextHit(JC_UNDO,0,cursorX,cursorY)){contextEditing=0;if(contextCaps&JAR_CONTEXT_UNDO)ContextProperty("property_undo");return;}
  if(selectedEntity<0)return;
  const char*actions[]={"freeze","release","activate","remove","copy","paste","rope","thruster","weld","hinge","detach"};
@@ -878,7 +903,9 @@ static void ContextClick(void){
   else if((contextCaps&JAR_CONTEXT_GRAVITY)&&ContextBox(402,148,220,20))ContextProperty("gravity");
   return;
  }
- if(contextPage==2){contextEditing=0;if(!poseFrames)return;
+ if(contextPage==2){contextEditing=0;
+  if(contextCaps&JAR_CONTEXT_LOADOUT){ContextLoadoutClick();return;}
+  if(!poseFrames)return;
   if(ContextBox(402,148,220,20)){poseEditing=qtrue;poseInput[0]=0;return;}
   if(ContextBox(402,214,104,20))ContextProperty("pose_prev");else if(ContextBox(514,214,104,20))ContextProperty("pose_next");
   else if(ContextBox(402,246,220,20))ContextProperty("pose_undo");else if(ContextBox(402,278,220,20))ContextProperty("pose_reset");return;
@@ -897,7 +924,7 @@ static void ContextClick(void){
 }
 static void DrawContext(void){
  jarContextRect_t panel=JAR_ContextRect(JC_PANEL,0);vec4_t color={.04f,.04f,.04f,.95f};CG_FillRect(panel.x,panel.y,panel.w,panel.h,color);
- ContextWidget(JC_TAB,0,"Properties");if(contextCaps&(JAR_CONTEXT_CONTROLLER|JAR_CONTEXT_GRAVITY|JAR_CONTEXT_MOVEMENT))ContextWidget(JC_TAB,1,contextCaps&JAR_CONTEXT_CONTROLLER?"Controller":contextCaps&JAR_CONTEXT_MOVEMENT?"Movement":"Physics");if(poseFrames)ContextWidget(JC_TAB,2,"Pose");
+ ContextWidget(JC_TAB,0,"Properties");if(contextCaps&(JAR_CONTEXT_CONTROLLER|JAR_CONTEXT_GRAVITY|JAR_CONTEXT_MOVEMENT))ContextWidget(JC_TAB,1,contextCaps&JAR_CONTEXT_CONTROLLER?"Controller":contextCaps&JAR_CONTEXT_MOVEMENT?"Movement":"Physics");if(contextCaps&JAR_CONTEXT_LOADOUT)ContextWidget(JC_TAB,2,"Loadout");else if(poseFrames)ContextWidget(JC_TAB,2,"Pose");
  const char*name=contextKinds[contextKind];char shortName[35];
  if(contextKind==JAR_CONTEXT_PLAYER&&selectedEntity>=0&&selectedEntity<MAX_CLIENTS){
   if(selectedEntity==cg.clientNum)name="Your player";
@@ -919,7 +946,7 @@ static void DrawContext(void){
    }else if(contextCaps&JAR_CONTEXT_CONTROLLER){ControllerDraw();if(contextCaps&JAR_CONTEXT_GRAVITY)ContextButton(402,346,220,contextGravity?"Gravity: Off":"Gravity: On");}
    else if(contextCaps&JAR_CONTEXT_GRAVITY){ContextButton(402,148,220,contextGravity?"Gravity: Off":"Gravity: On");ContextText(402,176,contextFrozen?"Frozen":"Released / held",.43f,qfalse);}
   }
-  else if(contextPage==2){if(poseFrames){ContextButton(402,148,220,poseEditing?va("Frame: %s_",poseInput):va("Frame: %d",poseFrame));ContextText(402,180,va("0 to %d; type and press Enter",poseFrames-1),.43f,qfalse);ContextButton(402,214,104,"Previous");ContextButton(514,214,104,"Next");ContextButton(402,246,220,"Revert pose");ContextButton(402,278,220,"Reset to frame 0");ContextText(402,310,"Copy and world saves keep this pose.",.38f,qfalse);}}
+  else if(contextPage==2){if(contextCaps&JAR_CONTEXT_LOADOUT)ContextLoadoutDraw();else if(poseFrames){ContextButton(402,148,220,poseEditing?va("Frame: %s_",poseInput):va("Frame: %d",poseFrame));ContextText(402,180,va("0 to %d; type and press Enter",poseFrames-1),.43f,qfalse);ContextButton(402,214,104,"Previous");ContextButton(514,214,104,"Next");ContextButton(402,246,220,"Revert pose");ContextButton(402,278,220,"Reset to frame 0");ContextText(402,310,"Copy and world saves keep this pose.",.38f,qfalse);}}
   else {
    if(contextCaps&JAR_CONTEXT_TRANSFORM){for(int i=0;i<6;++i)ContextFieldDraw(i<3?148+20.f*i:234+20.f*(i-3),contextTransformLabels[i],contextEditing==100+i?contextInput:contextTransformDraft[i],100+i);ContextButton(402,210,220,"Apply position");ContextButton(402,296,220,"Apply angles");}
    else if(contextKind!=JAR_CONTEXT_PLAYER||selectedEntity!=cg.clientNum)ContextText(402,148,"Freeze actors to edit their placement.",.38f,qfalse);

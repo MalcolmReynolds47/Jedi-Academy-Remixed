@@ -2,6 +2,35 @@
 static char contextFeedback[3][256];static int contextFeedbackCount;
 static void ContextSend(int c,const char*s){if(c>=0&&c<3&&!strncmp(s,"jarselection ",13)){Q_strncpyz(contextFeedback[c],s,sizeof(contextFeedback[c]));++contextFeedbackCount;}}
 static void ContextRaw(int c,const char*action,const char*token){level.time+=110;Q_strncpyz(argument,action,sizeof(argument));Q_strncpyz(contextTokenArgument,token,sizeof(contextTokenArgument));assert(JAR_MP_Command(&g_entities[c],"jar_property"));}
+static void NPCLoadoutContextCases(void){
+ WorldFixture();
+ const int originalShared=sharedEditing.integer, originalItems=bg_numItems;
+ gitem_t previous[2]={bg_itemlist[3],bg_itemlist[4]};
+ bg_itemlist[3]=(gitem_t){.classname="weapon_blaster",.giType=IT_WEAPON,.giTag=WP_BLASTER};
+ bg_itemlist[4]=(gitem_t){.classname="weapon_prism_carbine",.giType=IT_WEAPON,.giTag=WP_PRISM_CARBINE};
+ bg_numItems=5;sharedEditing.integer=0;
+ vec3_t pos={160,0,80},angles={0,0,0};
+ gentity_t *soldier=SpawnAt(&g_entities[0],3001,pos,angles);assert(soldier);CopyReady(soldier);
+ const int n=soldier->s.number;
+ aimed=n;Command(1,"jar_select","");assert(players[1].selected!=n);
+ Command(0,"jar_select","");assert(players[0].selected==n&&(ContextCaps(&g_entities[0],n)&JAR_CONTEXT_LOADOUT));
+ const unsigned order=objects[n].order, revision=objects[n].propertyRevision;
+ ContextRaw(0,"weapon_21","0");Command(0,"jar_property","weapon_21x");Command(0,"jar_property","weapon_9999");
+ g_weaponDisable.integer=1<<WP_PRISM_CARBINE;Command(0,"jar_property","weapon_21");g_weaponDisable.integer=0;
+ itemDisabled=1;Command(0,"jar_property","weapon_21");itemDisabled=0;
+ assert(soldier->client->ps.weapon==WP_BLASTER&&!objects[n].npcLoadout&&objects[n].propertyRevision==revision);
+ Command(0,"jar_property","weapon_21");
+ assert(soldier->s.weapon==WP_PRISM_CARBINE&&objects[n].npcLoadout==WP_PRISM_CARBINE&&objects[n].order==order);
+ assert(ContextUndoReady(&g_entities[0],n));Command(0,"jar_property","weapon_21");
+ assert(objects[n].propertyRevision==revision+1);
+ soldier->client->ps.weapon=WP_BLASTER;Command(0,"jar_property","property_undo");
+ assert(objects[n].npcLoadout==WP_PRISM_CARBINE&&!ContextUndoReady(&g_entities[0],n));
+ soldier->client->ps.weapon=WP_PRISM_CARBINE;Command(0,"jar_property","property_undo");
+ assert(soldier->s.weapon==WP_BLASTER&&!objects[n].npcLoadout&&!ContextUndoReady(&g_entities[0],n));
+ soldier->client->NPC_class=CLASS_RANCOR;Command(0,"jar_property","weapon_21");
+ assert(!(ContextCaps(&g_entities[0],n)&JAR_CONTEXT_LOADOUT)&&soldier->s.weapon==WP_BLASTER);
+ bg_itemlist[3]=previous[0];bg_itemlist[4]=previous[1];bg_numItems=originalItems;sharedEditing.integer=originalShared;
+}
 static void PlayerContextCases(void){
  WorldFixture();
  gentity_t*host=&g_entities[0];gentity_t*guest=&g_entities[1];

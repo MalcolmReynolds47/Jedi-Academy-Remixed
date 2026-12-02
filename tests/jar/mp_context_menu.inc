@@ -110,6 +110,30 @@ static void MovementMenuCases(void){
  CG_JAR_Key(A_ESCAPE,qtrue);
  args[19]=args[20]="";
 }
+static void NPCLoadoutMenuCases(void){
+ args[1]="81";CG_JAR_ContextDown();
+ args[1]="64";args[2]=args[3]="0";args[4]="101";args[5]="2";args[6]="3001";args[7]="195";
+ args[8]=args[9]=args[10]=args[11]=args[12]="0";args[22]="1";
+ CG_JAR_Selection();assert(contextKind==JAR_CONTEXT_NPC&&(contextCaps&JAR_CONTEXT_LOADOUT));
+ Click(568,55);assert(contextPage==2);CG_JAR_Draw();
+ args[1]="100";args[2]="21";CG_JAR_NPCLoadout();assert(contextWeapon==WP_NONE);
+ args[1]="101";args[2]="-1";CG_JAR_NPCLoadout();assert(contextWeapon==WP_NONE);
+ args[2]="21";CG_JAR_NPCLoadout();assert(contextWeapon==WP_PRISM_CARBINE);CG_JAR_Draw();
+ for(int i=0;i<JAR_MP_NPC_WEAPON_COUNT;++i){
+  jarContextRect_t rect=ContextWeaponRect(i);
+  assert(rect.x+rect.w<=622&&rect.y+rect.h<=374);
+  Click((int)rect.x+5,(int)rect.y+4);
+  char expected[64];snprintf(expected,sizeof(expected),"jar_property weapon_%d 101",jarMPNPCWeapons[i].weapon);
+  assert(!strcmp(request,expected)&&contextWeapon==WP_PRISM_CARBINE);
+ }
+ args[1]="64";args[2]="0";CG_JAR_Selection();assert(contextPage==2&&contextWeapon==WP_PRISM_CARBINE);
+ args[4]="102";CG_JAR_Selection();assert(contextPage==0&&contextWeapon==WP_NONE);
+ args[1]="101";args[2]="21";CG_JAR_NPCLoadout();assert(contextWeapon==WP_NONE);
+ args[1]="64";args[2]="0";args[22]="";CG_JAR_Selection();Click(568,55);
+ assert(!(contextCaps&JAR_CONTEXT_LOADOUT)&&contextPage==0);
+ args[1]="102";args[2]="21";CG_JAR_NPCLoadout();assert(contextWeapon==WP_NONE);
+ CG_JAR_Key(A_ESCAPE,qtrue);
+}
 static void ContextMenuCases(void){
  args[1]="81";CG_JAR_ContextDown();args[1]="64";args[2]="1";args[3]="3";args[4]="99";args[5]="1";args[6]="0";args[7]="639";args[8]="0";args[9]="0";args[10]="80.25";args[11]="0";args[12]="0";
  CG_JAR_Selection();assert(ContextField()==JAR_PROPERTY_MASS&&contextMass==80.25f);

@@ -1,5 +1,6 @@
 // Typed, identity-bound multiplayer context edits. GPL-2.0-only.
 #include "g_jar_transform.inc"
+#include "jar_mp_npc_loadout.h"
 static unsigned contextSequence;
 static qboolean ContextEditable(gentity_t*p,int n){
  return sandbox.integer&&!level.intermissiontime&&(n==p->s.number?ActorAlive(p):Manipulate(p,n));
@@ -32,7 +33,9 @@ static qboolean ContextControllerCurrent(int n,const jarControllerState_t*expect
 static qboolean ContextUndoReady(gentity_t*p,int n){
  const jarPropertyUndo_t*u=&players[p->s.number].propertyUndo;
  return u->field&&u->entity==n&&u->identity==ContextIdentity(n)&&u->revision==objects[n].propertyRevision&&
-  (u->field==JAR_PROPERTY_DISTANCE_LINK?ControllerKind(n)==JAR_DISTANCE_CONTROLLER:
+  (u->field==JAR_PROPERTY_NPC_WEAPON?
+   JAR_MP_NPCLoadoutEligible(&g_entities[n])&&objects[n].npcLoadout==u->after&&g_entities[n].client->ps.weapon==u->after:
+   u->field==JAR_PROPERTY_DISTANCE_LINK?ControllerKind(n)==JAR_DISTANCE_CONTROLLER:
    u->field==JAR_PROPERTY_CONTROLLER?ContextControllerCurrent(n,&u->controllerAfter):u->field==JAR_PROPERTY_TRANSFORM?ContextTransformCurrent(n,u):ContextValue(n,u->field)==u->after);
 }
 static int ContextCaps(gentity_t*p,int n){
@@ -40,6 +43,7 @@ static int ContextCaps(gentity_t*p,int n){
  if(objects[n].copyPending||(e->client&&(e->s.eFlags&EF_NODRAW)))return 0;
  if(MovementActorEligible(e))caps|=JAR_CONTEXT_MOVEMENT;
  if(kind==JAR_CONTEXT_PLAYER)caps|=JAR_CONTEXT_ARMOR;
+ if(kind==JAR_CONTEXT_NPC&&JAR_MP_NPCLoadoutEligible(e))caps|=JAR_CONTEXT_LOADOUT;
  if(n==p->s.number)return caps|JAR_CONTEXT_HEALTH|JAR_CONTEXT_RELEASE|(ContextUndoReady(p,n)?JAR_CONTEXT_UNDO:0);
  if(Edit(p,n)&&!RemovalOccupied(e))caps|=JAR_CONTEXT_REMOVE;
  if(kind==JAR_CONTEXT_PROP&&!JAR_MP_NativeEmplacedOccupied(e))caps|=JAR_CONTEXT_FREEZE|JAR_CONTEXT_RELEASE|JAR_CONTEXT_GRAVITY|JAR_CONTEXT_MASS|JAR_CONTEXT_ROTATE|JAR_CONTEXT_POSE;
@@ -63,11 +67,12 @@ static void SelectionEcho(gentity_t*p){
  jarObject_t*o=&objects[n];gentity_t*e=&g_entities[n];unsigned id=o->catalog?jarMPCatalog[o->catalog-1].id:0;
  const int caps=ContextCaps(p,n);
  const qboolean movement=(caps&JAR_CONTEXT_MOVEMENT)!=0;
- trap->SendServerCommand(p->s.number,va("jarselection %d %d %d %u %d %u %d %d %d %.9g %d %d %.9g %.9g %.9g %.9g %.9g %.9g %d %d %d",n,
-  PhysicsProp(n)?e->s.frame:0,PhysicsPoseCount(n),ContextIdentity(n),ContextKind(n),id,caps&~(JAR_CONTEXT_MOVEMENT|JAR_CONTEXT_ARMOR),o->frozen,o->noGravity,o->mass,e->client?e->health:0,e->item?e->count:0,
+ trap->SendServerCommand(p->s.number,va("jarselection %d %d %d %u %d %u %d %d %d %.9g %d %d %.9g %.9g %.9g %.9g %.9g %.9g %d %d %d %d",n,
+  PhysicsProp(n)?e->s.frame:0,PhysicsPoseCount(n),ContextIdentity(n),ContextKind(n),id,caps&~(JAR_CONTEXT_MOVEMENT|JAR_CONTEXT_ARMOR|JAR_CONTEXT_LOADOUT),o->frozen,o->noGravity,o->mass,e->client?e->health:0,e->item?e->count:0,
   e->r.currentOrigin[0],e->r.currentOrigin[1],e->r.currentOrigin[2],AngleNormalize360(e->r.currentAngles[0]),AngleNormalize360(e->r.currentAngles[1]),AngleNormalize360(e->r.currentAngles[2]),
   movement?e->client->ps.stats[STAT_JAR_ACTOR_GRAVITY]-1:-2,movement?e->client->ps.stats[STAT_JAR_ACTOR_FRICTION]-1:-2,
-  (caps&JAR_CONTEXT_ARMOR)?e->client->ps.stats[STAT_ARMOR]:-1));
+  (caps&JAR_CONTEXT_ARMOR)?e->client->ps.stats[STAT_ARMOR]:-1,(caps&JAR_CONTEXT_LOADOUT)!=0));
+ if(caps&JAR_CONTEXT_LOADOUT)trap->SendServerCommand(p->s.number,va("jarnpcloadout %u %d",ContextIdentity(n),e->client->ps.weapon));
  if(ControllerKind(n)){jarControllerState_t s;char hex[127];ControllerState(n,&s);JAR_ControllerHex(s.text,hex);
   trap->SendServerCommand(p->s.number,va("jarcontroller %u %d %d %d %d %d %d %d %d %s %d %d %d %d",ContextIdentity(n),ControllerKind(n),s.waitMs,s.randomMs,s.flags,s.repeats,s.count,s.initial,s.inactive,*hex?hex:"-",s.speed,s.active,s.damage,s.pushSpeed));}
 
@@ -245,12 +250,49 @@ static qboolean ContextController(gentity_t*p,const char*arg){
  u->entity=n;u->field=JAR_PROPERTY_CONTROLLER;u->identity=ContextIdentity(n);u->revision=++objects[n].propertyRevision;u->controllerBefore=before;u->controllerAfter=next;
  SelectionChanged(n);Tell(p,"Controller properties applied.");return qtrue;
 }
+static qboolean ContextEquipNPC(gentity_t *player, int n, int weapon) {
+ if (!(ContextCaps(player,n)&JAR_CONTEXT_LOADOUT) || JAR_MP_NPCWeaponIndex(weapon)<0) {
+  Tell(player,"Choose a listed gun on a living, compatible NPC.");
+  return qfalse;
+ }
+ for (int i=1; i<bg_numItems; ++i) {
+  gitem_t *item=&bg_itemlist[i];
+  if (item->giType!=IT_WEAPON || item->giTag!=weapon) continue;
+  if (!SandboxWeaponEnabled(item)) {
+   Tell(player,"This weapon is disabled by the server's rules.");
+   return qfalse;
+  }
+  if (JAR_MP_NPCEquipLoadout(&g_entities[n],weapon)) return qtrue;
+  break;
+ }
+ Tell(player,"The NPC could not equip that weapon.");
+ return qfalse;
+}
+
 static qboolean ContextScalar(gentity_t*p,const char*arg){
  int n=players[p->s.number].selected,field=0,required=0;double value=0;const char*number=NULL;
  jarPropertyUndo_t*u=&players[p->s.number].propertyUndo;
  if(ContextController(p,arg))return qtrue;
+ if(!strncmp(arg,"weapon_",7)){
+  int weapon;
+  if(!JAR_ParseInt(arg+7,&weapon)||JAR_MP_NPCWeaponIndex(weapon)<0){Tell(p,"Choose a listed NPC weapon.");return qtrue;}
+  if(!(ContextCaps(p,n)&JAR_CONTEXT_LOADOUT)){Tell(p,"This selection has no editable weapon.");return qtrue;}
+  const int before=g_entities[n].client->ps.weapon;
+  if(before==weapon){SelectionEcho(p);return qtrue;}
+  if(!ContextEquipNPC(p,n,weapon))return qtrue;
+  *u=(jarPropertyUndo_t){.entity=n,.field=JAR_PROPERTY_NPC_WEAPON,.identity=ContextIdentity(n),
+    .revision=++objects[n].propertyRevision,.before=before,.after=weapon,.previousLoadout=objects[n].npcLoadout};
+  objects[n].npcLoadout=weapon;
+  SelectionChanged(n);Tell(p,"NPC weapon equipped.");return qtrue;
+ }
  if(!strcmp(arg,"property_undo")){
   if(!ContextUndoReady(p,n)){Tell(p,"Revert requires an unchanged property on the same entity.");SelectionEcho(p);return qtrue;}
+  if(u->field==JAR_PROPERTY_NPC_WEAPON){
+   if(!ContextEquipNPC(p,n,(int)u->before))return qtrue;
+   objects[n].npcLoadout=u->previousLoadout;
+   ++objects[n].propertyRevision;memset(u,0,sizeof(*u));
+   SelectionChanged(n);Tell(p,"Previous NPC weapon restored.");return qtrue;
+  }
   if(u->field==JAR_PROPERTY_CONTROLLER){if(!ControllerStateApply(n,&u->controllerBefore)){Tell(p,"Previous state is obstructed or unavailable; You can retry Revert property.");return qtrue;}if((ControllerKind(n)==13||ControllerKind(n)==15)&&u->controllerBefore.active&&!u->controllerAfter.active){ControllerCaptureActivator(&g_entities[n],p);}++objects[n].propertyRevision;memset(u,0,sizeof(*u));SelectionChanged(n);Tell(p,"Previous controller properties restored.");return qtrue;}
   if(u->field==JAR_PROPERTY_DISTANCE_LINK){
    if(!DistanceLinkUndo(n,u)){Tell(p,"The previous output would create an activation cycle.");return qtrue;}

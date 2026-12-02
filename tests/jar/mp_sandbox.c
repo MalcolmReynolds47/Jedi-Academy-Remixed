@@ -475,7 +475,7 @@ int main(void){
  Command(1,"jar_undo","");assert(!g_entities[b].inuse);
  Command(1,"jar_spawn",key);b=Last(1);cleanupDisconnect.integer=0;JAR_MP_Disconnect(1);assert(g_entities[b].inuse&&objects[b].owner==MAX_CLIENTS+1);assert(!Edit(&g_entities[1],b));
  ActorCases();DuplicateCases();VehicleCases();ForceCases();WorldCases();GalakWorldCases();NPCLoadoutWorldCases();AutoSaveCases();RigidCases();FallenObjectCases();AttachmentCases();PoseCases();LargePlacementCases();SkeletalCases();JointCases();AliasCases();ContextCases();VehicleSeatCases();VehicleMotionCases();TransformCases();RopePathCases();
- MovementContextCases();PlayerContextCases();NPCThrowCases();
+ MovementContextCases();PlayerContextCases();NPCLoadoutContextCases();NPCThrowCases();
  ConstraintLoadCases();
  RopeLengthCases();
  CapacitySandboxCases();ToolParityCases();PlayToolCases();ControllerCases();StaticBrushCases();ControllerPropertyCases();ContextWorldCases();TransportTargetCases();VehicleTeleportCases();VehiclePushCases();MediaCases();ControllerSwitchCases();LightCases();MusicCases();SectionCases();LaserCases();FeedbackCases();LogicControllerCases();HoldableCatalogCases();ActionControllerCases();
