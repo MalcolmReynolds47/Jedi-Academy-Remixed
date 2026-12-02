@@ -1333,7 +1333,7 @@ void NPC_RunBehavior( int team, int bState )
 	if (bState == BS_DEFAULT && NPC_RunPhaseWarden())
 		return;
 
-	if (bState == BS_DEFAULT && NPC_SandboxTactics())
+	if (NPC_RunSandboxOrdersAndTactics(bState))
 		return;
 
 	if ( bState == BS_CINEMATIC )

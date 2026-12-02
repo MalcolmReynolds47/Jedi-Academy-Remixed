@@ -2,6 +2,7 @@
 extern void G_UcmdMoveForDir(gentity_t *self, usercmd_t *cmd, vec3_t direction);
 
 #include "jar_mp_npc_loadout.h"
+#include "jar_mp_context.h"
 
 static qboolean NPC_SafeTacticalStep(const vec3_t direction, trace_t *obstacle)
 {
@@ -92,17 +93,32 @@ static qboolean NPC_TacticalMove(const vec3_t heading, qboolean following)
 	return qfalse;
 }
 
-static void NPC_FollowSandboxLeader(gentity_t *leader)
+#define NPC_DEFAULT_FOLLOW_DISTANCE 112.0f
+
+static qboolean NPC_FollowSandboxLeader(gentity_t *leader, float standoff, qboolean brake)
 {
 	vec3_t heading;
 	VectorSubtract(leader->r.currentOrigin, NPCS.NPC->r.currentOrigin, heading);
 	heading[2] = 0;
-	if (VectorNormalize(heading) <= 112.0f)
-		return;
+	const float remaining = VectorNormalize(heading) - standoff;
+	if (remaining <= 0.0f)
+		return qfalse;
+	if (brake)
+	{
+		// Commands can be replayed until the next AI think. Coast through the
+		// final fraction of a stride and let native ground friction stop us.
+		const float stride = DotProduct(NPCS.client->ps.velocity, heading) * (FRAMETIME * 0.001f);
+		if (remaining <= fmaxf(stride, 2.0f))
+			return qfalse;
+		if (remaining < fmaxf(2.0f * stride, 32.0f))
+			NPCS.ucmd.buttons |= BUTTON_WALKING;
+	}
+	if (NPCS.client->ps.groundEntityNum == ENTITYNUM_NONE)
+		return qtrue;
 	if (NPC_TacticalMove(heading, qtrue) || !trap->Nav_GetNumNodes())
 	{
 		NPC_FaceEntity(leader, qfalse);
-		return;
+		return qtrue;
 	}
 
 	gentity_t *savedGoal = NPCS.NPCInfo->goalEntity;
@@ -110,6 +126,7 @@ static void NPC_FollowSandboxLeader(gentity_t *leader)
 	NPC_MoveToGoal(qtrue);
 	NPCS.NPCInfo->goalEntity = savedGoal;
 	NPC_UpdateAngles(qtrue, qtrue);
+	return qtrue;
 }
 
 static qboolean NPC_TacticalAim(const vec3_t target)
@@ -131,7 +148,7 @@ static qboolean NPC_TacticalAim(const vec3_t target)
 	       fabsf(AngleDelta(angles[YAW], yaw)) <= tolerance;
 }
 
-static qboolean NPC_SandboxTactics(void)
+static qboolean NPC_SandboxTactics(qboolean holdPosition)
 {
 	gentity_t *npc = NPCS.NPC;
 	gNPC_t *info = NPCS.NPCInfo;
@@ -146,9 +163,10 @@ static qboolean NPC_SandboxTactics(void)
 	    ps->pm_type != PM_NORMAL || ps->m_iVehicleNum || npc->waterlevel > 1)
 		return qfalse;
 
-	gentity_t *leader = JAR_MP_NPCLeader(npc);
+	gentity_t *leader = holdPosition ? NULL : JAR_MP_NPCLeader(npc);
 	const qboolean firearm = JAR_MP_NPCWeaponIndex(ps->weapon) >= 0;
-	if (!firearm && !leader)
+	const qboolean meleeGuard = holdPosition && (ps->weapon == WP_SABER || ps->weapon == WP_MELEE || ps->weapon == WP_STUN_BATON);
+	if (!firearm && !leader && !meleeGuard)
 		return qfalse;
 
 	const float pursuitRange = info->stats.visrange * 1.5f;
@@ -165,10 +183,10 @@ static qboolean NPC_SandboxTactics(void)
 		if (!leader)
 			return qfalse;
 		if (ps->groundEntityNum != ENTITYNUM_NONE)
-			NPC_FollowSandboxLeader(leader);
+			NPC_FollowSandboxLeader(leader, NPC_DEFAULT_FOLLOW_DISTANCE, qfalse);
 		return qtrue;
 	}
-	if (!firearm)
+	if (!firearm && !meleeGuard)
 		return qfalse;
 	if (npc->painDebounceTime > level.time || PM_InKnockDown(ps))
 		return qtrue;
@@ -192,12 +210,13 @@ static qboolean NPC_SandboxTactics(void)
 	else
 		VectorCopy(info->enemyLastSeenLocation, aim);
 	const qboolean facing = NPC_TacticalAim(aim);
-	if (clearShot && facing && !(info->scriptFlags & SCF_DONT_FIRE))
+	const qboolean inReach = !meleeGuard || DistanceSquared(npc->r.currentOrigin, npc->enemy->r.currentOrigin) <= 64.0f * 64.0f;
+	if (clearShot && facing && inReach && !(info->scriptFlags & SCF_DONT_FIRE))
 		WeaponThink(qtrue);
 	else
 		info->attackHoldTime = 0;
 
-	if (!(info->scriptFlags & SCF_CHASE_ENEMIES) || ps->groundEntityNum == ENTITYNUM_NONE)
+	if (holdPosition || !(info->scriptFlags & SCF_CHASE_ENEMIES) || ps->groundEntityNum == ENTITYNUM_NONE)
 		return qtrue;
 
 	VectorSubtract(aim, npc->r.currentOrigin, heading);
@@ -214,5 +233,43 @@ static qboolean NPC_SandboxTactics(void)
 		return qtrue;
 	if (distance > 1.0f)
 		NPC_TacticalMove(heading, qfalse);
+	return qtrue;
+}
+
+static void NPC_CeaseOrderedAttack(void)
+{
+	playerState_t *ps = &NPCS.client->ps;
+	NPCS.NPCInfo->attackHoldTime = 0;
+	NPCS.ucmd.buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);
+	// Merely releasing a charged trigger would fire one unwanted shot.
+	if (ps->weaponstate == WEAPON_CHARGING || ps->weaponstate == WEAPON_CHARGING_ALT)
+	{
+		ps->weaponstate = WEAPON_READY;
+		ps->weaponChargeTime = ps->weaponChargeSubtractTime = 0;
+	}
+}
+
+static qboolean NPC_RunSandboxOrdersAndTactics(int behavior)
+{
+	gentity_t *npc = NPCS.NPC, *leader = NULL;
+	float standoff = 0;
+	const int order = JAR_MP_NPCOrder(npc, &leader, &standoff);
+	if (order == JAR_NPC_ORDER_AUTONOMOUS)
+		return behavior == BS_DEFAULT && NPC_SandboxTactics(qfalse);
+	// A stored order can be suspended while a native script owns the actor.
+	// Fall through to the native controller, including its default-state AI.
+	if (!JAR_MP_NPCOrderEligible(npc))
+		return qfalse;
+
+	const playerState_t *ps = &npc->client->ps;
+	if (order == JAR_NPC_ORDER_FOLLOW && leader && ps->groundEntityNum != ENTITYNUM_NONE &&
+	    ps->forceHandExtend == HANDEXTEND_NONE && !PM_InKnockDown(ps) &&
+	    npc->painDebounceTime <= level.time && !(ps->pm_flags & PMF_TIME_KNOCKBACK))
+	{
+		if (!NPC_FollowSandboxLeader(leader, standoff > 0 ? standoff : NPC_DEFAULT_FOLLOW_DISTANCE, qtrue) &&
+		    NPC_SandboxTactics(qtrue))
+			return qtrue;
+	}
+	NPC_CeaseOrderedAttack();
 	return qtrue;
 }
