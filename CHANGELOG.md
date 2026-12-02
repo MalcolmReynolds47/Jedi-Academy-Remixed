@@ -1,3 +1,11 @@
+# JA:R 1.375.0
+
+- Added two original multiplayer maps. Ride the cargo shuttle in **Ashfall Freight Switchyard**, or cross the gaps on **Cirrus Relay** using its launch pads. The recovery field returns fallen players to the deck.
+- Added six guns to the multiplayer Weapons tab. The **Prism Carbine** fans or converges its bolts, the **Bankshot Pistol** banks shots around corners, and the **Bloom Launcher** bursts into a spread. The **Arc Relay** chains between targets, the **Vector Driver** pulls and pushes, and the **Gravity Mortar** fires impact or skipping shells.
+- Replaced the multiplayer Select and Rotate tool rows with **Arc Sling** and **Gravity Pulse**. Arc Sling marks the point you click on a loose body and launches it toward a second shot. Gravity Pulse scatters or gathers nearby bodies. Use the Context menu to select and the Physgun to rotate.
+- Added **Phase Warden** to the NPC tab. It stops while an opposing player watches it and closes in for a melee attack when the last lookout turns away.
+- The six independent inventory slots use multiplayer protocol 1052. Hosts and players need matching builds. Play older protocol 1051 demos with a matching older client.
+
 # JA:R 1.374.0
 
 - Bandwidth-limited multiplayer clients can receive losslessly compressed world updates. Older clients continue to join, and both client and server recordings keep the existing demo format.

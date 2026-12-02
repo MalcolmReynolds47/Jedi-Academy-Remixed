@@ -2,8 +2,8 @@
 
 ## Current multiplayer status
 
-As of December 2, 2026, **1.374.0 is staged for review**. The latest local
-installation is 1.350.0. All 75 files in the staged archive verified, and all
+As of December 2, 2026, **1.375.0 is staged for review**. The latest local
+installation is 1.350.0. All 76 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
 visibility boundaries in 1.352.0, adds bounce and speed gel in 1.353.0,
@@ -31,6 +31,7 @@ In 1.371.0 bandwidth-limited players receive fragments of large snapshots on dea
 In 1.372.0 hosts can lift a bandwidth ceiling while players are connected. The server reapplies each player’s original request.
 In 1.373.0 stationary multiplayer NPCs no longer transmit a new movement timestamp every tick.
 In 1.374.0, bandwidth-limited clients can negotiate compression for large multiplayer snapshots.
+Version 1.375.0 adds two original maps, six sandbox guns, Arc Sling, Gravity Pulse and Phase Warden. The guns use six separate inventory slots and protocol 1052. The hosting computer and all clients must use a matching multiplayer build.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include hands-on portal placement, how the
