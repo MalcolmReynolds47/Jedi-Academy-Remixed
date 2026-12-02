@@ -243,7 +243,21 @@ def crowd_scale(mod, profile, run, stack, rate_limited_guest=False):
             client.do('screenshot_png ' + name)
         # Independently paced clients can miss each other's first or last server ticks.
         # Record extra time for the 30-second window of matching snapshots.
+        if rate_limited_guest:
+            guest.do('showpackets 1')
+            offset = len(guest.text())
+            started = time.monotonic()
         results[name] = measure(host, [guest], name, 45 if rate_limited_guest else 35)
+        if rate_limited_guest:
+            packets = re.findall(r'client recv\s+(\d+) : s=\d+( fragment=)?', guest.text()[offset:])
+            elapsed = time.monotonic() - started
+            guest.do('showpackets 0')
+            # The engine reports UDP payload lengths. This test uses IPv4 loopback.
+            wire_bytes = sum(int(size) + 28 for size, _ in packets)
+            fragments = sum(bool(fragment) for _, fragment in packets)
+            assert fragments and wire_bytes <= 25000 * elapsed + 2 * 1500, (name, len(packets), wire_bytes, elapsed)
+            results[name]['guest_traffic'] = dict(seconds=round(elapsed, 3), datagrams=len(packets),
+                fragments=fragments, ipv4_bytes=wire_bytes, ipv4_bytes_per_second=round(wire_bytes / elapsed))
         # Exercise the same client command as the spawn card and the Z binding.
         host.do(f'cmd jar_spawn {REBEL}')
         time.sleep(1.5)
