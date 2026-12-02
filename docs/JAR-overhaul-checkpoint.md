@@ -291,6 +291,10 @@ continue moving.
 
 ## Multiplayer priority backlog
 
+**Desktop focus, mouse capture and test audio remain open.** Starting or closing a game while another application has focus can take the pointer or keyboard away from that application. The multiplayer graphical test harness explicitly requests foreground focus. The SDL input path can also grab and then release the mouse with windowed no-grab enabled, and can recenter it during deactivation.
+
+Every automated game launch must use a separate desktop without switching the user to it. Silence each test process from startup through every renderer restart, relaunch and shutdown, while preserving other applications' audio settings. Keep the user's active window, keystrokes and cursor uninterrupted. Use non-game checks until this environment is available. Verification remains open for direct and launcher starts, renderer changes, normal close and forced test cleanup. Verify cursor position and clipping, keyboard delivery, foreground ownership and silence throughout, with another application active.
+
 Owner priorities recorded on November 16, 2026. The multiplayer-only scope
 applies to every development task. The multiplayer rope items reopen that
 work for multiplayer. The earlier single-player rope hold still applies.
