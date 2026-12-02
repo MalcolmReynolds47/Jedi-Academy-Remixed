@@ -4,15 +4,19 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+from shutil import copyfileobj
 import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import urllib.request
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from jar_release_maps import CONVERTED_PACK, check_map_pack
+
 DOWNLOADS = {
     "python.zip": ("https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip",
                    "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"),
@@ -91,11 +95,6 @@ def make_payload(stage, downloads, payload):
             original_pack = Path(work) / "jar-play-maps.pk3"
             subprocess.run([sys.executable, "-B", str(ROOT / "scripts/build-play-maps.py"),
                             "--output", str(original_pack)], check=True)
-            sys.path.insert(0, str(ROOT / "scripts"))
-            try:
-                from jar_release_maps import check_map_pack
-            finally:
-                sys.path.pop(0)
             with original_pack.open("rb") as stream:
                 check_map_pack(stream, converted=False)
                 stream.seek(0)
@@ -132,7 +131,11 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("native", type=Path, help="CMake installation's JediAcademy folder")
     parser.add_argument("output", type=Path)
+    parser.add_argument("--with-staged-maps", action="store_true",
+                        help="Include the verified local Construct and Flatgrass pack in the setup ZIP")
     args = parser.parse_args()
+    if args.with_staged_maps and args.output.suffix.lower() != ".zip":
+        parser.error("--with-staged-maps requires a ZIP output")
     scratch = ROOT / "build/installer"
     scratch.mkdir(parents=True, exist_ok=True)
     downloads = ROOT / "build/downloads"
@@ -143,6 +146,12 @@ def main():
             candidate = Path(temp) / args.output.name
             make_payload(args.native, downloads, candidate)
             with ZipFile(candidate, "a", ZIP_DEFLATED) as archive:
+                if args.with_staged_maps:
+                    with (args.native / MP / CONVERTED_PACK).open("rb") as stream:
+                        check_map_pack(stream)
+                        stream.seek(0)
+                        with archive.open(ZipInfo(CONVERTED_PACK), "w") as output:
+                            copyfileobj(stream, output)
                 for name in ("Install JA-R.cmd", "START-HERE.txt"):
                     archive.writestr(name, (HERE / name).read_text(encoding="utf-8").replace("\n", "\r\n").encode())
             candidate.replace(args.output)

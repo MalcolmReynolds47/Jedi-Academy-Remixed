@@ -110,6 +110,32 @@ class MapInstallationTest(unittest.TestCase):
                 pack.writestr(f"shaders/jg_{name}.shader", "fixture")
         return raw.getvalue()
 
+    def test_with_maps_setup_bundles_and_imports_the_staged_pack(self):
+        data = self.converted()
+        stage = self.root / "stage"
+        converted = stage / build.MP / build.CONVERTED_PACK
+        converted.parent.mkdir(parents=True)
+        converted.write_bytes(data)
+        output = self.root / "setup.zip"
+        with patch.object(build, "ROOT", self.root), patch.object(build, "make_payload"):
+            with patch.object(sys, "argv", ["build.py", str(stage), str(output)]):
+                build.main()
+            with ZipFile(output) as archive:
+                self.assertNotIn(build.CONVERTED_PACK, archive.namelist())
+            with patch.object(sys, "argv", ["build.py", str(stage), str(output), "--with-staged-maps"]):
+                build.main()
+                with ZipFile(output) as archive:
+                    self.assertEqual(archive.namelist().count(build.CONVERTED_PACK), 1)
+                    archive.extract(build.CONVERTED_PACK, self.setup_dir)
+                previous = output.read_bytes()
+                converted.write_bytes(b"invalid local map pack")
+                with self.assertRaises(BadZipFile):
+                    build.main()
+                self.assertEqual(output.read_bytes(), previous)
+        maps = install.prepare_maps(self.game, self.work)
+        self.assertEqual(set(maps), {Path(mode) / build.CONVERTED_PACK for mode in (install.MP, install.SP)})
+        self.assertTrue(all(path.read_bytes() == data for path in maps.values()))
+
     def test_map_zip_install_repairs_existing_mp_and_preserves_other_files(self):
         data = self.converted()
         share = self.setup_dir / "JA-R-1.257.0-GMod-Maps.zip"

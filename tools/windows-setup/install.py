@@ -235,8 +235,6 @@ def has_gmod_maps(gmod):
 
 
 def prepare_maps(game, work, gmod=None, map_pack=None):
-    # The public ZIP ships the checked converter and its Python dependencies.
-    # Only the player supplies Garry's Mod map data.
     sys.path.insert(0, str(SOURCE / "scripts"))
     try:
         from jar_release_maps import CONVERTED_PACK, check_map_pack, read_converted_pack
