@@ -54,6 +54,49 @@ qboolean JAR_MP_NPCTeamsEditable(gentity_t *actor)
 	       actor->think != NPC_Begin && !NPC_TeamControlLocked(actor);
 }
 
+qboolean JAR_MP_NPCOrderEligible(gentity_t *actor)
+{
+	if (!JAR_MP_NPCTeamsEditable(actor) || actor->localAnimIndex != 0 ||
+	    (actor->s.eFlags & EF_NODRAW) || actor->client->ps.pm_type != PM_NORMAL ||
+	    (actor->r.svFlags & SVF_ICARUS_FREEZE) || actor->waterlevel > 1)
+		return qfalse;
+
+	const gNPC_t *info = actor->NPC;
+	if (info->defaultBehavior != BS_DEFAULT || info->behaviorState != BS_DEFAULT ||
+	    info->tempBehavior != BS_DEFAULT || info->surrenderTime > level.time ||
+	    (info->scriptFlags & (SCF_LEAN_LEFT | SCF_LEAN_RIGHT | SCF_ALT_FIRE)) ||
+	    (info->aiFlags & NPCAI_CUSTOM_GRAVITY) || actor->client->ps.saberLockTime > level.time)
+		return qfalse;
+
+	// Default-state infantry and humanoid saber users share native ground
+	// locomotion. Jetpack hunters, vehicles, creatures and boss controllers do not.
+	switch (actor->client->NPC_class)
+	{
+	case CLASS_BARTENDER: case CLASS_BESPIN_COP: case CLASS_COMMANDO:
+	case CLASS_GALAK: case CLASS_GRAN: case CLASS_IMPERIAL: case CLASS_IMPWORKER:
+	case CLASS_JAN: case CLASS_JEDI: case CLASS_JAWA: case CLASS_LANDO:
+	case CLASS_MONMOTHA: case CLASS_MORGANKATARN: case CLASS_PRISONER:
+	case CLASS_REBEL: case CLASS_REBORN: case CLASS_REELO: case CLASS_RODIAN:
+	case CLASS_SHADOWTROOPER: case CLASS_STORMTROOPER: case CLASS_SWAMPTROOPER:
+	case CLASS_TRANDOSHAN: case CLASS_UGNAUGHT: case CLASS_WEEQUAY:
+		break;
+	default:
+		return qfalse;
+	}
+	static const char *const specialists[] = {
+		"jar_phase_warden", "cultist_destroyer", "rebornboss", "alora", "alora_dual", "rosh_dark", "Yoda"
+	};
+	if (actor->NPC_type)
+		for (unsigned i = 0; i < ARRAY_LEN(specialists); ++i)
+			if (!Q_stricmp(actor->NPC_type, specialists[i])) return qfalse;
+
+	static const taskID_t controls[] = {TID_MOVE_NAV, TID_ANGLE_FACE, TID_BSTATE, TID_SHOOT,
+	                                   TID_ANIM_LOWER, TID_ANIM_UPPER, TID_ANIM_BOTH};
+	for (unsigned i = 0; i < ARRAY_LEN(controls); ++i)
+		if (trap->ICARUS_TaskIDPending((sharedEntity_t *)actor, controls[i])) return qfalse;
+	return qtrue;
+}
+
 static void NPC_DropTeamEnemy(gentity_t *actor)
 {
 	G_ClearEnemy(actor);

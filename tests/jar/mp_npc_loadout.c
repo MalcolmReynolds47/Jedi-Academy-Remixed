@@ -7,6 +7,10 @@
 
 gentity_t g_entities[MAX_GENTITIES];
 level_locals_t level;
+static int orderScriptTask = -1;
+static qboolean pendingTask(sharedEntity_t *ent, int type) { return type == orderScriptTask ? qtrue : qfalse; }
+static gameImport_t imports = { .ICARUS_TaskIDPending = pendingTask };
+gameImport_t *trap = &imports;
 static int explicitTarget;
 qboolean JAR_MP_NPCTargetTeamAssigned(const gentity_t *ent) { return explicitTarget; }
 void G_ClearEnemy(gentity_t *actor) { actor->enemy = NULL; }
@@ -129,6 +133,30 @@ int main(void)
 	client.playerTeam = NPCTEAM_ENEMY;
 	ps->weapon = actor->s.weapon = WP_BLASTER;
 	checkTeams(actor);
+	assert(JAR_MP_NPCOrderEligible(actor));
+	for (int pending=TID_ANIM_UPPER; pending<=TID_BSTATE; ++pending) {
+		orderScriptTask = pending;
+		assert(!JAR_MP_NPCOrderEligible(actor));
+	}
+	orderScriptTask = TID_SHOOT;
+	assert(!JAR_MP_NPCOrderEligible(actor));
+	orderScriptTask = -1;
+	npc.behaviorState = BS_CINEMATIC;
+	assert(!JAR_MP_NPCOrderEligible(actor));
+	npc.behaviorState = BS_DEFAULT;
+	client.NPC_class = CLASS_JEDI;
+	ps->weapon = WP_SABER;
+	assert(JAR_MP_NPCOrderEligible(actor));
+	client.NPC_class = CLASS_PRISONER;
+	ps->weapon = WP_NONE;
+	assert(JAR_MP_NPCOrderEligible(actor));
+	client.NPC_class = CLASS_BOBAFETT;
+	assert(!JAR_MP_NPCOrderEligible(actor));
+	client.NPC_class = CLASS_STORMTROOPER;
+	actor->NPC_type = "jar_phase_warden";
+	assert(!JAR_MP_NPCOrderEligible(actor));
+	actor->NPC_type = NULL;
+	ps->weapon = WP_BLASTER;
 	// No NPC is thinking during a client's Context request.
 	assert(JAR_MP_NPCLoadoutEligible(actor));
 	for (int i = 0; i < JAR_MP_NPC_WEAPON_COUNT; ++i) {
