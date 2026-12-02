@@ -775,9 +775,9 @@ void NPC_AvoidWallsAndCliffs (void)
 	//...
 }
 
-void NPC_CheckAttackScript(void)
+static void NPC_CheckAttackScript(int nativeButtons)
 {
-	if(!(NPCS.ucmd.buttons & BUTTON_ATTACK))
+	if(!(nativeButtons & BUTTON_ATTACK))
 	{
 		return;
 	}
@@ -1648,10 +1648,14 @@ void NPC_ExecuteBState ( gentity_t *self)//, int msec )
 
 	NPC_CheckAttackHold();
 	NPC_ApplyScriptFlags();
-	JAR_MP_NPCFireCommand(NPCS.NPC, &NPCS.ucmd);
 
 	//cliff and wall avoidance
 	NPC_AvoidWallsAndCliffs();
+
+	// Map attack scripts respond to the original AI decision, including when
+	// the sandbox routes the shot to a weapon's alternate trigger.
+	const int nativeButtons = NPCS.ucmd.buttons;
+	JAR_MP_NPCFireCommand(NPCS.NPC, &NPCS.ucmd);
 
 	// run the bot through the server like it was a real client
 //=== Save the ucmd for the second no-think Pmove ============================
@@ -1662,7 +1666,7 @@ void NPC_ExecuteBState ( gentity_t *self)//, int msec )
 		NPCS.NPCInfo->last_ucmd.buttons &= ~(BUTTON_ATTACK|BUTTON_ALT_ATTACK);//so we don't fire twice in one think
 	}
 //============================================================================
-	NPC_CheckAttackScript();
+	NPC_CheckAttackScript(nativeButtons);
 	NPC_KeepCurrentFacing();
 
 	if ( !NPCS.NPC->next_roff_time || NPCS.NPC->next_roff_time < level.time )
