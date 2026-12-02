@@ -469,6 +469,15 @@ qboolean JAR_MP_WeaponAllowed(gitem_t *item){
  int disabled=(level.gametype==GT_DUEL||level.gametype==GT_POWERDUEL)?g_duelWeaponDisable.integer:g_weaponDisable.integer;
  return (level.gametype==GT_JEDIMASTER||!(disabled&JAR_WeaponDisableMask(item->giTag)))&&!G_ItemDisabled(item);
 }
+// Called only for an explicit equipment override. Native NPC spawn gear is independent.
+static qboolean NPCLoadoutAllowed(int weapon) {
+ for (int i=1; i<bg_numItems; ++i) {
+  gitem_t *item=&bg_itemlist[i];
+  if (item->giType==IT_WEAPON && item->giTag==weapon)
+   return JAR_MP_WeaponAllowed(item);
+ }
+ return qfalse;
+}
 #include "g_jar_actions.inc"
 #include "g_jar_animated.inc"
 #include "g_jar_stations.inc"

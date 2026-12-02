@@ -393,7 +393,10 @@ void JAR_MP_CopyNPCReady(gentity_t*e){
  if(tr.startsolid||tr.allsolid){G_FreeEntity(e);return;}
  // NPC_Begin has now assigned the native class and weapon. A refused override
  // follows the same rollback path as a blocked or failed native actor spawn.
- if(o->npcLoadout && !JAR_MP_NPCEquipLoadout(e,o->npcLoadout)){G_FreeEntity(e);return;}
+ if (o->npcLoadout && (!NPCLoadoutAllowed(o->npcLoadout) || !JAR_MP_NPCEquipLoadout(e,o->npcLoadout))) {
+  G_FreeEntity(e);
+  return;
+ }
  VectorCopy(lo,e->r.mins);VectorCopy(hi,e->r.maxs);
  Move(e,o->copyOrigin);VectorCopy(o->copyAngles,e->r.currentAngles);VectorCopy(o->copyAngles,e->s.angles);VectorCopy(o->copyAngles,e->s.apos.trBase);SetClientViewAngle(e,o->copyAngles);
  e->health=e->client->ps.stats[STAT_HEALTH]=o->copyHealth;o->copyPending=0;VectorCopy(o->velocity,e->client->ps.velocity);
@@ -428,6 +431,10 @@ static qboolean PlaceCopyState(gentity_t*p,const jarCopy_t*copy,const vec3_t anc
  int uniqueModels=0,availableModels=0;char model[MAX_QPATH];
  for(int m=1;m<MAX_MODELS;++m){trap->GetConfigstring(CS_MODELS+m,model,sizeof(model));if(!*model)++availableModels;}
  for(int i=0;i<copy->count;++i){const jarCopyNode_t*n=&copy->node[i];const jarMPEntry_t*entry=Entry(n->id,&index);if(!entry||!CopyMotionValid(n,entry->kind))return qfalse;
+  if (n->npcLoadout && !NPCLoadoutAllowed(n->npcLoadout)) {
+   Tell(p,"An NPC loadout uses a weapon disabled by the server. Nothing placed.");
+   return qfalse;
+  }
   const jarMPSectionKind_t section=SectionKind(entry);
   if(section){
    if(!sectionRead[section]){

@@ -255,16 +255,11 @@ static qboolean ContextEquipNPC(gentity_t *player, int n, int weapon) {
   Tell(player,"Choose a listed gun on a living, compatible NPC.");
   return qfalse;
  }
- for (int i=1; i<bg_numItems; ++i) {
-  gitem_t *item=&bg_itemlist[i];
-  if (item->giType!=IT_WEAPON || item->giTag!=weapon) continue;
-  if (!JAR_MP_WeaponAllowed(item)) {
-   Tell(player,"This weapon is disabled by the server's rules.");
-   return qfalse;
-  }
-  if (JAR_MP_NPCEquipLoadout(&g_entities[n],weapon)) return qtrue;
-  break;
+ if (!NPCLoadoutAllowed(weapon)) {
+  Tell(player,"This weapon is disabled by the server's rules.");
+  return qfalse;
  }
+ if (JAR_MP_NPCEquipLoadout(&g_entities[n],weapon)) return qtrue;
  Tell(player,"The NPC could not equip that weapon.");
  return qfalse;
 }
