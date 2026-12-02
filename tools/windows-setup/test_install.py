@@ -136,6 +136,27 @@ class MapInstallationTest(unittest.TestCase):
         self.assertEqual(set(maps), {Path(mode) / build.CONVERTED_PACK for mode in (install.MP, install.SP)})
         self.assertTrue(all(path.read_bytes() == data for path in maps.values()))
 
+    def test_with_maps_filename_always_requires_both_converted_maps(self):
+        stage = self.root / "stage"
+        pack = stage / build.MP / build.CONVERTED_PACK
+        pack.parent.mkdir(parents=True)
+        output = self.root / "JA-R-Windows-x64-With-Maps.zip"
+        with patch.object(build, "ROOT", self.root), patch.object(build, "make_payload"), \
+             patch.object(sys, "argv", ["build.py", str(stage), str(output)]):
+            with self.assertRaises(FileNotFoundError):
+                build.main()
+            self.assertFalse(output.exists())
+            pack.write_bytes(self.converted())
+            build.main()
+            with ZipFile(output) as archive:
+                self.assertEqual(archive.read(build.CONVERTED_PACK), pack.read_bytes())
+            previous = output.read_bytes()
+            with ZipFile(pack, "w") as incomplete:
+                incomplete.writestr("maps/gm_construct.bsp", b"incomplete")
+            with self.assertRaises(ValueError):
+                build.main()
+            self.assertEqual(output.read_bytes(), previous)
+
     def test_map_zip_install_repairs_existing_mp_and_preserves_other_files(self):
         data = self.converted()
         share = self.setup_dir / "JA-R-1.257.0-GMod-Maps.zip"

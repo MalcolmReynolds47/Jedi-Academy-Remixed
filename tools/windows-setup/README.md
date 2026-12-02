@@ -27,7 +27,7 @@ cmake --install build/native --config Release --prefix build/stage
 python tools/windows-setup/build.py build/stage/JediAcademy build/installer/JA-R-Windows-x64.zip
 ```
 
-To build a local setup with all four playable maps, use the full staged release as input. The setup stores a single copy of the verified Construct and Flatgrass pack and installs it for both game modes. The public setup uses the offline converter.
+To build a local setup with all four playable maps, use the full staged release as input. A ZIP ending in `-With-Maps.zip` always requires both converted maps. The setup stores a single copy of the verified Construct and Flatgrass pack and installs it for both game modes. The public setup uses the offline converter.
 
 ```powershell
 python tools/windows-setup/build.py build/jar-package/JediAcademy build/installer/JA-R-Windows-x64-With-Maps.zip --with-staged-maps

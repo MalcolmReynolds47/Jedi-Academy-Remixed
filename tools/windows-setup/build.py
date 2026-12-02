@@ -134,7 +134,8 @@ def main():
     parser.add_argument("--with-staged-maps", action="store_true",
                         help="Include the verified local Construct and Flatgrass pack in the setup ZIP")
     args = parser.parse_args()
-    if args.with_staged_maps and args.output.suffix.lower() != ".zip":
+    bundle_maps = args.with_staged_maps or args.output.name.casefold().endswith("-with-maps.zip")
+    if bundle_maps and args.output.suffix.lower() != ".zip":
         parser.error("--with-staged-maps requires a ZIP output")
     scratch = ROOT / "build/installer"
     scratch.mkdir(parents=True, exist_ok=True)
@@ -146,7 +147,7 @@ def main():
             candidate = Path(temp) / args.output.name
             make_payload(args.native, downloads, candidate)
             with ZipFile(candidate, "a", ZIP_DEFLATED) as archive:
-                if args.with_staged_maps:
+                if bundle_maps:
                     with (args.native / MP / CONVERTED_PACK).open("rb") as stream:
                         check_map_pack(stream)
                         stream.seek(0)
