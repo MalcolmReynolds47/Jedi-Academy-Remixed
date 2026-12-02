@@ -192,7 +192,10 @@ static void NPCTeamContextCases(void){
  assert(!(ContextCaps(guest,n)&JAR_CONTEXT_NPC_TEAMS)&&npc->client->enemyTeam==NPCTEAM_NEUTRAL);
  fixtureTeamLocked=NULL;
  objects[n].copyPending=1;Command(0,"jar_property","npcteam_1_2");assert(npc->client->playerTeam==NPCTEAM_ENEMY);
- objects[n].copyPending=0;sharedEditing.integer=oldShared;
+ objects[n].copyPending=0;objects[n].heldBy=1;
+ Command(0,"jar_property","npcteam_1_2");assert(!(ContextCaps(host,n)&JAR_CONTEXT_NPC_TEAMS)&&npc->client->playerTeam==NPCTEAM_ENEMY);
+ objects[n].heldBy=0;assert(ContextCaps(host,n)&JAR_CONTEXT_NPC_TEAMS);
+ sharedEditing.integer=oldShared;
  puts("MP NPC factions: independent team edits and Revert, stale values, lifetime, permissions and target locks passed.");
 }
 

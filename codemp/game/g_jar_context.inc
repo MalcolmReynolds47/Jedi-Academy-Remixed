@@ -36,6 +36,10 @@ static int ContextAmmoPool(gentity_t *npc) {
  return pool>=AMMO_BLASTER && pool<=AMMO_ROCKETS ? pool : AMMO_NONE;
 }
 
+static qboolean ContextNPCTeamsEditable(int n) {
+ return !objects[n].copyPending && !objects[n].heldBy && JAR_MP_NPCTeamsEditable(&g_entities[n]);
+}
+
 static qboolean ContextUndoReady(gentity_t*p,int n){
  const jarPropertyUndo_t*u=&players[p->s.number].propertyUndo;
  if (!u->field || u->entity!=n || u->identity!=ContextIdentity(n))
@@ -43,7 +47,7 @@ static qboolean ContextUndoReady(gentity_t*p,int n){
  gentity_t *e=&g_entities[n];
  if (u->field==JAR_PROPERTY_NPC_TEAM || u->field==JAR_PROPERTY_NPC_TARGET_TEAM) {
   const int target = u->field==JAR_PROPERTY_NPC_TARGET_TEAM;
-  return !objects[n].copyPending && JAR_MP_NPCTeamsEditable(e) &&
+  return ContextNPCTeamsEditable(n) &&
          u->revision==objects[n].npcTeamRevision[target] &&
          u->after==(target ? e->client->enemyTeam : e->client->playerTeam);
  }
@@ -66,7 +70,7 @@ static int ContextCaps(gentity_t*p,int n){
  if(MovementActorEligible(e))caps|=JAR_CONTEXT_MOVEMENT;
  if(kind==JAR_CONTEXT_PLAYER)caps|=JAR_CONTEXT_ARMOR;
  if(kind==JAR_CONTEXT_NPC&&JAR_MP_NPCLoadoutEligible(e))caps|=JAR_CONTEXT_LOADOUT;
- if(kind==JAR_CONTEXT_NPC&&JAR_MP_NPCTeamsEditable(e))caps|=JAR_CONTEXT_NPC_TEAMS;
+ if(kind==JAR_CONTEXT_NPC&&ContextNPCTeamsEditable(n))caps|=JAR_CONTEXT_NPC_TEAMS;
  if(n==p->s.number)return caps|JAR_CONTEXT_HEALTH|JAR_CONTEXT_RELEASE|(ContextUndoReady(p,n)?JAR_CONTEXT_UNDO:0);
  if(Edit(p,n)&&!RemovalOccupied(e))caps|=JAR_CONTEXT_REMOVE;
  if(kind==JAR_CONTEXT_PROP&&!JAR_MP_NativeEmplacedOccupied(e))caps|=JAR_CONTEXT_FREEZE|JAR_CONTEXT_RELEASE|JAR_CONTEXT_GRAVITY|JAR_CONTEXT_MASS|JAR_CONTEXT_ROTATE|JAR_CONTEXT_POSE;
