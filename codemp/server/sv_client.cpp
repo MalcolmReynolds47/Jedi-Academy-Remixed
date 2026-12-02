@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // sv_client.c -- server code for dealing with clients
 
 #include "server.h"
+#include <algorithm>
 #include "qcommon/stringed_ingame.h"
 #include "game/jar_mp_policy.h"
 #include "sv_legacy_usercmd.h"
@@ -1054,6 +1055,28 @@ static void SV_ResetPureClient_f( client_t *cl ) {
 	cl->gotCP = qfalse;
 }
 
+void SV_UpdateClientRate(client_t *cl) {
+	if (sv_lanForceRate->integer && com_dedicated->integer != 2 && Sys_IsLANAddress(&cl->netchan.remoteAddress)) {
+		cl->rate = 100000;
+		return;
+	}
+	if (sv_ratePolicy->integer == 1) {
+		cl->rate = std::max(1000, sv_clientRate->integer);
+		return;
+	}
+
+	const int maximum = sv_maxRate->integer;
+	int requested = atoi(Info_ValueForKey(cl->userinfo, "rate"));
+	if (!requested) {
+		requested = maximum > 0 ? maximum : sv_clientRate->integer;
+	}
+	int rate = Com_Clampi(1000, 100000, requested);
+	if (maximum != 0) {
+		rate = std::min(rate, std::max(1000, maximum));
+	}
+	cl->rate = std::max(rate, sv_minRate->integer);
+}
+
 /*
 =================
 SV_UserinfoChanged
@@ -1069,32 +1092,7 @@ void SV_UserinfoChanged( client_t *cl ) {
 	// name for C code
 	Q_strncpyz( cl->name, Info_ValueForKey (cl->userinfo, "name"), sizeof(cl->name) );
 
-	// rate command
-
-	// if the client is on the same subnet as the server and we aren't running an
-	// internet public server, assume they don't need a rate choke
-	if ( Sys_IsLANAddress( &cl->netchan.remoteAddress ) && com_dedicated->integer != 2 && sv_lanForceRate->integer == 1 ) {
-		cl->rate = 100000;	// lans should not rate limit
-	} else {
-		val = Info_ValueForKey (cl->userinfo, "rate");
-		if (sv_ratePolicy->integer == 1)
-		{
-			// NOTE: what if server sets some dumb sv_clientRate value?
-			cl->rate = sv_clientRate->integer;
-		}
-		else if( sv_ratePolicy->integer == 2)
-		{
-			i = atoi(val);
-			if (!i) {
-				i = sv_maxRate->integer; //FIXME old code was 3000 here, should increase to 5000 instead or maxRate?
-			}
-			i = Com_Clampi(1000, 100000, i);
-			i = Com_Clampi( sv_minRate->integer, sv_maxRate->integer, i );
-			if (i != cl->rate) {
-				cl->rate = i;
-			}
-		}
-	}
+	SV_UpdateClientRate(cl);
 
 	// snaps command
 	//Note: cl->snapshotMsec is also validated in sv_main.cpp -> SV_CheckCvars if sv_fps, sv_snapsMin or sv_snapsMax is changed

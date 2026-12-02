@@ -339,6 +339,7 @@ void SV_DirectConnect( const netadr_t *from );
 
 void SV_SendClientMapChange( client_t *client );
 void SV_ExecuteClientMessage( client_t *cl, msg_t *msg );
+void SV_UpdateClientRate(client_t *client);
 void SV_UserinfoChanged( client_t *cl );
 
 void SV_ClientEnterWorld( client_t *client, usercmd_t *cmd );

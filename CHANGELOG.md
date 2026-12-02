@@ -1,3 +1,7 @@
+# JA:R 1.372.0
+
+- When a host allows client-selected network rates, setting the server maximum to zero now removes the ceiling. Raising the ceiling lets connected players use the new allowance up to the rate they requested.
+
 # JA:R 1.371.0
 
 - Multiplayer servers now pace large updates to bandwidth-limited players using the size of each outgoing fragment. In crowded fights this lets the server use more of the player's configured rate.

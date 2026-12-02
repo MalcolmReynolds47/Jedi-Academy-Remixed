@@ -20,6 +20,7 @@ import time
 
 from mp_crowd_session import crowd_world, EF_DEAD, EF_FIRING, EF_NODRAW, PROP, REBEL, STORMTROOPER
 from mp_world_smoke import checksum, decode, legacy_header
+from mp_listen_rates import compare_rates, exercise_rates, received_traffic
 
 
 def link_asset(source, destination):
@@ -249,15 +250,9 @@ def crowd_scale(mod, profile, run, stack, rate_limited_guest=False):
             started = time.monotonic()
         results[name] = measure(host, [guest], name, 45 if rate_limited_guest else 35)
         if rate_limited_guest:
-            packets = re.findall(r'client recv\s+(\d+) : s=\d+( fragment=)?', guest.text()[offset:])
-            elapsed = time.monotonic() - started
+            log = guest.text()[offset:]
+            results[name]['guest_traffic'] = received_traffic(log, time.monotonic() - started, 25000)
             guest.do('showpackets 0')
-            # The engine reports UDP payload lengths. This test uses IPv4 loopback.
-            wire_bytes = sum(int(size) + 28 for size, _ in packets)
-            fragments = sum(bool(fragment) for _, fragment in packets)
-            assert fragments and wire_bytes <= 25000 * elapsed + 2 * 1500, (name, len(packets), wire_bytes, elapsed)
-            results[name]['guest_traffic'] = dict(seconds=round(elapsed, 3), datagrams=len(packets),
-                fragments=fragments, ipv4_bytes=wire_bytes, ipv4_bytes_per_second=round(wire_bytes / elapsed))
         # Exercise the same client command as the spawn card and the Z binding.
         host.do(f'cmd jar_spawn {REBEL}')
         time.sleep(1.5)
@@ -659,6 +654,10 @@ def main():
                            help='Exercise spawn, paste, Undo and recovery at the multiplayer prop limit')
     scenarios.add_argument('--crowd-scale', dest='scenario', action='store_const', const=(crowd_scale, compare_crowd_scale),
                            help='Measure 192 and 384 fighting NPCs and undo a spawn at each population')
+    scenarios.add_argument('--rate-settings', dest='scenario', action='store_const',
+                           const=(partial(exercise_rates, player=Player, free_port=free_port, crowd_world=crowd_world),
+                                  partial(compare_rates, read_demo=read_demo, roster=roster, props=props)),
+                           help='Check live bandwidth ceilings, client rates, LAN override and requested snapshot frequency')
     scenarios.add_argument('--crowd-scale-paced', dest='scenario', action='store_const',
                            const=(partial(crowd_scale, rate_limited_guest=True), compare_crowd_scale),
                            help='Repeat crowd scaling with LAN rate override disabled and a 25000 byte/s UDP guest')

@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-As of December 2, 2026, **1.371.0 is staged for review**. The latest local
+As of December 2, 2026, **1.372.0 is staged for review**. The latest local
 installation is 1.350.0. All 75 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
@@ -28,6 +28,7 @@ In 1.368.0 multiplayer servers look up released entity slots directly when spawn
 In 1.369.0 the spawn menu, Duplicator and world loader use that count to check available space before placement.
 In 1.370.0 the server removes an entity directly from its collision sector when updating its position.
 In 1.371.0 bandwidth-limited players receive fragments of large snapshots on deadlines based on the bytes sent.
+In 1.372.0 hosts can lift a bandwidth ceiling while players are connected. The server reapplies each player’s original request.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include hands-on portal placement, how the
@@ -568,6 +569,16 @@ payload was 8,617 bytes in the first fight and 16,084 in the second. For
 ten-fragment updates of comparable size (about 12.3 KB), the median interval
 fell from 750 ms across five samples to 575 ms across twelve. Crowded
 combat on a slow connection remains open.
+
+Version 1.372.0 applies the host's current rate policy to the rate stored in
+each connected player's user info. Previously, removing a ceiling could clamp
+the rate to zero, and raising it could reuse a previously capped value.
+In the two-player test, a guest joined a world containing 96 NPCs with an
+advertised rate of 25,000 B/s. The host capped it at 10,000, then removed
+the ceiling. The server reported 25,000 again without requiring a reconnect
+or a change to the guest's settings. The guest also retained its preference
+when the host removed a floor, switched back from a fixed rate, and disabled
+the LAN override. [Live rate-policy regression](../scripts/mp_listen_rates.py)
 
 In a 1.349.0 replay, both players briefly lost visibility of the same NPC
 under the Flatgrass platform. It returned in the same slot at a height of
