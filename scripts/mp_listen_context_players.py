@@ -158,7 +158,7 @@ class ContextWindow:
         self.cvar('jar_mpMenuOpen', 0)
 
 
-def exercise_player_context(mod, profile, run, stack, player, free_port):
+def join_context_players(mod, profile, run, stack, player, free_port):
     port = free_port()
 
     def join(name, entry, listen=False):
@@ -173,6 +173,11 @@ def exercise_player_context(mod, profile, run, stack, player, free_port):
 
     host, a = join('Host', 'devmap jar_skyrelay', True)
     guest, b = join('Late', f'connect 127.0.0.1:{port}')
+    return host, a, guest, b
+
+
+def exercise_player_context(mod, profile, run, stack, player, free_port):
+    host, a, guest, b = join_context_players(mod, profile, run, stack, player, free_port)
     host.do('g_forcerespawn 1')
     place(host, 120, 0, 48, 180)
     place(guest, -120, 0, 48, 0)
