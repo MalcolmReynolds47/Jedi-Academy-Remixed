@@ -132,3 +132,80 @@ static void GalakWorldCases(void){
  assert(!WorldDecode(bytes,size,&world) && !WorldDecode(bytes,size-1,&world));
  puts("MP Galak journal: legacy default, partial armor and antenna duplication, broken generator, remaining cooldown and wide movement passed.");
 }
+
+static void NPCLoadoutWorldCases(void){
+ static jarWorld_t world,decoded;
+ byte bytes[WORLD_HEADER+2*WORLD_LOADOUT_NODE+WORLD_GALAK_BYTES+WORLD_ACTOR_MOVEMENT_BYTES+4];
+ vec3_t source={200,0,80},destination={500,0,80};
+ WorldFixture();
+ gentity_t *host=&g_entities[0], *trooper=SpawnAt(host,3001,source,vec3_origin);
+ assert(trooper);
+ CopyReady(trooper);
+ assert(trooper->client->ps.weapon==WP_BLASTER);
+ CopyAssembly(host,trooper->s.number);
+ assert(copies[0].count==1 && !copies[0].node[0].npcLoadout);
+ assert(WorldCapture(&world));
+ int size=WorldEncode(&world,bytes),at=0;
+ assert(size==WORLD_HEADER+WORLD_NODE+4 && WorldGet(bytes,&at)==WORLD_JRW18);
+ assert(WorldDecode(bytes,size,&decoded) && !decoded.copy.node[0].npcLoadout);
+
+ assert(JAR_MP_NPCEquipLoadout(trooper,WP_PRISM_CARBINE));
+ objects[trooper->s.number].npcLoadout=WP_PRISM_CARBINE;
+ CopyAssembly(host,trooper->s.number);
+ assert(copies[0].count==1 && copies[0].node[0].npcLoadout==WP_PRISM_CARBINE);
+ assert(PlaceCopy(host,&copies[0],destination,NULL,NULL));
+ gentity_t *clone=&g_entities[players[0].selected];
+ assert(clone!=trooper && objects[clone->s.number].copyPending && clone->client->ps.weapon==WP_BLASTER);
+ CopyReady(clone);
+ assert(!objects[clone->s.number].copyPending && clone->client->ps.weapon==WP_PRISM_CARBINE);
+ const int cloneSlot=clone->s.number;
+ Undo(host,qfalse);
+ assert(!g_entities[cloneSlot].inuse && !objects[cloneSlot].npcLoadout && trooper->inuse);
+
+ assert(WorldCapture(&world));
+ at=0;size=WorldEncode(&world,bytes);
+ assert(size==WORLD_HEADER+WORLD_LOADOUT_NODE+4 && WorldGet(bytes,&at)==WORLD_JRW27);
+ assert(WorldDecode(bytes,size,&decoded) && decoded.copy.node[0].npcLoadout==WP_PRISM_CARBINE);
+ const unsigned badGear[]={0,WP_SABER,0xffffffffu};
+ decoded.generation=42;
+ for(int i=0;i<ARRAY_LEN(badGear);++i){
+  at=WORLD_HEADER+WORLD_NODE;WorldPut(bytes,&at,badGear[i]);WorldTestHash(bytes,size);
+  assert(!WorldDecode(bytes,size,&decoded) && decoded.generation==42);
+ }
+ size=WorldEncode(&world,bytes);at=WORLD_HEADER;
+ WorldPut(bytes,&at,CopyId(1));WorldTestHash(bytes,size);
+ assert(!WorldDecode(bytes,size,&decoded));
+ assert(!WorldDecode(bytes,size-1,&decoded));
+
+ // A higher journal revision retains earlier optional sections in either order.
+ gentity_t *mech=SpawnAt(host,JAR_GALAK_NPC_ID,destination,vec3_origin);
+ CopyReady(mech);mech->client->ps.stats[STAT_ARMOR]=300;
+ trooper->client->ps.stats[STAT_JAR_ACTOR_FRICTION]=30;
+ assert(WorldCapture(&world));
+ for(int i=0;i<2;++i){
+  at=0;size=WorldEncode(&world,bytes);
+  assert(WorldGet(bytes,&at)==WORLD_JRW27 && WorldDecode(bytes,size,&decoded));
+  assert(decoded.copy.node[i].npcLoadout==WP_PRISM_CARBINE && decoded.copy.node[i].actorFriction==30);
+  assert(decoded.copy.node[1-i].shield.armorLost==GALAK_SHIELD_HEALTH-300);
+  jarCopyNode_t first=world.copy.node[0];world.copy.node[0]=world.copy.node[1];world.copy.node[1]=first;
+ }
+ assert(WorldSave("npc-loadout") && WorldClear() && WorldLoad("npc-loadout"));
+ int restored=0;
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n){
+  if(!objects[n].npcLoadout)continue;
+  gentity_t *e=&g_entities[n];
+  assert(objects[n].copyPending && e->client->ps.weapon==WP_BLASTER);
+  CopyReady(e);++restored;
+  assert(e->client->ps.weapon==WP_PRISM_CARBINE && e->s.weapon==WP_PRISM_CARBINE);
+ }
+ assert(restored==1 && WorldClear());
+ // A native refusal also removes the other members of the new world group.
+ assert(WorldLoad("npc-loadout"));
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n){
+  if(!objects[n].npcLoadout)continue;
+  g_entities[n].client->NPC_class=CLASS_RANCOR;
+  CopyReady(&g_entities[n]);break;
+ }
+ assert(!CopyCount(MAX_CLIENTS) && worldAutoBlocked);
+ puts("MP NPC loadouts: native defaults, deferred duplicate and restore, undo, mixed journal, corrupt records and atomic refusal passed.");
+}

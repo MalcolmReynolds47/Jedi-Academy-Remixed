@@ -1,6 +1,7 @@
 // Server-owned immutable clipboards. Entity slots are translated only at capture
 // and paste; source deletion/reuse never changes a saved assembly. GPL-2.0-only.
 #include "../../shared/game/jar_world_anchor.h"
+#include "jar_mp_npc_loadout.h"
 typedef struct {
  int stationUseRemaining;int itemConsumed;int output[2],controllerCount,controllerInitial,controllerRemaining,controllerInactive;
  jarControllerState_t controller;
@@ -9,6 +10,7 @@ typedef struct {
  float mass;vec3_t offset,angles,mins,maxs;int thrustMounted;float thrustForce;vec3_t thrustAnchor,thrustAxis;
  int vehicleMotion;vec3_t vehicleDrift;float vehicleSpeed;
  int actorGravity,actorFriction;
+ int npcLoadout; // Zero leaves the native NPC's spawn equipment intact.
  jarGalakShieldState_t shield;
 } jarCopyNode_t;
 typedef struct {int first,second;vec3_t a,b;float length;int kind;vec4_t ra,rb;jarRopePath_t path;vec3_t copyWorldNormal;} jarCopyRope_t;
@@ -100,6 +102,7 @@ static qboolean CopyControllersValid(const jarCopy_t*c){
   if(kind==JAR_CRYSTAL_CRATE_CONTROLLER&&(n->poseFrame||n->controllerRemaining||n->stationUseRemaining||n->output[1]))return qfalse;
   if(!GalakShieldValid(n))return qfalse;
   if(!SectionCityDamageValid(n->id,n->cityDamage))return qfalse;
+  if(n->npcLoadout && (entry->kind!=2 || JAR_MP_NPCWeaponIndex(n->npcLoadout)<0))return qfalse;
   if(n->actorGravity<0||n->actorGravity>JAR_MP_ACTOR_MOVEMENT_MAX+1||
      n->actorFriction<0||n->actorFriction>JAR_MP_ACTOR_MOVEMENT_MAX+1||
      (entry->kind!=2&&(n->actorGravity||n->actorFriction)))return qfalse;
@@ -176,6 +179,7 @@ static void CopyControllerCapture(jarCopyNode_t*n,const gentity_t*e){
  if(e->client&&e->NPC&&!ActorVehicle(e)){
   if(n->id==JAR_GALAK_NPC_ID && e->client->NPC_class==CLASS_GALAKMECH && e->NPC->behaviorState!=BS_CINEMATIC)
    CaptureGalakShield(&n->shield,e);
+  n->npcLoadout=objects[e->s.number].npcLoadout;
   n->actorGravity=e->client->ps.stats[STAT_JAR_ACTOR_GRAVITY];
   n->actorFriction=e->client->ps.stats[STAT_JAR_ACTOR_FRICTION];
  }
@@ -387,6 +391,9 @@ void JAR_MP_CopyNPCReady(gentity_t*e){
  vec3_t lo,hi;if(!VehicleBounds(e,o->copyAngles,lo,hi)){G_FreeEntity(e);return;}
  trace_t tr;trap->Trace(&tr,o->copyOrigin,lo,hi,o->copyOrigin,e->s.number,MASK_PLAYERSOLID,qfalse,JAR_TRACE_SPAWN_OVERLAP,0);
  if(tr.startsolid||tr.allsolid){G_FreeEntity(e);return;}
+ // NPC_Begin has now assigned the native class and weapon. A refused override
+ // follows the same rollback path as a blocked or failed native actor spawn.
+ if(o->npcLoadout && !JAR_MP_NPCEquipLoadout(e,o->npcLoadout)){G_FreeEntity(e);return;}
  VectorCopy(lo,e->r.mins);VectorCopy(hi,e->r.maxs);
  Move(e,o->copyOrigin);VectorCopy(o->copyAngles,e->r.currentAngles);VectorCopy(o->copyAngles,e->s.angles);VectorCopy(o->copyAngles,e->s.apos.trBase);SetClientViewAngle(e,o->copyAngles);
  e->health=e->client->ps.stats[STAT_HEALTH]=o->copyHealth;o->copyPending=0;VectorCopy(o->velocity,e->client->ps.velocity);
@@ -486,7 +493,7 @@ static qboolean PlaceCopyState(gentity_t*p,const jarCopy_t*copy,const vec3_t anc
   }else if(timers&&section==JAR_MP_SECTION_YAVIN){
    SectionYavinRestore(e->s.number,timers->yavin[yavin++]);
   }
-  if(e->client){o->copyPending=1;o->copyHealth=node->health;o->copyFrozen=node->frozen;o->copyDeadline=level.time+3000;VectorCopy(point,o->copyOrigin);VectorCopy(node->angles,o->copyAngles);o->copyVehicleMotion=node->vehicleMotion;VectorCopy(node->vehicleDrift,o->copyVehicleDrift);o->copyVehicleSpeed=node->vehicleSpeed;
+  if(e->client){o->npcLoadout=node->npcLoadout;o->copyPending=1;o->copyHealth=node->health;o->copyFrozen=node->frozen;o->copyDeadline=level.time+3000;VectorCopy(point,o->copyOrigin);VectorCopy(node->angles,o->copyAngles);o->copyVehicleMotion=node->vehicleMotion;VectorCopy(node->vehicleDrift,o->copyVehicleDrift);o->copyVehicleSpeed=node->vehicleSpeed;
    o->copyShield=node->shield;
    if(node->shield.armorLost==GALAK_SHIELD_HEALTH) GalakUnshieldedBounds(e->r.mins,e->r.maxs);
    e->client->ps.stats[STAT_JAR_ACTOR_GRAVITY]=node->actorGravity;e->client->ps.stats[STAT_JAR_ACTOR_FRICTION]=node->actorFriction;

@@ -140,9 +140,29 @@ gentity_t*NPC_SpawnTypeAt(gentity_t*p,char*n,char*t,qboolean vehicle,const vec3_
  gentity_t*e=G_Spawn();int slot=e->s.number;e->client=&copyClients[slot];e->NPC=&copyNpcs[slot];memset(e->client,0,sizeof(*e->client));memset(e->NPC,0,sizeof(*e->NPC));
  e->playerState=&e->client->ps;e->NPC->tempGoal=G_Spawn();e->NPC->tempGoal->parent=e;e->NPC->tempGoal->classname="NPC_goal";
  e->s.eType=ET_NPC;e->s.eFlags=EF_NODRAW;e->client->ps.clientNum=slot;G_SetOrigin(e,(float*)point);VectorCopy(angles,e->r.currentAngles);VectorSet(e->r.mins,-16,-16,-24);VectorSet(e->r.maxs,16,16,40);
+ if(!strcmp(n,"stormtrooper")){
+  e->client->NPC_class=CLASS_STORMTROOPER;
+  e->client->playerTeam=NPCTEAM_ENEMY;
+  e->s.weapon=e->client->ps.weapon=WP_BLASTER;
+ }
  if(!strcmp(n,"galak_mech")){e->client->NPC_class=CLASS_GALAKMECH;e->client->ps.stats[STAT_ARMOR]=GALAK_SHIELD_HEALTH;e->flags|=FL_SHIELDED;}
  if(vehicle){e->client->NPC_class=CLASS_VEHICLE;e->m_pVehicle=&copyVehicles[slot];memset(e->m_pVehicle,0,sizeof(*e->m_pVehicle));e->m_pVehicle->m_pVehicleInfo=&copyVehicleInfo;e->m_pVehicle->m_pParentEntity=(bgEntity_t*)e;e->m_pVehicle->m_vOrientation=e->client->ps.vehOrientation;}
  return e;
+}
+// The sandbox fixture supplies a native-ready armed stormtrooper. Other
+// classes remain available to exercise a refused native initialization.
+qboolean JAR_MP_NPCLoadoutEligible(gentity_t *e){
+ return e && e->inuse && e->s.number>=MAX_CLIENTS && e->s.number<ENTITYNUM_WORLD &&
+        e->s.eType==ET_NPC && e->NPC && e->client && e->health>0 &&
+        e->client->ps.clientNum==e->s.number && !e->m_pVehicle &&
+        e->client->NPC_class==CLASS_STORMTROOPER && e->localAnimIndex==0 &&
+        JAR_MP_NPCWeaponIndex(e->client->ps.weapon)>=0;
+}
+qboolean JAR_MP_NPCEquipLoadout(gentity_t *e,int weapon){
+ if(!JAR_MP_NPCLoadoutEligible(e)||JAR_MP_NPCWeaponIndex(weapon)<0)return qfalse;
+ e->client->ps.stats[STAT_WEAPONS]=1<<weapon;
+ e->s.weapon=e->client->ps.weapon=weapon;
+ return qtrue;
 }
 void NPC_SetSurfaceOnOff(gentity_t *e,const char *name,int flags){
  assert(e->client->NPC_class==CLASS_GALAKMECH);
@@ -454,7 +474,7 @@ int main(void){
  JAR_MP_Disconnect(0);assert(!g_entities[a].inuse&&g_entities[b].inuse);assert(players[0].held==ENTITYNUM_NONE&&players[0].beam==ENTITYNUM_NONE&&players[0].selected==ENTITYNUM_NONE);
  Command(1,"jar_undo","");assert(!g_entities[b].inuse);
  Command(1,"jar_spawn",key);b=Last(1);cleanupDisconnect.integer=0;JAR_MP_Disconnect(1);assert(g_entities[b].inuse&&objects[b].owner==MAX_CLIENTS+1);assert(!Edit(&g_entities[1],b));
- ActorCases();DuplicateCases();VehicleCases();ForceCases();WorldCases();GalakWorldCases();AutoSaveCases();RigidCases();FallenObjectCases();AttachmentCases();PoseCases();LargePlacementCases();SkeletalCases();JointCases();AliasCases();ContextCases();VehicleSeatCases();VehicleMotionCases();TransformCases();RopePathCases();
+ ActorCases();DuplicateCases();VehicleCases();ForceCases();WorldCases();GalakWorldCases();NPCLoadoutWorldCases();AutoSaveCases();RigidCases();FallenObjectCases();AttachmentCases();PoseCases();LargePlacementCases();SkeletalCases();JointCases();AliasCases();ContextCases();VehicleSeatCases();VehicleMotionCases();TransformCases();RopePathCases();
  MovementContextCases();PlayerContextCases();NPCThrowCases();
  ConstraintLoadCases();
  RopeLengthCases();
