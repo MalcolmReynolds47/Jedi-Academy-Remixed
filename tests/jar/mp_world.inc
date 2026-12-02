@@ -375,6 +375,82 @@ static void NPCAmmoWorldCases(jarWorld_t *world,jarWorld_t *decoded){
  puts("MP NPC ammunition: legacy bytes, manual and native pools, signed JRW29, frozen clipboard and deferred rollback passed.");
 }
 
+static void NPCTeamWorldCases(jarWorld_t *world,jarWorld_t *decoded){
+ byte bytes[WORLD_HEADER+2*WORLD_TEAM_NODE+4],legacy[WORLD_HEADER+WORLD_AMMO_NODE+4],damaged[sizeof(bytes)];
+ vec3_t source={200,0,80},dest={550,0,80};
+ WorldFixture();
+ const int oldItems=bg_numItems;gitem_t oldItem=bg_itemlist[3];
+ bg_itemlist[3]=(gitem_t){.classname="weapon_prism_carbine",.giType=IT_WEAPON,.giTag=WP_PRISM_CARBINE};
+ bg_numItems=4;
+ gentity_t *host=&g_entities[0],*trooper=SpawnAt(host,3001,source,vec3_origin);assert(trooper);CopyReady(trooper);
+ jarObject_t *object=&objects[trooper->s.number];
+ assert(JAR_MP_NPCSetTeams(trooper,NPCTEAM_ENEMY,NPCTEAM_PLAYER));
+ assert(JAR_MP_NPCEquipLoadout(trooper,WP_PRISM_CARBINE));
+ object->npcLoadout=WP_PRISM_CARBINE;object->npcFireMode=JAR_NPC_FIRE_ALTERNATE;
+ object->npcManualAmmo=1;object->npcAmmoPools=1u<<AMMO_POWERCELL;
+ trooper->client->ps.ammo[AMMO_POWERCELL]=-1;trooper->client->ps.ammo[AMMO_METAL_BOLTS]=231;
+ assert(WorldCapture(world) && WorldEncode(world,legacy)==sizeof(legacy));
+ int at=0;assert(WorldGet(legacy,&at)==WORLD_JRW29 && WorldDecode(legacy,sizeof(legacy),decoded));
+ assert(!decoded->copy.node[0].npcTeamOverrides);
+
+ const struct {unsigned mask;npcteam_t faction,target,nativeFaction,nativeTarget;} cases[]={
+  {JAR_NPC_TEAM_FACTION,NPCTEAM_FREE,NPCTEAM_PLAYER,NPCTEAM_ENEMY,NPCTEAM_NEUTRAL},
+  {JAR_NPC_TEAM_TARGET,NPCTEAM_ENEMY,NPCTEAM_FREE,NPCTEAM_PLAYER,NPCTEAM_ENEMY},
+  {JAR_NPC_TEAM_FACTION|JAR_NPC_TEAM_TARGET,NPCTEAM_NEUTRAL,NPCTEAM_PLAYER,NPCTEAM_ENEMY,NPCTEAM_FREE},
+  {JAR_NPC_TEAM_FACTION|JAR_NPC_TEAM_TARGET,NPCTEAM_PLAYER,NPCTEAM_ENEMY,NPCTEAM_NEUTRAL,NPCTEAM_FREE}
+ };
+ for(int i=0;i<ARRAY_LEN(cases);++i){
+  assert(JAR_MP_NPCSetTeams(trooper,cases[i].faction,cases[i].target));object->npcTeamOverrides=cases[i].mask;
+  CopyAssembly(host,trooper->s.number);const jarCopyNode_t *node=&copies[0].node[0];
+  assert(copies[0].count==1 && node->npcTeamOverrides==cases[i].mask);
+  assert(node->npcTeam==((cases[i].mask&JAR_NPC_TEAM_FACTION)?cases[i].faction:0));
+  assert(node->npcTarget==((cases[i].mask&JAR_NPC_TEAM_TARGET)?cases[i].target:0));
+  assert(PlaceCopy(host,&copies[0],dest,NULL,NULL));
+  gentity_t *clone=&g_entities[players[0].selected];assert(clone!=trooper && objects[clone->s.number].copyPending);
+  clone->client->playerTeam=cases[i].nativeFaction;clone->client->enemyTeam=cases[i].nativeTarget;
+  CopyReady(clone);assert(clone->inuse && !objects[clone->s.number].copyPending);
+  assert(clone->client->playerTeam==((cases[i].mask&JAR_NPC_TEAM_FACTION)?cases[i].faction:cases[i].nativeFaction));
+  assert(clone->client->enemyTeam==((cases[i].mask&JAR_NPC_TEAM_TARGET)?cases[i].target:cases[i].nativeTarget));
+  assert(clone->s.weapon==WP_PRISM_CARBINE && objects[clone->s.number].npcFireMode==JAR_NPC_FIRE_ALTERNATE);
+  assert(clone->client->ps.ammo[AMMO_POWERCELL]==-1 && clone->client->ps.ammo[AMMO_METAL_BOLTS]==231);
+  Undo(host,qfalse);assert(trooper->inuse && !clone->inuse && !objects[clone->s.number].npcTeamOverrides);
+ }
+ object->npcTeamOverrides=0;
+ assert(WorldCapture(world) && WorldEncode(world,bytes)==sizeof(legacy) && !memcmp(bytes,legacy,sizeof(legacy)));
+ // A deliberately selected Free faction differs from an unassigned field although both store a zero value.
+ assert(JAR_MP_NPCSetTeams(trooper,NPCTEAM_FREE,NPCTEAM_PLAYER));object->npcTeamOverrides=JAR_NPC_TEAM_FACTION;
+ assert(WorldCapture(world));
+ const int size=WorldEncode(world,bytes);at=0;
+ assert(size==WORLD_HEADER+WORLD_TEAM_NODE+4 && WorldGet(bytes,&at)==WORLD_JRW30 && WorldDecode(bytes,size,decoded));
+ assert(decoded->copy.node[0].npcTeamOverrides==JAR_NPC_TEAM_FACTION && !decoded->copy.node[0].npcTeam && !decoded->copy.node[0].npcTarget);
+ const struct {int word;unsigned value;} bad[]={{0,0},{0,4},{0,UINT_MAX},{1,NPCTEAM_NUM_TEAMS},{2,NPCTEAM_PLAYER},{2,UINT_MAX}};
+ decoded->generation=42;
+ for(int i=0;i<ARRAY_LEN(bad);++i){
+  memcpy(damaged,bytes,size);at=WORLD_HEADER+WORLD_AMMO_NODE+4*bad[i].word;
+  WorldPut(damaged,&at,bad[i].value);WorldTestHash(damaged,size);
+  assert(!WorldDecode(damaged,size,decoded) && decoded->generation==42);
+ }
+ memcpy(damaged,bytes,size);at=WORLD_HEADER;WorldPut(damaged,&at,CopyId(1));WorldTestHash(damaged,size);
+ assert(!WorldDecode(damaged,size,decoded) && !WorldDecode(bytes,size-1,decoded));
+
+ assert(CopySpawn(1,0,850) && WorldSave("npc-teams") && WorldClear() && WorldLoad("npc-teams"));
+ int rejected=0;
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].npcTeamOverrides){
+  assert(objects[n].copyPending);fixtureTeamLocked=&g_entities[n];CopyReady(&g_entities[n]);fixtureTeamLocked=NULL;++rejected;break;
+ }
+ assert(rejected==1 && !CopyCount(MAX_CLIENTS) && worldAutoBlocked);
+ assert(WorldLoad("npc-teams"));
+ int verified=0;
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].npcTeamOverrides){
+  gentity_t *clone=&g_entities[n];clone->client->enemyTeam=NPCTEAM_NEUTRAL;CopyReady(clone);
+  assert(clone->inuse && clone->client->playerTeam==NPCTEAM_FREE && clone->client->enemyTeam==NPCTEAM_NEUTRAL);
+  assert(clone->s.weapon==WP_PRISM_CARBINE && objects[n].npcManualAmmo && clone->client->ps.ammo[AMMO_POWERCELL]==-1);
+  ++verified;
+ }
+ assert(verified==1 && CopyCount(MAX_CLIENTS)==2 && WorldClear());bg_itemlist[3]=oldItem;bg_numItems=oldItems;
+ puts("MP NPC teams: independent Free/faction/target, neutral gear, legacy bytes, JRW30 integrity and locked-group rollback passed.");
+}
+
 static void NPCLoadoutWorldCases(void){
  static jarWorld_t world,decoded;
  byte bytes[WORLD_HEADER+2*WORLD_LOADOUT_NODE+WORLD_GALAK_BYTES+WORLD_ACTOR_MOVEMENT_BYTES+4];
@@ -457,5 +533,6 @@ static void NPCLoadoutWorldCases(void){
  NPCLoadoutPolicyCases(WP_PORTABLE_TURRET,WP_TURRET,"weapon_portable_turret",&decoded);
  NPCFireModeWorldCases(&world,&decoded);
  NPCAmmoWorldCases(&world,&decoded);
+ NPCTeamWorldCases(&world,&decoded);
  puts("MP NPC loadouts: native defaults, duplication, journal integrity, server weapon rules and deferred rollback passed.");
 }

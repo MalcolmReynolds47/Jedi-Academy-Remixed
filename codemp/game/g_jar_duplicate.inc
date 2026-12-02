@@ -11,6 +11,8 @@ typedef struct {
  int vehicleMotion;vec3_t vehicleDrift;float vehicleSpeed;
  int actorGravity,actorFriction;
  int npcLoadout; // Zero leaves the native NPC's spawn equipment intact.
+ unsigned npcTeamOverrides;
+ int npcTeam,npcTarget;
  int npcFireMode,npcManualAmmo;
  unsigned npcAmmoPools;
  int npcAmmo[AMMO_ROCKETS-AMMO_BLASTER+1];
@@ -33,6 +35,12 @@ static qboolean CopyNPCAmmoValid(const jarCopyNode_t*n,int kind){
   if(amount < -1 || (amount && !(mask&(1u<<pool))))return qfalse;
  }
  return qtrue;
+}
+static qboolean CopyNPCTeamsValid(const jarCopyNode_t*n,int kind){
+ const unsigned known=JAR_NPC_TEAM_FACTION|JAR_NPC_TEAM_TARGET;
+ if(n->npcTeamOverrides&~known || (n->npcTeamOverrides && kind!=2))return qfalse;
+ return n->npcTeam>=0 && n->npcTeam<NPCTEAM_NUM_TEAMS && (!n->npcTeam || (n->npcTeamOverrides&JAR_NPC_TEAM_FACTION)) &&
+        n->npcTarget>=0 && n->npcTarget<NPCTEAM_NUM_TEAMS && (!n->npcTarget || (n->npcTeamOverrides&JAR_NPC_TEAM_TARGET));
 }
 static qboolean CopyHiddenBeacon(const jarCopyNode_t*n){return n->id==JAR_MP_BEACON_ID&&n->controller.active==JAR_MP_BEACON_HIDDEN;}
 static int CopyPlacementMask(const jarCopyNode_t*n){
@@ -119,7 +127,7 @@ static qboolean CopyControllersValid(const jarCopy_t*c){
   if(kind==JAR_DOOR_CAMERA_CONTROLLER&&(n->poseFrame||n->mass!=JAR_MP_DOOR_CAMERA_MASS))return qfalse;
   if(kind==JAR_WELDER_CONTROLLER&&(n->poseFrame))return qfalse;
   if(kind==JAR_CRYSTAL_CRATE_CONTROLLER&&(n->poseFrame||n->controllerRemaining||n->stationUseRemaining||n->output[1]))return qfalse;
-  if(!CopyNPCAmmoValid(n,entry->kind)||!GalakShieldValid(n))return qfalse;
+  if(!CopyNPCTeamsValid(n,entry->kind)||!CopyNPCAmmoValid(n,entry->kind)||!GalakShieldValid(n))return qfalse;
   if(!SectionCityDamageValid(n->id,n->cityDamage))return qfalse;
   if(n->npcLoadout && (entry->kind!=2 || JAR_MP_NPCWeaponIndex(n->npcLoadout)<0))return qfalse;
   if(n->npcFireMode<JAR_NPC_FIRE_NATIVE || n->npcFireMode>JAR_NPC_FIRE_ALTERNATE ||
@@ -202,6 +210,9 @@ static void CopyControllerCapture(jarCopyNode_t*n,const gentity_t*e){
    CaptureGalakShield(&n->shield,e);
   n->npcLoadout=objects[e->s.number].npcLoadout;
   const jarObject_t *object=&objects[e->s.number];
+  n->npcTeamOverrides=object->npcTeamOverrides;
+  if(n->npcTeamOverrides&JAR_NPC_TEAM_FACTION)n->npcTeam=e->client->playerTeam;
+  if(n->npcTeamOverrides&JAR_NPC_TEAM_TARGET)n->npcTarget=e->client->enemyTeam;
   n->npcFireMode=object->npcFireMode;
   n->npcManualAmmo=object->npcManualAmmo;
   n->npcAmmoPools=object->npcAmmoPools;
@@ -408,6 +419,11 @@ static void CopyForgot(int entity,int owner,unsigned group){
 static void CopyFrame(void){
  for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].copyPending&&(!sandbox.integer||level.time>=objects[n].copyDeadline)&&!CopyBusy(objects[n].owner,objects[n].order))G_FreeEntity(&g_entities[n]);
 }
+static qboolean CopyRestoreNPCTeams(gentity_t*e,const jarObject_t*o){
+ int faction=(o->npcTeamOverrides&JAR_NPC_TEAM_FACTION)?o->copyNPCTeam:e->client->playerTeam;
+ int target=(o->npcTeamOverrides&JAR_NPC_TEAM_TARGET)?o->copyNPCTarget:e->client->enemyTeam;
+ return JAR_MP_NPCSetTeams(e,faction,target);
+}
 void JAR_MP_CopyNPCReady(gentity_t*e){
  if(!e||!e->inuse||e->s.number<MAX_CLIENTS||e->s.number>=ENTITYNUM_WORLD)return;jarObject_t*o=&objects[e->s.number];
  if(o->copyPending<=0)return;
@@ -421,6 +437,11 @@ void JAR_MP_CopyNPCReady(gentity_t*e){
  if(tr.startsolid||tr.allsolid){G_FreeEntity(e);return;}
  // NPC_Begin has now assigned the native class and weapon. A refused override
  // follows the same rollback path as a blocked or failed native actor spawn.
+ // Native loadout editing excludes Neutral. Equip a newly neutral NPC before changing its
+ // allegiance, and a naturally neutral NPC after restoring its explicitly non-neutral faction.
+ const qboolean factionFirst=(o->npcTeamOverrides&JAR_NPC_TEAM_FACTION) &&
+     e->client->playerTeam==NPCTEAM_NEUTRAL && o->copyNPCTeam!=NPCTEAM_NEUTRAL;
+ if (factionFirst && !CopyRestoreNPCTeams(e,o)) {G_FreeEntity(e);return;}
  if ((o->npcFireMode!=JAR_NPC_FIRE_NATIVE || o->npcManualAmmo || o->npcAmmoPools) && !JAR_MP_NPCLoadoutEligible(e)) {
   G_FreeEntity(e);
   return;
@@ -433,6 +454,7 @@ void JAR_MP_CopyNPCReady(gentity_t*e){
  const unsigned ammoMask=CopyNPCAmmoMask(o->npcManualAmmo,o->npcAmmoPools);
  for(int pool=AMMO_BLASTER;pool<=AMMO_ROCKETS;++pool)
   if(ammoMask&(1u<<pool))e->client->ps.ammo[pool]=o->copyNPCAmmo[pool-AMMO_BLASTER];
+ if(o->npcTeamOverrides && !factionFirst && !CopyRestoreNPCTeams(e,o)){G_FreeEntity(e);return;}
  VectorCopy(lo,e->r.mins);VectorCopy(hi,e->r.maxs);
  Move(e,o->copyOrigin);VectorCopy(o->copyAngles,e->r.currentAngles);VectorCopy(o->copyAngles,e->s.angles);VectorCopy(o->copyAngles,e->s.apos.trBase);SetClientViewAngle(e,o->copyAngles);
  e->health=e->client->ps.stats[STAT_HEALTH]=o->copyHealth;o->copyPending=0;VectorCopy(o->velocity,e->client->ps.velocity);
@@ -540,6 +562,7 @@ static qboolean PlaceCopyState(gentity_t*p,const jarCopy_t*copy,const vec3_t anc
    SectionYavinRestore(e->s.number,timers->yavin[yavin++]);
   }
   if(e->client){
+   o->npcTeamOverrides=node->npcTeamOverrides;o->copyNPCTeam=node->npcTeam;o->copyNPCTarget=node->npcTarget;
    o->npcManualAmmo=node->npcManualAmmo;o->npcAmmoPools=node->npcAmmoPools;
    memcpy(o->copyNPCAmmo,node->npcAmmo,sizeof(o->copyNPCAmmo));
    o->npcLoadout=node->npcLoadout;o->npcFireMode=node->npcFireMode;o->copyPending=1;o->copyHealth=node->health;o->copyFrozen=node->frozen;o->copyDeadline=level.time+3000;VectorCopy(point,o->copyOrigin);VectorCopy(node->angles,o->copyAngles);o->copyVehicleMotion=node->vehicleMotion;VectorCopy(node->vehicleDrift,o->copyVehicleDrift);o->copyVehicleSpeed=node->vehicleSpeed;
