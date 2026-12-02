@@ -1,3 +1,8 @@
+# JA:R 1.380.0
+
+- Choose Native, Primary or Alternate in **C → Loadout** for a gun-using humanoid. The NPC still chooses its targets and when to shoot. Native restores its own firing choice.
+- Duplicating an NPC or saving and loading a world preserves its chosen firing mode. Context Revert restores the previous setting for the same NPC and gun.
+
 # JA:R 1.379.0
 
 - Humanoid NPCs that use guns can carry the Emplaced Gun and Turret Blaster. Select the NPC with C and choose either gun under Loadout.
