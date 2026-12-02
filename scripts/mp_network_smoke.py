@@ -1477,7 +1477,7 @@ def position(client, point):
 def check_network_clients(port, executable, run, protocol, light_ids=None, music_id=None, pure_game_data=None,
                           section_ids=None, *, map_name='mp/ffa3', physgun_id=None, section_save=None,
                           movement_markers=False, directional_trigger=False, searchlight=False, portals=False, angular=False,
-                          console_npcs=False, space_volume=False, crowd_session=False, portal_gun=False, gel=False, phase_warden=False, arsenal=False):
+                          console_npcs=False, space_volume=False, crowd_session=False, portal_gun=False, gel=False, phase_warden=False, arsenal=False, npc_loadout=False):
     assert Path(executable).is_file(), f'Missing native wire probe: {executable}'
     clients = []
     lights = {}
@@ -1551,6 +1551,10 @@ def check_network_clients(port, executable, run, protocol, light_ids=None, music
             extra_clients.append(client)
             return client
 
+        if npc_loadout:
+            from mp_npc_loadout_smoke import check_npc_loadout
+            result = check_npc_loadout(clients, section_save, join_late)
+            (run / 'npc-loadout.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
         if arsenal:
             from mp_arsenal_smoke import check_arsenal
             result = check_arsenal(clients, join_late)
