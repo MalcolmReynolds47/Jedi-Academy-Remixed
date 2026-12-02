@@ -1,6 +1,6 @@
 """Exercise multiplayer NPC loadouts through the same commands and snapshots as the Context menu."""
 from mp_arsenal_smoke import frame, menu_command
-from mp_network_smoke import aim, position_wire_client, snapshot
+from mp_network_smoke import aim, await_state, position_wire_client, snapshot
 from mp_world_smoke import decode
 
 STORMTROOPER = 36798905
@@ -84,8 +84,10 @@ def check_npc_loadout(clients, save, join_late):
 
     # Only the restored NPCs can fire. Group bolts by muzzle and launch time,
     # then require three distinct velocities to prove this was one Prism shot.
-    position_wire_client(*owner[1:3], (-700, 0, 24), 0, 6)
-    position_wire_client(*guest[1:3], (-650, -400, 24), 0, 6)
+    # Both copies face east on restoration. Place a target ahead of them to
+    # exercise firing independently of patrol turns and rearward detection.
+    position_wire_client(*owner[1:3], (950, 0, 24), 180, 6)
+    position_wire_client(*guest[1:3], (900, 260, 24), 180, 6)
     rcon('set d_npcfreeze 0')
 
     def volley():
@@ -95,7 +97,7 @@ def check_npc_loadout(clients, save, join_late):
                 shots.setdefault(tuple(e[5:9]), {})[tuple(e[9:12])] = int(e[1])
         return next((sorted(group.values()) for group in shots.values() if len(group) >= 3), [])
 
-    snapshot(guest, lambda _: volley())
+    await_state(*guest[1:3], 'snapshot', lambda _: volley(), timeout=15)
     return dict(spawned=actor, native_weapon=native, equipped_weapon=PRISM, shared_guest_edit=True,
                 private_guest_edit_rejected=True, late_join_gun=True, copied_npcs=copies,
                 restored_npcs=restored, prism_missiles=volley())
