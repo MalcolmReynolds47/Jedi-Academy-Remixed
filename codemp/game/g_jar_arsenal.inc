@@ -36,11 +36,14 @@ static void ArsenalPrism(gentity_t *owner, qboolean converge)
 static void ArsenalBloomBurst(gentity_t *seed)
 {
 	gentity_t *owner = seed->parent;
-	// A disconnected or replaced client cannot acquire an earlier player's burst.
-	if (!owner || !owner->inuse || !owner->client ||
-	    owner->s.number != seed->r.ownerNum || owner->client->pers.connected != CON_CONNECTED ||
-	    owner->client->pers.enterTime != seed->genericValue1 ||
-	    JAR_MP_EntityEpoch(owner->s.number) != (unsigned)seed->genericValue2) {
+	// Native NPCs have a client state but no network connection. The entity
+	// generation protects their slots, including reuse between firing and burst.
+	if (!owner || !owner->inuse || !owner->client || owner->s.number != seed->r.ownerNum ||
+	    JAR_MP_EntityEpoch(owner->s.number) != (unsigned)seed->genericValue2 ||
+	    (owner->s.number < MAX_CLIENTS
+	        ? (owner->client->pers.connected != CON_CONNECTED ||
+	           owner->client->pers.enterTime != seed->genericValue1)
+	        : (!owner->NPC || owner->s.eType != ET_NPC))) {
 		G_FreeEntity(seed);
 		return;
 	}

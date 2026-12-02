@@ -1,23 +1,7 @@
 // Multiplayer sandbox behavior for unscripted ground NPCs.
 extern void G_UcmdMoveForDir(gentity_t *self, usercmd_t *cmd, vec3_t direction);
 
-static qboolean NPC_TacticalFirearm(int weapon)
-{
-	switch (weapon)
-	{
-	case WP_BRYAR_PISTOL:
-	case WP_BRYAR_OLD:
-	case WP_BLASTER:
-	case WP_DISRUPTOR:
-	case WP_BOWCASTER:
-	case WP_REPEATER:
-	case WP_DEMP2:
-	case WP_FLECHETTE:
-		return qtrue;
-	default:
-		return qfalse;
-	}
-}
+#include "jar_mp_npc_loadout.h"
 
 static qboolean NPC_SafeTacticalStep(const vec3_t direction, trace_t *obstacle)
 {
@@ -163,7 +147,7 @@ static qboolean NPC_SandboxTactics(void)
 		return qfalse;
 
 	gentity_t *leader = JAR_MP_NPCLeader(npc);
-	const qboolean firearm = NPC_TacticalFirearm(ps->weapon);
+	const qboolean firearm = JAR_MP_NPCWeaponIndex(ps->weapon) >= 0;
 	if (!firearm && !leader)
 		return qfalse;
 

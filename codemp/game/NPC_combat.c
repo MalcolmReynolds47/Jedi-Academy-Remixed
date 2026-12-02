@@ -857,6 +857,8 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 	}
 }
 
+#include "g_jar_npc_loadout.inc"
+
 void NPC_ChangeWeapon( int newWeapon )
 {
 	/*
@@ -1059,13 +1061,7 @@ void WeaponThink( qboolean inCombat )
 		return;
 	}
 
-//MCG - Begin
-	//For now, no-one runs out of ammo
-	if(NPCS.NPC->client->ps.ammo[ weaponData[NPCS.client->ps.weapon].ammoIndex ] < 10)	// checkme
-//	if(NPC->client->ps.ammo[ client->ps.weapon ] < 10)
-	{
-		Add_Ammo (NPCS.NPC, NPCS.client->ps.weapon, 100);
-	}
+	NPC_RefillCombatAmmo(NPCS.NPC);
 
 	NPCS.ucmd.weapon = NPCS.client->ps.weapon;
 	ShootThink();

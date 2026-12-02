@@ -1396,6 +1396,10 @@ void G_InitWorldSession( void );
 void G_WriteSessionData( void );
 
 //
+// Configurable sandbox NPC weapons.
+qboolean JAR_MP_NPCLoadoutEligible(gentity_t *ent);
+qboolean JAR_MP_NPCEquipLoadout(gentity_t *ent, int weapon);
+
 // NPC_senses.cpp
 //
 extern void G_ForgetAlertOwner(gentity_t *owner);

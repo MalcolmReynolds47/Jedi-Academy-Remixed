@@ -338,6 +338,17 @@ else()
 endif()
 add_test(NAME jar_mp_combat_tests COMMAND jar_mp_combat_tests)
 
+add_executable(jar_mp_npc_loadout_tests mp_npc_loadout.c
+    ${MPDir}/game/bg_weapons.c ${SharedDir}/qcommon/q_string.c)
+target_include_directories(jar_mp_npc_loadout_tests PRIVATE ${MPDir} ${SharedDir} ${CMAKE_BINARY_DIR}/shared ${GSLIncludeDirectory})
+target_compile_definitions(jar_mp_npc_loadout_tests PRIVATE JAR_MP _GAME)
+if(MSVC)
+    target_compile_options(jar_mp_npc_loadout_tests PRIVATE /UNDEBUG)
+else()
+    target_compile_options(jar_mp_npc_loadout_tests PRIVATE -UNDEBUG)
+endif()
+add_test(NAME jar_mp_npc_loadout_tests COMMAND jar_mp_npc_loadout_tests)
+
 add_executable(jar_mp_push_prediction_tests mp_push_prediction.c ${SharedDir}/qcommon/q_math.c ${SharedDir}/qcommon/q_string.c)
 target_include_directories(jar_mp_push_prediction_tests PRIVATE ${MPDir} ${SharedDir} ${CMAKE_BINARY_DIR}/shared ${GSLIncludeDirectory})
 target_compile_definitions(jar_mp_push_prediction_tests PRIVATE JAR_MP _CGAME)
