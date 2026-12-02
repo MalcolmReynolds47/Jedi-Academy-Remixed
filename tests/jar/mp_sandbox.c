@@ -103,6 +103,13 @@ static void PhysgunWorldTrace(trace_t*t,const vec3_t start,const vec3_t mins,con
  }
 }
 gentity_t*G_Spawn(void){for(int i=MAX_CLIENTS;i<ENTITYNUM_WORLD;++i)if(!g_entities[i].inuse){gentity_t*e=&g_entities[i];memset(e,0,sizeof(*e));e->s.number=i;e->inuse=qtrue;if(level.num_entities<=i)level.num_entities=i+1;return e;}assert(0);return NULL;}
+// This fixture also places entities directly without the native allocator.
+qboolean G_HasFreeEntitySlots(int needed){
+ int available=0;
+ for(int i=MAX_CLIENTS;available<needed&&i<ENTITYNUM_WORLD;++i)
+  if(!g_entities[i].inuse)++available;
+ return needed>=0&&available>=needed;
+}
 static int breakAllocationFail,rackAllocationFailureCountdown;
 gitem_t*BG_FindItem(const char*classname){
  for(int i=1;i<bg_numItems;++i)if(bg_itemlist[i].classname&&!strcmp(bg_itemlist[i].classname,classname))return &bg_itemlist[i];

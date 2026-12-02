@@ -400,7 +400,7 @@ void JAR_MP_CopyNPCReady(gentity_t*e){
 static qboolean PlaceCopyState(gentity_t*p,const jarCopy_t*copy,const vec3_t anchor,const vec3_t*velocity,const vec3_t*angular,
                               const jarSectionStates_t *timers){
  const char *failure="Assembly placement failed and was rolled back. Existing objects preserved.";
- int mapped[MAX_GENTITIES],index,free=0,ropeCount=0,newActors=0,propCount=0,newProps=0,newMedia=0;
+ int mapped[MAX_GENTITIES],index,ropeCount=0,newActors=0,propCount=0,newProps=0,newMedia=0;
  trace_t tr;static jarMPSectionAdmission_t sections[JAR_MP_SECTION_COUNT];qboolean sectionRead[JAR_MP_SECTION_COUNT]={0};
  if(copy->count<0||copy->count>MAX_GENTITIES||copy->ropes<0||copy->ropes>JAR_MP_ATTACHMENT_LIMIT||!CopyControllersValid(copy))return qfalse;
  for(int r=0;r<copy->ropes;++r)if(!CopyLinkValid(&copy->rope[r],copy->count)||!CopyLinkEndpoints(copy,&copy->rope[r]))return qfalse;
@@ -413,7 +413,11 @@ static qboolean PlaceCopyState(gentity_t*p,const jarCopy_t*copy,const vec3_t anc
    Tell(p,"A copied world anchor needs matching scenery. Nothing pasted.");return qfalse;
   }
  }
- for(int n=MAX_CLIENTS;n<ENTITYNUM_WORLD;++n){if(!g_entities[n].inuse)++free;else if(objects[n].owner){if(PhysicsProp(n))++propCount;if(g_entities[n].s.generic1==251)++ropeCount;}}
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n){
+  if(!g_entities[n].inuse||!objects[n].owner)continue;
+  if(PhysicsProp(n))++propCount;
+  if(g_entities[n].s.generic1==251)++ropeCount;
+ }
  int uniqueModels=0,availableModels=0;char model[MAX_QPATH];
  for(int m=1;m<MAX_MODELS;++m){trap->GetConfigstring(CS_MODELS+m,model,sizeof(model));if(!*model)++availableModels;}
  for(int i=0;i<copy->count;++i){const jarCopyNode_t*n=&copy->node[i];const jarMPEntry_t*entry=Entry(n->id,&index);if(!entry||!CopyMotionValid(n,entry->kind))return qfalse;
@@ -442,7 +446,7 @@ static qboolean PlaceCopyState(gentity_t*p,const jarCopy_t*copy,const vec3_t anc
  }
  // Extra actor slots cover spawners, goals, sabers and vehicle droids; the
  // ordinary native reserve remains available during every member allocation.
- if(free<copy->count+copy->ropes+newActors*8+newMedia+JAR_MP_ENTITY_RESERVE+16||ropeCount+copy->ropes>JAR_MP_ATTACHMENT_LIMIT||propCount+newProps>JAR_MP_PROP_LIMIT||availableModels<uniqueModels+64){Tell(p,"Not enough entity, NPC, attachment or model capacity for the whole assembly.");return qfalse;}
+ if(!RoomExtra(copy->count+copy->ropes+newActors*8+newMedia)||ropeCount+copy->ropes>JAR_MP_ATTACHMENT_LIMIT||propCount+newProps>JAR_MP_PROP_LIMIT||availableModels<uniqueModels+64){Tell(p,"Not enough entity, NPC, attachment or model capacity for the whole assembly.");return qfalse;}
  for(int i=0;i<copy->count;++i){vec3_t point;VectorAdd(anchor,copy->node[i].offset,point);if(!CopyVector(point,65535)){Tell(p,"Assembly extends outside the world bounds.");return qfalse;}
   vec3_t low,high;VectorCopy(copy->node[i].mins,low);VectorCopy(copy->node[i].maxs,high);
   const jarCopyNode_t*node=&copy->node[i];const jarMPEntry_t*item=Entry(node->id,&index);

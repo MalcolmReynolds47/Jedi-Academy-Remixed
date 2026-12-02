@@ -13,6 +13,12 @@ static void G_RecordEntitySlot(int slot, qboolean available) {
     }
 }
 
+qboolean G_HasFreeEntitySlots(int needed) {
+    // The unissued tail and the released slots below it do not overlap.
+    const int available = ENTITYNUM_MAX_NORMAL - level.num_entities + level.freedEntityCount;
+    return needed >= 0 && needed <= available ? qtrue : qfalse;
+}
+
 static gentity_t *G_AllocateEntity(int limit) {
     const int end = level.num_entities < limit ? level.num_entities : limit;
     int firstCooling = -1;

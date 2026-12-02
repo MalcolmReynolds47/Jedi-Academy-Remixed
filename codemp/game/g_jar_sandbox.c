@@ -259,7 +259,9 @@ static void Tell(gentity_t*p,const char*s){
 }
 static qboolean Alive(gentity_t*p){return p&&p->s.number>=0&&p->s.number<MAX_CLIENTS&&p->inuse&&p->client&&p->client->pers.connected==CON_CONNECTED&&p->health>0&&p->client->sess.sessionTeam!=TEAM_SPECTATOR&&!p->client->ps.m_iVehicleNum;}
 static qboolean Edit(gentity_t*p,int n){return n>=MAX_CLIENTS&&n<ENTITYNUM_WORLD&&g_entities[n].inuse&&(objects[n].owner==MAX_CLIENTS+1?worldEditing.integer:JAR_MP_CanEdit(p->s.number,objects[n].owner,sharedEditing.integer));}
-static qboolean RoomExtra(int extra){int free=0;for(int i=MAX_CLIENTS;i<ENTITYNUM_WORLD;++i)if(!g_entities[i].inuse&&++free>=JAR_MP_ENTITY_RESERVE+16+extra)return qtrue;return qfalse;}
+static qboolean RoomExtra(int extra){
+ return G_HasFreeEntitySlots(JAR_MP_ENTITY_RESERVE + 16 + extra);
+}
 static qboolean Room(void){return RoomExtra(0);}
 static qboolean ModelRoom(const char *model){int available=0;char path[MAX_QPATH];for(int i=1;i<MAX_MODELS;++i){trap->GetConfigstring(CS_MODELS+i,path,sizeof(path));if(*model&&!Q_stricmp(path,model))return qtrue;if(!*path)++available;}return available>=64;}
 static const jarMPEntry_t *Entry(unsigned id,int *index){for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)if(jarMPCatalog[i].id==id){*index=i;return &jarMPCatalog[i];}return NULL;}

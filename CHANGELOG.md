@@ -1,3 +1,7 @@
+# JA:R 1.369.0
+
+- The multiplayer spawn menu, Duplicator and world loader now check entity capacity using the count maintained by the server. Large assemblies still reserve space for their helpers before placement.
+
 # JA:R 1.368.0
 
 - Multiplayer servers now track freed entity slots, reducing the time spent allocating new NPCs, props and transient effects in crowded maps.

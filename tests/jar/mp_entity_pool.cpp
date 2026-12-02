@@ -32,6 +32,31 @@ static int ReferenceSlot(int limit) {
     return -1;
 }
 
+// Original Sandbox admission search for comparison with the allocator count.
+static qboolean ScanForRoom(int needed) {
+    int available = 0;
+    for (int n = MAX_CLIENTS; n < ENTITYNUM_WORLD; ++n) {
+        if (!g_entities[n].inuse && ++available >= needed) return qtrue;
+    }
+    return qfalse;
+}
+
+static void CheckAdmissionBoundaries() {
+    const int reserve = JAR_MP_ENTITY_RESERVE + 16;
+    assert(!G_HasFreeEntitySlots(1) && G_HasFreeEntitySlots(0));
+    // At full capacity, release a mix of ordinary and critical slots.
+    for (int i = 0; i <= reserve + 8; ++i) {
+        int n = (i % 2) ? ENTITYNUM_WORLD - 1 - i / 2 : MAX_CLIENTS + i / 2;
+        ReleaseSlot(n, level.time);
+        for (int needed : {1, reserve, reserve + 1, reserve + 8}) {
+            assert(G_HasFreeEntitySlots(needed) == ScanForRoom(needed));
+            assert(bool(G_HasFreeEntitySlots(needed)) == (i + 1 >= needed));
+        }
+    }
+    for (int i = 0; i <= reserve + 8; ++i) G_Spawn();
+    assert(!G_HasFreeEntitySlots(1));
+}
+
 static void MixedAllocation() {
     const int low = MAX_CLIENTS + 99, high = low + 35;
     unsigned seed = 0x56a911u;
@@ -63,10 +88,12 @@ static void MixedAllocation() {
             if (indexed) ++freeCount;
         }
         assert(level.freedEntityCount == freeCount);
+        const int available = freeCount + ENTITYNUM_WORLD - level.num_entities;
+        assert(G_HasFreeEntitySlots(available) && !G_HasFreeEntitySlots(available + 1));
     }
 }
 
-static void BenchmarkAllocation(int count) {
+static void BenchmarkAllocation(int count, qboolean (*admit)(int) = nullptr) {
     using Clock = std::chrono::steady_clock;
     std::vector<double> samples;
     for (int trial = 0; trial < 7; ++trial) {
@@ -78,15 +105,26 @@ static void BenchmarkAllocation(int count) {
         level.time = 5000;
         const auto start = Clock::now();
         for (int i = 0; i < count; ++i) {
+            if (admit) assert(admit(JAR_MP_ENTITY_RESERVE + 16));
             auto *entity = G_TrySpawn();
             assert(entity == &g_entities[MAX_CLIENTS + i]);
         }
         samples.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
     }
     std::sort(samples.begin(), samples.end());
+    if (admit) printf("%s admission + ", admit == ScanForRoom ? "scan" : "indexed");
     printf("%d allocations: %.3f ms median (7 runs)\n", count, samples[samples.size() / 2]);
 }
 int main(int argc, char **argv){
+ if (argc == 2 && !strcmp(argv[1], "--benchmark-admission")) {
+    imports.LocateGameData = Locate;
+    const int last = ENTITYNUM_WORLD - MAX_CLIENTS - JAR_MP_ENTITY_RESERVE - 16 + 1;
+    for (int count : {1024, 4096, last}) {
+        BenchmarkAllocation(count, ScanForRoom);
+        BenchmarkAllocation(count, G_HasFreeEntitySlots);
+    }
+    return 0;
+ }
  if (argc == 2 && !strcmp(argv[1], "--benchmark")) {
     imports.LocateGameData = Locate;
     for (int count : {1024, 4096, ENTITYNUM_WORLD - JAR_MP_ENTITY_RESERVE - MAX_CLIENTS})
@@ -99,6 +137,7 @@ int main(int argc, char **argv){
  assert(!G_TrySpawn()&&located==ENTITYNUM_WORLD-JAR_MP_ENTITY_RESERVE);
  for(int i=0;i<JAR_MP_ENTITY_RESERVE;++i)assert(G_Spawn()==&g_entities[ENTITYNUM_WORLD-JAR_MP_ENTITY_RESERVE+i]);
  assert(!G_TrySpawn()&&level.num_entities==ENTITYNUM_WORLD&&!g_entities[ENTITYNUM_WORLD].inuse&&!g_entities[ENTITYNUM_NONE].inuse);
+ CheckAdmissionBoundaries();
  bool failed=false;try{G_Spawn();}catch(const std::runtime_error&){failed=true;}assert(failed);
  ReleaseSlot(15000,level.time);assert(G_TrySpawn()==&g_entities[15000]);assert(!G_TrySpawn());
  ReleaseSlot(ENTITYNUM_WORLD-1,level.time);assert(!G_TrySpawn());assert(G_Spawn()==&g_entities[ENTITYNUM_WORLD-1]);
