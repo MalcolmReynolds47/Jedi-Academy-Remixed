@@ -1,3 +1,8 @@
+# JA:R 1.384.0
+
+- In multiplayer Sandbox, select an ordinary NPC with **C**, open **Properties**, and edit **Armor**. Damage spends the balance. Revert works until someone changes the armor or a hit spends it.
+- Duplicate and saved worlds retain the NPC's remaining armor, including zero. Vehicles and Galak Mechs use their native shield systems.
+
 # JA:R 1.383.0
 
 - Open **C → NPC teams** to change a multiplayer NPC's faction or its target team. Each choice has its own Revert. The server checks ownership and the NPC's current setting before applying an edit.
