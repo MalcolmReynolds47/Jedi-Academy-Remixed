@@ -263,6 +263,39 @@ static void NPCTeamMenuCases(void){
  SelectNPCForTeams("109","4","1");EchoNPCTeams("109","1","2");CheckTeamPage(-1,-1);
  args[22]=args[23]="";CG_JAR_Key(A_ESCAPE,qtrue);
 }
+static char npcArmorLabel[48];
+static void NPCArmorFont(int x,int y,const char *text,const float *color,int font,int limit,float scale){
+ if(x==514&&y==322)Q_strncpyz(npcArmorLabel,text,sizeof(npcArmorLabel));
+ FontDraw(x,y,text,color,font,limit,scale);
+}
+static void CheckNPCArmorLabel(const char *expected){
+ npcArmorLabel[0]=0;imports.R_Font_DrawString=NPCArmorFont;CG_JAR_Draw();imports.R_Font_DrawString=FontDraw;
+ assert(!strcmp(npcArmorLabel,expected));
+}
+static void NPCArmorMenuCases(void){
+ args[1]="81";CG_JAR_ContextDown();
+ args[21]="-1";SelectNPCForTeams("105","2","");CheckNPCArmorLabel("");
+ args[21]="";CG_JAR_Selection();CheckNPCArmorLabel("");
+ args[21]="16777217";CG_JAR_Selection();CheckNPCArmorLabel("Armor: 16777217");
+ Click(565,328);ContextType("2x14.7483647");CheckNPCArmorLabel("Armor: 2147483647_");
+ keyHeld=0;CG_JAR_Key(menuKey,qfalse);CG_JAR_MenuUp();CG_JAR_Draw();keyHeld=1;
+ assert(contextEditing==JAR_PROPERTY_ARMOR&&menuPinned);
+ args[21]="39";CG_JAR_Selection();assert(contextArmor==39);CheckNPCArmorLabel("Armor: 2147483647_");
+ Click(460,350);assert(!strcmp(request,"jar_property npcarmor_16777217_2147483647 105"));
+ CheckNPCArmorLabel("Armor: 39");
+ Click(565,328);ContextType("-1");int sent=requests;CG_JAR_Key(A_ENTER,qtrue);
+ assert(requests==sent&&contextEditing==JAR_PROPERTY_ARMOR);
+ Click(565,328);ContextType("2147483648");CG_JAR_Key(A_ENTER,qtrue);assert(requests==sent&&contextEditing);
+ args[21]="2147483647";CG_JAR_Selection();Click(565,328);ContextType("0");CG_JAR_Key(A_KP_ENTER,qtrue);
+ assert(!strcmp(request,"jar_property npcarmor_2147483647_0 105"));
+ Click(565,328);ContextType("8");args[21]="2147483648";CG_JAR_Selection();assert(!contextEditing);CheckNPCArmorLabel("");
+ args[21]="10";CG_JAR_Selection();Click(565,328);ContextType("9");
+ args[5]="4";CG_JAR_Selection();assert(!contextEditing); // A player's armor uses a different wire command.
+ args[5]="2";CG_JAR_Selection();Click(565,328);ContextType("9");args[4]="106";CG_JAR_Selection();assert(!contextEditing);
+ Click(565,328);args[21]="-1";CG_JAR_Selection();assert(!contextEditing);
+ sent=requests;Click(460,350);assert(requests==sent);
+ args[21]="";args[22]="";CG_JAR_Key(A_ESCAPE,qtrue);
+}
 static void ContextMenuCases(void){
  args[1]="81";CG_JAR_ContextDown();args[1]="64";args[2]="1";args[3]="3";args[4]="99";args[5]="1";args[6]="0";args[7]="639";args[8]="0";args[9]="0";args[10]="80.25";args[11]="0";args[12]="0";
  CG_JAR_Selection();assert(ContextField()==JAR_PROPERTY_MASS&&contextMass==80.25f);

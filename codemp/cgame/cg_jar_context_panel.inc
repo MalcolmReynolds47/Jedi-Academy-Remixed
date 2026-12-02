@@ -1011,6 +1011,7 @@ static void ContextClick(void){
  }
  if(ContextField()&&ContextBox(402,322,220,20)){
   contextEditing=(contextCaps&JAR_CONTEXT_ARMOR)&&cursorX>=514?JAR_PROPERTY_ARMOR:ContextField();
+  if(contextEditing==JAR_PROPERTY_ARMOR&&contextKind==JAR_CONTEXT_NPC)contextArmorExpected=contextArmor;
   contextInput[0]=0;return;
  }
  if(ContextField()&&ContextBox(402,346,220,20)){ContextInputKey(A_ENTER);return;}

@@ -13,6 +13,7 @@ static const char*contextKinds[]={"No selection","Prop","NPC","Vehicle","Player"
 static unsigned contextIdentity,contextCatalog;
 static int contextKind,contextCaps,contextFrozen,contextGravity,contextHealth,contextArmor,contextQuantity;
 static int contextActorGravity,contextActorFriction;
+static int contextArmorExpected;
 static float contextMass;
 static char contextInput[JAR_MUSIC_CUE_SIZE];
 static int contextPage,contextControllerKind;static jarControllerState_t contextController;
@@ -42,7 +43,8 @@ void CG_JAR_Selection(void){
  if((kind==JAR_CONTEXT_PLAYER||kind==JAR_CONTEXT_NPC)&&
     SelectionNumber(CG_Argv(19),-1,JAR_MP_ACTOR_MOVEMENT_MAX,&actorGravity)&&
     SelectionNumber(CG_Argv(20),-1,JAR_MP_ACTOR_MOVEMENT_MAX,&actorFriction))caps|=JAR_CONTEXT_MOVEMENT;
- if(kind==JAR_CONTEXT_PLAYER&&SelectionNumber(CG_Argv(21),0,SHRT_MAX,&armor))caps|=JAR_CONTEXT_ARMOR;
+ if((kind==JAR_CONTEXT_PLAYER||kind==JAR_CONTEXT_NPC)&&
+    SelectionNumber(CG_Argv(21),0,kind==JAR_CONTEXT_PLAYER?SHRT_MAX:INT_MAX,&armor))caps|=JAR_CONTEXT_ARMOR;
  int loadout;
  if(kind==JAR_CONTEXT_NPC&&SelectionNumber(CG_Argv(22),1,1,&loadout))caps|=JAR_CONTEXT_LOADOUT;
  int teamsAllowed;
@@ -50,6 +52,7 @@ void CG_JAR_Selection(void){
  if((entity>=0&&(!identity||!kind))||(entity<0&&(identity||kind||caps)))return;
  if(!(caps&JAR_CONTEXT_NPC_TEAMS)||selectedEntity!=entity||contextIdentity!=identity)ContextClearNPCTeams();
  if(selectedEntity!=entity||contextIdentity!=identity){poseEditing=qfalse;contextWeapon=WP_NONE;contextManualSupply=contextFireMode=-1;contextEditing=contextTransformPage=contextPage=contextControllerKind=0;}
+ if(contextEditing==JAR_PROPERTY_ARMOR&&kind!=contextKind)contextEditing=0;
  selectedEntity=entity;poseFrame=frame;poseFrames=frames;contextIdentity=identity;contextCatalog=catalog;
  contextKind=kind;contextCaps=caps;contextFrozen=frozen;contextGravity=gravity;contextMass=mass;contextHealth=health;contextArmor=armor;contextQuantity=quantity;
  contextActorGravity=actorGravity;contextActorFriction=actorFriction;
@@ -119,6 +122,10 @@ static qboolean ContextInputKey(int key){
    float value;
    if(!JAR_ParseFloat(contextInput,&value)){MenuStatus("Enter a valid number for mass.");return qtrue;}
    Com_sprintf(action,sizeof(action),"mass_%.9g",value);
+  }else if(contextEditing==JAR_PROPERTY_ARMOR&&contextKind==JAR_CONTEXT_NPC){
+   int value;
+   if(!SelectionNumber(contextInput,0,INT_MAX,&value)){MenuStatus("Enter a nonnegative whole number for armor.");return qtrue;}
+   Com_sprintf(action,sizeof(action),"npcarmor_%d_%d",contextArmorExpected,value);
   }else{
    int value;
    if(!JAR_ParseInt(contextInput,&value)){MenuStatus("Enter a valid whole number.");return qtrue;}

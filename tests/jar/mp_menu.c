@@ -234,7 +234,7 @@ int main(void){
  snapshot.ps.weapon=WP_PHYSGUN;CG_JAR_DistanceIn();assert(!strcmp(request,"jar_distance out"));
  CG_JAR_DistanceOut();assert(!strcmp(request,"jar_distance in"));
  snapshot.ps.weapon=WP_BLASTER;CG_JAR_DistanceOut();assert(next==1);CG_JAR_DistanceIn();assert(previous==1);
- ContextMenuCases();NPCLoadoutMenuCases();NPCTeamMenuCases();MovementMenuCases();DirectionalMenuCases();SearchlightMenuCases();PortalMenuCases();TransformMenuCases();ControllerMenuCases();TransportMenuCases();MediaMenuCases();ControllerSwitchMenuCases();LaserClientCases();PropClientCases();NativeKeyCases();SearchMenuCases();FeedbackMenuCases();LogicControllerMenuCases();ActionMenuCases();
+ ContextMenuCases();NPCLoadoutMenuCases();NPCTeamMenuCases();NPCArmorMenuCases();MovementMenuCases();DirectionalMenuCases();SearchlightMenuCases();PortalMenuCases();TransformMenuCases();ControllerMenuCases();TransportMenuCases();MediaMenuCases();ControllerSwitchMenuCases();LaserClientCases();PropClientCases();NativeKeyCases();SearchMenuCases();FeedbackMenuCases();LogicControllerMenuCases();ActionMenuCases();
  TriggerMenuCases();LocationMenuCases();LogicMarkerCases();
  TriggerTransportMenuCases();
  StationMenuCases();UsableMenuCases();BreakableMenuCases();SmallCargoMenuCases();RackMenuCases();ShooterMenuCases();AnimatedMenuCases();DoorCameraMenuCases();WelderMenuCases();CrystalCrateMenuCases();LightMenuCases();MusicMenuCases();RopeClientCases();ReflectionMenuCases();
