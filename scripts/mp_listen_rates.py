@@ -1,8 +1,50 @@
 """Check how a running multiplayer server applies client and host rate settings."""
 import json
 import re
+import subprocess
 import time
 from statistics import median
+
+
+def snapshot_wire_cost(log, transport, demo, updates):
+    """Match complete received UDP payloads to the native recording of each update."""
+    fragments = {}
+    lengths = {}
+    for match in re.finditer(r'client recv\s+(\d+) : s=(\d+)(?: fragment=(\d+),(\d+))?', log):
+        size, seq = map(int, match.groups()[:2])
+        if match[3] is None:
+            lengths[seq] = size - 4
+        else:
+            offset, length = int(match[3]), int(match[4])
+            assert size == length + 10
+            fragments.setdefault(seq, {})[offset] = length
+    for seq, parts in fragments.items():
+        end = 0
+        for offset, length in sorted(parts.items()):
+            if offset != end:
+                break
+            end += length
+        else:
+            if parts[max(parts)] < 1300:
+                lengths[seq] = end
+
+    output = subprocess.check_output([str(transport), '--snapshot-wire-demo', str(demo)], text=True)
+    expected = {seq: (plain, packed) for seq, plain, packed in
+                (map(int, line.split()) for line in output.splitlines())}
+    total_plain = total_wire = packed_frames = matched = 0
+    for seq, _, plain in updates:
+        if seq not in lengths:
+            continue
+        assert expected[seq][0] == plain
+        wire = lengths[seq]
+        assert wire in (plain, expected[seq][1]), (seq, plain, wire, expected[seq][1])
+        packed_frames += wire < plain
+        total_plain += plain
+        total_wire += wire
+        matched += 1
+    assert matched >= len(updates) * .8, (matched, len(updates))
+    return dict(matched=matched, packed=packed_frames, original_bytes=total_plain,
+                wire_payload_bytes=total_wire, saved_percent=round(100 * (1-total_wire/total_plain), 2))
 
 
 def received_traffic(log, elapsed, limit):

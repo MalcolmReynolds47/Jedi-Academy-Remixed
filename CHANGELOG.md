@@ -1,3 +1,7 @@
+# JA:R 1.374.0
+
+- Bandwidth-limited multiplayer clients can receive losslessly compressed world updates. Older clients continue to join, and both client and server recordings keep the existing demo format.
+
 # JA:R 1.373.0
 
 - Multiplayer servers send fewer bytes for NPCs standing still. As soon as an NPC moves on any axis, its normal movement timing goes out with the update.

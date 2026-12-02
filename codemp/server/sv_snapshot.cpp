@@ -643,7 +643,7 @@ SV_SendMessageToClient
 Called by SV_SendClientSnapshot and SV_SendClientGameState
 =======================
 */
-void SV_SendMessageToClient( msg_t *msg, client_t *client ) {
+void SV_SendMessageToClient( msg_t *msg, client_t *client, bool snapshot ) {
 	int			rateMsec;
 
 	// MW - my attempt to fix illegible server message errors caused by
@@ -677,7 +677,8 @@ void SV_SendMessageToClient( msg_t *msg, client_t *client ) {
 	}
 
 	// send the datagram
-	SV_Netchan_Transmit( client, msg );	//msg->cursize, msg->data );
+	SV_Netchan_Transmit( client, msg, snapshot && client->packedSnapshots && client->state == CS_ACTIVE &&
+	                     !*client->downloadName && !SV_LocalSnapshotRate(client) );	//msg->cursize, msg->data );
 
 	// set nextSnapshotTime based on rate and requested number of updates
 
@@ -813,7 +814,7 @@ void SV_SendClientSnapshot( client_t *client ) {
 		MSG_Clear (&msg);
 	}
 
-	SV_SendMessageToClient( &msg, client );
+	SV_SendMessageToClient( &msg, client, true );
 }
 
 

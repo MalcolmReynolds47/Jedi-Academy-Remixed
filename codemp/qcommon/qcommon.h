@@ -46,6 +46,9 @@ typedef struct msg_s {
 	int		bit;				// for bitwise reads and writes
 } msg_t;
 
+bool MSG_PackSnapshot(msg_t *msg, int acknowledgement);
+bool MSG_UnpackSnapshot(msg_t *msg);
+
 void MSG_Init (msg_t *buf, byte *data, int length);
 void MSG_InitOOB( msg_t *buf, byte *data, int length );
 void MSG_Clear (msg_t *buf);
@@ -240,7 +243,8 @@ enum svc_ops_e {
 	svc_snapshot,
 	svc_setgame,
 	svc_mapchange,
-	svc_EOF
+	svc_EOF,
+	svc_packedSnapshot // Negotiated transport envelope, removed before parsing or recording.
 };
 
 

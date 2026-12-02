@@ -163,6 +163,7 @@ typedef struct client_s {
 	qboolean		downloadEOF;		// We have sent the EOF block
 	int				downloadSendTime;	// time we last got an ack from the client
 
+	bool packedSnapshots; // Capability from the connection handshake.
 	int				deltaMessage;		// frame last client usercmd message
 	int				lastReliableTime;	// svs.time when reliable command was last received
 	int				lastPacketTime;		// svs.time when packet was last received
@@ -366,7 +367,7 @@ void SV_BeginAutoRecordDemos();
 void SV_AddServerCommand( client_t *client, const char *cmd );
 void SV_UpdateServerCommandsToClient( client_t *client, msg_t *msg );
 void SV_WriteFrameToClient (client_t *client, msg_t *msg);
-void SV_SendMessageToClient( msg_t *msg, client_t *client );
+void SV_SendMessageToClient( msg_t *msg, client_t *client, bool snapshot = false );
 void SV_SendClientMessages( void );
 void SV_SendClientSnapshot( client_t *client );
 
@@ -458,6 +459,6 @@ void SV_ClipToEntity( trace_t *trace, const vec3_t start, const vec3_t mins, con
 //
 // sv_net_chan.c
 //
-void SV_Netchan_Transmit( client_t *client, msg_t *msg);	//int length, const byte *data );
+void SV_Netchan_Transmit( client_t *client, msg_t *msg, bool packSnapshot = false );	//int length, const byte *data );
 void SV_Netchan_TransmitNextFragment( netchan_t *chan );
 qboolean SV_Netchan_Process( client_t *client, msg_t *msg );

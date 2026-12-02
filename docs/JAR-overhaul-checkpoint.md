@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-As of December 2, 2026, **1.373.0 is staged for review**. The latest local
+As of December 2, 2026, **1.374.0 is staged for review**. The latest local
 installation is 1.350.0. All 75 files in the staged archive verified, and all
 165 automated suites passed. The staged sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
@@ -30,6 +30,7 @@ In 1.370.0 the server removes an entity directly from its collision sector when 
 In 1.371.0 bandwidth-limited players receive fragments of large snapshots on deadlines based on the bytes sent.
 In 1.372.0 hosts can lift a bandwidth ceiling while players are connected. The server reapplies each player’s original request.
 In 1.373.0 stationary multiplayer NPCs no longer transmit a new movement timestamp every tick.
+In 1.374.0, bandwidth-limited clients can negotiate compression for large multiplayer snapshots.
 See the [release notes](../CHANGELOG.md).
 
 The remaining multiplayer playtests include hands-on portal placement, how the
@@ -598,6 +599,20 @@ both encodings to the same recorded states and counts the bit difference.
 For 102 full-crowd delta snapshots from the 1.372.0 rate-limited guest's
 384-NPC run, that difference was 10.68% of the message bytes. In a separate
 384-NPC fight from 1.371.0 the difference was 20.15%.
+
+Version 1.374.0 offers lossless compression for active players on limited
+connections. The server attempts it for messages of at least 1,300 bytes and
+uses it only when the complete envelope is smaller. Clients advertise support
+when connecting, and the server chooses the encoding independently for each
+player. The receiver restores the original message before playback code or the
+demo recorder sees it. The graphical regression compares received fragment
+sizes with the native transport encoder on the guest's recorded messages.
+In the 1.373.0 384-NPC guest recording, the native codec reduced 55 large
+combat updates from 978,750 bytes to 870,284 bytes and restored every byte.
+In a live candidate fight with 384 NPCs, 99 complete messages accounted for
+987,785 payload bytes over UDP and 1,090,155 bytes after decoding. A 1.373.0
+guest joined the updated host with 96 NPCs already present, and the updated
+guest also joined the older host.
 
 In a 1.349.0 replay, both players briefly lost visibility of the same NPC
 under the Flatgrass platform. It returned in the same slot at a height of

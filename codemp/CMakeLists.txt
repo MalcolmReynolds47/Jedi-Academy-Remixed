@@ -253,6 +253,7 @@ if(BuildMPEngine OR BuildMPDed)
 		"${MPDir}/qcommon/md5.h"
 		"${MPDir}/qcommon/MiniHeap.h"
 		"${MPDir}/qcommon/msg.cpp"
+		"${MPDir}/qcommon/snapshot_compression.cpp"
 		"${MPDir}/qcommon/matcomp.h"
 		"${MPDir}/qcommon/matcomp.cpp"
 		"${MPDir}/qcommon/net_chan.cpp"

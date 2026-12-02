@@ -311,6 +311,7 @@ gotnewcl:
 
 	// save the challenge
 	newcl->challenge = challenge;
+	newcl->packedSnapshots = !strcmp(Cmd_Argv(2), "jar-snapz1");
 
 	// save the address
 	Netchan_Setup (NS_SERVER, &newcl->netchan , from, qport);

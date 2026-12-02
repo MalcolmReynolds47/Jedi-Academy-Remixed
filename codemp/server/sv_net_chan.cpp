@@ -150,9 +150,11 @@ SV_Netchan_Transmit
 ================
 */
 
-void SV_Netchan_Transmit( client_t *client, msg_t *msg) {	//int length, const byte *data ) {
+void SV_Netchan_Transmit( client_t *client, msg_t *msg, bool packSnapshot ) {	//int length, const byte *data ) {
 //	int i;
 	MSG_WriteByte( msg, svc_EOF );
+	if (packSnapshot)
+		MSG_PackSnapshot(msg, client->lastClientCommand);
 //	for(i=SV_ENCODE_START;i<msg->cursize;i++) {
 //		chksum[i-SV_ENCODE_START] = msg->data[i];
 //	}

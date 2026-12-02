@@ -20,7 +20,7 @@ import time
 
 from mp_crowd_session import crowd_world, EF_DEAD, EF_FIRING, EF_NODRAW, PROP, REBEL, STORMTROOPER
 from mp_world_smoke import checksum, decode, legacy_header
-from mp_listen_rates import compare_rates, exercise_rates, received_traffic
+from mp_listen_rates import compare_rates, exercise_rates, received_traffic, snapshot_wire_cost
 
 
 def link_asset(source, destination):
@@ -489,6 +489,11 @@ def compare_crowd_scale(tool, run):
             ticks = stable[1]
             contiguous = [delivery[a] for a, b in zip(ticks, ticks[1:]) if delivery[b][0] == delivery[a][0] + 1]
             assert contiguous, name
+            transport = tool.with_name('jar_mp_transport_tests' + tool.suffix)
+            log = (run / 'Late-console.log').read_text(encoding='utf-8', errors='replace')
+            wire = snapshot_wire_cost(log, transport, demos[1], contiguous)
+            assert wire['packed'] > 0, (name, wire)
+            results[name]['guest_snapshot_wire'] = wire
             results[name]['guest_snapshot_payload'] = dict(
                 consecutive_updates=len(contiguous), full_updates=sum(base <= 0 for _, base, _ in contiguous),
                 bytes=distribution([size for _, _, size in contiguous]))

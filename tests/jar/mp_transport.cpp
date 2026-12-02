@@ -14,6 +14,7 @@ static bool Receive(netchan_t*c,const std::vector<byte>&p,int capacity=MAX_MSGLE
  return Netchan_Process(c,&m)==qtrue;
 }
 #include "mp_network_probe.inc"
+#include "mp_snapshot_compression.inc"
 static void CheckFragmentPacing() {
     // Charge the actual last fragment, including a zero-byte terminator.
     assert(SV_NextFragmentTime(100, 100, 25, FRAGMENT_SIZE, 25000, 1) == 154);
@@ -38,7 +39,9 @@ static void CheckFragmentPacing() {
 int main(int argc,char**argv){
  showpackets=showdrop=qport=&quiet;quiet.integer=0;
  if(argc==2&&!strcmp(argv[1],"--network-probe"))return NetworkProbe();
+ if(argc==3&&!strcmp(argv[1],"--snapshot-wire-demo"))return SnapshotWireDemo(argv[2]);
  assert(argc==1);
+ CheckPackedSnapshots();
  CheckFragmentPacing();
  auto tx=std::make_unique<netchan_t>(),rx=std::make_unique<netchan_t>();netadr_t adr{};adr.type=NA_IP;
  std::vector<byte> payload(MAX_MSGLEN);for(int i=0;i<MAX_MSGLEN;++i)payload[i]=byte((i*73)^(i>>16));

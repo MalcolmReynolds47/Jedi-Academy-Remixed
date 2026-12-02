@@ -1578,7 +1578,7 @@ Resend a connect message if the last one has timed out
 void CL_CheckForResend( void ) {
 	int		port;
 	char	info[MAX_INFO_STRING];
-	char	data[MAX_INFO_STRING+10];
+	char	data[MAX_INFO_STRING + sizeof("connect \"\" jar-snapz1")];
 
 	// don't send anything if playing back a demo
 	if ( clc.demoplaying ) {
@@ -1617,7 +1617,7 @@ void CL_CheckForResend( void ) {
 		Info_SetValueForKey( info, "qport", va("%i", port ) );
 		Info_SetValueForKey( info, "challenge", va("%i", clc.challenge ) );
 
-		Com_sprintf(data, sizeof(data), "connect \"%s\"", info );
+		Com_sprintf(data, sizeof(data), "connect \"%s\" jar-snapz1", info );
 		NET_OutOfBandData( NS_CLIENT, &clc.serverAddress, (byte *)data, strlen(data) );
 
 		// the most current userinfo has been sent, so watch for any
