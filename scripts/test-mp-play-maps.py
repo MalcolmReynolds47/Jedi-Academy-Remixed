@@ -3,6 +3,7 @@
 
 import argparse
 from contextlib import ExitStack
+import hashlib
 import json
 from pathlib import Path
 import runpy
@@ -56,6 +57,12 @@ def main():
     parser.add_argument("--game-data", required=True, type=Path)
     parser.add_argument("--package", required=True, type=Path, help="Staged multiplayer runtime directory")
     parser.add_argument("--results", required=True, type=Path, help="New test evidence directory")
+    parser.add_argument("--host-picker", action="store_true",
+                        help="Choose and host all four required maps from the multiplayer title screen")
+    parser.add_argument("--host-renderer", choices=("rdjar-mp-vanilla", "rdjar-mp-rend2"),
+                        default="rdjar-mp-vanilla", help="Renderer used by the graphical host")
+    parser.add_argument("--host-mode", type=int, default=3,
+                        help="Windowed r_mode for host-picker checks (3 = 640x480, 4 = 800x600)")
     args = parser.parse_args()
     package = args.package.resolve()
     with ZipFile(package / "jar-play-maps.pk3") as archive:
@@ -80,17 +87,37 @@ def main():
             asset = f"assets{i}.pk3"
             harness["link_asset"](args.game_data / "base" / asset, base / asset)
         for path in package.iterdir():
-            if path.suffix.lower() in (".pk3", ".dll", ".exe"):
+            if path.suffix.lower() in (".pk3", ".dll", ".exe", ".cfg"):
                 harness["link_asset"](path, mod / path.name)
-        for name in MAPS:
+        if args.host_picker:
+            from mp_listen_host_maps import TITLES, launch_from_card
+            filenames = ("jar_mp.x86_64.exe", "uix86_64.dll", args.host_renderer + "_x86_64.dll",
+                         "jampgamex86_64.dll", "cgamex86_64.dll", "jar-play-maps.pk3", "jar-gmod-maps.pk3")
+            fingerprints = {}
+            for filename in filenames:
+                with (mod / filename).open("rb") as binary:
+                    digest = hashlib.sha256()
+                    for chunk in iter(lambda: binary.read(1024 * 1024), b""):
+                        digest.update(chunk)
+                fingerprints[filename] = digest.hexdigest()
+        for name in (TITLES if args.host_picker else MAPS):
             evidence = run / name
             evidence.mkdir()
             with ExitStack() as clients:
                 port = harness["free_port"]()
                 host = harness["Player"]("Host", mod, data / (name + "-host"), evidence,
-                                         port, "devmap " + name)
+                                         port, "" if args.host_picker else "devmap " + name,
+                                         renderer=args.host_renderer,
+                                         startup={"in_nograb": 1, "r_mode": args.host_mode, "ui_jarHostPort": port,
+                                                  "ui_jarHostPersistent": 0} if args.host_picker else None)
                 clients.callback(host.close)
+                observation = launch_from_card(host, package, name) if args.host_picker else {}
                 host.ready()
+                if args.host_picker:
+                    offset = len(host.text())
+                    host.do("viewpos")
+                    if f"maps/{name}.bsp" not in host.text()[offset:]:
+                        raise AssertionError(f"Host launched the wrong map for {name}")
                 guest = harness["Player"]("Guest", mod, data / (name + "-guest"), evidence,
                                           harness["free_port"](), f"connect 127.0.0.1:{port}")
                 clients.callback(guest.close)
@@ -99,8 +126,12 @@ def main():
                 guest.do("viewpos")
                 if f"maps/{name}.bsp" not in guest.text()[offset:]:
                     raise AssertionError(f"Late joiner did not render {name}")
-                observation = check_shuttle(host) if name == "jar_switchyard" else check_relay(host)
+                if not args.host_picker:
+                    observation = check_shuttle(host) if name == "jar_switchyard" else check_relay(host)
                 results[name] = {"late_join": where(guest), **observation}
+    if args.host_picker:
+        results = {"host_renderer": args.host_renderer, "host_mode": args.host_mode,
+                   "sha256": fingerprints, "maps": results}
     (run / "results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
     print(run / "results.json")
 
