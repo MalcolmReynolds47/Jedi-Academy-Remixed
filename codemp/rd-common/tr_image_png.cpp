@@ -23,6 +23,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_common.h"
+#include "tr_map_preview.h"
+#include <climits>
 #include <png.h>
 
 void user_write_data( png_structp png_ptr, png_bytep data, png_size_t length ) {
@@ -137,14 +139,14 @@ bool IsPowerOfTwo ( int i ) { return (i & (i - 1)) == 0; }
 
 struct PNGFileReader
 {
-	PNGFileReader ( char *buf ) : buf(buf), offset(0), png_ptr(NULL), info_ptr(NULL) {}
+	PNGFileReader ( char *buf, size_t size ) : buf(buf), size(size), offset(0), png_ptr(NULL), info_ptr(NULL) {}
 	~PNGFileReader()
 	{
 		ri.FS_FreeFile (buf);
 		png_destroy_read_struct (&png_ptr, &info_ptr, NULL);
 	}
 
-	int Read ( byte **data, int *width, int *height )
+	int Read ( byte **data, int *width, int *height, bool mapPreview )
 	{
 		// Setup the pointers
 		*data = NULL;
@@ -155,6 +157,7 @@ struct PNGFileReader
 		const int SIGNATURE_LEN = 8;
 
 		byte ident[SIGNATURE_LEN];
+		if (size < SIGNATURE_LEN) return 0;
 		memcpy (ident, buf, SIGNATURE_LEN);
 
 		if ( !png_check_sig (ident, SIGNATURE_LEN) )
@@ -195,9 +198,14 @@ struct PNGFileReader
 
 		png_get_IHDR (png_ptr, info_ptr, &width_, &height_, &depth, &colortype, NULL, NULL, NULL);
 
-		// While modern OpenGL can handle non-PoT textures, it's faster to handle only PoT
-		// so that the graphics driver doesn't have to fiddle about with the texture when uploading.
-		if ( !IsPowerOfTwo (width_) || !IsPowerOfTwo (height_) )
+		// Map previews are resized at upload if the renderer requires it.
+		if (!width_ || !height_ || width_ > INT_MAX / 4u / height_ ||
+			height_ > INT_MAX / sizeof(byte *))
+		{
+			ri.Printf(PRINT_ERROR, "Invalid PNG dimensions.\n");
+			return 0;
+		}
+		if (!mapPreview && (!IsPowerOfTwo(width_) || !IsPowerOfTwo(height_)))
 		{
 			ri.Printf (PRINT_ERROR, "Width or height is not a power-of-two.\n");
 			return 0;
@@ -220,7 +228,9 @@ struct PNGFileReader
 			png_set_add_alpha (png_ptr, 0xff, PNG_FILLER_AFTER);
 		}
 
+		if (depth == 16) png_set_strip_16(png_ptr);
 		png_read_update_info (png_ptr, info_ptr);
+		if (png_get_rowbytes(png_ptr, info_ptr) != size_t(width_) * 4) return 0;
 
 		// We always assume there are 4 channels. RGB channels are expanded to RGBA when read.
 		byte *tempData = (byte *)ri.Z_Malloc (width_ * height_ * 4, TAG_TEMP_PNG, qfalse, 4);
@@ -271,12 +281,14 @@ struct PNGFileReader
 
 	void ReadBytes ( void *dest, size_t len )
 	{
+		if (len > size - offset) png_error(png_ptr, "Truncated PNG image");
 		memcpy (dest, buf + offset, len);
 		offset += len;
 	}
 
 private:
 	char *buf;
+	size_t size;
 	size_t offset;
 	png_structp png_ptr;
 	png_infop info_ptr;
@@ -298,7 +310,7 @@ void LoadPNG ( const char *filename, byte **data, int *width, int *height )
 		return;
 	}
 
-	PNGFileReader reader (buf);
-	reader.Read (data, width, height);
+	PNGFileReader reader (buf, static_cast<size_t>(len));
+	reader.Read (data, width, height, R_IsMapPreview(filename));
 }
 
