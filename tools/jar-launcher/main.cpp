@@ -2,6 +2,11 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <string>
+#ifdef JAR_MP_LAUNCHER
+#include "test_desktop.h"
+#include <cstdio>
+#include <cwchar>
+#endif
 
 // Statically linked CRT: this executable must never depend on an app-local
 // SDL or VC runtime in the shared, mixed-architecture GameData directory.
@@ -26,6 +31,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int)
 
     STARTUPINFOW startup = {};
     startup.cb = sizeof(startup);
+#ifdef JAR_MP_LAUNCHER
+    std::wstring testDesktop;
+    if (!JAR_ResolveTestDesktop(engine, testDesktop)) {
+        std::fputs("JA:R test launcher requires a verified private desktop and compatible engine.\n", stderr);
+        return ERROR_ACCESS_DENIED;
+    }
+    if (!testDesktop.empty())
+        startup.lpDesktop = &testDesktop[0];
+#endif
     PROCESS_INFORMATION child = {};
     if (!CreateProcessW(engine.c_str(), &command[0], nullptr, nullptr, FALSE, 0,
                         nullptr, gameDirectory.c_str(), &startup, &child))
@@ -34,6 +48,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int)
         const std::wstring message = L"Unable to start Jedi Academy Remixed (Windows error " +
             std::to_wstring(error) + L").\n\nReinstall the complete JA:R package, including "
             L"its private runtime folders.\n\n" + engine;
+#ifdef JAR_MP_LAUNCHER
+        if (JAR_TestSilentRequested()) {
+            std::fwprintf(stderr, L"%ls\n", message.c_str());
+            return int(error);
+        }
+#endif
         MessageBoxW(nullptr, message.c_str(), L"Jedi Academy Remixed", MB_OK | MB_ICONERROR);
         return int(error);
     }

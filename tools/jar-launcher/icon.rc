@@ -18,6 +18,7 @@ BEGIN
   BEGIN
 #ifdef JAR_MP_LAUNCHER
    VALUE "FileDescription", "Jedi Academy Remixed Multiplayer Launcher"
+   VALUE "JARTestIsolation", "mp-launcher-v1"
 #else
    VALUE "FileDescription", "Jedi Academy Remixed Singleplayer Launcher"
 #endif

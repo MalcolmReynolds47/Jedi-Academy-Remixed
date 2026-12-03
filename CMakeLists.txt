@@ -444,6 +444,7 @@ endif()
 if(WIN32 AND BuildMPEngine)
     add_executable(jar_mp_launcher WIN32 tools/jar-launcher/main.cpp tools/jar-launcher/icon.rc)
     target_compile_definitions(jar_mp_launcher PRIVATE JAR_MP_LAUNCHER)
+    target_link_libraries(jar_mp_launcher PRIVATE version)
     set_target_properties(jar_mp_launcher PROPERTIES
         OUTPUT_NAME "jar_mp.${Architecture}"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/mp-launcher"
