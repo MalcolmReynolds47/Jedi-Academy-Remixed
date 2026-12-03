@@ -38,8 +38,8 @@ def exercise_npc_orders(mod, profile, run, stack, player, free_port):
     for window in (a, b):
         window.sync_mouse = True
         window.client.do('centerview')
-        window.open()
-        window.cvar('com_unfocused', 0)
+        window.verify_target()
+        window.open()  # Verifies the C binding, live selection and jar_mpMenuOpen.
         # Opening C performs a level trace at eye height. Select the torso
         # through the world pane as a player would, including on short Rebels.
         offset = len(window.client.text())

@@ -67,11 +67,15 @@ class ContextWindow:
         self.hwnd, self.window_thread = windows[0]
         self.opens = 0
 
-    def post(self, message, wparam, lparam):
+    def verify_target(self):
+        jar_test_desktop.require_private_desktop()
         pid = wintypes.DWORD()
         thread = self.user32.GetWindowThreadProcessId(self.hwnd, ctypes.byref(pid))
         if pid.value != self.client.process.pid or thread != self.window_thread:
             raise RuntimeError('The test window is gone or has changed owners.')
+
+    def post(self, message, wparam, lparam):
+        self.verify_target()
         if not self.user32.PostMessageW(self.hwnd, message, wparam, lparam):
             raise ctypes.WinError(ctypes.get_last_error())
 
