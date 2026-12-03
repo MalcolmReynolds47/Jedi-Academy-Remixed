@@ -149,8 +149,7 @@ def exercise(exe, folder, data, renderer):
             send(3, ['quit'])
             wait_until(lambda: not window_pids(), 'Private SDL window survived quit')
             assert child.wait(10) == 0
-            # The forwarding launcher exits first. Wait for the actual game process
-            # before removing its profile or exercising the next launch.
+            # Confirm the SDL window owner exited as well as the executable we started.
             proc = isolation.open_process(0x100000, False, game_pid)
             if proc:
                 try:
@@ -166,8 +165,8 @@ def exercise(exe, folder, data, renderer):
             return dict(pids=sorted(owned), initial=renderer, restarted=other, audio_drivers=drivers,
                         private_desktop=name, noninteractive=not isolation.station_desktop()[2])
         finally:
-            # The launcher can exit while its game still owns a profile or DLL.
-            # This station/desktop is private to this job and this one-client test.
+            # On a failed test, release the private engine before removing its profile.
+            # This desktop belongs exclusively to this one-client test.
             for pid in window_pids():
                 proc = isolation.open_process(0x100001, False, pid)  # TERMINATE | SYNCHRONIZE
                 if proc:
