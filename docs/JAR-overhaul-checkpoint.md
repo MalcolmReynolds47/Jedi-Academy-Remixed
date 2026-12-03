@@ -242,7 +242,12 @@ and a native target-position marker. On a listen server the two recordings
 matched in 862 shared snapshots. On a dedicated server two connected clients
 matched in 864. The pivot drifted less than 0.001 game units in all four cases.
 These runs used one computer and the engine input journal. Physical mouse
-feel still needs owner acceptance. [Graphical regression](../scripts/mp_listen_physgun_turn.py)
+feel still needs owner acceptance. On a clean installation of the public
+1.386.0 ZIP, the host and guest agreed on 432 crate snapshots and 431
+native marker snapshots during the same replay. For both targets the camera
+stayed fixed through the turn, the pivot drifted under 0.001 units and
+releasing USE restored mouse look while the object remained held.
+[Graphical regression](../scripts/mp_listen_physgun_turn.py)
 
 ## Multiplayer rack clearance
 
@@ -354,6 +359,9 @@ work for multiplayer. The earlier single-player rope hold still applies.
    addressed to the previous life and accepted one addressed to the new life.
    Both the Classic/Classic run and the Classic/Rend2 run checked the player's
    health and armor in native client recordings. Both ran on one computer.
+   The public 1.386.0 Windows ZIP also passed this check on a clean retail
+   installation with Classic and Rend2. It included self-editing, Revert,
+   withdrawal of consent during typing and rejection of edits to a previous life.
    Repeat with `--context-players` in the [listen-server tests](../scripts/test-mp-listen-crowd.py).
 9. **Physgun NPC throws.** JA:R 1.338.0 advances a released, airborne NPC
    under ordinary gravity on every multiplayer server frame. The native
