@@ -1,6 +1,7 @@
 """Exercise real Windows desktop assignment, directed input, restarts and job cleanup without a game."""
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -45,6 +46,14 @@ def edit_on_private_desktop():
 
 def worker(folder):
     station, name = desktop.require_private_desktop()
+    old_game = folder / 'jar_mp.x86_64.exe'
+    shutil.copyfile(sys.executable, old_game)
+    try:
+        desktop.game_popen([old_game, '-V'])
+    except RuntimeError as error:
+        assert 'lacks the verified' in str(error)
+    else:
+        raise AssertionError('An unqualified graphical binary was launched')
     for number in range(2):
         output = folder / f'child-{number}.json'
         with output.open('w') as log, desktop.game_popen(child_argv('window', folder), stdout=log) as child:

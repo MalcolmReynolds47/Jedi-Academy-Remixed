@@ -141,12 +141,49 @@ if os.name == 'nt':
                 close_handle(self.handle)
 
 
+    def graphical_capability(path):
+        version = C.WinDLL('version', use_last_error=True)
+        size_of = api(version, 'GetFileVersionInfoSizeW', W.DWORD, W.LPCWSTR, W.LPDWORD)
+        read = api(version, 'GetFileVersionInfoW', W.BOOL, W.LPCWSTR, W.DWORD, W.DWORD, W.LPVOID)
+        query = api(version, 'VerQueryValueW', W.BOOL, W.LPCVOID, W.LPCWSTR, C.POINTER(W.LPVOID), W.PUINT)
+        size = size_of(str(path), None)
+        if not size:
+            return None
+        buf = C.create_string_buffer(size)
+        value = W.LPVOID()
+        length = W.UINT()
+        key = r'\StringFileInfo\040904b0\JARTestIsolation'
+        if read(str(path), 0, size, buf) and query(buf, key, C.byref(value), C.byref(length)) and length.value:
+            return C.wstring_at(value, length.value - 1)
+        return None
+
+    def verify_graphical_target(command):
+        # Earlier graphical runtimes can bypass SDL's audio driver. A forwarding
+        # launcher must also pass the test desktop to the private runtime.
+        path = Path(command[0])
+        name = path.name.casefold()
+        if name in {'jar_sp.x86_64.exe', 'jasp.exe', 'jamp.exe', 'openjk.x86_64.exe', 'openjk_sp.x86_64.exe'}:
+            raise RuntimeError(f'{name} has no verified process-local silent test mode')
+        if name != 'jar_mp.x86_64.exe':
+            return
+        if not path.is_absolute():
+            raise ValueError('Use the absolute path to the multiplayer test executable')
+        capability = graphical_capability(path)
+        if capability == 'mp-engine-v1':
+            return
+        if capability == 'mp-launcher-v1':
+            if graphical_capability(path.parent / 'JediAcademyRemixedMP' / path.name) == 'mp-engine-v1':
+                return
+        raise RuntimeError(f'Game or launcher lacks the verified private-desktop and silent-audio capability: {path.name}')
+
+
 def game_popen(command, *, stdin=None, stdout=None, stderr=None, creationflags=0, env=None, cwd=None):
     """Create the real engine on the tester's desktop, preserving file-based I/O."""
     if os.name != 'nt':
-        return subprocess.Popen(command, stdin=stdin, stdout=stdout, stderr=stderr, cwd=cwd, env=env)
+        raise RuntimeError('Automated game launches require a verified private Windows desktop.')
     import msvcrt
     station, desktop = require_private_desktop()
+    verify_graphical_target(command)
     child_env = dict(os.environ if env is None else env)
     child_env.update(JAR_TEST_STATION=station, JAR_TEST_DESKTOP=desktop, JAR_TEST_SILENT='1',
                      SDL_AUDIODRIVER='dummy', ALSOFT_DRIVERS='null')
@@ -210,7 +247,7 @@ def bootstrap(command):
 
 def isolated_run(command):
     if os.name != 'nt':
-        return subprocess.call(command)
+        raise RuntimeError('This test runner requires a private Windows desktop.')
     if 'JAR_TEST_DESKTOP' in os.environ or 'JAR_TEST_STATION' in os.environ:
         require_private_desktop()
         with game_popen(command) as test:
@@ -243,7 +280,7 @@ def isolated_run(command):
 def ensure_test_desktop():
     """Place the entire test (including its window-message sender) on a private desktop."""
     if os.name != 'nt':
-        return
+        raise RuntimeError('Automated game launches require a verified private Windows desktop.')
     if 'JAR_TEST_DESKTOP' in os.environ or 'JAR_TEST_STATION' in os.environ:
         require_private_desktop()
         return
