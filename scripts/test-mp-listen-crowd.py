@@ -592,6 +592,7 @@ def main():
     from mp_listen_targets import compare_targets, exercise_targets
     from mp_listen_throws import compare_throws, exercise_throws
     from mp_listen_portal_travel import compare_crossings, exercise_crossings
+    from mp_listen_freeze import compare_freeze, exercise_freeze
     from mp_listen_respawn import exercise_respawn, compare_respawn
     from mp_listen_context_players import compare_player_context, exercise_player_context
     from mp_listen_npc_armor import compare_npc_armor, exercise_npc_armor
@@ -658,6 +659,9 @@ def main():
     scenarios.add_argument('--context-npc-weapons', dest='scenario', action='store_const',
                            const=(partial(exercise_npc_context, player=Player, free_port=free_port), compare_npc_context),
                            help='Equip and revert a soldier weapon through two players using the C menu')
+    scenarios.add_argument('--physgun-freeze', dest='scenario', action='store_const',
+                           const=(partial(exercise_freeze, player=Player, free_port=free_port), compare_freeze),
+                           help='Freeze a held crate, join late, then test Physgun and Toolgun release')
     scenarios.add_argument('--respawn', dest='scenario', action='store_const',
                            const=(partial(exercise_respawn, player=Player, free_port=free_port), compare_respawn),
                            help='Check both player lives, inventories, tool settings and spawn ownership across death')
@@ -731,7 +735,7 @@ def main():
         for path in package.iterdir():
             if path.suffix.lower() in ('.pk3', '.dll', '.exe'):
                 link_asset(path, mod / path.name)
-        if verify in (compare_grip, compare_turn, verify_nulldriver, compare_player_context, compare_npc_context, compare_npc_armor, compare_npc_orders, compare_crowd_scale, compare_respawn):
+        if verify in (compare_freeze, compare_grip, compare_turn, verify_nulldriver, compare_player_context, compare_npc_context, compare_npc_armor, compare_npc_orders, compare_crowd_scale, compare_respawn):
             link_asset(package / 'jar-mp-controls.cfg', mod / 'jar-mp-controls.cfg')
         if args.crowd_timedemo:
             from mp_crowd_timedemo import replay
@@ -757,6 +761,8 @@ def main():
         modules.append('jar-gmod-maps.pk3')
     if verify in (compare_player_context, compare_npc_context, compare_npc_armor, compare_npc_orders, compare_respawn):
         modules.extend(('jar-mp-controls.cfg', 'jar-play-maps.pk3', 'rdjar-mp-rend2_x86_64.dll'))
+    if verify == compare_freeze:
+        modules.extend(('jar-mp-controls.cfg', 'jar-gmod-maps.pk3', 'rdjar-mp-rend2_x86_64.dll'))
     if verify == compare_crowd_scale:
         modules.extend(('jar-mp-controls.cfg', 'jar-gmod-maps.pk3'))
     for name in modules:

@@ -788,6 +788,27 @@ the 128-unit ascent and return. The driver dismounted with USE. The host's
 Undo was refused while the Swoop was occupied. Once the driver dismounted,
 Undo removed the Swoop on both clients and left the lift in place.
 
+## Multiplayer Physgun freeze and release
+
+On the public 1.386.0 Windows build, a Classic host lifted a loose cargo crate on
+Flatgrass and pressed the bound right mouse button while holding left. The crate
+stopped in midair. Releasing right while keeping left down left the crate frozen
+and the grip beam off. A Rend2 player joined after both buttons were up and saw
+the crate at the same position. A fresh right-click released it. Both players
+recorded the same fall of over 50 game units and the same landing.
+
+The guest also used both buttons on the Toolgun's Freeze and Gravity modes.
+Freeze locked and released a floating crate while preserving its disabled
+gravity. Gravity's secondary froze it and its primary enabled gravity and
+dropped it. Disabling saved-world editing blocked the guest's Freeze action
+on the same server-owned prop. The action succeeded when the host enabled
+editing again.
+
+Repeat with `scripts/test-mp-listen-crowd.py --physgun-freeze`. The test reads
+each client's recorded snapshots and the server's saved prop flags. It uses
+two clients on one computer. Native actors and a two-computer connection
+remain separate checks.
+
 ## Multiplayer death and respawn
 
 On Cirrus Relay, a Classic listen host and a Rend2 guest each spawned a crate,
@@ -9112,10 +9133,10 @@ No graphical game was launched; goal remains active.
 | 5 | Both menus look good; appearance accepted. |
 | 6 | All tested weapon equip/drop actions accepted. |
 | 7 | Tool models, beams and sounds accepted. |
-| 8 | Freeze/release gameplay still untested. |
+| 8 | [Multiplayer Physgun freeze and release](#multiplayer-physgun-freeze-and-release) passed on a loose crate, including a late join. Native actor freeze and release still need a gameplay check. |
 | 9 | Wheel/flinging accepted; vertical rotation inverted in 0.91. |
 | 10 | Physics accepted on LAN; other-client behavior untested. |
-| 11 | Individual Select/Rotate/Gravity/Remove/Unlink tools still untested. |
+| 11 | Both buttons of the multiplayer Freeze and Gravity tools passed the [cargo crate test](#multiplayer-physgun-freeze-and-release). Remove and Unlink still need individual gameplay checks. Select and Rotate were subsequently retired from the tool list. |
 | 12 | MP rope slack/floor rendering reported broken; 0.91 arc-length/terrain fix needs visual retest. |
 | 13 | Thrusters reversed and stock housing added in both modes; needs gameplay retest. |
 | 14 | Duplication accepted; Undo sound and top-left feedback added. |

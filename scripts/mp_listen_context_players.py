@@ -89,6 +89,14 @@ class ContextWindow:
         time.sleep(.15)
 
     def send_binding(self, code, *, hold=False):
+        def send():
+            self.key(code, True)
+            if not hold:
+                self.key(code, False)
+
+        return self.dispatch_binding(send)
+
+    def dispatch_binding(self, send):
         self.focus()
         # Binds run after queued commands. Let the CFG poller finish first,
         # then resume it with F8 after the game receives the requested key.
@@ -102,9 +110,7 @@ class ContextWindow:
         finally:
             replace_watch(watch, contents)
         offset = len(self.client.text())
-        self.key(code, True)
-        if not hold:
-            self.key(code, False)
+        send()
         self.key(VK_F8, True)
         self.key(VK_F8, False)
         return offset
