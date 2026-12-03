@@ -58,6 +58,7 @@ Invoke-JarTool $PythonExecutable $jarMapArgs
 
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\compact_release.py'))
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\release_maps.py'))
+Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\windows_desktop_isolation.py'))
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-legacy-npcs.py'), '--game-data', $GameDataPath)
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-yt1300.py'), '--game-data', $GameDataPath)
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\yt1300_assets.py'), '--game-data', $GameDataPath)
@@ -71,7 +72,7 @@ Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-mp-catalog
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\mp_pose_smoke.py'), '--game-data', $GameDataPath)
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-prop-poses.py'), '--game-data', $GameDataPath)
 Invoke-JarTool 'cmake' @('-S', $jarRoot, '-B', $jarBuild, '-G', 'Visual Studio 17 2022', '-A', 'x64',
-    '-DBuildMPEngine=ON', '-DBuildMPRdVanilla=ON', '-DBuildMPRend2=ON', '-DBuildMPDed=ON', '-DBuildMPGame=ON', '-DBuildMPCGame=ON', '-DBuildMPUI=ON', '-DBuildJARTests=ON', '-DBuildSPRdVanilla=ON', '-DBuildSPRend2=ON', "-DJARBuildId=$jarBuildId", "-DCMAKE_INSTALL_PREFIX=$jarStage")
+    '-DBuildMPEngine=ON', '-DBuildMPRdVanilla=ON', '-DBuildMPRend2=ON', '-DBuildMPDed=ON', '-DBuildMPGame=ON', '-DBuildMPCGame=ON', '-DBuildMPUI=ON', '-DBuildJARTests=ON', '-DBuildSPRdVanilla=ON', '-DBuildSPRend2=ON', "-DPython3_EXECUTABLE=$PythonExecutable", "-DJARBuildId=$jarBuildId", "-DCMAKE_INSTALL_PREFIX=$jarStage")
 Invoke-JarTool 'cmake' @('--build', $jarBuild, '--config', $Configuration, '--parallel', "$Parallel")
 Invoke-JarTool 'ctest' @('--test-dir', $jarBuild, '-C', $Configuration, '--output-on-failure')
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_resources.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
