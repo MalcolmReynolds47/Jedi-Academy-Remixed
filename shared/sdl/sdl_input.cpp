@@ -22,6 +22,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <SDL.h>
 #ifdef _WIN32
 #include <SDL_syswm.h>
+#ifdef JAR_MP
+#include "../sys/jar_test_desktop.h"
+#endif
 #endif
 #include "qcommon/qcommon.h"
 #include "qcommon/q_shared.h"
@@ -35,6 +38,8 @@ static SDL_Joystick *stick = NULL;
 static qboolean mouseAvailable = qfalse;
 static qboolean mouseActive = qfalse;
 static bool mouseCaptureOwned = false;
+// Nonzero only for an MP window on a verified private Windows test desktop.
+static Uint32 testMotionWindowID;
 
 static cvar_t *in_mouse             = NULL;
 static cvar_t *in_nograb;
@@ -47,6 +52,34 @@ static cvar_t *in_joystickUseAnalog = NULL;
 static SDL_Window *SDL_window = NULL;
 #ifdef _WIN32
 static HWND mouseWindowHandle = nullptr;
+#ifdef JAR_MP
+static Uint8 previousSysWMState;
+static bool testPositionKnown;
+static SDL_Point testPosition;
+
+// SDL can synthesize motion from the desktop cursor when focus changes. Only
+// the WM_MOUSEMOVE sent to this SDL window carries the private caller's point.
+static void IN_TestMouseMotion(const SDL_SysWMmsg *event)
+{
+	if (!testMotionWindowID || !mouseAvailable || !event || event->subsystem != SDL_SYSWM_WINDOWS ||
+			event->msg.win.hwnd != mouseWindowHandle || event->msg.win.msg != WM_MOUSEMOVE)
+		return;
+	const LPARAM packed = event->msg.win.lParam;
+	const SDL_Point point = { (short)LOWORD(packed), (short)HIWORD(packed) };
+	if (testPositionKnown && (testPosition.x != point.x || testPosition.y != point.y))
+		Sys_QueEvent(0, SE_MOUSE, point.x - testPosition.x, point.y - testPosition.y, 0, nullptr);
+	testPosition = point;
+	testPositionKnown = true;
+}
+
+static void IN_ResetTestMouseMotion(void)
+{
+	if (testMotionWindowID)
+		SDL_EventState(SDL_SYSWMEVENT, previousSysWMState);
+	testMotionWindowID = 0;
+	testPositionKnown = false;
+}
+#endif
 #endif
 
 #define CTRL(a) ((a)-'a'+1)
@@ -475,7 +508,7 @@ static void IN_UpdateMouseCapture( bool wantCapture )
 
 static void IN_DeactivateMouse( void )
 {
-	if ( SDL_WasInit( SDL_INIT_VIDEO ) )
+	if ( !testMotionWindowID && SDL_WasInit( SDL_INIT_VIDEO ) )
 	{
 		if ( mouseActive )
 			IN_GobbleMotionEvents();
@@ -488,7 +521,7 @@ static void IN_DeactivateMouse( void )
 
 static void IN_ActivateMouse( void )
 {
-	if ( !mouseAvailable || !SDL_WasInit( SDL_INIT_VIDEO ) )
+	if ( testMotionWindowID || !mouseAvailable || !SDL_WasInit( SDL_INIT_VIDEO ) )
 	{
 		IN_DeactivateMouse();
 		return;
@@ -628,6 +661,14 @@ void IN_Init( void *windowData )
 	SDL_VERSION( &info.version );
 	mouseWindowHandle = SDL_GetWindowWMInfo(SDL_window, &info) && info.subsystem == SDL_SYSWM_WINDOWS
 		? info.info.win.window : nullptr;
+#ifdef JAR_MP
+	IN_ResetTestMouseMotion();
+	if (mouseWindowHandle && JAR_VerifiedTestDesktop()) {
+		testMotionWindowID = SDL_GetWindowID(SDL_window);
+		if (testMotionWindowID)
+			previousSysWMState = SDL_EventState(SDL_SYSWMEVENT, SDL_ENABLE);
+	}
+#endif
 #endif
 
 	Com_DPrintf( "\n------- Input Initialization -------\n" );
@@ -886,6 +927,11 @@ static void IN_ProcessEvents( void )
 				}
 				break;
 
+#if defined(_WIN32) && defined(JAR_MP)
+			case SDL_SYSWMEVENT:
+				IN_TestMouseMotion(e.syswm.msg);
+				break;
+#endif
 			case SDL_MOUSEMOTION:
 				if ( mouseActive )
 				{
@@ -1226,6 +1272,9 @@ void IN_Shutdown( void ) {
 
 	IN_ShutdownJoystick( );
 
+#if defined(_WIN32) && defined(JAR_MP)
+	IN_ResetTestMouseMotion();
+#endif
 	SDL_window = NULL;
 }
 
