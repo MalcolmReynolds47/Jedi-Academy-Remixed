@@ -207,7 +207,7 @@ class ContextWindow:
         self.cvar('jar_mpMenuOpen', 0)
 
 
-def join_context_players(mod, profile, run, stack, player, free_port):
+def join_context_players(mod, profile, run, stack, player, free_port, *, map_name='jar_skyrelay'):
     port = free_port()
 
     def join(name, entry, listen=False):
@@ -220,7 +220,7 @@ def join_context_players(mod, profile, run, stack, player, free_port):
                   'cg_thirdPerson 0', 'con_notifytime 0', 'developer 1', 'bind F8 "execq watch.cfg"')
         return client, ContextWindow(client)
 
-    host, a = join('Host', 'devmap jar_skyrelay', True)
+    host, a = join('Host', 'devmap ' + map_name, True)
     guest, b = join('Late', f'connect 127.0.0.1:{port}')
     return host, a, guest, b
 

@@ -133,18 +133,23 @@ def throw_track(tool, path):
     return frames
 
 
+def player_grip_frames(tool, path):
+    rows = {}
+    for line in subprocess.check_output([str(tool), '--player-grip-demo', str(path)], text=True).splitlines():
+        tick, slot, held, health, frozen, *actors = line.split()
+        poses = {}
+        for actor in actors:
+            number, posed, *position = actor.split(',')
+            poses[int(number)] = (bool(int(posed)), tuple(map(float, position)))
+        rows[int(tick)] = (int(slot), int(held), int(health), bool(int(frozen)), poses)
+    return rows
+
+
 def player_grip(tool, run, name, case):
     def track(peer):
         path, = run.glob(f'{peer}-{name}.dm_*')
-        rows = {}
-        for line in subprocess.check_output([str(tool), '--player-grip-demo', str(path)], text=True).splitlines():
-            tick, slot, held, health, frozen, *actors = line.split()
-            poses = {}
-            for actor in actors:
-                number, posed, *position = actor.split(',')
-                poses[int(number)] = (bool(int(posed)), tuple(map(float, position)))
-            rows[int(tick)] = (int(slot), int(held), int(health), bool(int(frozen)), poses)
-        return rows
+        return player_grip_frames(tool, path)
+
     holder, target = track(case['holder']), track(case['target'])
     shared = sorted(holder.keys() & target.keys())
     victim = target[shared[0]][0]

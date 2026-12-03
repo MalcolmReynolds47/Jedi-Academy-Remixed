@@ -805,9 +805,18 @@ on the same server-owned prop. The action succeeded when the host enabled
 editing again.
 
 Repeat with `scripts/test-mp-listen-crowd.py --physgun-freeze`. The test reads
-each client's recorded snapshots and the server's saved prop flags. It uses
-two clients on one computer. Native actors and a two-computer connection
-remain separate checks.
+each client's recorded snapshots and the server's saved prop flags.
+
+The companion `--actor-freeze` check covers a live stormtrooper and a player.
+A Rend2 guest lifted a menu-spawned trooper and froze it. The Classic host
+saved the suspended NPC. Reloading that world preserved its position and grip
+pose. The trooper retained its 30 health through both releases and fired at a
+player after the second landing. In the reverse direction, the host froze a
+consenting guest. Trying to walk while frozen left the guest in place.
+Right-click release, revoking consent, and disabling player tools on the
+server each restored movement with all 83 health intact. A fresh grab at the
+same spot failed while either restriction was active. Both clients ran on
+one computer. A two-computer Internet playtest remains open.
 
 ## Multiplayer death and respawn
 
@@ -9133,7 +9142,7 @@ No graphical game was launched; goal remains active.
 | 5 | Both menus look good; appearance accepted. |
 | 6 | All tested weapon equip/drop actions accepted. |
 | 7 | Tool models, beams and sounds accepted. |
-| 8 | [Multiplayer Physgun freeze and release](#multiplayer-physgun-freeze-and-release) passed on a loose crate, including a late join. Native actor freeze and release still need a gameplay check. |
+| 8 | [Multiplayer Physgun freeze and release](#multiplayer-physgun-freeze-and-release) passed on a loose crate (including a late join), a live stormtrooper (including a world reload) and a consenting player. A separate-machine playtest remains open. |
 | 9 | Wheel/flinging accepted; vertical rotation inverted in 0.91. |
 | 10 | Physics accepted on LAN; other-client behavior untested. |
 | 11 | Both buttons of the multiplayer Freeze and Gravity tools passed the [cargo crate test](#multiplayer-physgun-freeze-and-release). Remove and Unlink still need individual gameplay checks. Select and Rotate were subsequently retired from the tool list. |

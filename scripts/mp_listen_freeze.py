@@ -12,6 +12,26 @@ from mp_listen_prop_grip import frames, write_grip_scene
 from mp_world_smoke import decode
 
 
+def sample(label, *clients, action=None):
+    for client in clients:
+        client.record(label)
+    if action:
+        action()
+    time.sleep(1.2)
+    for client in clients:
+        client.do('stoprecord')
+
+
+def button(window, message, held_buttons):
+    window.dispatch_binding(lambda: window.post(message, held_buttons, 400 | 300 << 16))
+    time.sleep(.35)
+
+
+def click(window, right):
+    button(window, WM_RBUTTONDOWN if right else WM_LBUTTONDOWN, 2 if right else 1)
+    button(window, WM_RBUTTONUP if right else WM_LBUTTONUP, 0)
+
+
 def exercise_freeze(mod, profile, run, stack, player, free_port):
     port = free_port()
 
@@ -43,23 +63,6 @@ def exercise_freeze(mod, profile, run, stack, player, free_port):
         offset = len(host.text())
         host.do('jar_world_clear', 'jar_world_load grip')
         assert 'Loaded grip revision 1: 1 objects' in host.text()[offset:]
-
-    def sample(label, *clients, action=None):
-        for client in clients:
-            client.record(label)
-        if action:
-            action()
-        time.sleep(1.2)
-        for client in clients:
-            client.do('stoprecord')
-
-    def button(window, message, held_buttons):
-        window.dispatch_binding(lambda: window.post(message, held_buttons, 400 | 300 << 16))
-        time.sleep(.35)
-
-    def click(window, right):
-        button(window, WM_RBUTTONDOWN if right else WM_LBUTTONDOWN, 2 if right else 1)
-        button(window, WM_RBUTTONUP if right else WM_LBUTTONUP, 0)
 
     place(host, -750, -500, 48, 0)
     host.do('jar_world_clear', 'jar_world_save seed', 'cmd jar_equip 73557060', 'centerview', 'cl_pitchspeed 80')
