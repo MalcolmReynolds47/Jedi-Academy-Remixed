@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "qcommon/qcommon.h"
 
+void		WIN_DestroyRenderWindow( void );
 void 		IN_Init( void *windowData );
 void 		IN_Frame( void );
 void 		IN_Shutdown( void );

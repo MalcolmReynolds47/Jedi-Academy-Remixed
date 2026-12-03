@@ -807,6 +807,19 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 	return window;
 }
 
+void WIN_DestroyRenderWindow( void )
+{
+	if ( opengl_context ) {
+		SDL_GL_DeleteContext( opengl_context );
+		opengl_context = NULL;
+	}
+
+	if ( screen ) {
+		SDL_DestroyWindow( screen );
+		screen = NULL;
+	}
+}
+
 /*
 ===============
 GLimp_Shutdown
@@ -820,15 +833,7 @@ void WIN_Shutdown( void )
 
 	IN_Shutdown();
 
-	if ( opengl_context ) {
-		SDL_GL_DeleteContext( opengl_context );
-		opengl_context = NULL;
-	}
-
-	if ( screen ) {
-		SDL_DestroyWindow( screen );
-		screen = NULL;
-	}
+	WIN_DestroyRenderWindow();
 
 	SDL_QuitSubSystem( SDL_INIT_VIDEO );
 }

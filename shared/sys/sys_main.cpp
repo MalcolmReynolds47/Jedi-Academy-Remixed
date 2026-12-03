@@ -179,6 +179,9 @@ static void NORETURN Sys_Exit( int ex ) {
 #endif
 	IN_Shutdown();
 #ifndef DEDICATED
+	// SDL_Quit disables relative mode before destroying any remaining windows.
+	// Clear this process's mouse-focus window first, including on fatal exit.
+	WIN_DestroyRenderWindow();
 	SDL_Quit();
 #endif
 

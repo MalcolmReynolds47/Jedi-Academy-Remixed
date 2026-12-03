@@ -20,6 +20,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include <SDL.h>
+#ifdef _WIN32
+#include <SDL_syswm.h>
+#endif
 #include "qcommon/qcommon.h"
 #include "qcommon/q_shared.h"
 #include "client/client.h"
@@ -31,6 +34,7 @@ static SDL_Joystick *stick = NULL;
 
 static qboolean mouseAvailable = qfalse;
 static qboolean mouseActive = qfalse;
+static bool mouseCaptureOwned = false;
 
 static cvar_t *in_mouse             = NULL;
 static cvar_t *in_nograb;
@@ -41,6 +45,9 @@ static cvar_t *in_joystickNo        = NULL;
 static cvar_t *in_joystickUseAnalog = NULL;
 
 static SDL_Window *SDL_window = NULL;
+#ifdef _WIN32
+static HWND mouseWindowHandle = nullptr;
+#endif
 
 #define CTRL(a) ((a)-'a'+1)
 
@@ -429,75 +436,75 @@ static void IN_GobbleMotionEvents( void )
 		Com_Printf( "IN_GobbleMotionEvents failed: %s\n", SDL_GetError( ) );
 }
 
-/*
-===============
-IN_ActivateMouse
-===============
-*/
-static void IN_ActivateMouse( void )
+static bool IN_MouseWindowFocused( void )
 {
-	if (!mouseAvailable || !SDL_WasInit( SDL_INIT_VIDEO ) )
-		return;
-
-	if( !mouseActive )
-	{
-		SDL_SetRelativeMouseMode( SDL_TRUE );
-		SDL_SetWindowGrab( SDL_window, SDL_TRUE );
-
-		IN_GobbleMotionEvents( );
-	}
-
-	// in_nograb makes no sense in fullscreen mode
-	if( !Cvar_VariableIntegerValue("r_fullscreen") )
-	{
-		if( in_nograb->modified || !mouseActive )
-		{
-			if( in_nograb->integer ) {
-				SDL_SetRelativeMouseMode( SDL_FALSE );
-				SDL_SetWindowGrab( SDL_window, SDL_FALSE );
-			} else {
-				SDL_SetRelativeMouseMode( SDL_TRUE );
-				SDL_SetWindowGrab( SDL_window, SDL_TRUE );
-			}
-
-			in_nograb->modified = qfalse;
-		}
-	}
-
-	mouseActive = qtrue;
+	if ( !SDL_window || SDL_GetKeyboardFocus() != SDL_window )
+		return false;
+#ifdef _WIN32
+	// SDL focus events may still be queued after another application activates.
+	return mouseWindowHandle && GetForegroundWindow() == mouseWindowHandle;
+#else
+	return true;
+#endif
 }
 
-/*
-===============
-IN_DeactivateMouse
-===============
-*/
+static void IN_UpdateMouseCapture( bool wantCapture )
+{
+	const bool relative = SDL_GetRelativeMouseMode() == SDL_TRUE;
+	if ( !relative )
+		mouseCaptureOwned = false;
+
+	if ( wantCapture )
+	{
+		// SDL relative mode already grabs its focused window.
+		if ( !relative && IN_MouseWindowFocused() )
+			mouseCaptureOwned = SDL_SetRelativeMouseMode( SDL_TRUE ) == 0;
+	}
+	else if ( mouseCaptureOwned )
+	{
+		// SDL 2.0.12 warps to its mouse-focus window when disabling relative
+		// mode. Defer while another application owns foreground input.
+		SDL_Window *hover = SDL_GetMouseFocus();
+		if ( !hover || (hover == SDL_window && IN_MouseWindowFocused()) )
+		{
+			if ( SDL_SetRelativeMouseMode( SDL_FALSE ) == 0 )
+				mouseCaptureOwned = false;
+		}
+	}
+}
+
 static void IN_DeactivateMouse( void )
 {
-	if( !SDL_WasInit( SDL_INIT_VIDEO ) )
-		return;
-
-	// Always show the cursor when the mouse is disabled,
-	// but not when fullscreen
-	if( !Cvar_VariableIntegerValue("r_fullscreen") )
-		SDL_ShowCursor( 1 );
-
-	if( !mouseAvailable )
-		return;
-
-	if( mouseActive )
+	if ( SDL_WasInit( SDL_INIT_VIDEO ) )
 	{
-		IN_GobbleMotionEvents( );
-
-		SDL_SetWindowGrab( SDL_window, SDL_FALSE );
-		SDL_SetRelativeMouseMode( SDL_FALSE );
-
-		// Don't warp the mouse unless the cursor is within the window
-		if( SDL_GetWindowFlags( SDL_window ) & SDL_WINDOW_MOUSE_FOCUS )
-			SDL_WarpMouseInWindow( SDL_window, cls.glconfig.vidWidth / 2, cls.glconfig.vidHeight / 2 );
-
-		mouseActive = qfalse;
+		if ( mouseActive )
+			IN_GobbleMotionEvents();
+		IN_UpdateMouseCapture( false );
 	}
+	else
+		mouseCaptureOwned = false;
+	mouseActive = qfalse;
+}
+
+static void IN_ActivateMouse( void )
+{
+	if ( !mouseAvailable || !SDL_WasInit( SDL_INIT_VIDEO ) )
+	{
+		IN_DeactivateMouse();
+		return;
+	}
+	if ( !mouseActive )
+		IN_GobbleMotionEvents();
+
+	// Pumping queued motion can also dispatch a pending loss of focus.
+	if ( !IN_MouseWindowFocused() )
+	{
+		IN_DeactivateMouse();
+		return;
+	}
+	const bool fullscreen = (SDL_GetWindowFlags(SDL_window) & SDL_WINDOW_FULLSCREEN) != 0;
+	IN_UpdateMouseCapture( fullscreen || !in_nograb->integer );
+	mouseActive = qtrue;
 }
 
 // We translate axes movement into keypresses
@@ -616,6 +623,12 @@ void IN_Init( void *windowData )
 	}
 
 	SDL_window = (SDL_Window *)windowData;
+#ifdef _WIN32
+	SDL_SysWMinfo info = {};
+	SDL_VERSION( &info.version );
+	mouseWindowHandle = SDL_GetWindowWMInfo(SDL_window, &info) && info.subsystem == SDL_SYSWM_WINDOWS
+		? info.info.win.window : nullptr;
+#endif
 
 	Com_DPrintf( "\n------- Input Initialization -------\n" );
 
