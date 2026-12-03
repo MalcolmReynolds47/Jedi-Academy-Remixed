@@ -5,8 +5,11 @@ appearance, driving and human network acceptance remain separate.
 """
 import argparse,csv,json,math,re,secrets,shutil,socket,struct,subprocess,time,zipfile
 from pathlib import Path
+
+from jar_test_desktop import ensure_test_desktop, game_popen
 from mp_world_smoke import checksum,decode
 p=argparse.ArgumentParser();p.add_argument('--game-data',type=Path,required=True);p.add_argument('--build',type=Path,default=Path('build/jar/Release'));a=p.parse_args()
+ensure_test_desktop()
 root=Path(__file__).resolve().parents[1];build=a.build.resolve();run=root/'build'/('yt1300-native-'+time.strftime('%Y%m%d-%H%M%S'));mod=run/'JediAcademyRemixedMP';mod.mkdir(parents=True)
 for path in [build/'jampgamex86_64.dll']+[root/'build'/n for n in ('jar-yt1300.pk3','jar-legacy-npcs.pk3','jar-mp-legacy-droids.pk3')]:shutil.copy2(path,mod/path.name)
 rows=[]
@@ -37,7 +40,7 @@ def rcon(s):
  return re.sub(r'\^[0-9]','',result.decode(errors='replace'))
 audit=[]
 with (run/'stdout.log').open('wb') as log:
- process=subprocess.Popen(command,cwd=run,stdout=log,stderr=subprocess.STDOUT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+ process=game_popen(command,cwd=run,stdout=log,stderr=subprocess.STDOUT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
  try:
   response=b'';until=time.monotonic()+45
   while process.poll() is None and time.monotonic()<until:

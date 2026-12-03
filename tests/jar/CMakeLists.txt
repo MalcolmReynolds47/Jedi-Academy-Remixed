@@ -479,7 +479,10 @@ if(BuildSPRend2)
         target_include_directories(jar_rend2_fog_glsl_tests PRIVATE ${SharedDir}/rd-rend2)
         target_compile_definitions(jar_rend2_fog_glsl_tests PRIVATE RENDERER REND2_SP REND2_SP_GORE)
         target_link_libraries(jar_rend2_fog_glsl_tests PRIVATE opengl32 user32 gdi32)
-        add_test(NAME jar_rend2_fog_glsl_tests COMMAND jar_rend2_fog_glsl_tests ${SharedDir}/rd-rend2/glsl)
+        find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+        add_test(NAME jar_rend2_fog_glsl_tests COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/scripts/jar_test_desktop.py" --run
+            $<TARGET_FILE:jar_rend2_fog_glsl_tests> "${SharedDir}/rd-rend2/glsl")
     endif()
     jar_test(jar_bsp_lightmaps_rend2_tests bsp_lightmaps_rend2.cpp ${SPDir}/qcommon/q_shared.cpp ${SharedDir}/rd-rend2/tr_extramath.cpp ${SharedDir}/qcommon/q_math.c)
     target_include_directories(jar_bsp_lightmaps_rend2_tests PRIVATE ${SharedDir}/rd-rend2)

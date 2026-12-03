@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 import time
 
+from jar_test_desktop import ensure_test_desktop, game_popen
+
 parser = argparse.ArgumentParser()
 parser.add_argument('--game-data', required=True)
 parser.add_argument('--build', default='build/jar/Release')
@@ -64,6 +66,7 @@ parser.add_argument('--network-npc-teams', action='store_true', help='Verify NPC
 parser.add_argument('--network-npc-ammo', action='store_true', help='Verify finite and unlimited NPC ammunition in real combat and saved worlds')
 parser.add_argument('--network-npc-fire-mode', action='store_true', help='Check NPC fire modes, actual volleys, permissions, save/restore and late join')
 args = parser.parse_args()
+ensure_test_desktop()
 section_scenarios = (args.network_section, args.network_hazard_sections, args.network_city_section,
                      args.network_sentinel_section, args.network_hoth_section, args.network_rift_section,
                      args.network_shaft_section, args.network_korriban_section, args.network_yavin_section)
@@ -213,7 +216,7 @@ def rcon(text):
     assert result, f'No server reply to {text}'
     return result.decode('utf-8', errors='replace')
 with (run / 'stdout.log').open('wb') as log:
-    process = subprocess.Popen(command, cwd=run, stdout=log, stderr=subprocess.STDOUT,
+    process = game_popen(command, cwd=run, stdout=log, stderr=subprocess.STDOUT,
                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     try:
         deadline = time.monotonic() + 45

@@ -12,6 +12,8 @@ import time
 
 from PIL import Image
 
+from jar_test_desktop import ensure_test_desktop
+
 from mp_listen_context_players import ContextWindow, replace_watch, VK_F8
 from mp_listen_platforms import place
 
@@ -215,6 +217,7 @@ def main():
     for option in ("game-data", "package", "results"):
         parser.add_argument("--"+option, required=True, type=Path)
     args = parser.parse_args()
+    ensure_test_desktop()
     catalog = Path(__file__).resolve().parents[1] / "codemp/game/jar_mp_catalog.h"
     weapon_ids = {int(n) for n in re.findall(r'\{(\d+),4,2,"', catalog.read_text())}
     assert weapon_ids == CARDS.keys(), ("Update the graphical weapon cases", weapon_ids ^ CARDS.keys())

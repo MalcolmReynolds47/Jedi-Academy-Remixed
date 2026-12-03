@@ -10,6 +10,8 @@ import runpy
 import time
 from zipfile import ZipFile
 
+from jar_test_desktop import ensure_test_desktop
+
 from mp_listen_platforms import place, where
 
 
@@ -64,6 +66,7 @@ def main():
     parser.add_argument("--host-mode", type=int, default=3,
                         help="Windowed r_mode for host-picker checks (3 = 640x480, 4 = 800x600)")
     args = parser.parse_args()
+    ensure_test_desktop()
     package = args.package.resolve()
     with ZipFile(package / "jar-play-maps.pk3") as archive:
         for name in MAPS:

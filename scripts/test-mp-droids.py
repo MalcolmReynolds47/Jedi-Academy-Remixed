@@ -16,12 +16,15 @@ import struct
 import subprocess
 import time
 import zipfile
+
+from jar_test_desktop import ensure_test_desktop, game_popen
 from mp_world_smoke import checksum, decode
 from mp_station_smoke import check_stations
 from mp_usable_smoke import check_usable
 from mp_breakable_smoke import check_breakables
 
 p=argparse.ArgumentParser();p.add_argument('--game-data',type=Path,required=True);p.add_argument('--build',type=Path,default=Path('build/jar/Release'));a=p.parse_args()
+ensure_test_desktop()
 root=Path(__file__).resolve().parents[1];build=a.build.resolve()
 run=root/'build'/('mp-droids-'+time.strftime('%Y%m%d-%H%M%S'));mod=run/'JediAcademyRemixedMP';mod.mkdir(parents=True)
 for path in (build/'jampgamex86_64.dll',root/'build/jar-mp-legacy-droids.pk3',root/'build/jar-legacy-npcs.pk3'):shutil.copy2(path,mod/path.name)
@@ -69,7 +72,7 @@ for path in sorted((a.game_data/'base').glob('assets*.pk3')):
 
 audit=[]
 with (run/'stdout.log').open('wb') as log:
- process=subprocess.Popen(command,cwd=run,stdout=log,stderr=subprocess.STDOUT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+ process=game_popen(command,cwd=run,stdout=log,stderr=subprocess.STDOUT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
  try:
   response=b'';until=time.monotonic()+45
   while process.poll() is None and time.monotonic()<until:

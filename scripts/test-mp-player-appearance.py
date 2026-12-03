@@ -11,6 +11,8 @@ import subprocess
 import time
 from zipfile import ZipFile
 
+from jar_test_desktop import ensure_test_desktop, game_popen
+
 from mp_network_smoke import OOB, await_state, open_wire_client, wire_value
 
 
@@ -20,6 +22,7 @@ def check():
     parser.add_argument('--build', type=Path, required=True)
     parser.add_argument('--media', type=Path, required=True)
     args = parser.parse_args()
+    ensure_test_desktop()
     build = args.build.resolve()
     root = Path(__file__).resolve().parents[1]
     protocol = int(re.search(r'^#define\s+PROTOCOL_VERSION\s+(\d+)',
@@ -50,7 +53,7 @@ def check():
         for key, value in config.items():
             command.extend(['+set', key, str(value)])
         log = stack.enter_context((run/'stdout.log').open('wb'))
-        server = subprocess.Popen([*command, '+map','mp/ffa3'], cwd=run, stdout=log,
+        server = game_popen([*command, '+map','mp/ffa3'], cwd=run, stdout=log,
                                   stderr=subprocess.STDOUT, creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         rows = []
         try:

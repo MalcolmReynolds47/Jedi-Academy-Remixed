@@ -8,6 +8,7 @@ import time
 from contextlib import ExitStack
 from typing import NamedTuple
 
+from jar_test_desktop import game_popen
 from mp_crowd_session import REBEL, STORMTROOPER
 from mp_listen_platforms import listen_players, place
 from mp_world_smoke import checksum, decode, legacy_header
@@ -102,7 +103,7 @@ def exercise_alerts(mod, profile, run, stack, player, free_port):
     for key, value in settings.items():
         args += ['+set', key, str(value)]
     with (run / 'dedicated.log').open('wb') as log:
-        server = subprocess.Popen(args + ['+devmap', 'gm_flatgrass'], cwd=mod, stdout=log,
+        server = game_popen(args + ['+devmap', 'gm_flatgrass'], cwd=mod, stdout=log,
                                   stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW)
         try:
             with ExitStack() as session:

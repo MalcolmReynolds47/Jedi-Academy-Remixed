@@ -18,6 +18,8 @@ import struct
 import subprocess
 import time
 
+from jar_test_desktop import ensure_test_desktop, game_popen
+
 from mp_crowd_session import crowd_world, EF_DEAD, EF_FIRING, EF_NODRAW, PROP, REBEL, STORMTROOPER
 from mp_world_smoke import checksum, decode, legacy_header
 from mp_listen_rates import compare_rates, exercise_rates, received_traffic, snapshot_wire_cost
@@ -56,8 +58,11 @@ class MemoryCounters(ctypes.Structure):
 def memory_mib(process):
     info = MemoryCounters()
     info.size = ctypes.sizeof(info)
+    handle = getattr(process, 'handle', None)
+    if handle is None:
+        handle = int(process._handle)
     if not ctypes.windll.kernel32.K32GetProcessMemoryInfo(
-            wintypes.HANDLE(int(process._handle)), ctypes.byref(info), info.size):
+            wintypes.HANDLE(handle), ctypes.byref(info), info.size):
         raise ctypes.WinError()
     return round(info.private / (1024 ** 2), 1)
 
@@ -94,7 +99,7 @@ class Player:
             lines += ['set test_step "execq step1.cfg"', 'echo LISTEN_TEST_ENTRY', 'exec watch.cfg']
         (self.profile / 'entry.cfg').write_text('\n'.join(lines) + '\n')
         with (evidence / f'{name}-stdout.log').open('wb') as log:
-            self.process = subprocess.Popen(command + ['+exec', 'entry.cfg'], cwd=mod, stdout=log,
+            self.process = game_popen(command + ['+exec', 'entry.cfg'], cwd=mod, stdout=log,
                                             stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW)
 
     def text(self):
@@ -687,6 +692,7 @@ def main():
                            const=(partial(crowd_scale, rate_limited_guest=True), compare_crowd_scale),
                            help='Repeat crowd scaling with LAN rate override disabled and a 25000 byte/s UDP guest')
     args = parser.parse_args()
+    ensure_test_desktop()
     if not args.crowd_timedemo and not args.reader:
         parser.error('--reader is required for live scenarios')
     scenario, verify = args.scenario
