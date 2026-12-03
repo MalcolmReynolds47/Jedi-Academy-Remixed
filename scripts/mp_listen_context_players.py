@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import time
 
+import jar_test_desktop
 from mp_listen_platforms import place
 
 WM_ACTIVATE, WM_SETFOCUS = 0x0006, 0x0007
@@ -13,6 +14,7 @@ WM_KEYDOWN, WM_KEYUP, WM_CHAR = 0x0100, 0x0101, 0x0102
 WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP = 0x0200, 0x0201, 0x0202
 WM_RBUTTONDOWN, WM_RBUTTONUP = 0x0204, 0x0205
 VK_F8, VK_ESCAPE = 0x77, 0x1b
+GWL_STYLE, WS_VISIBLE = -16, 0x10000000
 
 
 def replace_watch(watch: Path, commands: str):
@@ -33,30 +35,43 @@ class ContextWindow:
     def __init__(self, client, *, sync_mouse=False):
         self.client = client
         self.sync_mouse = sync_mouse
-        self.foreground_input = False
+        jar_test_desktop.require_private_desktop()
         self.user32 = ctypes.WinDLL('user32', use_last_error=True)
         self.user32.PostMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
         self.user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+        self.user32.GetWindowThreadProcessId.restype = wintypes.DWORD
         self.user32.GetClassNameW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
         visit_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        self.user32.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
+        self.user32.GetWindowLongW.restype = wintypes.LONG
+        self.user32.EnumDesktopWindows.argtypes = (wintypes.HANDLE, visit_type, wintypes.LPARAM)
         windows = []
 
         @visit_type
         def visit(hwnd, unused):
             pid = wintypes.DWORD()
-            self.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-            if pid.value == client.process.pid:
+            thread = self.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if thread and pid.value == client.process.pid:
                 name = ctypes.create_unicode_buffer(128)
                 self.user32.GetClassNameW(hwnd, name, len(name))
-                if name.value == 'SDL_app' and self.user32.IsWindowVisible(hwnd):
-                    windows.append(hwnd)
+                # The private desktop is intentionally invisible. Check the window's own WS_VISIBLE style.
+                if name.value == 'SDL_app' and self.user32.GetWindowLongW(hwnd, GWL_STYLE) & WS_VISIBLE:
+                    windows.append((hwnd, thread))
             return True
 
-        self.user32.EnumWindows(visit, 0)
-        self.hwnd, = windows
+        desktop = jar_test_desktop.checked(jar_test_desktop.thread_desktop(jar_test_desktop.thread_id()))
+        if not self.user32.EnumDesktopWindows(desktop, visit, 0):
+            raise ctypes.WinError(ctypes.get_last_error())
+        if len(windows) != 1:
+            raise RuntimeError(f'Expected one shown SDL window on the private desktop for PID {client.process.pid}, found {len(windows)}')
+        self.hwnd, self.window_thread = windows[0]
         self.opens = 0
 
     def post(self, message, wparam, lparam):
+        pid = wintypes.DWORD()
+        thread = self.user32.GetWindowThreadProcessId(self.hwnd, ctypes.byref(pid))
+        if pid.value != self.client.process.pid or thread != self.window_thread:
+            raise RuntimeError('The test window is gone or has changed owners.')
         if not self.user32.PostMessageW(self.hwnd, message, wparam, lparam):
             raise ctypes.WinError(ctypes.get_last_error())
 
@@ -65,10 +80,7 @@ class ContextWindow:
         self.post(WM_KEYDOWN if down else WM_KEYUP, code, 1 | scan << 16 | (0 if down else 0xc0000000))
 
     def focus(self):
-        # Route SDL input to this test window without moving the desktop cursor.
-        if self.foreground_input:
-            self.user32.SetForegroundWindow.argtypes = (wintypes.HWND,)
-            self.user32.SetForegroundWindow(self.hwnd)
+        # Deliver focus messages only to the selected private SDL window.
         self.post(WM_ACTIVATE, 1, 0)
         self.post(WM_SETFOCUS, 0, 0)
         time.sleep(.15)

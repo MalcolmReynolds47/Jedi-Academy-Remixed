@@ -37,7 +37,6 @@ def exercise_npc_orders(mod, profile, run, stack, player, free_port):
     identity = None
     for window in (a, b):
         window.sync_mouse = True
-        window.foreground_input = True
         window.client.do('centerview')
         window.open()
         window.cvar('com_unfocused', 0)
