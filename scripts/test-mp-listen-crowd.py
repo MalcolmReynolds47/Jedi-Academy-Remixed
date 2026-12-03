@@ -22,6 +22,7 @@ from jar_test_desktop import ensure_test_desktop, game_popen
 
 from mp_crowd_session import crowd_world, EF_DEAD, EF_FIRING, EF_NODRAW, PROP, REBEL, STORMTROOPER
 from mp_world_smoke import checksum, decode, legacy_header
+from mp_listen_context_players import ContextWindow
 from mp_listen_rates import compare_rates, exercise_rates, received_traffic, snapshot_wire_cost
 
 
@@ -215,17 +216,26 @@ def measure(host, guests, tag, seconds):
 
 
 def crowd_scale(mod, profile, run, stack, rate_limited_guest=False):
+    def join(name, port, command):
+        # Let first-map binding setup drain before starting the recursive CFG poller.
+        entry = '\n'.join(('set test_step "execq step1.cfg"',
+                           'set activeAction "echo LISTEN_TEST_ENTRY; execq watch.cfg"', command))
+        client = Player(name, mod, profile / name, run, port, entry, poll_commands=False)
+        stack.callback(client.close)
+        client.ready()
+        offset = len(client.text())
+        client.do('bind z', 'bind F8 "execq watch.cfg"')
+        binding = re.sub(r'\^[0-9]', '', client.text()[offset:])
+        assert re.search(r'Bind z = "jar_undo"', binding, re.I), (name, binding[-1200:])
+        return client
+
     port = free_port()
-    host = Player('Host', mod, profile / 'host', run, port, 'devmap gm_flatgrass')
-    stack.callback(host.close)
-    host.ready()
+    host = join('Host', port, 'devmap gm_flatgrass')
     if rate_limited_guest:
         # The host uses engine loopback. The guest connects over UDP and must
         # continue to honor its advertised rate when the LAN override is off.
         host.do('sv_lanForceRate 0', 'sv_ratePolicy 2', 'sv_minRate 1000', 'sv_maxRate 25000')
-    guest = Player('Late', mod, profile / 'guest', run, free_port(), f'connect 127.0.0.1:{port}')
-    stack.callback(guest.close)
-    guest.ready()
+    guest = join('Late', free_port(), f'connect 127.0.0.1:{port}')
     if rate_limited_guest:
         guest.do('rate 25000', 'snaps 40')
     # At 384 actors the formation extends beyond the starting platform. The
@@ -247,21 +257,25 @@ def crowd_scale(mod, profile, run, stack, rate_limited_guest=False):
         for client in (host, guest):
             client.record(name)
             client.do('screenshot_png ' + name)
-        # Independently paced clients can miss each other's first or last server ticks.
-        # Record extra time for the 30-second window of matching snapshots.
+        # A busy listen server can advance less than 30 game seconds in 35 wall
+        # seconds. Allow recording headroom on both peers; verify shared ticks below.
         if rate_limited_guest:
             guest.do('showpackets 1')
             offset = len(guest.text())
             started = time.monotonic()
-        results[name] = measure(host, [guest], name, 45 if rate_limited_guest else 35)
+        results[name] = measure(host, [guest], name, 50)
         if rate_limited_guest:
             log = guest.text()[offset:]
             results[name]['guest_traffic'] = received_traffic(log, time.monotonic() - started, 25000)
             guest.do('showpackets 0')
-        # Exercise the same client command as the spawn card and the Z binding.
-        host.do(f'cmd jar_spawn {REBEL}')
+        # Exercise each player's first-map binding without assigning Z in the test.
+        owner = host if count == 192 else guest
+        owner.do(f'cmd jar_spawn {REBEL}')
         time.sleep(1.5)
-        host.do('jar_undo')
+        window = ContextWindow(owner)
+        offset = window.send_binding(ord('Z'))
+        window.wait_text(offset, 'Undo: last spawned object or assembly removed.')
+        results[name]['undo_key'] = dict(player=owner.name, key='Z', binding='jar_undo')
         time.sleep(1.5)
         slot = 'survivors' + str(count)
         host.do('jar_world_save ' + slot)
@@ -713,7 +727,7 @@ def main():
         for path in package.iterdir():
             if path.suffix.lower() in ('.pk3', '.dll', '.exe'):
                 link_asset(path, mod / path.name)
-        if verify in (compare_grip, compare_turn, verify_nulldriver, compare_player_context, compare_npc_context, compare_npc_armor, compare_npc_orders):
+        if verify in (compare_grip, compare_turn, verify_nulldriver, compare_player_context, compare_npc_context, compare_npc_armor, compare_npc_orders, compare_crowd_scale):
             link_asset(package / 'jar-mp-controls.cfg', mod / 'jar-mp-controls.cfg')
         if args.crowd_timedemo:
             from mp_crowd_timedemo import replay
@@ -739,6 +753,8 @@ def main():
         modules.append('jar-gmod-maps.pk3')
     if verify in (compare_player_context, compare_npc_context, compare_npc_armor, compare_npc_orders):
         modules.extend(('jar-mp-controls.cfg', 'jar-play-maps.pk3', 'rdjar-mp-rend2_x86_64.dll'))
+    if verify == compare_crowd_scale:
+        modules.extend(('jar-mp-controls.cfg', 'jar-gmod-maps.pk3'))
     for name in modules:
         with (package / name).open('rb') as src:
             result['module_sha256'][name] = hashlib.file_digest(src, 'sha256').hexdigest()

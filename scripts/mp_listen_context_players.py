@@ -65,7 +65,6 @@ class ContextWindow:
         if len(windows) != 1:
             raise RuntimeError(f'Expected one shown SDL window on the private desktop for PID {client.process.pid}, found {len(windows)}')
         self.hwnd, self.window_thread = windows[0]
-        self.opens = 0
 
     def verify_target(self):
         jar_test_desktop.require_private_desktop()
@@ -89,21 +88,29 @@ class ContextWindow:
         self.post(WM_SETFOCUS, 0, 0)
         time.sleep(.15)
 
-    def open(self):
+    def send_binding(self, code, *, hold=False):
         self.focus()
-        # The engine appends key binds behind queued commands. End the test CFG
-        # loop once, then dispatch the stock C bind followed by the poller key.
-        self.opens += 1
+        # Binds run after queued commands. Let the CFG poller finish first,
+        # then resume it with F8 after the game receives the requested key.
         watch = self.client.profile / 'watch.cfg'
         contents = watch.read_text()
-        marker = f'CONTEXT_INPUT_READY_{self.opens}'
-        replace_watch(watch, f'echo {marker}\n')
-        self.client.wait(marker)
-        replace_watch(watch, contents)
         offset = len(self.client.text())
-        self.key(ord('C'), True)
-        self.key(VK_F8, True)  # F8 resumes test CFG polling.
+        marker = 'TEST_BINDING_READY'
+        replace_watch(watch, f'echo {marker}\n')
+        try:
+            self.wait_text(offset, marker)
+        finally:
+            replace_watch(watch, contents)
+        offset = len(self.client.text())
+        self.key(code, True)
+        if not hold:
+            self.key(code, False)
+        self.key(VK_F8, True)
         self.key(VK_F8, False)
+        return offset
+
+    def open(self):
+        offset = self.send_binding(ord('C'), hold=True)
         self.wait_text(offset, ' : jarselection ')
         self.cvar('jar_mpMenuOpen', 1)
 

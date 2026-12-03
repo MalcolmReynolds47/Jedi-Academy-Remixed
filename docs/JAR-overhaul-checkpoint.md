@@ -2,9 +2,9 @@
 
 ## Current multiplayer status
 
-As of December 2, 2026, **1.386.0 is the current review build**. The installed
+As of December 2, 2026, **1.386.0 is the current public release**. The installed
 version is recorded in `GameData/JediAcademyRemixed/build-info.json`. The full
-release checks its file manifest and requires the four playable multiplayer maps. The staged sequence adds the multiplayer Portal
+release checks its file manifest and requires the four playable multiplayer maps. The release sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
 visibility boundaries in 1.352.0, adds bounce and speed gel in 1.353.0,
 and fixes the invisible gel texture in 1.354.0. In 1.355.0, attached pickups
@@ -787,6 +787,23 @@ the squad update after Undo. Removing an NPC left its slot in the native
 squad roster. In 1.340.0, entity removal clears squad references before the
 slot can be reused. Squad updates also discard invalid members before
 merging groups.
+
+On a clean installation of the public 1.386.0 Windows ZIP, a graphical host
+and guest exercised the default Z binding on Flatgrass. The host spawned a
+193rd NPC and undid it. The guest repeated this with a 385th NPC. At shared
+server times, both recordings showed the original NPCs and all 16 props
+surviving Undo, then disappearing on cleanup. They matched across 50.7 and
+43.8 seconds of fighting, respectively. Both clients ran on one computer.
+The guest's median snapshot interval rose from 25 to 50 ms as the crowd
+doubled. With the guest capped at 25,000 bytes per second, both Undo cases
+also passed. At 384 NPCs the guest's median snapshot interval was 500 ms
+and its 95th percentile was 800 ms. Movement between updates and performance
+across the Internet still need playtesting.
+
+Run the multiplayer listen-server test with `--crowd-scale` or
+`--crowd-scale-paced` to repeat the unrestricted or capped case.
+Fresh profiles load the shipped bindings before the test starts issuing
+commands. Each Z press goes to the owning player's private SDL window.
 
 ## Spawnable map sections come last
 
