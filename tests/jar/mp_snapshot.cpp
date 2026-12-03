@@ -217,6 +217,8 @@ static void StoppedNpcSnapshotCases() {
 int main(int argc, char **argv){
     if (argc == 4 && !strcmp(argv[1], "--retail-visibility"))
         return RetailVisibilityCase(argv[2], argv[3]);
+    if (argc == 3 && !strcmp(argv[1], "--respawn-demo"))
+        return ReadCrowdDemo(argv[2], DemoView::Respawn);
     if (argc == 3 && !strcmp(argv[1], "--actor-combat-demo"))
         return ReadCrowdDemo(argv[2], DemoView::ActorCombat);
     if (argc == 3 && !strcmp(argv[1], "--alert-demo"))

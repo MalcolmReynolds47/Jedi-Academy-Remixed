@@ -30,7 +30,7 @@ static void DemoGameState(msg_t *msg) {
 #include "../../codemp/game/jar_mp_portalgun.h"
 #include "../../codemp/game/jar_mp_gel.h"
 
-enum class DemoView { PortalTravel, GelMotion, Crowd, Rider, Vehicle, Timing, Delivery, FieldCost, IdleNpc, Throw, PlayerGrip, PropGrip, Alert, ActorCombat };
+enum class DemoView { PortalTravel, GelMotion, Crowd, Rider, Vehicle, Timing, Delivery, FieldCost, IdleNpc, Throw, PlayerGrip, PropGrip, Alert, ActorCombat, Respawn };
 
 static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
     clSnapshot_t frame{};
@@ -100,6 +100,22 @@ static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
                        e.pos.trBase[0], e.pos.trBase[1], e.pos.trBase[2], e.apos.trBase[0], e.apos.trBase[1], e.apos.trBase[2]);
             else if (e.eType == ET_PLAYER && e.number != p.clientNum)
                 printPose('r', e.number, e.eFlags & EF_TELEPORT_BIT, e.pos.trBase, e.pos.trDelta, e.apos.trBase);
+        }
+        puts("");
+        return;
+    }
+    if (view == DemoView::Respawn) {
+        const auto &p = frame.ps;
+        const unsigned inventory = p.stats[STAT_WEAPONS];
+        printf("%d %d %d %d %d %d %u %d %d %d %d %d %d", frame.serverTime, p.clientNum,
+               p.persistant[PERS_SPAWN_COUNT], p.stats[STAT_HEALTH], p.stats[STAT_MAX_HEALTH],
+               p.pm_type == PM_DEAD, inventory, !!(inventory & (1u << WP_PHYSGUN)),
+               !!(inventory & (1u << WP_TOOLGUN)), !!(inventory & (1u << WP_ROCKET_LAUNCHER)),
+               !!(inventory & (1u << WP_PRISM_CARBINE)), p.weapon, p.stats[STAT_JAR_PHYSGUN_HOLD] - 1);
+        for (int i = 0; i < frame.numEntities; ++i) {
+            const auto &e = cl.parseEntities[(frame.parseEntitiesNum + i) & (MAX_PARSE_ENTITIES - 1)];
+            if (e.eType == ET_GENERAL && e.generic1 == 250)
+                printf(" %d", e.number);
         }
         puts("");
         return;
