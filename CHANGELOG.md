@@ -1,3 +1,8 @@
+# JA:R 1.387.0
+
+- In multiplayer, **Unlink** now disconnects all four links on a distance trigger, including its reference object and NPC subject. Right-click still inspects the trigger. Other players inspecting an affected controller see the updated links.
+- Unlinking a music controller keeps its track playing. Removing the controller still stops its playback.
+
 # JA:R 1.386.0
 
 ## Highlights since 1.350.0

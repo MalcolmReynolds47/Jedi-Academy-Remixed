@@ -2,7 +2,8 @@
 
 ## Current multiplayer status
 
-As of December 2, 2026, **1.386.0 is the current public release**. The installed
+As of December 3, 2026, the latest multiplayer source version is **1.387.0**.
+The downloadable GitHub release is **1.386.0**. The installed
 version is recorded in `GameData/JediAcademyRemixed/build-info.json`. The full
 release checks its file manifest and requires the four playable multiplayer maps. The release sequence adds the multiplayer Portal
 Gun in 1.351.0, corrects large entities disappearing or appearing across map
@@ -787,6 +788,22 @@ recordings showed the same mounted player and vehicle positions throughout
 the 128-unit ascent and return. The driver dismounted with USE. The host's
 Undo was refused while the Swoop was occupied. Once the driver dismounted,
 Undo removed the Swoop on both clients and left the lift in place.
+
+## Multiplayer Unlink, Remove and Undo
+
+On Flatgrass, a Classic listen host and a joined Rend2 client inspected a
+distance trigger with two output destinations, a reference crate and an NPC
+subject. In 1.386.0, Unlink cleared the destinations but both clients could
+still see the reference and the subject linked. In 1.387.0, right-click
+inspects the trigger, and left-click clears all four links. Both clients
+receive the update and the cleared links survive saving and reloading.
+
+On a welded pair of crates, Unlink left both bodies in place. Remove deleted
+the aimed crate and its weld. Disabling saved-world editing protected the
+restored crates from the guest. With Remove selected, the guest right-clicked
+while aiming at a surviving server crate. Undo removed the guest's newest
+spawn and preserved the server crate and the host's spawn. Repeat the
+two-client check with `scripts/test-mp-listen-crowd.py --unlink`.
 
 ## Multiplayer Physgun freeze and release
 
@@ -9145,7 +9162,7 @@ No graphical game was launched; goal remains active.
 | 8 | [Multiplayer Physgun freeze and release](#multiplayer-physgun-freeze-and-release) passed on a loose crate (including a late join), a live stormtrooper (including a world reload) and a consenting player. A separate-machine playtest remains open. |
 | 9 | Wheel/flinging accepted; vertical rotation inverted in 0.91. |
 | 10 | Physics accepted on LAN; other-client behavior untested. |
-| 11 | Both buttons of the multiplayer Freeze and Gravity tools passed the [cargo crate test](#multiplayer-physgun-freeze-and-release). Remove and Unlink still need individual gameplay checks. Select and Rotate were subsequently retired from the tool list. |
+| 11 | Both buttons of the multiplayer Freeze and Gravity tools passed the [cargo crate test](#multiplayer-physgun-freeze-and-release). Both buttons of [Remove and Unlink](#multiplayer-unlink-remove-and-undo) passed the two-client controller, weld, permission and Undo checks in 1.387.0. Select and Rotate were subsequently retired from the tool list. |
 | 12 | MP rope slack/floor rendering reported broken; 0.91 arc-length/terrain fix needs visual retest. |
 | 13 | Thrusters reversed and stock housing added in both modes; needs gameplay retest. |
 | 14 | Duplication accepted; Undo sound and top-left feedback added. |

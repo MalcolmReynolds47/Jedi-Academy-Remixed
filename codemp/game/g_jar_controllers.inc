@@ -307,17 +307,24 @@ static qboolean ControllerStateApply(int n,const jarControllerState_t*s){
  if(kind==4){e->count=s->count;e->genericValue1=s->initial;e->bounceCount=s->repeats;}
  return qtrue;
 }
-static void ControllerForget(int n){
- MusicStop(n);
+static void ControllerClearIncomingLinks(int n){
  for(int i=MAX_CLIENTS;i<level.num_entities;++i){
-  for(int output=0;output<2;++output)if(objects[i].output[output]==n+1){objects[i].output[output]=0;++objects[i].propertyRevision;if(ControllerKind(i)==13){objects[i].laserActive=0;LaserSync(i,NULL);}}
   qboolean changed=qfalse;
+  for(int output=0;output<2;++output)if(objects[i].output[output]==n+1){
+   objects[i].output[output]=0;
+   changed=qtrue;
+   if(ControllerKind(i)==13){objects[i].laserActive=0;LaserSync(i,NULL);}
+  }
   for(int input=0;input<2;++input)if(objects[i].distanceInput[input]==n+1){
    objects[i].distanceInput[input]=JAR_DISTANCE_LINK_MISSING;
    changed=qtrue;
   }
   if(changed&&i!=n){++objects[i].propertyRevision;SelectionChanged(i);}
  }
+}
+static void ControllerForget(int n){
+ MusicStop(n);
+ ControllerClearIncomingLinks(n);
 }
 static qboolean ControllerReaches(int from,int to){
  int stack[MAX_GENTITIES],count=0;byte seen[MAX_GENTITIES]={0};stack[count++]=from;seen[from]=1;

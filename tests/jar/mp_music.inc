@@ -67,6 +67,9 @@ static void MusicCases(void) {
     MediaText(a, compact);
     MusicFlush();
 
+    ForceDetach(first);
+    MusicFlush();
+    assert(musicRank[first] == 2 && !strcmp(musicConfig, pairConfig));
     CopyAssembly(p, first);
     assert(copies[0].count == 1 && !copies[0].node[0].controller.active);
     vec3_t offset = {600, 0, 80};

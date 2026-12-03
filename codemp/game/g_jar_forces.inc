@@ -27,7 +27,14 @@ static void ForceRemoveThruster(int n){
 }
 static void ForceDetach(int n){
  if(n<0||n>=ENTITYNUM_WORLD)return;
- objects[n].output[0]=objects[n].output[1]=0;ControllerForget(n);ForceRemoveThruster(n);
+ jarObject_t*o=&objects[n];
+ if(o->output[0]||o->output[1]||o->distanceInput[0]||o->distanceInput[1]){
+  o->output[0]=o->output[1]=0;
+  o->distanceInput[0]=o->distanceInput[1]=0;
+  ++o->propertyRevision;
+ }
+ ControllerClearIncomingLinks(n);
+ ForceRemoveThruster(n);
  for(int i=MAX_CLIENTS;i<level.num_entities;++i)if(g_entities[i].inuse&&g_entities[i].s.generic1==251&&objects[i].owner&&(objects[i].first==n+1||objects[i].second==n+1))G_FreeEntity(&g_entities[i]);
 }
 static void ForceClientReset(int c){

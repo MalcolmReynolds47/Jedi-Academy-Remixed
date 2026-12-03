@@ -175,7 +175,29 @@ static void DistanceControllerCases(void){
  assert(controllerPrints==5&&!(marker->flags&FL_INACTIVE));
  assert(WorldCapture(&saved)&&WorldEncode(&saved,bytes)>0);
  assert(WorldClear());
- puts("MP distance trigger: native subject selection, both outputs, links, Undo, boundary, missing input and journal passed.");
+ // Restore all four links. Alternate Unlink inspects the trigger; primary disconnects it.
+ assert(PlaceCopy(NULL,&decoded.copy,vec3_origin,decoded.velocity,decoded.angular));
+ int distance=MAX_CLIENTS;
+ while(distance<level.num_entities&&ControllerKind(distance)!=JAR_DISTANCE_CONTROLLER)++distance;
+ assert(distance<level.num_entities);
+ jarObject_t*trigger=&objects[distance];
+ assert(trigger->distanceInput[0]>0&&trigger->distanceInput[1]>0);
+ const int liveSubject=trigger->distanceInput[1]-1;
+ CopyReady(&g_entities[liveSubject]);
+ DistanceLinkChange(owner,distance,JAR_DISTANCE_REFERENCE,liveSubject+1);
+ assert(trigger->output[0]&&trigger->output[1]&&trigger->distanceInput[0]&&trigger->distanceInput[1]);
+ trace_t hit={0};hit.entityNum=distance;
+ players[0].tool=10;
+ const unsigned revision=trigger->propertyRevision;
+ ToolTarget(owner,qtrue,&hit);
+ assert(players[0].selected==distance&&trigger->propertyRevision==revision&&ContextUndoReady(owner,distance));
+ ToolTarget(owner,qfalse,&hit);
+ assert(!trigger->distanceInput[0]&&!trigger->distanceInput[1]&&!trigger->output[0]&&!trigger->output[1]);
+ assert(trigger->propertyRevision!=revision&&!ContextUndoReady(owner,distance)&&g_entities[liveSubject].inuse);
+ Command(0,"jar_property","property_undo");
+ assert(!trigger->distanceInput[0]&&WorldCapture(&saved)&&WorldEncode(&saved,bytes)>0);
+ assert(WorldClear());
+ puts("MP distance trigger: native subjects, outputs, unlink, stale Revert, missing input and journal passed.");
 }
 
 static void WallControllerCases(void){
