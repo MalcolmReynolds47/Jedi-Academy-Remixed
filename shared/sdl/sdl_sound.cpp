@@ -24,6 +24,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <stdio.h>
 
 #include <SDL.h>
+#ifdef JAR_MP
+#include "../sys/jar_test_silent.h"
+#include "jar_test_audio_driver.h"
+static bool ownsTestAudioDriver;
+#endif
 
 #include "qcommon/q_shared.h"
 #include "client/client.h"
@@ -132,6 +137,17 @@ static void SNDDMA_PrintAudiospec(const char *str, const SDL_AudioSpec *spec)
 	Com_Printf( "  Channels: %d\n", (int) spec->channels );
 }
 
+static void SNDDMA_QuitAudioDriver()
+{
+#ifdef JAR_MP
+	if (JAR_TestSilentRequested()) {
+		JAR_StopTestAudioDriver(ownsTestAudioDriver);
+		return;
+	}
+#endif
+	SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
+
 static int SNDDMA_ExpandSampleFrequencyKHzToHz(int khz)
 {
 	switch (khz)
@@ -166,6 +182,14 @@ qboolean SNDDMA_Init(int sampleFrequencyInKHz)
 
 	Com_Printf( "SDL_Init( SDL_INIT_AUDIO )... " );
 
+#ifdef JAR_MP
+	if (JAR_TestSilentRequested()) {
+		if (!JAR_StartTestAudioDriver(ownsTestAudioDriver)) {
+			Com_Printf("FAILED (%s)\n", SDL_GetError());
+			return qfalse;
+		}
+	} else
+#endif
 	if (!SDL_WasInit(SDL_INIT_AUDIO))
 	{
 		if (SDL_Init(SDL_INIT_AUDIO) == -1)
@@ -213,7 +237,7 @@ qboolean SNDDMA_Init(int sampleFrequencyInKHz)
 	if ( !dev )
 	{
 		Com_Printf("SDL_OpenAudioDevice() failed: %s\n", SDL_GetError());
-		SDL_QuitSubSystem(SDL_INIT_AUDIO);
+		SNDDMA_QuitAudioDriver();
 		return qfalse;
 	}
 
@@ -276,7 +300,7 @@ void SNDDMA_Shutdown(void)
 	Com_Printf("Closing SDL audio device...\n");
 	SDL_PauseAudioDevice(dev, 1);
 	SDL_CloseAudioDevice(dev);
-	SDL_QuitSubSystem(SDL_INIT_AUDIO);
+	SNDDMA_QuitAudioDriver();
 	free(dma.buffer);
 	dma.buffer = NULL;
 	dmapos = dmasize = 0;

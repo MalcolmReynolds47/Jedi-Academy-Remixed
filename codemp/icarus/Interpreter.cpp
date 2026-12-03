@@ -16,6 +16,9 @@ extern void  ICARUS_Free(void *pMem);
 #include "tokenizer.h"
 #include "blockstream.h"
 #include "interpreter.h"
+#ifdef __POP_UPS__
+#include "../../shared/sys/jar_test_silent.h"
+#endif
 
 /*
 ===================================================================================================
@@ -191,13 +194,12 @@ int CInterpreter::Error( char *format, ... )
 	}
 
 #ifdef __POP_UPS__
-
-	MessageBox( NULL, out_msg, "Error", MB_OK );
-
+	if (!JAR_TestSilentRequested())
+		MessageBox( NULL, out_msg, "Error", MB_OK );
+	else
+		fputs(out_msg, stderr);
 #else
-
-	printf(out_msg);
-
+	fputs(out_msg, stdout);
 #endif
 
 	// A bit of kludge code that takes care of the case where there's some garbage at the beginning of the file

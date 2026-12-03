@@ -35,6 +35,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sys_public.h"
 #include "con_local.h"
 #include "jar_install_path.h"
+#ifdef JAR_MP
+#include "jar_test_silent.h"
+#endif
 
 static char binaryPath[ MAX_OSPATH ] = { 0 };
 static char installPath[ MAX_OSPATH ] = { 0 };
@@ -201,6 +204,19 @@ static void NORETURN Sys_Exit( int ex ) {
 }
 
 #if !defined(DEDICATED)
+static void Sys_ShowErrorMessage(const char *message)
+{
+#ifdef JAR_MP
+	// A Windows modal error can play a notification independently of the mixer.
+	if (JAR_TestSilentRequested()) {
+		fprintf(stderr, "%s\n", message);
+		return;
+	}
+#endif
+	if (SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Error", message, NULL) < 0)
+		fprintf(stderr, "%s", message);
+}
+
 static void Sys_ErrorDialog( const char *error )
 {
 	time_t rawtime;
@@ -222,10 +238,7 @@ static void Sys_ErrorDialog( const char *error )
 		fclose( fp );
 
 		const char *errorMessage = va( "%s\n\nThe crash log was written to %s", error, crashLogPath );
-		if ( SDL_ShowSimpleMessageBox( SDL_MESSAGEBOX_ERROR, "Error", errorMessage, NULL ) < 0 )
-		{
-			fprintf( stderr, "%s", errorMessage );
-		}
+		Sys_ShowErrorMessage(errorMessage);
 	}
 	else
 	{
@@ -235,11 +248,7 @@ static void Sys_ErrorDialog( const char *error )
 
 		const char *errorMessage = va( "%s\nCould not write the crash log file, but we printed it to stderr.\n"
 										"Try running the game using a command line interface.", error );
-		if ( SDL_ShowSimpleMessageBox( SDL_MESSAGEBOX_ERROR, "Error", errorMessage, NULL ) < 0 )
-		{
-			// We really have hit rock bottom here :(
-			fprintf( stderr, "%s", errorMessage );
-		}
+		Sys_ShowErrorMessage(errorMessage);
 	}
 }
 #endif

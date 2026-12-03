@@ -84,6 +84,7 @@ BEGIN
             VALUE "FileDescription", "OpenJK Multiplayer"
             VALUE "FileVersion", VERSION_STRING
             VALUE "InternalName", "JK MP"
+            VALUE "JARTestIsolation", "mp-engine-v1"
             VALUE "OriginalFilename", "OpenJK.exe"
             VALUE "ProductName", "OpenJK"
             VALUE "ProductVersion", VERSION_STRING

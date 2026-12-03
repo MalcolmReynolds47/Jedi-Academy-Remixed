@@ -30,6 +30,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
  *****************************************************************************/
 #include "sdl/sdl_sound.h"
 #include "snd_local.h"
+#ifdef USE_OPENAL
+#include "../../shared/sys/jar_test_silent.h"
+#endif
 #include "../../shared/client/jar_soundscape_pan.h"
 #include "qcommon/jar_face.h"
 #include "snd_mp3.h"
@@ -490,7 +493,7 @@ void S_Init( void ) {
 
 #ifdef USE_OPENAL
 	cvar_t *cv = Cvar_Get("s_UseOpenAL" , "0",CVAR_ARCHIVE|CVAR_LATCH);
-	s_UseOpenAL = !!(cv->integer);
+	s_UseOpenAL = JAR_AllowOpenAL(cv->integer != 0);
 
 	if (s_UseOpenAL)
 	{
