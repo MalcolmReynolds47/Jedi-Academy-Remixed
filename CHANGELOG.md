@@ -1,3 +1,21 @@
+# JA:R 1.386.0
+
+## Highlights since 1.350.0
+
+- **Maps.** Ride the shuttle across Ashfall Freight Switchyard or use the launch pads on Cirrus Relay. Both original maps ship in the Windows ZIP. Setup can also import Construct and Flatgrass from a converted map pack or build them from a local Garry’s Mod installation.
+- **Weapons and tools.** Six new guns include the Bankshot Pistol, which banks shots around corners, and the Arc Relay, which chains hits between targets. The Emplaced Gun and Turret Blaster now work as handheld weapons. Arc Sling launches a prop from the point you hit. Gravity Pulse pushes nearby bodies apart or pulls them together.
+- **Portals and gel.** The Portal Gun places a linked pair of openings on walls, floors or ceilings. Travel carries your incoming momentum through the exit. The Gel Painter coats surfaces with bounce or speed gel. Both renderers draw the coating where it affects movement.
+- **NPCs.** The Phase Warden advances when nobody on the opposing team is watching. From the multiplayer Context menu, change a soldier’s weapon, firing mode, ammo, armor, allegiance, target team and follow distance. Allies can follow the player who issued the order, wait or return to autonomous AI. Duplicates and saved worlds retain their settings. Mark II droids can deploy and fire, and Galak Mech keeps its damaged shield state through a save.
+- **Physics and networking.** World saves now restore props and their attachments when they rest slightly inside a map surface. Racks account for the pickups on their shelves when moving. Rapid Physgun wheel input and USE rotation work on multiplayer servers. Crowded servers spend less work allocating and unlinking entities, and send fewer redundant NPC updates. Bandwidth-limited clients can receive losslessly compressed snapshots.
+- **Windows input.** The game restores brightness after Alt-Tab or a display reset. A background game window waits for activation before entering fullscreen. Windowed no-grab mode leaves the pointer free. Automated multiplayer tests run on a separate desktop with silent audio through startup, renderer changes and shutdown.
+
+Multiplayer uses protocol 1053. The host and everyone joining should use the same release and map pack.
+
+## Changes in 1.386.0
+
+- Windowed no-grab mode can receive mouse movement without taking the pointer. Mouse capture and shutdown handling respect the foreground application.
+- Windows game tests start on a separate desktop and use silent audio through restarts and shutdown.
+
 # JA:R 1.385.0
 
 - Select a ground NPC with **C → Orders** to choose **Wait here**, **Follow me**, or **Autonomous**. Wait stops the NPC from walking or firing. An allied follower approaches the player who issued the order. Set its follow distance or enter zero for the default.
