@@ -73,6 +73,83 @@ cvar_t  *r_ext_multisample_default_fb;
 
 static WindowGamma windowGamma;
 
+#ifdef _WIN32
+// Keep the foreground window alive across vid_restart until its replacement
+// is ready. A user who switches away during startup keeps the foreground.
+static bool preserveRestartWindow;
+static SDL_Window *restartWindow;
+static Uint32 pendingFullscreen;
+
+static HWND WIN_WindowHandle(SDL_Window *window)
+{
+	SDL_SysWMinfo info = {};
+	SDL_VERSION(&info.version);
+	if (window && SDL_GetWindowWMInfo(window, &info) && info.subsystem == SDL_SYSWM_WINDOWS)
+		return info.info.win.window;
+	return nullptr;
+}
+
+void WIN_PrepareVideoRestart(void)
+{
+	preserveRestartWindow = true;
+}
+
+static void WIN_CloseRestartWindow(void)
+{
+	if (restartWindow) {
+		SDL_DestroyWindow(restartWindow);
+		restartWindow = nullptr;
+	}
+}
+
+static void WIN_ApplyPendingFullscreen(void)
+{
+	if (!pendingFullscreen || SDL_GetKeyboardFocus() != screen)
+		return;
+	HWND handle = WIN_WindowHandle(screen);
+	if (handle && GetForegroundWindow() == handle) {
+		const Uint32 fullscreen = pendingFullscreen;
+		pendingFullscreen = 0;
+		if (SDL_SetWindowFullscreen(screen, fullscreen) < 0)
+			Com_Printf("Could not enter fullscreen: %s\n", SDL_GetError());
+	}
+}
+
+static bool WIN_ShowRenderWindow(Uint32 fullscreen)
+{
+	HWND handle = WIN_WindowHandle(screen);
+	if (!handle)
+		return false;
+
+	HWND previous = WIN_WindowHandle(restartWindow);
+	if (previous && GetForegroundWindow() == previous) {
+		SDL_ShowWindow(screen);
+	} else {
+		// SDL 2.0.12 chooses SW_SHOWNOACTIVATE for WS_EX_NOACTIVATE.
+		// Let SDL show the window so it also updates its visibility flags.
+		SetLastError(ERROR_SUCCESS);
+		const LONG_PTR style = GetWindowLongPtrW(handle, GWL_EXSTYLE);
+		if (!style && GetLastError())
+			return false;
+		SetLastError(ERROR_SUCCESS);
+		if (!SetWindowLongPtrW(handle, GWL_EXSTYLE, style | WS_EX_NOACTIVATE) && GetLastError())
+			return false;
+		SDL_ShowWindow(screen);
+		SetLastError(ERROR_SUCCESS);
+		if (!SetWindowLongPtrW(handle, GWL_EXSTYLE, style) && GetLastError())
+			return false;
+		if (GetForegroundWindow() != handle && !SetWindowPos(handle, HWND_BOTTOM, 0, 0, 0, 0,
+				SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED))
+			return false;
+	}
+
+	WIN_CloseRestartWindow();
+	pendingFullscreen = fullscreen;
+	WIN_ApplyPendingFullscreen();
+	return true;
+}
+#endif
+
 void WIN_QueueGammaRestore(unsigned int windowId)
 {
 	if (screen && SDL_GetWindowID(screen) == windowId)
@@ -162,6 +239,10 @@ void GLimp_Minimize(void)
 
 void WIN_Present( window_t *window )
 {
+#ifdef _WIN32
+	if (!r_fullscreen->modified)
+		WIN_ApplyPendingFullscreen();
+#endif
 	if ( window->api == GRAPHICS_API_OPENGL )
 	{
 		SDL_GL_SwapWindow(screen);
@@ -314,7 +395,12 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 	int samples;
 	int i = 0;
 	SDL_Surface *icon = NULL;
+#ifdef _WIN32
+	Uint32 flags = SDL_WINDOW_HIDDEN;
+	Uint32 fullscreenFlags = 0;
+#else
 	Uint32 flags = SDL_WINDOW_SHOWN;
+#endif
 	SDL_DisplayMode desktopMode;
 	int display = 0;
 	int x = SDL_WINDOWPOS_UNDEFINED, y = SDL_WINDOWPOS_UNDEFINED;
@@ -418,7 +504,10 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 	if (fullscreen == 2) { x = SDL_WINDOWPOS_CENTERED_DISPLAY(display >= 0 ? display : 0); y = x; }
 	if( fullscreen )
 	{
-#ifdef MACOS_X
+#ifdef _WIN32
+		fullscreenFlags = fullscreen == 2 ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_FULLSCREEN;
+		flags |= SDL_WINDOW_BORDERLESS;
+#elif defined(MACOS_X)
         flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 #else
         flags |= fullscreen == 2 ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_FULLSCREEN;
@@ -452,6 +541,12 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 		for (i = 0; i < 16; i++)
 		{
 			int testColorBits, testDepthBits, testStencilBits;
+
+			if (screen) {
+				// The previous pixel format or GL context failed.
+				SDL_DestroyWindow(screen);
+				screen = nullptr;
+			}
 
 			// 0 - default
 			// 1 - minus colorBits
@@ -659,10 +754,14 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 	SDL_FreeSurface( icon );
 
 	if (!GLimp_DetectAvailableModes())
-	{
+		return RSERR_UNKNOWN;
+
+#ifdef _WIN32
+	if (!WIN_ShowRenderWindow(fullscreenFlags)) {
+		Com_Printf("Could not show the render window without changing foreground ownership.\n");
 		return RSERR_UNKNOWN;
 	}
-
+#endif
 	return RSERR_OK;
 }
 
@@ -705,8 +804,7 @@ static qboolean GLimp_StartDriverAndSetMode(glconfig_t *glConfig, const windowDe
 	if (fullscreen && Cvar_VariableIntegerValue( "in_nograb" ) )
 	{
 		Com_Printf( "Fullscreen not allowed with in_nograb 1\n");
-		Cvar_Set( "r_fullscreen", "0" );
-		r_fullscreen->modified = qfalse;
+		// Use windowed mode for this initialization without changing the saved preference.
 		fullscreen = qfalse;
 	}
 
@@ -787,21 +885,8 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 
 	window.api = windowDesc->api;
 
-#if defined(_WIN32)
-	SDL_SysWMinfo info;
-	SDL_VERSION(&info.version);
-
-	if ( SDL_GetWindowWMInfo(screen, &info) )
-	{
-		switch(info.subsystem) {
-			case SDL_SYSWM_WINDOWS:
-				window.handle = info.info.win.window;
-				break;
-
-			default:
-				break;
-		}
-	}
+#ifdef _WIN32
+	window.handle = WIN_WindowHandle(screen);
 #endif
 
 	return window;
@@ -809,6 +894,10 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 
 void WIN_DestroyRenderWindow( void )
 {
+#ifdef _WIN32
+	WIN_CloseRestartWindow();
+	pendingFullscreen = 0;
+#endif
 	if ( opengl_context ) {
 		SDL_GL_DeleteContext( opengl_context );
 		opengl_context = NULL;
@@ -833,8 +922,22 @@ void WIN_Shutdown( void )
 
 	IN_Shutdown();
 
+#ifdef _WIN32
+	SDL_Window *handoff = nullptr;
+	HWND handle = WIN_WindowHandle(screen);
+	if (preserveRestartWindow && handle && GetForegroundWindow() == handle) {
+		handoff = screen;
+		screen = nullptr;
+	}
+	preserveRestartWindow = false;
+#endif
 	WIN_DestroyRenderWindow();
-
+#ifdef _WIN32
+	if (handoff) {
+		restartWindow = handoff;
+		return; // Keep SDL video and its foreground HWND until the next renderer is ready.
+	}
+#endif
 	SDL_QuitSubSystem( SDL_INIT_VIDEO );
 }
 

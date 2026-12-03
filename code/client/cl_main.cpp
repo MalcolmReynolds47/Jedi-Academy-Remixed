@@ -904,6 +904,10 @@ CL_ShutdownRef
 static void CL_ShutdownRef( qboolean restarting ) {
 	JAR_Log(1,"renderer","unload_begin","restart=%d module=%p",restarting,rendererLib);
 	if ( re.Shutdown ) {
+#ifdef _WIN32
+		if (restarting)
+			WIN_PrepareVideoRestart();
+#endif
 		re.Shutdown( qtrue, restarting );
 	}
 

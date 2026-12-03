@@ -2321,6 +2321,10 @@ static void CL_ShutdownRef( qboolean restarting ) {
 	{
 		if ( re->Shutdown )
 		{
+#ifdef _WIN32
+			if (restarting)
+				WIN_PrepareVideoRestart();
+#endif
 			re->Shutdown( qtrue, restarting );
 		}
 	}
