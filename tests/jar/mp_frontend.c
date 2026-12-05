@@ -167,6 +167,19 @@ int main(void){
  focused=m;Run("jarOpen","");assert(!strcmp(focused->window.name,"jarMPSettings")&&!strcmp(V("ui_jarMP_cg_fov"),"110"));Set("ui_jarMP_cg_fov","120");Set("ui_jarMP_cg_thirdPersonRange","nan");Run("jarApply","");assert(!strcmp(V("cg_fov"),"110"));Set("ui_jarMP_cg_thirdPersonRange","96");Set("ui_jarMP_cg_thirdPersonVertOffset","-12");Run("jarApply","");assert(!strcmp(V("cg_fov"),"120")&&!strcmp(V("cg_thirdPersonRange"),"96")&&!strcmp(V("cg_thirdPersonVertOffset"),"-12"));
  Run("jarBack","");assert(focused==m);Run("jarOpen","");Run("jarConsent","1");assert(!commands);connection=CA_ACTIVE;Run("jarConsent","1;quit");assert(!commands);Run("jarConsent","1");assert(commands==1&&!strcmp(command,"cmd jar_allowTools 1\n"));
  menuDef_t *pause=Menus_FindByName("jarMPPause");focused=pause;
+ menuDef_t *session=Menus_FindByName("ingame"),*playerPage=Menus_FindByName("ingame_player");
+ assert(session->fullScreen && Menu_FindItemByName(session,"jarSessionBack"));
+ assert(!strcmp(playerPage->onESC,"close ingame_player ;"));
+ assert(!strcmp(Menu_FindItemByName(pause,"leave")->action,"close all ; open jarMPDisconnect ;"));
+ assert(!strcmp(Menu_FindItemByName(pause,"quit")->action,"close all ; open jarMPQuit ;"));
+ const char *confirmPages[]={"jarMPDisconnect","jarMPQuit"};
+ const char *actions[]={"uiScript leave ;","exec quit ;"};
+ for(int i=0;i<2;++i){
+  menuDef_t *confirm=Menus_FindByName(confirmPages[i]);
+  assert(confirm && confirm->fullScreen && !strcmp(confirm->onESC,"close all ; open jarMPPause ;"));
+  assert(!strcmp(Menu_FindItemByName(confirm,"cancel")->action,confirm->onESC));
+  assert(!strcmp(Menu_FindItemByName(confirm,"confirm")->action,actions[i]));
+ }
  Run("jarOpen","");menuDef_t *settingsPage=focused;
  Set("ui_jarMP_cg_fov","123");
  Run("jarNative","controls");
@@ -175,7 +188,12 @@ int main(void){
  assert(Menu_FindItemByName(focused,"bind")->window.rectClient.x==265&&Menu_FindItemByName(focused,"bind")->window.rectClient.y==120);
  assert(Menu_FindItemByName(focused,"jarControlsBack"));
  Run("jarControlsBack","");assert(focused==settingsPage&&!strcmp(V("ui_jarMP_cg_fov"),"123"));
- Run("jarBack","");assert(focused==pause);Run("jarNative","controls");Run("jarControlsBack","");assert(focused==pause);
+ Run("jarNative","setup");assert(!strcmp(focused->window.name,"ingame_setup"));
+ focused=session;UI_JAR_Refresh();assert(focused==settingsPage);
+ Run("jarBack","");assert(focused==pause);
+ Run("jarNative","player");assert(focused==playerPage);
+ focused=session;UI_JAR_Refresh();assert(focused==pause);
+ Run("jarNative","controls");Run("jarControlsBack","");assert(focused==pause);
  Run("jarResume","");assert(!focused&&!(catcher&KEYCATCH_UI));
  connection=CA_DISCONNECTED;focused=m;Run("jarHost","");assert(!strcmp(focused->window.name,"jarMPHost")&&!strcmp(V("jar_sharedEditing"),"1"));int before=commands;
  Set("ui_jarHostMap","mp/ffa3;quit");Run("jarStartHost","");assert(commands==before&&!openedFiles);

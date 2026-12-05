@@ -957,7 +957,7 @@ void UI_SetActiveMenu( uiMenuCommand_t menu ) {
 			Menus_ActivateByName("endofgame");
 			return;
 		case UIMENU_INGAME:
-			trap->Cvar_Set( "cl_paused", "1" );
+			trap->Cvar_Set( "cl_paused", "0" );
 			trap->Key_SetCatcher( KEYCATCH_UI );
 			UI_BuildPlayerList();
 			Menus_CloseAll();

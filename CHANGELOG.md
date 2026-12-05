@@ -1,3 +1,8 @@
+# JA:R 1.388.0
+
+- The multiplayer Escape menu offers separate Disconnect and Quit Game buttons. Each opens a confirmation with Cancel and Escape support.
+- Session panels draw in front of their navigation bar. Escape backs out of the active panel, and the session Back button returns to the screen that opened it. Opening the game menu keeps a listen server running even when the host is alone.
+
 # JA:R 1.387.0
 
 - In multiplayer, **Unlink** now disconnects all four links on a distance trigger, including its reference object and NPC subject. Right-click still inspects the trigger. Other players inspecting an affected controller see the updated links.

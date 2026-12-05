@@ -16,6 +16,7 @@
 #include <ctype.h>
 static const vec4_t jarBackground=JAR_UI_BACKGROUND,jarPanel=JAR_UI_PANEL,jarEdge=JAR_UI_EDGE,jarText=JAR_UI_TEXT,jarMuted=JAR_UI_MUTED,jarAccent=JAR_UI_ACCENT;
 static char jarReturn[64]="main",jarStatus[192],controlsReturn[64];
+static const char *sessionReturn;
 static int jarFont;static qhandle_t jarCursor;
 // Only replace known frame artwork. Informative images (Siege objectives,
 // Force/weapon icons, gamma ramps and map previews) keep their native shader.
@@ -281,6 +282,18 @@ static void Hub(menuDef_t*m){
  for(int n=0;n<ARRAY_LEN(order);++n){itemDef_t*item=Menu_FindItemByName(m,order[n]);if(!item)continue;int at=0;while(at<m->itemCount&&m->items[at]!=item)++at;for(int k=at;k<m->itemCount-1;++k)m->items[k]=m->items[k+1];m->items[m->itemCount-1]=item;}
  m->cursorItem=-1;Menu_PostParse(m);
 }
+static void PauseConfirm(const char *page, const char *title, const char *prompt,
+                         const char *label, const char *action)
+{
+ if(Menus_FindByName(page))return;
+ menuDef_t *menu=Page(page,title,prompt);
+ if(!menu)return;
+ menu->onESC=String_Alloc("close all ; open jarMPPause ;");
+ Add(menu,"cancel","Cancel",32,220,272,44,menu->onESC);
+ Add(menu,"confirm",label,336,220,272,44,action);
+ Menu_PostParse(menu);
+}
+
 void UI_JAR_LoadMenus(void){
  jarFont=trap->R_RegisterFont("arialnb");jarCursor=trap->R_RegisterShaderNoMip("jar/icons/cursor");
  for(int n=0;n<ARRAY_LEN(chromeShaders);++n)chromeHandles[n]=trap->R_RegisterShaderNoMip(chromeShaders[n]);
@@ -297,11 +310,34 @@ void UI_JAR_LoadMenus(void){
  // Retain native widget positions, actions, feeders and conditional visibility.
  static const char*names[]={"advancedcreateserver","Connect","controlsMenu","createfavorite_popmenu","createserver","demo","error_popmenu","findplayer_popmenu","ingame","ingame_about","ingame_addbot","ingame_callvote","ingame_controls","ingame_join","ingame_leave","ingame_objectives","ingame_orders","ingame_player","ingame_player2","ingame_playerforce","ingame_saber","ingame_setup","ingame_siegeobjectives","ingame_voicechat","ingame_vote","joinserver","multiplayermenu","password_popmenu","password_request","playerMenu","playerMenu2","quickbots","quickgame","quickgame2","quitMenu","rulesMenu","rulesMenu_force","rulesMenu_games","rulesMenu_items","rulesMenu_moves","rulesMenu_weapons","saberMenu","serverinfo_popmenu","setup_menu","ingame_siegeclass","siege_popmenu","videodriverMenu","videowarningMenu"};
  for(int n=0;n<ARRAY_LEN(names);++n){menuDef_t*m=Menus_FindByName(names[n]);if(m&&!Menu_FindItemByName(m,"jarStyleMarker")){Base(m);itemDef_t*i=Add(m,"jarStyleMarker",NULL,0,0,0,0,NULL);if(i)i->window.flags=WINDOW_DECORATION;Menu_PostParse(m);}}
+ menuDef_t *about=Menus_FindByName("ingame_about");
+ if(about){
+  for(int i=0;i<about->itemCount;++i){
+   itemDef_t *row=about->items[i];
+   if(row->cvar&&!Q_stricmp(row->cvar,"version")){
+    row->textalignment=ITEM_ALIGN_LEFT;
+    row->textalignx=0;
+   }
+  }
+ }
  LayoutControls(Menus_FindByName("controlsMenu"));
  LayoutControls(Menus_FindByName("ingame_controls"));
  menuDef_t *ingame=Menus_FindByName("ingame");
  itemDef_t *nativeControls=ingame?Menu_FindItemByName(ingame,"controls"):NULL;
  if(nativeControls)nativeControls->action=String_Alloc("uiScript jarNative controls ;");
+ if(ingame&&!Menu_FindItemByName(ingame,"jarSessionBack")){
+  ingame->fullScreen=qtrue;
+  ingame->window.flags&=~WINDOW_OOB_CLICK;
+  ingame->onESC=String_Alloc("uiScript jarSessionBack ;");
+  Add(ingame,"jarSessionBack","Back",32,440,156,32,ingame->onESC);
+  Menu_PostParse(ingame);
+ }
+ // Retail popup menus with no Escape script expect their parent to dismiss them.
+ for(int n=0;n<Menu_Count();++n){
+  menuDef_t *child=Menu_JARAt(n);
+  if(child&&!Q_stricmpn(child->window.name,"ingame_",7)&&!child->onESC)
+   child->onESC=String_Alloc(va("close %s ;",child->window.name));
+ }
  Hub(Menus_FindByName("main"));
  GraphicsPages();DisplayPages();EffectsPage();CombatPage();
  menuDef_t *blades=Menus_FindByName("jarMPBladeColors");
@@ -363,10 +399,13 @@ void UI_JAR_LoadMenus(void){
  Scale(Add(m,"line3","Physgun: left hold / right freeze / USE + mouse rotate",32,234,576,24,NULL),.7f);
  Scale(Add(m,"line4","Install replaces Q, C, Z and wheel bindings. Other keys stay as set.",32,296,576,24,NULL),.6f);
  Add(m,"back","Back",32,440,156,32,"uiScript jarReturnSettings ;");Add(m,"install","Install bindings",452,440,156,32,"uiScript jarInstallBindings ;");m->onESC=String_Alloc("uiScript jarReturnSettings ;");Menu_PostParse(m);}}
- m=Menus_FindByName("jarMPPause");if(!m){m=Page("jarMPPause","JEDI ACADEMY","REMIXED  /  MULTIPLAYER SESSION");if(m){
- Add(m,"resume","Resume",32,156,272,44,"uiScript jarResume ;");Add(m,"player","Player and team",32,214,272,44,"uiScript jarNative player ;");Add(m,"session","Session / vote / bots",32,272,272,44,"close all ; open ingame ; open ingame_about ;");
+ m=Menus_FindByName("jarMPPause");if(!m){m=Page("jarMPPause","GAME MENU","JA:R  /  MULTIPLAYER");if(m){
+ Add(m,"resume","Resume",32,156,272,44,"uiScript jarResume ;");Add(m,"player","Player and team",32,214,272,44,"uiScript jarNative player ;");Add(m,"session","Session / vote / bots",32,272,272,44,"uiScript jarNative session ;");
  Add(m,"settings","JA:R Settings",336,156,272,44,"uiScript jarOpen ;");Add(m,"controls","Controls",336,214,272,44,"uiScript jarNative controls ;");Add(m,"setup","Video and audio",336,272,272,44,"uiScript jarNative setup ;");
- Scale(Add(m,"hint","Multiplayer keeps running while menus are open.",32,352,576,22,NULL),.7f);Add(m,"leave","Disconnect...",452,440,156,32,"close all ; open ingame ; open ingame_leave ;");m->onESC=String_Alloc("uiScript jarResume ;");Menu_PostParse(m);}}
+ Scale(Add(m,"hint","Multiplayer keeps running while menus are open.",32,352,576,22,NULL),.7f);Add(m,"leave","Disconnect...",32,440,156,32,"close all ; open jarMPDisconnect ;");
+ Add(m,"quit","Quit game...",452,440,156,32,"close all ; open jarMPQuit ;");m->onESC=String_Alloc("uiScript jarResume ;");Menu_PostParse(m);}}
+ PauseConfirm("jarMPDisconnect","DISCONNECT","Leave this session and return to the main menu?","Disconnect","uiScript leave ;");
+ PauseConfirm("jarMPQuit","QUIT GAME","Close Jedi Academy Remixed?","Quit game","exec quit ;");
 }
 qboolean UI_JAR_Script(const char*name,char**args){
  if(!Q_stricmp(name,"jarDisplayKeep")){if(DisplayState()==2){trap->Cmd_ExecuteText(EXEC_NOW,"jar_display_keep\n");Value("ui_jarDisplayParent",jarReturn,sizeof(jarReturn));ReadSettings();Open(Menus_FindByName(jarReturn)?jarReturn:Active()?"jarMPPause":"main");}return qtrue;}
@@ -439,11 +478,37 @@ qboolean UI_JAR_Script(const char*name,char**args){
   Open(parent);
   return qtrue;
  }
- if(!Q_stricmp(name,"jarNative")){const char*part;if(!String_Parse(args,&part))return qtrue;const char*dest=NULL;if(!strcmp(part,"setup"))dest=Active()?"ingame_setup":"setup_menu";else if(!strcmp(part,"controls")){OpenControls();return qtrue;}else if(!strcmp(part,"player"))dest=Active()?"ingame_player":"playerMenu";if(dest){if(!Active()&&!Menus_FindByName(dest))UI_LoadNonIngame();Menus_CloseAll();if(Active())Menus_ActivateByName("ingame");Menus_ActivateByName(dest);}return qtrue;}
+ if(!Q_stricmp(name,"jarSessionBack")){Open(sessionReturn?sessionReturn:"jarMPPause");sessionReturn=NULL;return qtrue;}
+ if(!Q_stricmp(name,"jarNative")){
+  const char *part,*dest=NULL;
+  if(!String_Parse(args,&part))return qtrue;
+  const qboolean active=Active();
+  if(!strcmp(part,"controls")){OpenControls();return qtrue;}
+  if(!strcmp(part,"setup"))dest=active?"ingame_setup":"setup_menu";
+  else if(!strcmp(part,"player"))dest=active?"ingame_player":"playerMenu";
+  else if(active&&!strcmp(part,"session"))dest="ingame_about";
+  if(!dest)return qtrue;
+  if(!active&&!Menus_FindByName(dest))UI_LoadNonIngame();
+  if(!Menus_FindByName(dest))return qtrue;
+  menuDef_t *parent=Menu_GetFocused();
+  if(active){
+   sessionReturn=parent&&!Q_stricmp(parent->window.name,"jarMPSettings")?"jarMPSettings":"jarMPPause";
+   Open("ingame");
+   Menus_ActivateByName(dest);
+  }else Open(dest);
+  return qtrue;
+ }
  return qfalse;
 }
 
 void UI_JAR_Refresh(void){
+ // Closing a retail dialog restores focus to its navigation strip. Once it is
+ // the only page left, return to the JA:R screen that opened the dialog.
+ menuDef_t *focused=Menu_GetFocused();
+ if(sessionReturn&&focused&&!Q_stricmp(focused->window.name,"ingame")){
+  Open(sessionReturn);
+  sessionReturn=NULL;
+ }
  HostMapsRefresh();
  if(DisplayState()==2){char seconds[16];Value("ui_jarDisplaySeconds",seconds,sizeof(seconds));Com_sprintf(displayPrompt,sizeof(displayPrompt),"%d x %d  /  Restoring in %d seconds",uiInfo.uiDC.glconfig.vidWidth,uiInfo.uiDC.glconfig.vidHeight,atoi(seconds));menuDef_t*m=Menu_GetFocused();if(!m||Q_stricmp(m->window.name,"jarMPDisplayConfirm"))Open("jarMPDisplayConfirm");}
  for(int n=0;n<Menu_Count();++n){menuDef_t*m=Menu_JARAt(n);if(!m)continue;for(int k=0;k<m->itemCount;++k){itemDef_t*i=m->items[k];if(i->iMenuFont!=5||!i->text)continue;float*c=i->window.foreColor;if(c[0]>.6f&&c[1]>.4f&&c[2]<.4f)Color(jarMuted,c);else if(c[0]>.98f&&c[1]>.98f&&c[2]>.98f)Color(jarAccent,c);}}

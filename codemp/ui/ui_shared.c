@@ -4170,21 +4170,20 @@ int Display_VisibleMenuCount() {
 void Menus_HandleOOBClick(menuDef_t *menu, int key, qboolean down) {
 	if (menu) {
 		int i;
-		// basically the behaviour we are looking for is if there are windows in the stack.. see if
-		// the cursor is within any of them.. if not close them otherwise activate them and pass the
-		// key on.. force a mouse move to activate focus and script stuff
-		if (down && menu->window.flags & WINDOW_OOB_CLICK) {
-			Menu_RunCloseScript(menu);
-			menu->window.flags &= ~(WINDOW_HASFOCUS | WINDOW_VISIBLE);
-		}
+		// Closing through the stack restores the parent's keyboard focus even
+		// when the click lands on empty space.
+		if (down && (menu->window.flags & WINDOW_OOB_CLICK))
+			Menus_CloseByName(menu->window.name);
 
 		for (i = 0; i < menuCount; i++) {
-			if (Menu_OverActiveItem(&Menus[i], DC->cursorx, DC->cursory)) {
-				Menu_RunCloseScript(menu);
-				menu->window.flags &= ~(WINDOW_HASFOCUS | WINDOW_VISIBLE);
-			//	Menus_Activate(&Menus[i]);
+			if (&Menus[i] != menu && Menu_OverActiveItem(&Menus[i], DC->cursorx, DC->cursory)) {
+				if (menu->window.flags & WINDOW_VISIBLE)
+					Menus_CloseByName(menu->window.name);
 				Menu_HandleMouseMove(&Menus[i], DC->cursorx, DC->cursory);
 				Menu_HandleKey(&Menus[i], key, down);
+				// An action can open another page under the cursor. One click
+				// belongs to the original recipient only.
+				break;
 			}
 		}
 
@@ -9264,9 +9263,14 @@ void Menu_PaintAll() {
 		captureFunc(captureData);
 	}
 
+	// Retail popup definitions can precede their opaque parent in the menu list.
+	menuDef_t *focused = Menu_GetFocused();
 	for (i = 0; i < Menu_Count(); i++) {
-		Menu_Paint(&Menus[i], qfalse);
+		if (&Menus[i] != focused)
+			Menu_Paint(&Menus[i], qfalse);
 	}
+	if (focused)
+		Menu_Paint(focused, qfalse);
 
 	if (debugMode) {
 		vec4_t v = {1, 1, 1, 1};
