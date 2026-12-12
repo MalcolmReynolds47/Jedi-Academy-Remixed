@@ -53,9 +53,9 @@ static qboolean NPC_RunPhaseWarden(void)
 	if (info->phaseLockUntil > level.time)
 	{
 		// Leave falling, knockback and Physgun interactions to native movement.
-		// The shield shimmer is visual only. Teammates can attack while one watches.
-		if (NPCS.client->ps.powerups[PW_SHIELDHIT] < info->phaseLockUntil)
-			NPCS.client->ps.powerups[PW_SHIELDHIT] = info->phaseLockUntil;
+		// Pulse briefly on observation. Preserve the native damage feedback timer.
+		if ((level.time % 900) < 110 && NPCS.client->ps.powerups[PW_SHIELDHIT] < level.time + 100)
+			NPCS.client->ps.powerups[PW_SHIELDHIT] = level.time + 100;
 		info->attackHoldTime = 0;
 		return qtrue;
 	}

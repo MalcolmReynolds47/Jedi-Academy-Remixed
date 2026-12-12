@@ -2,6 +2,7 @@
 #include "../game/jar_mp_npc_loadout.h"
 #include "../game/teams.h"
 enum { CONTEXT_NPC_TEAMS_PAGE = 3, CONTEXT_NPC_ORDERS_PAGE };
+static int contextOrderSuspended;
 static int contextOrderMode = -1, contextOrderLeader = -1, contextOrderActive;
 static unsigned contextOrderRevision, contextDistanceExpected;
 static float contextFollowDistance;
@@ -110,6 +111,8 @@ void CG_JAR_NPCOrder(void) {
  contextOrderMode = mode;
  contextOrderLeader = leader;
  contextOrderActive = active;
+ int eligible;
+ contextOrderSuspended=SelectionNumber(CG_Argv(7),0,1,&eligible)&&!eligible&&mode!=JAR_NPC_ORDER_AUTONOMOUS;
  contextFollowDistance = distance;
 }
 void CG_JAR_NPCLoadout(void){

@@ -1001,6 +1001,7 @@ static qboolean ContextOrderSelected(int mode) {
 static const char *ContextOrderStatus(void) {
  if (contextOrderMode == JAR_NPC_ORDER_AUTONOMOUS) return "Using native AI";
  if (contextOrderMode == JAR_NPC_ORDER_WAIT) return "Holding position";
+ if (contextOrderSuspended) return "Order paused by native AI or script";
  if (contextOrderLeader < 0) return "Follow order: no leader";
  const char *state = contextOrderActive ? "Following" : "Waiting for";
  if (contextOrderLeader == cg.clientNum) return va("%s you", state);

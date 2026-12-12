@@ -63,11 +63,33 @@ static void GuideSelection(vec3_t color){
  }
  GuideBounds(target->lerpOrigin,low,high,color);
 }
+// Draw wayfinding only near the authored pads and shuttle stops. Keeping it
+// client-side leaves existing BSP checksums and saved worlds intact.
+static void RouteArrows(void){
+ const qboolean relay=!Q_stricmp(cgs.rawmapname,"jar_skyrelay");
+ if(!relay&&Q_stricmp(cgs.rawmapname,"jar_switchyard"))return;
+ for(int side=-1;side<=1;side+=2)for(int end=0;end<2;++end){
+  vec3_t center,tip,tail,color={.28f,.93f,1};
+  int axis=relay?0:1;
+  if(relay)VectorSet(center,side*(end?830:312),0,13);
+  else {VectorSet(center,end?94:-94,side*1220,62);VectorSet(color,1,.69f,.24f);}
+  if(DistanceSquared(center,cg.refdef.vieworg)>900.f*900.f)continue;
+  int direction=relay&&!end?side:-side;
+  for(int step=0;step<2;++step){
+   VectorCopy(center,tip);tip[axis]+=direction*(16-17*step);
+   for(int sign=-1;sign<=1;sign+=2){
+    VectorCopy(tip,tail);tail[axis]-=15*direction;tail[1-axis]+=sign*17;
+    GuideLine(tail,tip,color);
+   }
+  }
+ }
+}
 void CG_JAR_BuildGuides(void){
  vec3_t color={.2f,.9f,1},from,forward,to,p;
  trace_t hit;
  guideLabel[0]=0;
  if(!cg.snap||cg.snap->ps.pm_type!=PM_NORMAL||!trap->FX_AddLine)return;
+ RouteArrows();
  if(menu){if(context)GuideSelection(color);return;}
  if(cg.snap->ps.weapon!=WP_TOOLGUN)return;
  VectorCopy(cg.predictedPlayerState.origin,from);from[2]+=cg.predictedPlayerState.viewheight;

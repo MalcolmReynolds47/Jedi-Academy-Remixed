@@ -998,6 +998,23 @@ static void CullFallenObjects(void){
 
 #include "g_jar_world.inc"
 #include "g_jar_forces.inc"
+// Avoid a wall of identical sounds when a pile settles. The per-body cooldown
+// also applies to a suppressed impact, so it cannot be replayed next frame.
+static void PropImpact(gentity_t*e,float speed){
+ static int window,played;
+ jarObject_t*o=&objects[e->s.number];
+ if(speed<=100||level.time<o->nextImpact)return;
+ o->nextImpact=level.time+180;
+ if(level.time<window||level.time-window>=80){window=level.time;played=0;}
+ if(played>=4)return;
+ ++played;
+ const char*sample="sound/movers/objects/objectHit.wav";
+ const char*model=e->model?e->model:"";
+ if(speed>510||o->mass>=200)sample="sound/movers/objects/objecthitheavy.wav";
+ else if(strstr(model,"rock")||strstr(model,"stone"))sample=e->s.number&1?"sound/effects/stone_bounce.wav":"sound/effects/stone_bounce2.wav";
+ else if(strstr(model,"metal")||strstr(model,"barrel"))sample=e->s.number&1?"sound/effects/metal_bounce.mp3":"sound/effects/metal_bounce2.mp3";
+ G_Sound(e,CHAN_BODY,G_SoundIndex(sample));
+}
 #include "g_jar_physics.inc"
 #include "g_jar_joints.inc"
 #include "g_jar_context.inc"
@@ -1680,7 +1697,7 @@ void JAR_MP_Frame(void){
    }
    Move(e,tr.endpos);
    if(tr.fraction<1){float impact=DotProduct(o->velocity,tr.plane.normal);
-    if(impact<-100&&level.time>=o->nextImpact){G_Sound(e,CHAN_BODY,G_SoundIndex("sound/movers/objects/objectHit.wav"));o->nextImpact=level.time+180;}
+    if(impact<-100)PropImpact(e,-impact);
     int other=tr.entityNum;if(other>=MAX_CLIENTS&&other<ENTITYNUM_WORLD&&objects[other].catalog&&CatalogBody(&jarMPCatalog[objects[other].catalog-1])&&!objects[other].frozen&&!objects[other].heldBy){jarObject_t*b=&objects[other];float relative=impact-DotProduct(b->velocity,tr.plane.normal);if(relative<0){float impulse=-relative/(1/o->mass+1/b->mass);VectorMA(b->velocity,-impulse/b->mass,tr.plane.normal,b->velocity);if(rigid&&PhysicsSolid(other))PhysicsVelocity(other,b->velocity);VectorMA(o->velocity,impulse/o->mass,tr.plane.normal,o->velocity);}}
     else VectorMA(o->velocity,-impact,tr.plane.normal,o->velocity);VectorScale(o->velocity,.7f,o->velocity);
    }

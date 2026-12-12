@@ -486,6 +486,6 @@ static void PhysicsFrame(float dt){
   for(int a=0;a<3;++a)e->s.apos.trDelta[a]=dt>0?AngleSubtract(p.angles[a],angles[a])/dt:0;
   PhysicsActors(e,before,angles,dt);PhysicsPublish(e);trap->LinkEntity((sharedEntity_t*)e);
  }
- unsigned n;float speed;for(int i=0;JAR_RigidImpact(i,&n,&speed);++i)if(n<ENTITYNUM_WORLD&&g_entities[n].inuse&&speed>100&&level.time>=objects[n].nextImpact){G_Sound(&g_entities[n],CHAN_BODY,G_SoundIndex("sound/movers/objects/objectHit.wav"));objects[n].nextImpact=level.time+180;}
+ unsigned n;float speed;for(int i=0;JAR_RigidImpact(i,&n,&speed);++i)if(n<ENTITYNUM_WORLD&&g_entities[n].inuse)PropImpact(&g_entities[n],speed);
 }
 static void PhysicsStatus(void){Tell(NULL,va("MP physics: Box3D %s; %u triangles; %u fixed steps.",JAR_RigidActive()?"active":"inactive",JAR_RigidTriangles(),JAR_RigidSteps()));}

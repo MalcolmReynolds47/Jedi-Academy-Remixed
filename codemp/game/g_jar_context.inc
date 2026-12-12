@@ -118,8 +118,8 @@ static void SelectionEcho(gentity_t*p){
   e->m_pVehicle?e->m_pVehicle->m_iNumPassengers+(e->m_pVehicle->m_pPilot!=NULL):-1));
  if(caps&JAR_CONTEXT_NPC_ORDER){
   gentity_t *leader=NPCOrderBoundLeader(o->npcOrderLeader,o->npcOrderEpoch);
-  trap->SendServerCommand(p->s.number,va("jarnpcorder %u %u %d %.9g %d %d",ContextIdentity(n),o->npcOrderRevision,
-   o->npcOrderMode,o->npcOrderDistance,leader ? leader->s.number : -1,NPCOrderAlly(e,leader)));
+  trap->SendServerCommand(p->s.number,va("jarnpcorder %u %u %d %.9g %d %d %d",ContextIdentity(n),o->npcOrderRevision,
+   o->npcOrderMode,o->npcOrderDistance,leader ? leader->s.number : -1,NPCOrderAlly(e,leader),JAR_MP_NPCOrderEligible(e)));
  }
  if(caps&JAR_CONTEXT_NPC_TEAMS)
   trap->SendServerCommand(p->s.number,va("jarnpcteams %u %d %d",ContextIdentity(n),e->client->playerTeam,e->client->enemyTeam));

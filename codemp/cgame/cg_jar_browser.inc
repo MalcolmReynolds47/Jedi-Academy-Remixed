@@ -234,6 +234,20 @@ static qboolean Thumbnail(int slot,const jarMPEntry_t*e,jarMenuRect_t r){
                 v->model,v->ghoul,(int)ceilf(v->radius),0,thumbOrigins[slot],angles);
  return qtrue;
 }
+static const char*CardPurpose(const jarMPEntry_t*e){
+ switch(e->id){
+  case 3013:return "Stops while watched. Still takes damage.";
+  case 68680024:return "Chain a shock between nearby targets.";
+  case 68847860:return "Move objects, vault or grapple.";
+  case 70695701:return "Carry heavy bolts and impact shells.";
+  case 70880082:return "Bank shots around corners.";
+  case 72961300:return "Choose impact or skipping shells.";
+  case 74473034:return "Set short or long airbursts.";
+  case 77104763:return "Swap rapid pulses for twin bolts.";
+  case 79400838:return "Spread bolts or cross them at range.";
+  default:return NULL;
+ }
+}
 static void DrawPreview(int index){
  if(index!=previewEntry){
   PropViewClear(&preview);previewEntry=index;previewAfter=cg.time+150;
@@ -253,10 +267,12 @@ static void DrawPreview(int index){
  if(preview.failed)CG_DrawPic(434,161,128,128,trap->R_RegisterShaderNoMip(e->icon));
  else {
   vec3_t angles={18,145,0};
-  float size=142*fminf(cgs.screenXScale,cgs.screenYScale);
-  CG_Draw3DModel(500*cgs.screenXScale-size/2,PreviewTop(227,size),size,size,
+  float size=131*fminf(cgs.screenXScale,cgs.screenYScale);
+  CG_Draw3DModel(500*cgs.screenXScale-size/2,PreviewTop(220,size),size,size,
                  preview.model,preview.ghoul,(int)ceilf(preview.radius),0,previewOrigin,angles);
  }
+ const char*purpose=CardPurpose(e);
+ if(purpose)CardText(393,289,purpose,.59f,qtrue);
  CardText(393,306,e->tab==2?"Left: Equip    Right: Place pickup":"Left: Spawn at crosshair",.61f,qfalse);
  CardText(393,328,InList(favorites,ARRAY_LEN(favorites),e->id)>=0?"Click * to remove from favorites":"Click + to add to favorites",.56f,qfalse);
 }
