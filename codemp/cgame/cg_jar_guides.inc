@@ -84,6 +84,20 @@ static void RouteArrows(void){
   }
  }
 }
+#include "../game/jar_mp_prop.h"
+// Match the prediction envelope. The physics server may have a finer hull.
+static void GuideContact(trace_t *hit,vec3_t point){
+ vec3_t edge={1,.77f,.25f},tip;
+ VectorMA(point,22,hit->plane.normal,tip);GuideLine(point,tip,edge);
+ if(hit->entityNum<0||hit->entityNum>=ENTITYNUM_WORLD)return;
+ centity_t *cent=&cg_entities[hit->entityNum];
+ const entityState_t *ent=&cent->currentState;
+ if(!cent->currentValid||!ent->solid||ent->solid==SOLID_BMODEL)return;
+ int x=ent->solid&255,down=(ent->solid>>8)&255,up=((ent->solid>>16)&255)-32;
+ vec3_t low={-x,-x,-down},high={x,x,up};
+ if(!JAR_MP_PropBounds(ent,low,high)&&(!x||up<=-down))return;
+ GuideBounds(cent->lerpOrigin,low,high,edge);
+}
 void CG_JAR_BuildGuides(void){
  vec3_t color={.2f,.9f,1},from,forward,to,p;
  trace_t hit;
@@ -91,13 +105,15 @@ void CG_JAR_BuildGuides(void){
  if(!cg.snap||cg.snap->ps.pm_type!=PM_NORMAL||!trap->FX_AddLine)return;
  RouteArrows();
  if(menu){if(context)GuideSelection(color);return;}
- if(cg.snap->ps.weapon!=WP_TOOLGUN)return;
+ if(cg.snap->ps.weapon!=WP_TOOLGUN&&!(hullGuide&&cg.snap->ps.weapon==WP_PHYSGUN))return;
  VectorCopy(cg.predictedPlayerState.origin,from);from[2]+=cg.predictedPlayerState.viewheight;
  AngleVectors(cg.predictedPlayerState.viewangles,forward,NULL,NULL);
  VectorMA(from,tool==3?2048:JAR_TOOL_AIM_RANGE,forward,to);
  CG_Trace(&hit,from,NULL,NULL,to,cg.clientNum,MASK_PLAYERSOLID);
  if(hit.fraction>=1||hit.allsolid||hit.startsolid)return;
  VectorMA(hit.endpos,1,hit.plane.normal,p);
+ if(hullGuide)GuideContact(&hit,p);
+ if(cg.snap->ps.weapon==WP_PHYSGUN)return;
  if(tool==JAR_MP_PORTALGUN_MODE){GuidePortal(&hit,color);return;}
  if(tool==3&&guideSource==ENTITYNUM_WORLD){
   float offset=2;

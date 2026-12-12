@@ -41,7 +41,7 @@ static void HudTip(const char*text){
  CG_FillRect(8,8,widest+18,7+15*count,backing);CG_FillRect(8,8,2,7+15*count,edge);
  for(int i=0;i<count;++i)trap->R_Font_DrawString(16,12+15*i,lines[i],ink,jarMenuFont|STYLE_DROPSHADOW,-1,scale);
 }
-static qboolean largeCards;
+static qboolean largeCards,hullGuide;
 static int PageSize(void){return largeCards?6:JAR_MENU_CARDS;}
 static jarMenuRect_t BrowserRect(jarMenuPart_t part,int index){
  jarMenuRect_t r=JAR_MenuRect(part,index);
@@ -50,6 +50,7 @@ static jarMenuRect_t BrowserRect(jarMenuPart_t part,int index){
  }
  return r;
 }
+static qboolean HullHit(void){return cursorX>=514&&cursorX<614&&cursorY>=43&&cursorY<65;}
 static qboolean SizeHit(void){return cursorX>=149&&cursorX<260&&cursorY>=43&&cursorY<65;}
 static void Widget(jarMenuPart_t part,int index,const char*text,qboolean focused){
  jarMenuRect_t r=BrowserRect(part,index);vec4_t panel={JAR_MENU_PANEL_COLOR},card={JAR_MENU_CARD_COLOR},status={JAR_MENU_STATUS_COLOR},normal={JAR_MENU_TEXT_COLOR},focus={JAR_MENU_FOCUS_COLOR};
@@ -105,6 +106,9 @@ static qboolean ToolInputKey(int key){
 static void MenuClick(void){
  toolEditing=0;
  if(Hit(JM_SEARCH,0)){SearchEditing(qtrue);return;}SearchEditing(qfalse);
+ if(HullHit()){
+  hullGuide=!hullGuide;trap->Cvar_Set("jar_mpHullGuide",hullGuide?"1":"0");return;
+ }
  if(SizeHit()){
   int previous=PageSize();
   largeCards=!largeCards;trap->Cvar_Set("jar_mpLargeCards",largeCards?"1":"0");
@@ -149,6 +153,8 @@ static void DrawSandbox(void){
  Widget(JM_PANEL,0,NULL,qfalse);Widget(JM_TITLE,0,"SANDBOX",qfalse);Widget(JM_HOLD,0,menuPinned?"Typing unlocked / Esc to close":va("Hold %s to browse / release to play",BindingName("+jar_menu")),qfalse);
  vec4_t switchBg=JAR_UI_PANEL;CG_FillRect(149,43,111,22,switchBg);
  CardText(155,47,largeCards?"Cards   /   Large":"Cards   /   Compact",.66f,largeCards||SizeHit());
+ CG_FillRect(514,43,100,22,switchBg);
+ CardText(520,47,hullGuide?"Hull guide   /   On":"Hull guide   /   Off",.64f,hullGuide||HullHit());
  for(int t=0;t<JAR_MENU_TABS;++t){
   qboolean active=!browserMode&&tab==t;
   Widget(JM_TAB,t,jarMenuTabs[t],active||Hit(JM_TAB,t));

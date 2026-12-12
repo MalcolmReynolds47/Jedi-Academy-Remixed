@@ -13,7 +13,7 @@ static void Send(const char*s){++requests;Q_strncpyz(request,s,sizeof(request));
 static int Catcher(void){return Key_GetCatcher();}static void Catch(int n){Key_SetCatcher(n);}
 static qboolean Down(int n){return nativeKeys?kg.keys[n].down:(keyHeld?qtrue:qfalse);}
 static void Set(const char*n,const char*v){if(!strcmp(n,"jar_mpMenuOpen"))overlayOpen=atoi(v);}static void Register(vmCvar_t*c,const char*n,const char*v,uint32_t f){}
-static void Cvar(const char*n,char*out,int size){Q_strncpyz(out,!strcmp(n,"jar_mpLargeCards")?"0":"1",size);}
+static void Cvar(const char*n,char*out,int size){Q_strncpyz(out,(!strcmp(n,"jar_mpLargeCards")||!strcmp(n,"jar_mpHullGuide"))?"0":"1",size);}
 static char lastShader[96];static qhandle_t Shader(const char*n){Q_strncpyz(lastShader,n,sizeof(lastShader));return 1;}
 void CG_Trace(trace_t*t,const vec3_t a,const vec3_t lo,const vec3_t hi,const vec3_t b,int pass,int mask){memset(t,0,sizeof(*t));t->fraction=1;VectorCopy(b,t->endpos);}
 void CG_JAR_RopeTrace(trace_t*t,const vec3_t a,const vec3_t lo,const vec3_t hi,const vec3_t b,int first,int second){CG_Trace(t,a,lo,hi,b,first,MASK_SOLID|CONTENTS_BODY);}
@@ -230,7 +230,9 @@ int main(void){
  CG_JAR_Draw();CG_JAR_Key(A_ESCAPE,qtrue);args[1]="81";CG_JAR_ContextDown();assert(selectedEntity==-1&&poseFrames==0);CG_JAR_MenuUp();
  // Traverse every actual menu page and click each card: newly exposed large
  // props use stable server catalog IDs and remain reachable beyond page 20.
- args[1]="81";CG_JAR_MenuDown();Click(177,54);assert(largeCards&&cardCount==6);
+ args[1]="81";CG_JAR_MenuDown();Click(558,54);assert(hullGuide&&!largeCards);
+ Click(558,54);assert(!hullGuide);
+ Click(177,54);assert(largeCards&&cardCount==6);
  for(int i=0;i<cardCount;++i){jarMenuRect_t r=BrowserRect(JM_CARD,i);Click(r.x+9,r.y+11);assert(strstr(request,va("%u",jarMPCatalog[cards[i]].id)));}
  Click(177,54);assert(!largeCards&&PageSize()==12);byte seen[JAR_MP_CATALOG_COUNT]={0};int visited=0;
  for(int t=0;t<JAR_MENU_TABS;++t){jarMenuRect_t bounds=JAR_MenuRect(JM_TAB,t);pages[t]=0;page=0;Click(bounds.x+bounds.w/2,bounds.y+bounds.h/2);assert(tab==t&&page==0);

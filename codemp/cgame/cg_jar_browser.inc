@@ -97,6 +97,8 @@ static void RememberCard(int index,qboolean favorite){
 static void BrowserInit(void){
  char value[16];trap->Cvar_Register(NULL,"jar_mpLargeCards","0",CVAR_ARCHIVE);
  trap->Cvar_VariableStringBuffer("jar_mpLargeCards",value,sizeof(value));largeCards=atoi(value)!=0;
+ trap->Cvar_Register(NULL,"jar_mpHullGuide","0",CVAR_ARCHIVE);
+ trap->Cvar_VariableStringBuffer("jar_mpHullGuide",value,sizeof(value));hullGuide=atoi(value)!=0;
  cachedTab=-1;browserMode=BROWSER_TAB;
  ReadList("jar_mpFavorites",favorites,ARRAY_LEN(favorites));
  ReadList("jar_mpRecent",recent,ARRAY_LEN(recent));
