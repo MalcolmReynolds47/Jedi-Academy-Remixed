@@ -44,7 +44,7 @@ static void MenuWeapon(int weapon){for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)i
 static void HudTip(const char*text){
  vec4_t backing={.015f,.03f,.05f,.94f},ink=JAR_UI_TEXT,edge=JAR_UI_ACCENT;
  char lines[3][260];int widest=0,count=0;
- const float scale=.65f;
+ const float scale=.71f;
  while(text&&*text&&count<3){
   char*line=lines[count++];
   Q_strncpyz(line,text,sizeof(lines[0]));
@@ -78,8 +78,17 @@ static void Widget(jarMenuPart_t part,int index,const char*text,qboolean focused
   vec4_t chosen={.095f,.255f,.32f,1},accent=JAR_UI_ACCENT,danger={.53f,.18f,.08f,1};
   CG_FillRect(r.x,r.y,r.w-1,r.h-1,part==JM_CLEANUP&&cleanupUntil>cg.time?danger:focused?chosen:card);
   if(focused)CG_FillRect(r.x,r.y,2,r.h-1,accent);
-  r.tx=4;r.scale=part==JM_TAB?.58f:part==JM_TOOL?.64f:.62f;
- }else if(part==JM_DETAIL||part==JM_COUNT||part==JM_HOLD||part==JM_SEARCH)r.scale=.63f;
+  // Preserve a second selection cue when the pointer hovers another row.
+  if(part==JM_TOOL&&index>=2&&jarMenuTools[index-2].mp==tool){
+   CG_FillRect(r.x+r.w-8,r.y+r.h/2-2,4,4,accent);
+   r.w-=7;
+  }
+  r.tx=4;r.scale=part==JM_TAB?.7f:part==JM_TOOL?.71f:.73f;
+ }else if(part==JM_DETAIL||part==JM_COUNT||part==JM_SEARCH)r.scale=.72f;
+ else if(part==JM_HOLD){r.w=230;r.scale=.72f;}
+ else if(part==JM_TITLE){r.w=120;r.scale=.96f;}
+ else if(part==JM_PREVIOUS||part==JM_NEXT||part==JM_PAGE||part==JM_PHYSICS)r.scale=.67f;
+ else if(part==JM_PROPERTIES||part==JM_TOOLS)r.scale=.8f;
  if(text&&trap->R_Font_StrLenPixels&&r.w>8){
   int width=trap->R_Font_StrLenPixels(text,jarMenuFont,r.scale);
   if(width>r.w-r.tx-3)r.scale*=(r.w-r.tx-3)/width;
@@ -181,7 +190,7 @@ static void DrawSandbox(void){
  }
  vec4_t input={.09f,.17f,.24f,1};CG_FillRect(26,106,202,21,input);
  // Tail scrolling keeps the caret visible without rendering over the tools.
- size_t len=strlen(searchText);Widget(JM_SEARCH,0,va("Search: %s%s",searchText+(len>23?len-23:0),searchEditing?"_":""),searchEditing);Widget(JM_CLEAR,0,"X",qfalse);
+ size_t len=strlen(searchText);Widget(JM_SEARCH,0,va("Search: %s%s",searchText+(len>23?len-23:0),searchEditing?"_":""),searchEditing);Widget(JM_CLEAR,0,"X",Hit(JM_CLEAR,0));
  Widget(JM_TOOLS,0,cg.snap->ps.weapon==WP_PHYSGUN?"Physgun in hand":cg.snap->ps.weapon==WP_TOOLGUN?"Toolgun in hand":"Tools",qfalse);
  int hovered=DrawCards();
  if(hovered>=0)hover=JAR_MPCatalogName(&jarMPCatalog[hovered]);

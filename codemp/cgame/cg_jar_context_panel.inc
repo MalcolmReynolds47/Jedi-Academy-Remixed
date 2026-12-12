@@ -167,7 +167,7 @@ static void ContextControl(float x,float y,float w,float h,const char*s,qboolean
  CG_FillRect(x,y,w-1,h-1,current||focus?hot:field?edit:idle);
  if(current)CG_FillRect(x,y,2,h-1,edge);
  if(field)CG_FillRect(x+1,y+h-2,w-3,1,current?edge:hot);
- float scale=CompactPlayerPanel()?.71f:.60f;
+ float scale=h>=18?(CompactPlayerPanel()?.81f:.72f):.60f;
  if(trap->R_Font_StrLenPixels){
   int width=trap->R_Font_StrLenPixels(s,jarMenuFont,scale);
   if(width>w-8)scale*=(w-8)/width;
@@ -1074,7 +1074,7 @@ static void PersonalDraw(void){
  vec4_t bg={.02f,.045f,.07f,1};
  CG_FillRect(8,306,190,77,bg);
  ContextText(15,311,serverTools==0?"Server disabled player tools":personalTools<0?"Checking player tools...":
-  personalTools?"You allow player tools":"You blocked player tools",.6f,qtrue);
+  personalTools?"You allow player tools":"You blocked player tools",.7f,qtrue);
  ContextControl(releaseMe.x,releaseMe.y,releaseMe.w,releaseMe.h,"Release myself",qfalse,qfalse);
  ContextControl(toggleMe.x,toggleMe.y,toggleMe.w,toggleMe.h,personalTools==0?"Allow tools on me":"Block tools on me",!personalTools,qfalse);
 }

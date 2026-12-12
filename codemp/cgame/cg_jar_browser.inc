@@ -22,6 +22,13 @@ static void Friendly(char *s){
  for(char *p=s;*p;++p)if(*p=='_')*p=' ';
  if(*s>='a'&&*s<='z')*s+='A'-'a';
 }
+// The cached label and its measured cut-off must use the same font size.
+static float CardTitleSize(void){return largeCards?.84f:.66f;}
+static float CardDetailSize(void){return largeCards?.68f:.55f;}
+static float IconWidth(float height){
+ if(cgs.screenXScale<=0||cgs.screenYScale<=0)return height;
+ return height*fminf(cgs.screenXScale,cgs.screenYScale)/cgs.screenXScale;
+}
 static void MakeFaces(void){
  memset(faces,0,sizeof(faces));
  for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i){
@@ -48,7 +55,7 @@ static void MakeFaces(void){
   Q_strncpyz(f->title,base,sizeof(f->title));
   Friendly(f->title);Friendly(f->detail);
   Q_strncpyz(f->search,f->title,sizeof(f->search));
-  ShortText(f->title,largeCards?.76f:.56f,largeCards?107:68);ShortText(f->detail,largeCards?.64f:.48f,largeCards?107:68);
+  ShortText(f->title,CardTitleSize(),largeCards?107:68);ShortText(f->detail,CardDetailSize(),largeCards?107:68);
  }
  // Resolve identical basenames and font-dependent elisions once, outside the draw loop.
  for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i){
@@ -145,6 +152,10 @@ static void CardText(int x,int y,const char*text,float size,qboolean active){
  vec4_t normal={JAR_MENU_TEXT_COLOR},accent={JAR_MENU_FOCUS_COLOR};
  trap->R_Font_DrawString(x,y,text,active?accent:normal,jarMenuFont|STYLE_DROPSHADOW,-1,size);
 }
+static void PreviewLabel(int y,const char*text,float size,qboolean active){
+ int width=trap->R_Font_StrLenPixels?trap->R_Font_StrLenPixels(text,jarMenuFont,size):0;
+ CardText(393,y,text,width>214?size*214.f/width:size,active);
+}
 static qboolean Thumbnail(int,const jarMPEntry_t*,jarMenuRect_t);
 static int DrawCards(void){
  vec4_t select={.09f,.26f,.34f,1},mark=JAR_UI_ACCENT,field=JAR_UI_PANEL;
@@ -154,7 +165,7 @@ static int DrawCards(void){
   qboolean current=browserMode==n+1;
   CG_FillRect(26+n*80,386,74,19,current?select:field);
   if(current)CG_FillRect(26+n*80,403,74,2,mark);
-  CardText(30+n*80,389,filterNames[n],.62f,current||FilterHit(n));
+  CardText(30+n*80,389,filterNames[n],.71f,current||FilterHit(n));
  }
  if(!total){
   CardText(26,149,*searchText?"No matches. Click X to clear.":browserMode==BROWSER_FAVORITES?"Click + on a card to save it.":"No recent items yet.",.66f,qfalse);
@@ -165,10 +176,15 @@ static int DrawCards(void){
   qboolean hit=Hit(JM_CARD,i),star=InList(favorites,ARRAY_LEN(favorites),e->id)>=0;
   Widget(JM_CARD,i,NULL,hit);
   if(hit){hovered=index;CG_FillRect(r.x,r.y,r.w,r.h,select);CG_FillRect(r.x,r.y,2,r.h,mark);}
-  if(!Thumbnail(i,e,r))CG_DrawPic(r.x+r.w/2-(largeCards?19:13),r.y+2,largeCards?38:26,largeCards?36:24,trap->R_RegisterShaderNoMip(e->icon));
+  if(!Thumbnail(i,e,r)){
+   const float height=largeCards?36:24,width=IconWidth(height);
+   CG_DrawPic(r.x+(r.w-width)*.5f,r.y+2,width,height,trap->R_RegisterShaderNoMip(e->icon));
+  }
   CardText(r.x+r.w-13,r.y+1,star?"*":"+",.8f,star||(hit&&StarHit(i)));
-  CardText(r.x+3,r.y+(largeCards?39:27),faces[index].title,largeCards?.76f:.56f,hit);
-  CardText(r.x+3,r.y+(largeCards?55:40),faces[index].detail,largeCards?.64f:.48f,qfalse);
+  CardText(r.x+3,r.y+(largeCards?38:26),faces[index].title,CardTitleSize(),hit);
+  vec4_t detail={.72f,.82f,.9f,1};
+  trap->R_Font_DrawString((int)r.x+3,(int)r.y+(largeCards?55:40),faces[index].detail,
+                          detail,jarMenuFont|STYLE_DROPSHADOW,-1,CardDetailSize());
  }
  return hovered;
 }
@@ -320,16 +336,19 @@ static void DrawPreview(int index){
  }
  vec4_t field=JAR_UI_PANEL;
  CG_FillRect(384,106,233,261,field);
- char title[80];Q_strncpyz(title,faces[index].search,sizeof(title));ShortText(title,.72f,214);
- CardText(393,116,title,.72f,qtrue);
- CardText(393,137,!Q_stricmp(jarMenuTabs[e->tab],faces[index].detail)?faces[index].detail:va("%s  /  %s",jarMenuTabs[e->tab],faces[index].detail),.55f,qfalse);
- if(preview.failed)CG_DrawPic(434,161,128,128,trap->R_RegisterShaderNoMip(e->icon));
+ char title[80];Q_strncpyz(title,faces[index].search,sizeof(title));ShortText(title,.91f,214);
+ PreviewLabel(113,title,.91f,qtrue);
+ PreviewLabel(136,!Q_stricmp(jarMenuTabs[e->tab],faces[index].detail)?faces[index].detail:va("%s  /  %s",jarMenuTabs[e->tab],faces[index].detail),.67f,qfalse);
+ if(preview.failed){
+  const float width=IconWidth(122);
+  CG_DrawPic(500-width*.5f,159,width,122,trap->R_RegisterShaderNoMip(e->icon));
+ }
  else {
   float size=131*fminf(cgs.screenXScale,cgs.screenYScale);
   CardModel(&preview,previewOrigin,500*cgs.screenXScale-size/2,PreviewTop(220,size),size);
  }
  const char*purpose=CardPurpose(e);
- if(purpose)CardText(393,289,purpose,.59f,qtrue);
- CardText(393,306,e->tab==2?"Left: Equip    Right: Place pickup":"Left: Spawn at crosshair",.61f,qfalse);
- CardText(393,328,InList(favorites,ARRAY_LEN(favorites),e->id)>=0?"Click * to remove from favorites":"Click + to add to favorites",.56f,qfalse);
+ if(purpose)PreviewLabel(289,purpose,.68f,qtrue);
+ PreviewLabel(309,e->tab==2?"Left: Equip    Right: Place pickup":"Left: Spawn at crosshair",.74f,qfalse);
+ PreviewLabel(332,InList(favorites,ARRAY_LEN(favorites),e->id)>=0?"Click * to remove from favorites":"Click + to add to favorites",.66f,qfalse);
 }
