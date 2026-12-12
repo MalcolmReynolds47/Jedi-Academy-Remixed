@@ -264,7 +264,8 @@ def exercise_player_context(mod, profile, run, stack, player, free_port):
     b.cvar('jar_mpMenuTyping', 1)
     guest.screenshot('pending-armor')
     offset = len(guest.text())
-    a.click(228, 454)  # Block tools on me.
+    # Personal consent is a single stateful button above the HUD.
+    a.click(100, 365)  # Block tools on me.
     b.selection(offset, -1)
     b.cvar('jar_mpMenuTyping', 0)
     b.click(452, 351)
@@ -274,7 +275,7 @@ def exercise_player_context(mod, profile, run, stack, player, free_port):
     offset = len(host.text())
     a.click(550, 125)  # Refresh the target player's own panel.
     a.selection(offset, 0, health=73, armor=46)
-    a.click(80, 454)
+    a.click(100, 365)  # Allow tools on me again.
     host.do('jar_playerTools 0')
     offset = len(guest.text())
     b.click(320, 240)
