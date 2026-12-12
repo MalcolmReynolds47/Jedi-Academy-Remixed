@@ -238,14 +238,25 @@ try {
     foreach ($change in $jarAttempted) {
         try {
             if ($change.PreviousSHA256) {
+                # A sharing violation may leave the failed destination unchanged.
+                # Avoid another write only if the original bytes are still there.
+                $current = $null
+                if (Test-Path -LiteralPath $change.Destination -PathType Leaf) {
+                    try { $current = (Get-FileHash -LiteralPath $change.Destination -Algorithm SHA256).Hash }
+                    catch { $current = $null }
+                }
+                if ($current -eq $change.PreviousSHA256) { continue }
                 Copy-Item -LiteralPath (Get-JarChildPath $jarBackup $change.File) -Destination $change.Destination -Force
+                if ((Get-FileHash -LiteralPath $change.Destination -Algorithm SHA256).Hash -ne $change.PreviousSHA256) {
+                    throw "Restored file hash mismatch for $($change.File)"
+                }
             } elseif (Test-Path -LiteralPath $change.Destination -PathType Leaf) {
                 Remove-Item -LiteralPath $change.Destination -Force
             }
         } catch { $rollbackErrors += $_.Exception.Message }
     }
     if ($rollbackErrors.Count) { throw "Installation failed: $failure. Rollback needs attention: $($rollbackErrors -join '; '). Backups: $jarBackup" }
-    throw "Installation failed; attempted file changes were rolled back. $failure"
+    throw "Installation failed. All attempted file changes were rolled back. $failure"
 }
 
 $receipt = [ordered]@{
