@@ -88,6 +88,10 @@ def exercise_turn(mod, profile, run, stack, player, free_port):
         host.record(label.lower())
         play(label, 2)
         host.do('stoprecord')
+    # Keep the same attack, USE binding and mouse journal. With nothing to
+    # grab, neither axis should be diverted into object rotation.
+    host.do('jar_world_clear')
+    play('Empty', 2)
     return dict(map='gm_flatgrass', holder='UDP client', observer='listen-server host',
                 relative_mouse_events=34, use_binding='F6', server_legacy_fixes=1)
 
@@ -149,4 +153,20 @@ def compare_turn(tool, run):
         report[label] = dict(shared_snapshots=len(common), fixed_camera_snapshots=len(rotations),
                              prop_pitch=pitch, prop_yaw=yaw, max_pivot_drift=max_error,
                              released_camera_pitch=moving_view[-1][0], released_camera_yaw=moving_view[-1][1])
-    return dict(gestures=report)
+    empty = load('Empty-gesture')
+    assert len(empty) >= 70, ('empty', len(empty))
+    start_view = empty[min(empty)][3]
+    look = []
+    for tick in sorted(empty):
+        slot, held, _, view, _, beams = empty[tick]
+        assert held == -1 and slot not in beams, ('unexpected grab', tick, held)
+        look.append(tuple(angle_delta(b, a) for a, b in zip(start_view, view)))
+    # The first stroke is horizontal. The second looks down with USE still
+    # held. The final diagonal stroke looks up and turns after releasing USE.
+    assert any(abs(p) < .1 and y < -10 for p, y, _ in look), ('empty horizontal', look[-1])
+    pitch, yaw, _ = max(look, key=lambda angles: angles[0])
+    assert pitch > 7 and yaw < -10, ('empty vertical', pitch, yaw)
+    end_pitch, end_yaw, _ = look[-1]
+    assert end_pitch < pitch - 5 and end_yaw < yaw - 6, ('empty release', look[-1])
+    return dict(gestures=report, empty_grip=dict(snapshots=len(empty), use_pitch=pitch, use_yaw=yaw,
+                                                 final_pitch=end_pitch, final_yaw=end_yaw))
