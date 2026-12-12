@@ -321,7 +321,10 @@ typedef struct animation_s {
 extern qboolean			BGPAFtextLoaded;
 extern animation_t		bgHumanoidAnimations[MAX_TOTALANIMATIONS];
 
-#define MAX_ANIM_FILES	16
+// Sandbox sessions can load the entire retail roster. Several models sharing
+// a skeleton may each have a separate animation event file.
+#define MAX_ANIM_FILES 128
+#define MAX_ANIM_EVENT_FILES 256
 #define MAX_ANIM_EVENTS 300
 
 typedef enum
@@ -417,7 +420,7 @@ extern bgLoadedAnim_t bgAllAnims[MAX_ANIM_FILES];
 //On the bright side this also means we're cutting a rather large size out of
 //required game-side memory.
 #ifndef _GAME
-extern bgLoadedEvents_t bgAllEvents[MAX_ANIM_FILES];
+extern bgLoadedEvents_t bgAllEvents[MAX_ANIM_EVENT_FILES];
 extern int bgNumAnimEvents;
 #endif
 

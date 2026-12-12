@@ -1678,7 +1678,15 @@ void BG_FlipPart(playerState_t *ps, int part)
 }
 
 qboolean	BGPAFtextLoaded = qfalse;
-animation_t	bgHumanoidAnimations[MAX_TOTALANIMATIONS]; //humanoid animations are the only ones that are statically allocated.
+animation_t	bgHumanoidAnimations[MAX_TOTALANIMATIONS];
+// One row per stable index. Missing files and reloads must not consume the
+// shared linear BG pool, which also holds independent game data.
+static animation_t bgAnimRows[MAX_ANIM_FILES][MAX_TOTALANIMATIONS];
+#ifdef _CGAME
+bgLoadedEvents_t bgAllEvents[MAX_ANIM_EVENT_FILES];
+int bgNumAnimEvents = 1;
+static int bg_animParseIncluding;
+#endif
 
 bgLoadedAnim_t bgAllAnims[MAX_ANIM_FILES];
 int bgNumAllAnims = 2; //start off at 2, because 0 will always be assigned to humanoid, and 1 will always be rockettrooper
@@ -1687,7 +1695,13 @@ int bgNumAllAnims = 2; //start off at 2, because 0 will always be assigned to hu
 void BG_InitAnimsets(void)
 {
 	memset(&bgAllAnims, 0, sizeof(bgAllAnims));
-	BGPAFtextLoaded = qfalse;	// VVFIXME - The PC doesn't seem to need this, but why?
+	bgNumAllAnims = 2;
+	BGPAFtextLoaded = qfalse;
+#ifdef _CGAME
+	memset(bgAllEvents, 0, sizeof(bgAllEvents[0]) * bgNumAnimEvents);
+	bgNumAnimEvents = 1;
+	bg_animParseIncluding = 0;
+#endif
 }
 
 //ALWAYS call on game/cgame shutdown
@@ -1704,33 +1718,6 @@ void BG_ClearAnimsets(void)
 		}
 		i++;
 	}
-	*/
-}
-
-animation_t *BG_AnimsetAlloc(void)
-{
-	assert (bgNumAllAnims < MAX_ANIM_FILES);
-	bgAllAnims[bgNumAllAnims].anims = (animation_t *) BG_Alloc(sizeof(animation_t)*MAX_TOTALANIMATIONS);
-
-	return bgAllAnims[bgNumAllAnims].anims;
-}
-
-void BG_AnimsetFree(animation_t *animset)
-{
-	/*
-	if (!animset)
-	{
-		return;
-	}
-
-	strap_TrueFree((void **)&animset);
-
-#ifdef _DEBUG
-	if (animset)
-	{
-		assert(!"Failed to free anim set");
-	}
-#endif
 	*/
 }
 
@@ -2129,9 +2116,6 @@ This file's presence is not required
 
 ======================
 */
-bgLoadedEvents_t bgAllEvents[MAX_ANIM_FILES];
-int bgNumAnimEvents = 1;
-static int bg_animParseIncluding = 0;
 int BG_ParseAnimationEvtFile( const char *as_filename, int animFileIndex, int eventFileIndex )
 {
 	const char	*text_p;
@@ -2147,43 +2131,30 @@ int BG_ParseAnimationEvtFile( const char *as_filename, int animFileIndex, int ev
 	animation_t		*animations;
 	int				forcedIndex;
 
-	assert(animFileIndex < MAX_ANIM_FILES);
-	assert(eventFileIndex < MAX_ANIM_FILES);
+	if (animFileIndex < 0 || animFileIndex >= bgNumAllAnims || !bgAllAnims[animFileIndex].anims)
+		return -1;
 
-	if (eventFileIndex == -1)
+	forcedIndex = eventFileIndex == -1 ? 0 : eventFileIndex;
+	if (!bg_animParseIncluding)
 	{
-		forcedIndex = 0;
-	}
-	else
-	{
-		forcedIndex = eventFileIndex;
-	}
-
-	if (bg_animParseIncluding <= 0)
-	{ //if we should be parsing an included file, skip this part
-		if ( bgAllEvents[forcedIndex].eventsParsed )
-		{//already cached this one
-			return forcedIndex;
+		// A full cache still serves existing rows. The caller passes the
+		// next free slot, which can already be one past the last row.
+		if (forcedIndex == 0 && bgAllEvents[0].eventsParsed)
+			return 0;
+		for (i = 0; forcedIndex != 0 && i < bgNumAnimEvents; ++i)
+		{
+			if (!Q_stricmp(as_filename, bgAllEvents[i].filename))
+				return i;
 		}
+		if (forcedIndex != 0 && forcedIndex != bgNumAnimEvents)
+			return -1;
 	}
+	if (forcedIndex < 0 || forcedIndex >= MAX_ANIM_EVENT_FILES)
+		return -1;
 
 	legsAnimEvents = bgAllEvents[forcedIndex].legsAnimEvents;
 	torsoAnimEvents = bgAllEvents[forcedIndex].torsoAnimEvents;
 	animations = bgAllAnims[animFileIndex].anims;
-
-	if (bg_animParseIncluding <= 0)
-	{ //if we should be parsing an included file, skip this part
-		//Go through and see if this filename is already in the table.
-		i = 0;
-		while (i < bgNumAnimEvents && forcedIndex != 0)
-		{
-			if (!Q_stricmp(as_filename, bgAllEvents[i].filename))
-			{ //looks like we have it already.
-				return i;
-			}
-			i++;
-		}
-	}
 
 	// Load and parse animevents.cfg file
 	Com_sprintf( sfilename, sizeof( sfilename ), "%sanimevents.cfg", as_filename );
@@ -2252,10 +2223,10 @@ int BG_ParseAnimationEvtFile( const char *as_filename, int animFileIndex, int ev
 		if ( !Q_stricmp(token,"include") )	// grab from another animevents.cfg
 		{//NOTE: you REALLY should NOT do this after the main block of UPPERSOUNDS and LOWERSOUNDS
 			const char	*include_filename = COM_Parse( &text_p );
-			if ( include_filename != NULL )
+			if ( include_filename && include_filename[0] && bg_animParseIncluding < 8 )
 			{
 				char fullIPath[MAX_QPATH];
-				strcpy(fullIPath, va("models/players/%s/", include_filename));
+				Com_sprintf(fullIPath, sizeof(fullIPath), "models/players/%s/", include_filename);
 				bg_animParseIncluding++;
 				BG_ParseAnimationEvtFile( fullIPath, animFileIndex, forcedIndex );
 				bg_animParseIncluding--;
@@ -2279,7 +2250,7 @@ fin:
 	if (bg_animParseIncluding <= 0)
 	{ //if we should be parsing an included file, skip this part
 		bgAllEvents[forcedIndex].eventsParsed = qtrue;
-		strcpy(bgAllEvents[forcedIndex].filename, as_filename);
+		Q_strncpyz(bgAllEvents[forcedIndex].filename, as_filename, sizeof(bgAllEvents[forcedIndex].filename));
 		if (forcedIndex)
 		{
 			bgNumAnimEvents++;
@@ -2308,8 +2279,6 @@ int BG_ParseAnimationFile(const char *filename, animation_t *animset, qboolean i
 	float		fps;
 	int			usedIndex = -1;
 	int			nextIndex = bgNumAllAnims;
-	qboolean	dynAlloc = qfalse;
-	///qboolean	wasLoaded = qfalse;
 	static char BGPAFtext[60000];
 	fileHandle_t	f;
 	int				animNum;
@@ -2329,45 +2298,24 @@ int BG_ParseAnimationFile(const char *filename, animation_t *animset, qboolean i
 			i++;
 		}
 
-		//Looks like it has not yet been loaded. Allocate space for the anim set if we need to, and continue along.
-		if (!animset)
+		if (!animset && strstr(filename, "players/_humanoid/"))
 		{
-			if (strstr(filename, "players/_humanoid/"))
-			{ //then use the static humanoid set.
-				animset = bgHumanoidAnimations;
-				nextIndex = 0;
-			}
-			else if (strstr(filename, "players/rockettrooper/"))
-			{ //rockettrooper always index 1
-				nextIndex = 1;
-				animset = BG_AnimsetAlloc();
-				dynAlloc = qtrue; //so we know to free this memory in case we have to return early. Don't want any leaks.
-
-				if (!animset)
-				{
-					assert(!"Anim set alloc failed!");
-					return -1;
-				}
-			}
-			else
-			{
-				animset = BG_AnimsetAlloc();
-				dynAlloc = qtrue; //so we know to free this memory in case we have to return early. Don't want any leaks.
-
-				if (!animset)
-				{
-					assert(!"Anim set alloc failed!");
-					return -1;
-				}
-			}
+			animset = bgHumanoidAnimations;
+			nextIndex = 0;
 		}
+		else if (!animset && strstr(filename, "players/rockettrooper/"))
+			nextIndex = 1;
+
+		if (nextIndex >= MAX_ANIM_FILES)
+		{
+			Com_Printf("Animation table full, cannot load %s\n", filename);
+			return -1;
+		}
+		if (!animset)
+			animset = bgAnimRows[nextIndex];
 	}
-#ifdef _DEBUG
-	else
-	{
-		assert(animset);
-	}
-#endif
+	else if (!animset)
+		return -1;
 
 	// load the file
 	if (!BGPAFtextLoaded || !isHumanoid)
@@ -2376,10 +2324,6 @@ int BG_ParseAnimationFile(const char *filename, animation_t *animset, qboolean i
 		if ( (len <= 0) || (len >= sizeof( BGPAFtext ) - 1) )
 		{
 			trap->FS_Close( f );
-			if (dynAlloc)
-			{
-				BG_AnimsetFree(animset);
-			}
 			if (len > 0)
 			{
 				Com_Error(ERR_DROP, "%s exceeds the allowed game-side animation buffer!", filename);
@@ -2394,11 +2338,6 @@ int BG_ParseAnimationFile(const char *filename, animation_t *animset, qboolean i
 	}
 	else
 	{
-		if (dynAlloc)
-		{
-			assert(!"Should not have allocated dynamically for humanoid");
-			BG_AnimsetFree(animset);
-		}
 		return 0; //humanoid index
 	}
 
@@ -2502,44 +2441,13 @@ int BG_ParseAnimationFile(const char *filename, animation_t *animset, qboolean i
 	SpewDebugStuffToFile();
 #endif
 
-//	wasLoaded = BGPAFtextLoaded;
-
-	if (isHumanoid)
-	{
-		bgAllAnims[0].anims = animset;
-		strcpy(bgAllAnims[0].filename, filename);
+	usedIndex = isHumanoid ? 0 : nextIndex;
+	bgAllAnims[usedIndex].anims = animset;
+	Q_strncpyz(bgAllAnims[usedIndex].filename, filename, sizeof(bgAllAnims[usedIndex].filename));
+	if (usedIndex == 0)
 		BGPAFtextLoaded = qtrue;
-
-		usedIndex = 0;
-	}
-	else
-	{
-		bgAllAnims[nextIndex].anims = animset;
-		strcpy(bgAllAnims[nextIndex].filename, filename);
-
-		usedIndex = bgNumAllAnims;
-
-		if (nextIndex > 1)
-		{ //don't bother increasing the number if this ended up as a humanoid/rockettrooper load.
-			bgNumAllAnims++;
-		}
-		else
-		{
-			BGPAFtextLoaded = qtrue;
-			usedIndex = nextIndex;
-		}
-	}
-
-	/*
-	if (!wasLoaded && BGPAFtextLoaded)
-	{ //just loaded humanoid skel - we always want the rockettrooper to be after it, in slot 1
-#ifdef _DEBUG
-		assert(BG_ParseAnimationFile("models/players/rockettrooper/animation.cfg", NULL, qfalse) == 1);
-#else
-		BG_ParseAnimationFile("models/players/rockettrooper/animation.cfg", NULL, qfalse);
-#endif
-	}
-	*/
+	else if (usedIndex > 1)
+		bgNumAllAnims++;
 
 	return usedIndex;
 }
@@ -2896,7 +2804,7 @@ qboolean BG_HasAnimation(int animIndex, int animation)
 	}
 
 	//Must have a file index entry
-	if( animIndex < 0 || animIndex > bgNumAllAnims )
+	if (animIndex < 0 || animIndex >= bgNumAllAnims || !bgAllAnims[animIndex].anims)
 		return qfalse;
 
 	animations = bgAllAnims[animIndex].anims;

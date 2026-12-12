@@ -246,18 +246,11 @@ static int g_UIGloballySelectedSiegeClass = -1;
 //This function doesn't need to be sync'd with the BG_ version in bg_panimate.c unless some sort of fundamental change
 //is made. Just make sure the variables/functions accessed in ui_shared.c exist in both modules.
 qboolean	UIPAFtextLoaded = qfalse;
-animation_t	uiHumanoidAnimations[MAX_TOTALANIMATIONS]; //humanoid animations are the only ones that are statically allocated.
+animation_t	uiHumanoidAnimations[MAX_TOTALANIMATIONS];
+static animation_t uiAnimRows[MAX_ANIM_FILES][MAX_TOTALANIMATIONS];
 
 bgLoadedAnim_t bgAllAnims[MAX_ANIM_FILES];
 int uiNumAllAnims = 1; //start off at 0, because 0 will always be assigned to humanoid.
-
-animation_t *UI_AnimsetAlloc(void)
-{
-	assert (uiNumAllAnims < MAX_ANIM_FILES);
-	bgAllAnims[uiNumAllAnims].anims = (animation_t *) BG_Alloc(sizeof(animation_t)*MAX_TOTALANIMATIONS);
-
-	return bgAllAnims[uiNumAllAnims].anims;
-}
 
 /*
 ======================
@@ -295,33 +288,19 @@ int UI_ParseAnimationFile(const char *filename, animation_t *animset, qboolean i
 			i++;
 		}
 
-		//Looks like it has not yet been loaded. Allocate space for the anim set if we need to, and continue along.
-		if (!animset)
+		if (!animset && strstr(filename, "players/_humanoid/"))
 		{
-			if (strstr(filename, "players/_humanoid/"))
-			{ //then use the static humanoid set.
-				animset = uiHumanoidAnimations;
-				isHumanoid = qtrue;
-				nextIndex = 0;
-			}
-			else
-			{
-				animset = UI_AnimsetAlloc();
-
-				if (!animset)
-				{
-					assert(!"Anim set alloc failed!");
-					return -1;
-				}
-			}
+			animset = uiHumanoidAnimations;
+			isHumanoid = qtrue;
+			nextIndex = 0;
 		}
+		if (nextIndex >= MAX_ANIM_FILES)
+			return -1;
+		if (!animset)
+			animset = uiAnimRows[nextIndex];
 	}
-#ifdef _DEBUG
-	else
-	{
-		assert(animset);
-	}
-#endif
+	else if (!animset)
+		return -1;
 
 	// load the file
 	if (!UIPAFtextLoaded || !isHumanoid)

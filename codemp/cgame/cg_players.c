@@ -2524,6 +2524,12 @@ void CG_PlayerAnimEvents( int animFileIndex, int eventFileIndex, qboolean torso,
 	qboolean	doEvent = qfalse, inSameAnim = qfalse, loopAnim = qfalse, match = qfalse, animBackward = qfalse;
 	animevent_t *animEvents = NULL;
 
+	// Optional event files can be absent. Still advance the model frames
+	// in CG_TriggerAnimSounds, but never index an absent event row.
+	if (eventFileIndex < 0 || eventFileIndex >= bgNumAnimEvents ||
+		animFileIndex < 0 || animFileIndex >= MAX_ANIM_FILES || !bgAllAnims[animFileIndex].anims)
+		return;
+
 	if ( torso )
 	{
 		animEvents = bgAllEvents[eventFileIndex].torsoAnimEvents;
