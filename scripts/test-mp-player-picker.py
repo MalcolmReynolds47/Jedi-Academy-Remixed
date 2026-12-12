@@ -6,6 +6,8 @@ from pathlib import Path
 import runpy
 import zipfile
 
+from PIL import Image
+
 from jar_test_desktop import ensure_test_desktop, require_private_desktop
 from mp_listen_context_players import ContextWindow, VK_ESCAPE, WM_KEYDOWN, WM_KEYUP
 from mp_listen_legacy_actors import prepare
@@ -27,6 +29,26 @@ def adapted_keys(mod):
                 keys.append(parts[2] + '/' + skin)
         assert len(models) >= 26 and all(f'{name}/default' in keys for name in models)
         return sorted(keys)
+
+
+def verify_picker(path, front, portraits=False):
+    # The 800 x 600 test uses a fixed dark menu over a bright outdoor map.
+    # A successful key press alone cannot detect a missing rendered menu.
+    with Image.open(path) as frame:
+        assert frame.size == (800, 600)
+        panel = frame.convert('RGB')
+        colors = panel.getcolors(800 * 600)
+        if sum(n for n, rgb in colors if max(rgb) < 50) < 240000:
+            raise AssertionError(f'Missing player menu in {path.name}')
+        if portraits:
+            x, y = (60, 286) if front else (74, 151)
+            variants = []
+            for left in (x, x + 120):
+                body = panel.crop((left, y, left + 76, y + 76))
+                if len(body.getcolors(76 * 76)) < 45:
+                    raise AssertionError(f'Missing body in {path.name} at {left}')
+                variants.append(body.tobytes())
+            assert variants[0] != variants[1], 'Duplicate Rancor portraits'
 
 
 def exercise(host, front, keys):
@@ -69,6 +91,7 @@ def exercise(host, front, keys):
 
     host.screenshot('picker')
     choose('rancor', 'jar_player_rancor/default', 1)
+    view.point(x + 240, y + 96)
     host.screenshot('rancor')
     view.click(x + 192, y + 96)
     expect('jar_player_rancor/default')
@@ -98,6 +121,8 @@ def exercise(host, front, keys):
     host.do('wait 5')
     expect(keys[4])
     host.screenshot('firstpage')
+    for name in ('picker', 'rancor', 'nomatch', 'variants', 'lastpage', 'firstpage'):
+        verify_picker(host.profile / 'screenshots' / (name + '.png'), front, name == 'rancor')
     for key in keys:
         choose(key, key)
     return keys

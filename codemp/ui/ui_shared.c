@@ -6477,6 +6477,18 @@ void Menu_SetFeederSelection(menuDef_t *menu, int feeder, int index, const char 
 }
 
 qboolean Menus_AnyFullScreenVisible( void ) {
+#ifdef UI_BUILD
+	// In a match Rend2 needs the same postprocessed background every frame
+	// for the player's 3D portraits. The fullscreen shortcut otherwise
+	// draws the world just every eighth frame, changing the render target.
+	menuDef_t *focused = Menu_GetFocused();
+	if (focused && focused->window.name && !Q_stricmp(focused->window.name, "ingame_player")) {
+		char renderer[MAX_QPATH];
+		DC->getCVarString("ui_jarRendererActive", renderer, sizeof(renderer));
+		if (strstr(renderer, "rend2"))
+			return qfalse;
+	}
+#endif
   int i;
   for (i = 0; i < menuCount; i++) {
     if (Menus[i].window.flags & WINDOW_VISIBLE && Menus[i].fullScreen) {

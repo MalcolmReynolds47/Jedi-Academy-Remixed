@@ -102,7 +102,7 @@ static void DrawPlayerBody(const char *key, int index, float x, float y, float w
 	char renderer[48];
 	uiClientState_t client;
 	trap->GetClientState(&client);
-	trap->Cvar_VariableStringBuffer("cl_renderer", renderer, sizeof(renderer));
+	trap->Cvar_VariableStringBuffer("ui_jarRendererActive", renderer, sizeof(renderer));
 	const float size = fminf(w * DC->xscale, h * DC->yscale);
 	scene.x = (int)((x + w * .5f) * DC->xscale - size * .5f);
 	float center = y + h * .5f;
