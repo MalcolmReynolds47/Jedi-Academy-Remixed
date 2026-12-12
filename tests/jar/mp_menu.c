@@ -31,8 +31,8 @@ void CG_Draw3DModel(float x,float y,float w,float h,qhandle_t m,void*g,int r,qha
 void CG_FillRect(float x,float y,float w,float h,const float*c){}
 void CG_DrawPic(float x,float y,float w,float h,qhandle_t s){}
 void CG_Text_Paint(float x,float y,float scale,vec4_t c,const char*s,float a,int l,int style,int font){
- if(x==278&&y>=108&&y<383&&scale==.53f)++leftList;
- if(x==390&&(strstr(s,"Thrust (N):")||strstr(s,"Thrust:")))++rightProperties;
+ if(x==282&&y>=108&&y<383&&scale==.64f)++leftList;
+ if(x==394&&(strstr(s,"Thrust (N):")||strstr(s,"Thrust:")))++rightProperties;
  if(x==16&&y==12)++help;
  if(x==16&&y==12)Q_strncpyz(hoverText,s,sizeof(hoverText));
  if(x==16&&y==28&&!strcmp(s,"UNDO"))++undoTitles;

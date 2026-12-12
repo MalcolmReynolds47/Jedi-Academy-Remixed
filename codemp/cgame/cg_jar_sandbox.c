@@ -78,6 +78,16 @@ void CG_JAR_ReflectionProbes(void){
   ready<0?"Reflection submission rejected":va("Reflections ready: %d / %d",ready,count);
  Q_strncpyz(probeStatus,status,sizeof(probeStatus));
 }
+static const char*BindingName(const char*action){
+ static char label[20];int k=trap->Key_GetKey?trap->Key_GetKey(action):-1;
+ if(k<=0)return "Unbound";
+ if(k==A_SPACE)return "Space";
+ if(k>=33&&k<=126){label[0]=(char)(k>='a'&&k<='z'?k-32:k);label[1]=0;return label;}
+ if(k>=A_MOUSE1&&k<=A_MOUSE5)Com_sprintf(label,sizeof(label),"Mouse %d",1+k-A_MOUSE1);
+ else if(k>=A_F1&&k<=A_F12)Com_sprintf(label,sizeof(label),"F%d",1+k-A_F1);
+ else Com_sprintf(label,sizeof(label),"Key %d",k);
+ return label;
+}
 static int personalTools=-1,serverTools=-1;
 static void BrowserInit(void);
 static void BrowserClearPreview(void);
@@ -149,7 +159,7 @@ void CG_JAR_Draw(void){
  const qboolean undoPopup=undoStatusUntil>cg.time&&cg.snap->ps.pm_type!=PM_FREEZE;
  if(!menu){
   const jarMenuTool_t*spec=CurrentToolSpec();const char*help=NULL;
-  if(cg.snap->ps.pm_type==PM_FREEZE)help="HELD / FROZEN: hold C to release yourself or block tools on you";
+  if(cg.snap->ps.pm_type==PM_FREEZE)help=va("Held / frozen  |  Hold %s to release yourself or block tools",BindingName("+jar_context"));
   else if(menuStatusUntil>cg.time)help=menuStatus;
   else if(cg.snap->ps.weapon==WP_PHYSGUN)help="PHYSGUN: left holds | use + mouse rotates | right freezes / releases | wheel distance";
   else if(cg.snap->ps.weapon==WP_TOOLGUN)help=va("%s | Left: %s | Right: %s",spec->name,spec->left,spec->right);
@@ -162,7 +172,8 @@ void CG_JAR_Draw(void){
  }
  if(undoPopup){
   vec4_t panel=JAR_UI_PANEL;
-  CG_FillRect(8,8,530,46,panel);
+  int width=trap->R_Font_StrLenPixels?trap->R_Font_StrLenPixels(undoStatus,jarMenuFont,.66f):512;
+  CG_FillRect(8,8,Com_Clamp(110,530,width+26),46,panel);
   Text(16,28,"UNDO",.56f);
   Text(16,48,undoStatus,.5f);
  }

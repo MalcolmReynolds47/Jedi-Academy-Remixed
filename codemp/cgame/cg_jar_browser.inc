@@ -140,6 +140,7 @@ static void CardText(int x,int y,const char*text,float size,qboolean active){
  vec4_t normal={JAR_MENU_TEXT_COLOR},accent={JAR_MENU_FOCUS_COLOR};
  trap->R_Font_DrawString(x,y,text,active?accent:normal,jarMenuFont|STYLE_DROPSHADOW,-1,size);
 }
+static qboolean Thumbnail(int,const jarMPEntry_t*,jarMenuRect_t);
 static int DrawCards(void){
  vec4_t select={.09f,.26f,.34f,1},mark=JAR_UI_ACCENT,field=JAR_UI_PANEL;
  int hovered=-1;
@@ -159,7 +160,7 @@ static int DrawCards(void){
   qboolean hit=Hit(JM_CARD,i),star=InList(favorites,ARRAY_LEN(favorites),e->id)>=0;
   Widget(JM_CARD,i,NULL,hit);
   if(hit){hovered=index;CG_FillRect(r.x,r.y,r.w,r.h,select);CG_FillRect(r.x,r.y,2,r.h,mark);}
-  CG_DrawPic(r.x+24,r.y+2,26,24,trap->R_RegisterShaderNoMip(e->icon));
+  if(!Thumbnail(i,e,r))CG_DrawPic(r.x+24,r.y+2,26,24,trap->R_RegisterShaderNoMip(e->icon));
   CardText(r.x+61,r.y+1,star?"*":"+",.8f,star||(hit&&StarHit(i)));
   CardText(r.x+3,r.y+27,faces[index].title,.56f,hit);
   CardText(r.x+3,r.y+40,faces[index].detail,.48f,qfalse);
@@ -169,15 +170,17 @@ static int DrawCards(void){
 
 // A single delayed scene for the hovered item. Never register the whole catalog.
 static int previewEntry=-1,previewAfter;
-static jarPropView_t preview;
+static jarPropView_t preview,thumbnails[JAR_MENU_CARDS];
+static vec3_t thumbOrigins[JAR_MENU_CARDS];
 static vec3_t previewOrigin;
 static void BrowserClearPreview(void){
+ for(int i=0;i<JAR_MENU_CARDS;++i)PropViewClear(&thumbnails[i]);
  PropViewClear(&preview);previewEntry=-1;
 }
-static void PreparePreview(const jarMPEntry_t*e){
+static void PreparePreview(const jarMPEntry_t*e,jarPropView_t*view,vec3_t origin){
  const char *ext=strrchr(e->model,'.');
  vec3_t low,high,center,half,angles={18,145,0},axis[3];
- preview.failed=1;
+ view->failed=1;
  if(!ext||!trap->R_RenderScene||!trap->R_RegisterModel)return;
  char enabled[12];
  trap->Cvar_VariableStringBuffer("cg_draw3DIcons",enabled,sizeof(enabled));if(!atoi(enabled))return;
@@ -185,49 +188,73 @@ static void PreparePreview(const jarMPEntry_t*e){
  if(!Q_stricmp(ext,".glm")){
   int frames;
   if(!trap->G2API_InitGhoul2Model||!trap->JAR_GhoulPoseBounds||
-     trap->G2API_InitGhoul2Model(&preview.ghoul,e->model,0,0,0,0,0)<0||!preview.ghoul)return;
-  if(trap->G2API_SkinlessModel(preview.ghoul,0)){
+     trap->G2API_InitGhoul2Model(&view->ghoul,e->model,0,0,0,0,0)<0||!view->ghoul)return;
+  if(trap->G2API_SkinlessModel(view->ghoul,0)){
    char skin[MAX_QPATH];Q_strncpyz(skin,e->model,sizeof(skin));char*slash=strrchr(skin,'/');
-   if(slash){slash[1]=0;Q_strcat(skin,sizeof(skin),"model_default.skin");qhandle_t h=trap->R_RegisterSkin(skin);if(h)trap->G2API_SetSkin(preview.ghoul,0,h,h);}
+   if(slash){slash[1]=0;Q_strcat(skin,sizeof(skin),"model_default.skin");qhandle_t h=trap->R_RegisterSkin(skin);if(h)trap->G2API_SetSkin(view->ghoul,0,h,h);}
   }
-  if(!trap->JAR_GhoulPoseBounds(preview.ghoul,0,&frames,low,high))return;
+  if(!trap->JAR_GhoulPoseBounds(view->ghoul,0,&frames,low,high))return;
  }else if(!Q_stricmp(ext,".md3")&&trap->R_ModelBounds){
-  preview.model=trap->R_RegisterModel(e->model);
-  if(!preview.model)return;
-  trap->R_ModelBounds(preview.model,low,high);
+  view->model=trap->R_RegisterModel(e->model);
+  if(!view->model)return;
+  trap->R_ModelBounds(view->model,low,high);
  }else return;
  for(int j=0;j<3;++j){
   if(!isfinite(low[j])||!isfinite(high[j])||low[j]>high[j]||fabsf(low[j])>8192||fabsf(high[j])>8192)return;
   center[j]=(high[j]+low[j])*.5f;half[j]=(high[j]-low[j])*.5f;
  }
- preview.radius=VectorLength(half);
- if(preview.radius<.5f)return;
+ view->radius=VectorLength(half);
+ if(view->radius<.5f)return;
  AnglesToAxis(angles,axis);
- VectorSet(previewOrigin,preview.radius*4.25f+3,0,0);
- for(int j=0;j<3;++j)VectorMA(previewOrigin,-center[j],axis[j],previewOrigin);
- preview.failed=0;
+ VectorSet(origin,view->radius*4.25f+3,0,0);
+ for(int j=0;j<3;++j)VectorMA(origin,-center[j],axis[j],origin);
+ view->failed=0;
+}
+// Rend2 uses a bottom-left viewport when a map is loaded. Both HUDs use
+// top-left virtual coordinates. Mirror only the little no-world model scenes.
+static float PreviewTop(float center,float size){
+ char renderer[48];trap->Cvar_VariableStringBuffer("cl_renderer",renderer,sizeof(renderer));
+ if(strstr(renderer,"rend2"))center=480-center;
+ return center*cgs.screenYScale-size/2;
+}
+static qboolean Thumbnail(int slot,const jarMPEntry_t*e,jarMenuRect_t r){
+ // Keep only the current page. Repeated frames reuse the model and pose bounds.
+ jarPropView_t*v=&thumbnails[slot];
+ if(v->identity!=(int)e->id){
+  PropViewClear(v);
+  v->identity=(int)e->id;
+  v->failed=1;
+  if(!JAR_MPCatalogLogicMarker(e)&&(e->tab==0||!strcmp(e->icon,"jar/icons/r2")||e->tab==4))
+   PreparePreview(e,v,thumbOrigins[slot]);
+ }
+ if(v->failed)return qfalse;
+ vec3_t angles={18,145,0};
+ float size=26*fminf(cgs.screenXScale,cgs.screenYScale);
+ CG_Draw3DModel((r.x+37)*cgs.screenXScale-size/2,PreviewTop(r.y+14,size),size,size,
+                v->model,v->ghoul,(int)ceilf(v->radius),0,thumbOrigins[slot],angles);
+ return qtrue;
 }
 static void DrawPreview(int index){
  if(index!=previewEntry){
-  BrowserClearPreview();previewEntry=index;previewAfter=cg.time+150;
+  PropViewClear(&preview);previewEntry=index;previewAfter=cg.time+150;
  }
  if(index<0||cg.time<previewAfter)return;
  const jarMPEntry_t*e=&jarMPCatalog[index];
  if(!preview.identity){
   preview.identity=1;
   if(e->tab==5||JAR_MPCatalogLogicMarker(e))preview.failed=1;
-  else PreparePreview(e);
+  else PreparePreview(e,&preview,previewOrigin);
  }
  vec4_t field=JAR_UI_PANEL;
  CG_FillRect(384,106,233,261,field);
  char title[80];Q_strncpyz(title,faces[index].search,sizeof(title));ShortText(title,.72f,214);
  CardText(393,116,title,.72f,qtrue);
- CardText(393,137,va("%s  /  %s",jarMenuTabs[e->tab],faces[index].detail),.55f,qfalse);
+ CardText(393,137,!Q_stricmp(jarMenuTabs[e->tab],faces[index].detail)?faces[index].detail:va("%s  /  %s",jarMenuTabs[e->tab],faces[index].detail),.55f,qfalse);
  if(preview.failed)CG_DrawPic(434,161,128,128,trap->R_RegisterShaderNoMip(e->icon));
  else {
   vec3_t angles={18,145,0};
   float size=142*fminf(cgs.screenXScale,cgs.screenYScale);
-  CG_Draw3DModel(500*cgs.screenXScale-size/2,227*cgs.screenYScale-size/2,size,size,
+  CG_Draw3DModel(500*cgs.screenXScale-size/2,PreviewTop(227,size),size,size,
                  preview.model,preview.ghoul,(int)ceilf(preview.radius),0,previewOrigin,angles);
  }
  CardText(393,306,e->tab==2?"Left: Equip    Right: Place pickup":"Left: Spawn at crosshair",.61f,qfalse);

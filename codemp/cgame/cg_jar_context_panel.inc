@@ -1154,7 +1154,7 @@ static void DrawContext(void){
  }
  if(contextCaps&JAR_CONTEXT_UNDO)ContextWidget(JC_UNDO,0,"Revert property");ContextWidget(JC_CLOSE,0,"Close");
  PersonalDraw();
- const char*hint=menuPinned?"Click an entity or field. Typing unlocked / Esc closes.":"Hold C. Click an entity or field; release C after clicking a field to type.";
+ const char*hint=menuPinned?"Click an entity or field. Typing unlocked / Esc closes.":va("Hold %s to select. Click a field, then release the key to type.",BindingName("+jar_context"));
  if(ContextField()&&ContextBox(402,322,220,20)&&!contextPage)hint=ContextField()==JAR_PROPERTY_MASS?"Mass in kilograms.":ContextField()==JAR_PROPERTY_HEALTH?"Type a whole number and press Enter.":"Zero uses the pickup's native default.";
  if(!contextPage&&(contextCaps&JAR_CONTEXT_TRANSFORM)&&ContextBox(402,148,220,148))hint="Apply position and angles separately. Refresh discards staged edits.";
  if(contextPage==1&&contextControllerKind==JAR_MUSIC_CONTROLLER)hint="One stock track, or intro and loop separated by a space.";

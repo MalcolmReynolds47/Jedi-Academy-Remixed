@@ -20,8 +20,38 @@ static const jarMenuTool_t *CurrentToolSpec(void){
 }
 static void SelectTool(int mode){trap->SendClientCommand(va("jar_tool %d",mode));}
 static void MenuWeapon(int weapon){for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)if(jarMPCatalog[i].tab==2&&jarMPCatalog[i].kind==4&&!strcmp(jarMPCatalog[i].name,weapon==WP_PHYSGUN?"weapon_physgun":"weapon_toolgun")){trap->SendClientCommand(va("jar_equip %u",jarMPCatalog[i].id));return;}}
+static void HudTip(const char*text){
+ vec4_t backing={.015f,.03f,.05f,.94f},ink=JAR_UI_TEXT,edge=JAR_UI_ACCENT;
+ char lines[3][260];int widest=0,count=0;
+ const float scale=.65f;
+ while(text&&*text&&count<3){
+  char*line=lines[count++];
+  Q_strncpyz(line,text,sizeof(lines[0]));
+  int n=(int)strlen(line),width;
+  while((width=trap->R_Font_StrLenPixels?trap->R_Font_StrLenPixels(line,jarMenuFont,scale):5*n)>518&&n>1){
+   char*space=strrchr(line,' ');
+   n=space&&space!=line?(int)(space-line):n-1;line[n]=0;
+  }
+  if(width>widest)widest=width;
+  text+=n;while(*text==' ')++text;
+ }
+ if(!count)return;
+ CG_FillRect(8,8,widest+18,7+15*count,backing);CG_FillRect(8,8,2,7+15*count,edge);
+ for(int i=0;i<count;++i)trap->R_Font_DrawString(16,12+15*i,lines[i],ink,jarMenuFont|STYLE_DROPSHADOW,-1,scale);
+}
 static void Widget(jarMenuPart_t part,int index,const char*text,qboolean focused){
  jarMenuRect_t r=JAR_MenuRect(part,index);vec4_t panel={JAR_MENU_PANEL_COLOR},card={JAR_MENU_CARD_COLOR},status={JAR_MENU_STATUS_COLOR},normal={JAR_MENU_TEXT_COLOR},focus={JAR_MENU_FOCUS_COLOR};
+ if(part==JM_STATUS){HudTip(text);return;}
+ if(part==JM_TOOL||part==JM_TAB||part==JM_UNDO||part==JM_CLEANUP||part==JM_THRUST_DIRECTION||part==JM_VALUE){
+  vec4_t chosen={.095f,.255f,.32f,1},accent=JAR_UI_ACCENT,danger={.53f,.18f,.08f,1};
+  CG_FillRect(r.x,r.y,r.w-1,r.h-1,part==JM_CLEANUP&&cleanupUntil>cg.time?danger:focused?chosen:card);
+  if(focused)CG_FillRect(r.x,r.y,2,r.h-1,accent);
+  r.tx=4;r.scale=part==JM_TAB?.58f:part==JM_TOOL?.64f:.62f;
+ }else if(part==JM_DETAIL||part==JM_COUNT||part==JM_HOLD||part==JM_SEARCH)r.scale=.63f;
+ if(text&&trap->R_Font_StrLenPixels&&r.w>8){
+  int width=trap->R_Font_StrLenPixels(text,jarMenuFont,r.scale);
+  if(width>r.w-r.tx-3)r.scale*=(r.w-r.tx-3)/width;
+ }
  if(r.fill)CG_FillRect(r.x,r.y,r.w,r.h,r.fill==1?panel:r.fill==2?card:status);
  if(text)trap->R_Font_DrawString((int)(r.x+r.tx),(int)(r.y+r.ty),text,focused?focus:normal,jarMenuFont|STYLE_DROPSHADOW,-1,r.scale);
 }
@@ -87,7 +117,7 @@ static void MenuClick(void){
   }else cleanupUntil=cg.time+4000;
   return;
  }
- if(Hit(JM_PHYSICS,0)){MenuStatus("The host controls Box3D for the shared server world.");return;}
+ if(Hit(JM_PHYSICS,0))return;
  if(tool==2&&Hit(JM_THRUST_DIRECTION,0)){trap->SendClientCommand(thrustReverse?"jar_setting thrust_in":"jar_setting thrust_out");return;}
  if((tool==2||tool==4||tool==8)&&Hit(JM_VALUE,0)){toolEditing=tool;toolInput[0]=0;return;}
  if(tool==12&&(Hit(JM_LESS,0)||Hit(JM_MORE,0))){trap->SendClientCommand(Hit(JM_MORE,0)?"jar_setting output_secondary":"jar_setting output_primary");return;}
@@ -97,7 +127,7 @@ static void MenuClick(void){
 }
 static void DrawSandbox(void){
  const int mode=JAR_MenuToolIndex(tool);const jarMenuTool_t*spec=CurrentToolSpec();const char*hover=NULL;
- Widget(JM_PANEL,0,NULL,qfalse);Widget(JM_TITLE,0,"SANDBOX",qfalse);Widget(JM_HOLD,0,menuPinned?"Typing unlocked / Esc to close":"Hold Q to browse / release to play",qfalse);
+ Widget(JM_PANEL,0,NULL,qfalse);Widget(JM_TITLE,0,"SANDBOX",qfalse);Widget(JM_HOLD,0,menuPinned?"Typing unlocked / Esc to close":va("Hold %s to browse / release to play",BindingName("+jar_menu")),qfalse);
  for(int t=0;t<JAR_MENU_TABS;++t){
   qboolean active=!browserMode&&tab==t;
   Widget(JM_TAB,t,jarMenuTabs[t],active||Hit(JM_TAB,t));
@@ -106,12 +136,12 @@ static void DrawSandbox(void){
  vec4_t input={.09f,.17f,.24f,1};CG_FillRect(26,106,202,21,input);
  // Tail scrolling keeps the caret visible without rendering over the tools.
  size_t len=strlen(searchText);Widget(JM_SEARCH,0,va("Search: %s%s",searchText+(len>23?len-23:0),searchEditing?"_":""),searchEditing);Widget(JM_CLEAR,0,"X",qfalse);
- Widget(JM_TOOLS,0,"TOOLS",qfalse);
+ Widget(JM_TOOLS,0,cg.snap->ps.weapon==WP_PHYSGUN?"Physgun in hand":cg.snap->ps.weapon==WP_TOOLGUN?"Toolgun in hand":"Tools",qfalse);
  int hovered=DrawCards();
  if(hovered>=0)hover=JAR_MPCatalogName(&jarMPCatalog[hovered]);
  if(page>0)Widget(JM_PREVIOUS,0,"< Previous",Hit(JM_PREVIOUS,0));Widget(JM_PAGE,0,!total?"0 results":va("%d / %d (%d)",page+1,(total?total-1:0)/JAR_MENU_CARDS+1,total),qfalse);if((page+1)*JAR_MENU_CARDS<total)Widget(JM_NEXT,0,"Next >",Hit(JM_NEXT,0));
  for(int row=0;row<JAR_MENU_TOOLS+2;++row)Widget(JM_TOOL,row,row<2?(row?"Toolgun":"Physgun"):jarMenuTools[row-2].name,(row==mode+2&&jarMenuTools[mode].mp==tool)||Hit(JM_TOOL,row));
- Widget(JM_PROPERTIES,0,spec->name,qfalse);Widget(JM_DETAIL,0,va("Left: %s",spec->left),qfalse);Widget(JM_DETAIL,1,va("Right: %s",spec->right),qfalse);
+ Widget(JM_PROPERTIES,0,va("Toolgun / %s",spec->name),qfalse);Widget(JM_DETAIL,0,va("Left: %s",spec->left),qfalse);Widget(JM_DETAIL,1,va("Right: %s",spec->right),qfalse);
  if(tool==JAR_MP_ARC_SLING_MODE){
   Widget(JM_DETAIL,2,"Mark a loose prop or actor.",qfalse);
   Widget(JM_DETAIL,3,"Shoot the landing surface.",qfalse);
@@ -129,9 +159,22 @@ static void DrawSandbox(void){
   Widget(JM_DETAIL,3,"Blue rebounds on impact.",qfalse);
   Widget(JM_DETAIL,4,"Run across orange to accelerate.",qfalse);
  }else{
- Widget(JM_DETAIL,2,mode==10?"Aim at a face to mount":mode==5?"Keeps the current relative pose":mode==6?"Pivot / axis: first aimed face":"Physgun: hold left to move",qfalse);
- Widget(JM_DETAIL,3,mode==10?"Direction applies to new mounts":mode==5||mode==6?"Frozen / movers / world: anchors":"Wheel: distance / Right: freeze",qfalse);
- Widget(JM_DETAIL,4,mode==10?"Visible jet points opposite thrust":mode==5||mode==6?"Player tools require consent":"Release left to fling",qfalse);
+  // Tool identifiers survive reordering the sidebar.
+  const char *a="",*b="",*c="";
+  switch(tool){
+   case 0:a="Pin a prop or actor in place.";b="Right releases a frozen target.";break;
+   case 9:a="Restore gravity on a target.";b="Right holds it in place.";break;
+   case 1:a="Removes the aimed target.";b="Undo only removes new creations.";break;
+   case 2:a="Aim at a face to mount.";b="Direction applies to new mounts.";c="The jet points opposite thrust.";break;
+   case 3:a="Copy a target, then aim to place.";b="Right picks a different source.";break;
+   case 4:a="Choose two contact points.";b="Slack sets the initial length.";c="Corners use part of that length.";break;
+   case 5:case 6:a=tool==5?"Keep the relative pose.":"First face sets the pivot and axis.";b="Use the world as a fixed anchor.";c="Player tools require consent.";break;
+   case 10:a="Break the target's connections.";b="Distance triggers lose all links.";break;
+   case 11:a="Test a switch, trigger or mover.";b="Inspect to check its state.";break;
+   case 12:a="Choose an output below.";b="Mark source, then destination.";c="Right cancels the source.";break;
+   default:a="Aim at a permitted target.";break;
+  }
+  Widget(JM_DETAIL,2,a,qfalse);Widget(JM_DETAIL,3,b,qfalse);Widget(JM_DETAIL,4,c,qfalse);
  }
  if(tool==2||tool==4||tool==8){
   const char *label=tool==2?"Thrust (N)":tool==4?"Rope slack":"Rotation (degrees)";
@@ -141,9 +184,10 @@ static void DrawSandbox(void){
  if(tool==4||tool==2||tool==12){Widget(JM_LESS,0,"-",Hit(JM_LESS,0));Widget(JM_MORE,0,"+",Hit(JM_MORE,0));}
  if(tool==2)Widget(JM_THRUST_DIRECTION,0,thrustReverse?JAR_THRUSTER_DIRECTION_OUT:JAR_THRUSTER_DIRECTION_IN,Hit(JM_THRUST_DIRECTION,0));
  DrawPreview(hovered);
- Widget(JM_UNDO,0,"Undo (Z)",Hit(JM_UNDO,0));Widget(JM_CLEANUP,0,cleanupUntil>cg.time?"Click again to clear mine":"Despawn All",cleanupUntil>cg.time||Hit(JM_CLEANUP,0));Widget(JM_PHYSICS,0,menuPhysics?"Box3D: On":"Box3D: Off",Hit(JM_PHYSICS,0));
+ Widget(JM_UNDO,0,va("Undo (%s)",BindingName("jar_undo")),Hit(JM_UNDO,0));Widget(JM_CLEANUP,0,cleanupUntil>cg.time?"Confirm clear mine":"Despawn All (mine)",cleanupUntil>cg.time||Hit(JM_CLEANUP,0));Widget(JM_PHYSICS,0,menuPhysics?"Server physics on":"Server physics off",qfalse);
  Widget(JM_COUNT,0,va("Your spawns: %d | NPCs/vehicles: %d | Server props: %d / %d",menuOwned,menuActors,menuProps,JAR_MP_PROP_LIMIT),qfalse);
- if(hover&&menuStatusUntil>cg.time)CardText(26,429,menuStatus,.58f,qtrue);
+ if(cleanupUntil>cg.time)CardText(26,429,"Click the same button again to remove your creations and attachments.",.62f,qtrue);
+ else if(hover&&menuStatusUntil>cg.time)CardText(26,429,menuStatus,.58f,qtrue);
  if(hover)Widget(JM_STATUS,0,jarMPCatalog[hovered].tab==2?va("%s | Left click: equip in hands | Right click: spawn on ground",hover):
   !strcmp(hover,"Phase Warden")?"Phase Warden | Stops while watched. Can still take damage.":
   !strcmp(hover,"trigger_visible")?"trigger_visible | Fires Primary when seen. Activate to rearm.":
