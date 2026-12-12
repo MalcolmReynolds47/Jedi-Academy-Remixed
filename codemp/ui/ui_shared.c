@@ -5520,9 +5520,13 @@ void Item_TextScroll_Paint(itemDef_t *item)
 
 #define COLOR_MAX 255.0f
 
+#ifdef UI_BUILD
+#include "ui_jar_portraits.inc"
+#endif
+
 // Draw routine for list boxes
 static void Item_PlayerPortraitLabel(const itemDef_t *item, int index, float x, float y,
-                                   float width, float height)
+                                   float width, float height, qhandle_t image)
 {
 	if ((int)item->special != FEEDER_Q3HEADS)
 		return;
@@ -5530,6 +5534,10 @@ static void Item_PlayerPortraitLabel(const itemDef_t *item, int index, float x, 
 	const char *model = DC->feederItemText(item->special, index, 0, &images[0], &images[1], &images[2]);
 	if (!model || !*model)
 		return;
+#ifdef UI_BUILD
+	if (!image)
+		DrawPlayerBody(model, index, x+1, y+1, width-2, height-15);
+#endif
 	if (!Q_stricmpn(model, "jar_player_", 11))
 		model += 11;
 	char label[MAX_QPATH];
@@ -5742,7 +5750,7 @@ void Item_ListBox_Paint(itemDef_t *item) {
 		#endif
 							DC->drawHandlePic(x+1, y+1, listPtr->elementWidth - 2, listPtr->elementHeight - ((int)item->special==FEEDER_Q3HEADS?15:2), image);
 						}
-						Item_PlayerPortraitLabel(item, i, x, y, listPtr->elementWidth, listPtr->elementHeight);
+						Item_PlayerPortraitLabel(item, i, x, y, listPtr->elementWidth, listPtr->elementHeight, image);
 
 						if (i == item->cursorPos)
 						{
@@ -5787,7 +5795,7 @@ void Item_ListBox_Paint(itemDef_t *item) {
 					{
 						DC->drawHandlePic(x+1, y+1, listPtr->elementWidth - 2, listPtr->elementHeight - 2, image);
 					}
-					Item_PlayerPortraitLabel(item, i, x, y, listPtr->elementWidth, listPtr->elementHeight);
+					Item_PlayerPortraitLabel(item, i, x, y, listPtr->elementWidth, listPtr->elementHeight, image);
 
 					if (i == item->cursorPos)
 					{
@@ -6943,6 +6951,9 @@ void UI_ClearG2Pointer(void *ghoul2)
 //Called on shutdown, cleans up all the ghoul2 instances laying around.
 void UI_CleanupGhoul2(void)
 {
+#ifdef UI_BUILD
+	FinishPortraits(qtrue);
+#endif
 	uiG2PtrTracker_t *next = ui_G2PtrTracker;
 
 	while (next)
@@ -9271,6 +9282,9 @@ void Menu_PaintAll() {
 	}
 	if (focused)
 		Menu_Paint(focused, qfalse);
+#ifdef UI_BUILD
+	FinishPortraits(qfalse);
+#endif
 
 	if (debugMode) {
 		vec4_t v = {1, 1, 1, 1};

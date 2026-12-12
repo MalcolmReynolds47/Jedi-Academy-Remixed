@@ -1428,8 +1428,16 @@ void CL_BindUI( void ) {
 		uii.ext.AddCommand						= CL_AddUICommand;
 		uii.ext.RemoveCommand					= UIVM_Cmd_RemoveCommand;
 
+		uii.ext.JAR_PortraitBounds = [](void *instance, int frame, vec3_t low, vec3_t high) -> qboolean {
+			if (!instance || !re->G2API_JAR_PoseBounds)
+				return qfalse;
+			return re->G2API_JAR_PoseBounds(*static_cast<CGhoul2Info_v*>(instance), frame, nullptr, low, high);
+		};
+
 		GetUIAPI = (GetUIAPI_t)uivm->GetModuleAPI;
 		ret = GetUIAPI( UI_API_VERSION, &uii );
+		if (!ret) // Version 3 used the same prefix without portrait bounds.
+			ret = GetUIAPI(3, &uii);
 		if ( !ret ) {
 			//free VM?
 			cls.uiStarted = qfalse;

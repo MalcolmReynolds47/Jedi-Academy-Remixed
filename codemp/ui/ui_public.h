@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #pragma once
 
-#define UI_API_VERSION 3
+#define UI_API_VERSION 4
 #define UI_LEGACY_API_VERSION 7
 
 typedef struct uiClientState_s {
@@ -375,6 +375,7 @@ typedef struct uiImport_s {
 		float			(*R_Font_StrLenPixels)					( const char *text, const int iFontIndex, const float scale );
 		void			(*AddCommand)							( const char *cmd_name );
 		void			(*RemoveCommand)						( const char *cmd_name );
+		qboolean (*JAR_PortraitBounds)(void *instance, int frame, vec3_t low, vec3_t high);
 	} ext;
 } uiImport_t;
 

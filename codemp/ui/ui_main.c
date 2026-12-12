@@ -8503,12 +8503,11 @@ static qhandle_t UI_FeederItemImage(float feederID, int index) {
 				*skin++ = '\0';
 				if (bIsImageFile(model, skin))
 					uiInfo.q3HeadIcons[index] = trap->R_RegisterShaderNoMip(va("models/players/%s/icon_%s", model, skin));
-				else if (bIsImageFile(model, "default"))
-					uiInfo.q3HeadIcons[index] = trap->R_RegisterShaderNoMip(va("models/players/%s/icon_default", model));
-				else
-					uiInfo.q3HeadIcons[index] = trap->R_RegisterShaderNoMip("models/players/kyle/icon_default");
+				// Cache absence too. The grid renders the matching body in that case.
+				if (!uiInfo.q3HeadIcons[index])
+					uiInfo.q3HeadIcons[index] = -1;
 			}
-			return uiInfo.q3HeadIcons[index];
+			return uiInfo.q3HeadIcons[index] > 0 ? uiInfo.q3HeadIcons[index] : 0;
 		}
     }
 	else if (feederID == FEEDER_SIEGE_TEAM1)
@@ -10453,6 +10452,7 @@ GetModuleAPI
 */
 
 uiImport_t *trap = NULL;
+qboolean uiHasPortraitBounds;
 
 Q_EXPORT uiExport_t* QDECL GetModuleAPI( int apiVersion, uiImport_t *import )
 {
@@ -10465,7 +10465,8 @@ Q_EXPORT uiExport_t* QDECL GetModuleAPI( int apiVersion, uiImport_t *import )
 
 	memset( &uie, 0, sizeof( uie ) );
 
-	if ( apiVersion != UI_API_VERSION ) {
+	uiHasPortraitBounds = (apiVersion == UI_API_VERSION) ? qtrue : qfalse;
+	if ( apiVersion != UI_API_VERSION && apiVersion != 3 ) {
 		trap->Print( "Mismatched UI_API_VERSION: expected %i, got %i\n", UI_API_VERSION, apiVersion );
 		return NULL;
 	}
