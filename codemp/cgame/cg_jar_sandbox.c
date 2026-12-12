@@ -25,7 +25,7 @@ static qboolean menu,context,menuPinned;static qhandle_t jarCursor,jarMenuFont;
 static int page,pages[JAR_MENU_TABS],tab,menuKey=-1,tool=JAR_MP_ARC_SLING_MODE;
 static int linkOutput,thrustReverse;static qboolean searchEditing;static char searchText[96],menuStatus[240];static int menuStatusUntil,menuOwned,menuProps,menuPhysics;
 static int menuActors,menuLinks;
-static int lastArrival,snapshotGap;
+static int lastArrival,snapshotGap,lastLife=-1,respawnTipUntil;
 static int cleanupUntil,guideSource=ENTITYNUM_NONE,guideHeldUntil;
 static char guideLabel[128];
 static qboolean cleanupPressed;
@@ -94,7 +94,7 @@ static int personalTools=-1,serverTools=-1;
 static void BrowserInit(void);
 static void BrowserClearPreview(void);
 void CG_JAR_Init(void){for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)cardOrder[i]=(int)i;qsort(cardOrder,JAR_MP_CATALOG_COUNT,sizeof(cardOrder[0]),CardCompare);jarCursor=trap->R_RegisterShaderNoMip("jar/icons/cursor");jarMenuFont=trap->R_RegisterFont(JAR_MENU_FONT);BrowserClearPreview();BrowserInit();ContextClear();PropViewsClear();poseEditing=qfalse;selectedEntity=-1;poseFrame=poseFrames=0;menu=context=menuPinned=qfalse;page=tab=linkOutput=thrustReverse=0;tool=JAR_MP_ARC_SLING_MODE;memset(pages,0,sizeof(pages));searchText[0]=menuStatus[0]=0;searchEditing=qfalse;menuStatusUntil=menuOwned=menuProps=menuPhysics=0;trap->Cvar_Set("jar_mpMenuTyping","0");ropeSlack=1.1f;thrustForce=JAR_THRUSTER_DEFAULT;rotationStep=15;toolEditing=0;menuKey=-1;trap->Cvar_Set("jar_mpMenuOpen","0");
- GelReset();lastArrival=snapshotGap=0;guideSource=ENTITYNUM_NONE;guideHeldUntil=0;guideLabel[0]=0;undoStatusUntil=cleanupUntil=0;cleanupPressed=qfalse;
+ GelReset();lastLife=-1;respawnTipUntil=0;lastArrival=snapshotGap=0;guideSource=ENTITYNUM_NONE;guideHeldUntil=0;guideLabel[0]=0;undoStatusUntil=cleanupUntil=0;cleanupPressed=qfalse;
  menuActors=menuLinks=0;personalTools=serverTools=-1;
  trap->Cvar_Register(NULL,"jar_mpBindings","0",CVAR_ARCHIVE);
  char bindings[16];trap->Cvar_VariableStringBuffer("jar_mpBindings",bindings,sizeof(bindings));if(atoi(bindings)==0){trap->SendConsoleCommand("exec jar-mp-controls.cfg\nseta jar_mpBindings 1\n");}
@@ -156,8 +156,18 @@ qboolean CG_JAR_Key(int key,qboolean down){
  }
  MenuClick();KeepEditing();return qtrue;
 }
+static const char *RestoredTool(const jarMenuTool_t *spec){
+ if(tool==JAR_MP_THRUSTER_MODE)return va("Tool kept   /   %s   /   %.5g N   /   %s",spec->name,thrustForce,thrustReverse?"Outward":"Inward");
+ if(tool==JAR_MP_ROPE_MODE)return va("Tool kept   /   %s   /   Slack %.5g",spec->name,ropeSlack);
+ return va("Tool kept   /   %s   /   %s",spec->name,spec->left);
+}
 void CG_JAR_Draw(void){
  if(!cg.snap)return;
+ int life=cg.snap->ps.persistant[PERS_SPAWN_COUNT];
+ if(life!=lastLife){
+  respawnTipUntil=lastLife>=0?cg.time+2600:0;
+  lastLife=life;
+ }
  if(lastArrival!=cg.snap->serverTime){
   int interval=cg.snap->serverTime-lastArrival;
   if(lastArrival>0&&interval>=0&&interval!=snapshotGap){
@@ -172,6 +182,7 @@ void CG_JAR_Draw(void){
   else if(menuStatusUntil>cg.time)help=menuStatus;
   else if(guideLabel[0])help=guideLabel;
   else if(cg.snap->ps.weapon==WP_PHYSGUN&&guideHeldUntil>cg.time)help="Held   |   Use + mouse to turn   |   Right freezes   |   Release to throw";
+  else if(respawnTipUntil>cg.time&&cg.snap->ps.pm_type==PM_NORMAL&&(cg.snap->ps.stats[STAT_WEAPONS]&(1<<WP_TOOLGUN)))help=RestoredTool(spec);
   else if(cg.snap->ps.weapon==WP_PHYSGUN)help="PHYSGUN: left holds | use + mouse rotates | right freezes / releases | wheel distance";
   else if(cg.snap->ps.weapon==WP_TOOLGUN)help=va("%s | Left: %s | Right: %s",spec->name,spec->left,spec->right);
   else help=JAR_WeaponHelp(cg.snap->ps.weapon);
@@ -246,6 +257,11 @@ qboolean CG_JAR_Entity(centity_t*cent){
   if(!(cent->currentState.eFlags&EF_NODRAW)){
    refEntity_t marker;
    JAR_LogicMarkerSprite(&marker,cent->lerpOrigin,cg.refdef.vieworg,cg.refdef.viewaxis[0],cgs.media.jarLogicMarkerShader);
+   // Preserve full contrast for builders, with less clutter during play.
+   if(cg.snap&&(!context||cent->currentState.number!=selectedEntity)){
+    if(context)marker.shaderRGBA[3]=118;
+    else if(!menu&&cg.snap->ps.weapon!=WP_PHYSGUN&&cg.snap->ps.weapon!=WP_TOOLGUN)marker.shaderRGBA[3]=145;
+   }
    trap->R_AddRefEntityToScene(&marker);
   }
   return qtrue;

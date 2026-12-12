@@ -70,28 +70,31 @@ static void Click(int x,int y){CG_JAR_Mouse(x-(int)cursorX,y-(int)cursorY);asser
 static const char*propName="models/props/test.glm";
 const char*CG_ConfigString(int index){assert(index>CS_MODELS&&index<CS_MODELS+MAX_MODELS);return propName;}
 static int propPool[8],propInits,propCleans,propPoses,propRenders;static refEntity_t propRendered;
-static int markerRenders;
+static int markerRenders,markerAlpha;
 static float markerRadius;
 static void MarkerRender(const refEntity_t*entity){
  ++markerRenders;
  assert(entity->reType==RT_SPRITE&&entity->customShader==123&&entity->radius==markerRadius&&entity->origin[2]==118&&entity->renderfx==0);
- assert(entity->shaderRGBA[0]==153&&entity->shaderRGBA[1]==229&&entity->shaderRGBA[2]==255&&entity->shaderRGBA[3]==255);
+ assert(entity->shaderRGBA[0]==153&&entity->shaderRGBA[1]==229&&entity->shaderRGBA[2]==255&&entity->shaderRGBA[3]==markerAlpha);
 }
 static void LogicMarkerCases(void){
  centity_t marker={0};marker.currentValid=qtrue;marker.currentState.eType=ET_GENERAL;marker.currentState.generic1=250;
  marker.currentState.bolt2=JAR_MP_LOGIC_MARKER_TAG;VectorSet(marker.lerpOrigin,24,60,100);
  cgs.media.jarLogicMarkerShader=123;
  void (*saved)(const refEntity_t*)=imports.R_AddRefEntityToScene;imports.R_AddRefEntityToScene=MarkerRender;
- markerRadius=11;
+ const int previous=cg.snap->ps.weapon;
+ qboolean wasMenu=menu,wasContext=context;menu=context=qfalse;
+ markerRadius=11;markerAlpha=145;cg.snap->ps.weapon=WP_NONE;
  assert(CG_JAR_Entity(&marker)&&markerRenders==1);
  cg.refdef.viewaxis[0][0]=1;
  cg.refdef.vieworg[0]=-966;
- markerRadius=30;
+ markerRadius=30;markerAlpha=255;cg.snap->ps.weapon=WP_TOOLGUN;
  assert(CG_JAR_Entity(&marker)&&markerRenders==2);
  cg.refdef.viewaxis[0][0]=0;
  cg.refdef.vieworg[0]=0;
  marker.currentState.eFlags=EF_NODRAW;assert(CG_JAR_Entity(&marker)&&markerRenders==2);
  marker.currentState.eFlags=0;marker.currentState.bolt2=0;assert(!CG_JAR_Entity(&marker)&&markerRenders==2);
+ cg.snap->ps.weapon=previous;menu=wasMenu;context=wasContext;
  imports.R_AddRefEntityToScene=saved;cgs.media.jarLogicMarkerShader=0;
 }
 static int PropInit(void**instance,const char*path,int index,qhandle_t skin,qhandle_t shader,int flags,int lod){assert(!strcmp(path,propName));*instance=&propPool[propInits++%8];return 0;}
@@ -172,7 +175,11 @@ int main(void){
  cg_entities[41].currentValid=qfalse;
  assert(CG_JAR_Entity(&beam)&&VectorCompare(beamEnd,vec3_origin));
  beam.currentState.generic1=253;CG_JAR_Entity(&beam);assert(beamWidth==1.1f&&beamLifetime==40&&!strcmp(lastShader,"gfx/effects/redLine")&&beamColor[0]==1&&beamFlags==FX_ALPHA_LINEAR);
- cg.time=1000;snapshot.ps.weapon=WP_TOOLGUN;CG_JAR_Init();CG_JAR_MenuDown();assert(menu&&catcher==KEYCATCH_CGAME&&!strcmp(request,"jar_setting show"));
+ cg.time=1000;snapshot.ps.weapon=WP_TOOLGUN;CG_JAR_Init();
+ snapshot.ps.stats[STAT_WEAPONS]|=1<<WP_TOOLGUN;CG_JAR_Draw();assert(!respawnTipUntil);
+ snapshot.ps.persistant[PERS_SPAWN_COUNT]++;CG_JAR_Draw();assert(strstr(hoverText,"Tool kept")&&strstr(hoverText,"Arc Sling"));
+ cg.time+=2700;CG_JAR_Draw();assert(!strstr(hoverText,"Tool kept"));help=0;
+ CG_JAR_MenuDown();assert(menu&&catcher==KEYCATCH_CGAME&&!strcmp(request,"jar_setting show"));
  args[1]="12";args[2]="8";args[3]="1";args[4]="3";CG_JAR_Stats();
  assert(menuOwned==12&&menuProps==8&&menuPhysics==1&&menuActors==3);
  args[4]="13";CG_JAR_Stats();assert(menuActors==3);
