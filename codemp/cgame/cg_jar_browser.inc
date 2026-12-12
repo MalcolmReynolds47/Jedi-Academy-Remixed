@@ -157,6 +157,35 @@ static void PreviewLabel(int y,const char*text,float size,qboolean active){
  CardText(393,y,text,width>214?size*214.f/width:size,active);
 }
 static qboolean Thumbnail(int,const jarMPEntry_t*,jarMenuRect_t);
+// Several retail dispenser images are yellow development labels. Keep the
+// real item art, and use stock HUD symbols for logic with no visible model.
+static qboolean PlaceholderArt(const jarMPEntry_t*e){
+ return !strcmp(e->icon,"gfx/hud/i_icon_ammodisp")||!strcmp(e->icon,"gfx/hud/i_icon_healthdisp");
+}
+static const char*CardIcon(const jarMPEntry_t*e){
+ if(!PlaceholderArt(e))return e->icon;
+ const char*n=e->name;
+ if(e->tab==0||!strcmp(n,"trigger_location"))return "gfx/menus/radar/bracket";
+ if(strstr(n,"health"))return "gfx/hud/i_icon_medkit";
+ if(strstr(n,"ammo"))return "gfx/hud/power_cell";
+ if(strstr(n,"shield"))return "gfx/mp/large_shield";
+ if(strstr(n,"location")||strstr(n,"position")||strstr(n,"info_null")||strstr(n,"info_notnull"))
+  return "gfx/hud/objective_circle";
+ if(strstr(n,"speaker")||strstr(n,"music"))return "gfx/mp/voice_icon";
+ if(strstr(n,"print"))return "gfx/mp/chat_icon";
+ if(strstr(n,"player_"))return "gfx/mp/pduel_icon_lone";
+ if(strstr(n,"teleport"))return "gfx/mp/new_f_icon_speed";
+ if(strstr(n,"push")||strstr(n,"friction"))return "gfx/mp/new_f_icon_push";
+ if(strstr(n,"gravity")||strstr(n,"trigger_space"))return "gfx/mp/new_f_icon_jump";
+ if(strstr(n,"visible")||strstr(n,"cubemap"))return "gfx/mp/new_f_icon_sight";
+ if(strstr(n,"laser")||strstr(n,"shooter"))return "gfx/menus/radar/ls_reticle";
+ if(strstr(n,"kill")||strstr(n,"hurt"))return "gfx/mp/new_f_icon_dk_drain";
+ if(strstr(n,"light")||strstr(n,"fx_runner"))return "gfx/mp/new_f_icon_dk_l1";
+ if(strstr(n,"give"))return "gfx/hud/i_icon_goodie_key";
+ if(strstr(n,"activate"))return "gfx/hud/i_icon_security_key";
+ if(strstr(n,"trigger"))return "gfx/hud/useablehint";
+ return "gfx/hud/useablehint_circle";
+}
 static int DrawCards(void){
  vec4_t select={.09f,.26f,.34f,1},mark=JAR_UI_ACCENT,field=JAR_UI_PANEL;
  int hovered=-1;
@@ -178,7 +207,7 @@ static int DrawCards(void){
   if(hit){hovered=index;CG_FillRect(r.x,r.y,r.w,r.h,select);CG_FillRect(r.x,r.y,2,r.h,mark);}
   if(!Thumbnail(i,e,r)){
    const float height=largeCards?36:24,width=IconWidth(height);
-   CG_DrawPic(r.x+(r.w-width)*.5f,r.y+2,width,height,trap->R_RegisterShaderNoMip(e->icon));
+   CG_DrawPic(r.x+(r.w-width)*.5f,r.y+2,width,height,trap->R_RegisterShaderNoMip(CardIcon(e)));
   }
   CardText(r.x+r.w-13,r.y+1,star?"*":"+",.8f,star||(hit&&StarHit(i)));
   CardText(r.x+3,r.y+(largeCards?38:26),faces[index].title,CardTitleSize(),hit);
@@ -300,7 +329,8 @@ static qboolean Thumbnail(int slot,const jarMPEntry_t*e,jarMenuRect_t r){
   PropViewClear(v);
   v->identity=(int)e->id;
   v->failed=1;
-  if(!JAR_MPCatalogLogicMarker(e)&&(e->tab==0||!strcmp(e->icon,"jar/icons/r2")||e->tab==4))
+  if(!JAR_MPCatalogLogicMarker(e)&&(e->tab==0||!strcmp(e->icon,"jar/icons/r2")||e->tab==4||
+     (e->tab==3&&PlaceholderArt(e))))
    PreparePreview(e,v,thumbOrigins[slot]);
  }
  if(v->failed)return qfalse;
@@ -341,7 +371,7 @@ static void DrawPreview(int index){
  PreviewLabel(136,!Q_stricmp(jarMenuTabs[e->tab],faces[index].detail)?faces[index].detail:va("%s  /  %s",jarMenuTabs[e->tab],faces[index].detail),.67f,qfalse);
  if(preview.failed){
   const float width=IconWidth(122);
-  CG_DrawPic(500-width*.5f,159,width,122,trap->R_RegisterShaderNoMip(e->icon));
+  CG_DrawPic(500-width*.5f,159,width,122,trap->R_RegisterShaderNoMip(CardIcon(e)));
  }
  else {
   float size=131*fminf(cgs.screenXScale,cgs.screenYScale);
