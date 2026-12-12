@@ -9389,20 +9389,30 @@ static void UI_AddPlayerSkin(const char *model, const char *skin)
 	uiInfo.q3HeadIcons[index] = 0;
 }
 
-static void UI_BuildQ3Model_List(void)
+static void UI_CollectPlayerModels(const char *suffix)
 {
-	static char directories[65536];
+	static char files[65536];
 	char skins[8192];
-	uiInfo.q3HeadCount = 0;
-	const int count = trap->FS_GetFileList("models/players", "/", directories, sizeof(directories));
-	char *directory = directories;
+	const int count = trap->FS_GetFileList("models/players", suffix, files, sizeof(files));
+	const size_t suffixLength = strlen(suffix);
+	char *directory = files;
 	for (int i = 0; i < count; ++i) {
 		const size_t length = strlen(directory);
 		char *next = directory + length + 1;
-		if (length && directory[length-1] == '/')
-			directory[length-1] = '\0';
-		if (*directory && *directory != '.' && *directory != '_' && UI_PlayerUsesHumanoid(directory)) {
+		// Loose directory listings may omit the trailing slash.
+		if (length >= suffixLength && !Q_stricmp(directory + length - suffixLength, suffix))
+			directory[length - suffixLength] = '\0';
+		else if (suffixLength > 1) {
+			directory = next;
+			continue;
+		}
+		if (*directory && *directory != '.' && *directory != '_' && !strpbrk(directory, "/\\") && UI_PlayerUsesHumanoid(directory)) {
+			const int previous = uiInfo.q3HeadCount;
 			UI_AddPlayerSkin(directory, "default");
+			if (previous == uiInfo.q3HeadCount) {
+				directory = next;
+				continue;
+			}
 			const int skinCount = trap->FS_GetFileList(va("models/players/%s", directory), ".skin", skins, sizeof(skins));
 			const char *file = skins;
 			for (int j = 0; j < skinCount; ++j, file += strlen(file)+1) {
@@ -9416,6 +9426,15 @@ static void UI_BuildQ3Model_List(void)
 		}
 		directory = next;
 	}
+}
+
+static void UI_BuildQ3Model_List(void)
+{
+	uiInfo.q3HeadCount = 0;
+	// Retain the native ordering and loose folders. ZIP directory entries
+	// are optional, so also discover packed models by their actual filename.
+	UI_CollectPlayerModels("/");
+	UI_CollectPlayerModels("/model.glm");
 }
 
 void UI_SiegeInit(void)
