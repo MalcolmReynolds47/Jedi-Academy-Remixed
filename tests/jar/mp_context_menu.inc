@@ -380,13 +380,24 @@ static void ContextMenuCases(void){
  args[10]="nan";CG_JAR_Selection();assert(contextKind==JAR_CONTEXT_PLAYER&&contextMass==432.5f);args[10]="80";
  args[4]="0";CG_JAR_Selection();assert(contextIdentity==100);args[4]="100";args[7]="8192";CG_JAR_Selection();assert(contextCaps==195);
  args[1]="0";args[7]="194";args[21]="27";CG_JAR_Selection();assert((contextCaps&JAR_CONTEXT_ARMOR)&&contextArmor==27);
- Click(420,328);ContextType("80");CG_JAR_Key(A_ENTER,qtrue);assert(!strcmp(request,"jar_property health_80 100"));
- Click(565,328);assert(contextEditing==JAR_PROPERTY_ARMOR);ContextType("33");CG_JAR_ContextDown();CG_JAR_Selection();
- assert(contextEditing==JAR_PROPERTY_ARMOR&&!strcmp(contextInput,"33"));Click(460,350);assert(!strcmp(request,"jar_property armor_33 100"));
+ assert(CompactPlayerPanel()&&ContextPartRect(JC_PANEL,0).h==278);
+ assert(ContextPartRect(JC_ACTION,1).y<ContextPartRect(JC_CLOSE,0).y);
+ Click(420,328);assert(!contextEditing);
+ Click(512,158);assert(!contextEditing); // The gap is not an input.
+ Click(420,158);ContextType("80");CG_JAR_Key(A_ENTER,qtrue);assert(!strcmp(request,"jar_property health_80 100"));
+ Click(565,158);assert(contextEditing==JAR_PROPERTY_ARMOR);ContextType("33");CG_JAR_ContextDown();CG_JAR_Selection();
+ assert(contextEditing==JAR_PROPERTY_ARMOR&&!strcmp(contextInput,"33"));Click(460,216);assert(!strcmp(request,"jar_property armor_33 100"));
  count=requests;Click(410,380);assert(requests==count); // Self Freeze is unavailable.
  args[1]="1";args[4]="101";args[7]="195";CG_JAR_Selection();
- Click(565,328);ContextType("41");CG_JAR_Key(A_ENTER,qtrue);assert(!strcmp(request,"jar_property armor_41 101"));
- Click(565,328);ContextType("99");args[21]="";CG_JAR_Selection();assert(!contextEditing&&!(contextCaps&JAR_CONTEXT_ARMOR));
+ assert(ContextPartRect(JC_PANEL,0).h==322);
+ assert(!ContextPartHit(JC_CLOSE,0));
+ const int actorCaps=contextCaps;
+ contextCaps|=JAR_CONTEXT_TRANSFORM;assert(!CompactPlayerPanel()&&PropertyTop()==322);
+ contextPage=1;assert(CompactPlayerPanel()&&ContextPartRect(JC_ACTION,0).y>=252);
+ contextPage=0;contextCaps=actorCaps;
+ assert(ContextPartRect(JC_ACTION,10).y+ContextPartRect(JC_ACTION,10).h<ContextPartRect(JC_UNDO,0).y);
+ Click(565,158);ContextType("41");CG_JAR_Key(A_ENTER,qtrue);assert(!strcmp(request,"jar_property armor_41 101"));
+ Click(565,158);ContextType("99");args[21]="";CG_JAR_Selection();assert(!contextEditing&&!(contextCaps&JAR_CONTEXT_ARMOR));
  args[1]="-1";args[2]=args[3]=args[4]=args[5]=args[6]=args[7]=args[8]=args[9]=args[10]=args[11]=args[12]="0";
  CG_JAR_Selection();assert(selectedEntity==-1&&!contextIdentity&&!ContextField());count=requests;Click(480,328);assert(requests==count);
  CG_JAR_Key(A_ESCAPE,qtrue);assert(!strcmp(request,"jar_select close"));

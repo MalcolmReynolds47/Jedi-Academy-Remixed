@@ -188,8 +188,8 @@ class ContextWindow:
             time.sleep(.05)
         raise AssertionError((self.client.name, slot, health, armor, self.client.text()[offset:][-1200:]))
 
-    def edit(self, field, draft, *, release=False, submit=True):
-        self.click(430 if field == 'health' else 550, 332)
+    def edit(self, field, draft, *, release=False, submit=True, player=False):
+        self.click(430 if field == 'health' else 550, 160 if player else 332)
         if release:
             self.key(ord('C'), False)
             self.cvar('jar_mpMenuOpen', 1)
@@ -197,7 +197,7 @@ class ContextWindow:
         for char in draft:
             self.post(WM_CHAR, ord(char), 1)
         if submit:
-            self.click(452, 351)
+            self.click(452, 216 if player else 351)
             self.cvar('jar_mpMenuTyping', 0)
 
     def close(self):
@@ -237,10 +237,10 @@ def exercise_player_context(mod, profile, run, stack, player, free_port):
     a.open()
     a.select(0, own=True)
     offset = len(host.text())
-    a.edit('health', '7q3', release=True)
+    a.edit('health', '7q3', release=True, player=True)
     a.selection(offset, 0, health=73)
     offset = len(host.text())
-    a.edit('armor', '31')
+    a.edit('armor', '31', player=True)
     original = a.selection(offset, 0, health=73, armor=31)
     host.screenshot('your-player')
 
@@ -249,18 +249,18 @@ def exercise_player_context(mod, profile, run, stack, player, free_port):
     selected = b.select(0)
     assert selected == original
     offset = len(guest.text())
-    b.edit('health', '64', release=True)
+    b.edit('health', '64', release=True, player=True)
     b.selection(offset, 0, health=64, armor=31)
     guest.screenshot('remote-player')
     time.sleep(.45)
     offset = len(guest.text())
-    b.click(446, 454)  # Revert property.
+    b.click(446, 344)  # Revert property.
     b.selection(offset, 0, health=73, armor=31)
     time.sleep(.45)
     offset = len(guest.text())
-    b.edit('armor', '46')
+    b.edit('armor', '46', player=True)
     b.selection(offset, 0, armor=46)
-    b.edit('armor', '99', submit=False)
+    b.edit('armor', '99', submit=False, player=True)
     b.cvar('jar_mpMenuTyping', 1)
     guest.screenshot('pending-armor')
     offset = len(guest.text())
@@ -268,7 +268,7 @@ def exercise_player_context(mod, profile, run, stack, player, free_port):
     a.click(100, 365)  # Block tools on me.
     b.selection(offset, -1)
     b.cvar('jar_mpMenuTyping', 0)
-    b.click(452, 351)
+    b.click(452, 216)
     b.click(320, 240)
     b.wait_text(offset, 'That player blocked tools on themselves.')
     guest.screenshot('consent-revoked')
@@ -282,7 +282,7 @@ def exercise_player_context(mod, profile, run, stack, player, free_port):
     b.wait_text(offset, 'The server disabled tools on other players.')
     b.select(1, own=True)
     offset = len(guest.text())
-    b.edit('health', '81')
+    b.edit('health', '81', player=True)
     b.selection(offset, 1, health=81)
     host.do('jar_playerTools 1')
     b.close()
@@ -299,7 +299,7 @@ def exercise_player_context(mod, profile, run, stack, player, free_port):
     a.wait_text(offset, 'Selection changed')
     a.selection(offset, 1, armor=new['armor'])
     offset = len(host.text())
-    a.edit('armor', '57')
+    a.edit('armor', '57', player=True)
     a.selection(offset, 1, armor=57)
     a.close()
     time.sleep(.4)
