@@ -294,6 +294,7 @@ static void VisibleControl(menuDef_t*m,const char*name,qboolean enabled){
  if(enabled)item->window.flags|=WINDOW_VISIBLE;
  else item->window.flags&=~(WINDOW_VISIBLE|WINDOW_HASFOCUS|WINDOW_MOUSEOVER);
 }
+#include "ui_jar_session.inc"
 static void HostOptions(menuDef_t*m){
  char value[32];
  Value("ui_jarHostPersistent",value,sizeof(value));qboolean keep=atoi(value)!=0;
@@ -328,11 +329,13 @@ static void SessionInfo(menuDef_t*m){
  if(host){
   Value("ui_jarWorldSummary",hostWorld,sizeof(hostWorld));
   char guests[16],port[16];Value("ui_jarSessionGuests",guests,sizeof(guests));Value("net_port",port,sizeof(port));
+  const int count=atoi(guests);
+  const char *noun=count==1?"guest":"guests";
   if(prompt&&!pause){
-   Com_sprintf(hostPrompt,sizeof(hostPrompt),"%s end this session for everyone?   /   %d guests",quit?"Quit and":"Disconnect and",atoi(guests));
+   Com_sprintf(hostPrompt,sizeof(hostPrompt),"%s end this session for everyone?   /   %d %s",quit?"Quit and":"Disconnect and",count,noun);
    prompt->text=hostPrompt;
   }else if(prompt){
-   Com_sprintf(pauseTitle,sizeof(pauseTitle),"%s   /   %.30s   /   UDP %d   /   %d guests",JAR_BUILD_LABEL,map,atoi(port),atoi(guests));
+   Com_sprintf(pauseTitle,sizeof(pauseTitle),"%s   /   %.30s   /   UDP %d   /   %d %s",JAR_BUILD_LABEL,map,atoi(port),count,noun);
    prompt->text=pauseTitle;
   }
  }else if(prompt&&pause){
@@ -457,30 +460,13 @@ void UI_JAR_LoadMenus(void){
  // Retain native widget positions, actions, feeders and conditional visibility.
  static const char*names[]={"advancedcreateserver","Connect","controlsMenu","createfavorite_popmenu","createserver","demo","error_popmenu","findplayer_popmenu","ingame","ingame_about","ingame_addbot","ingame_callvote","ingame_controls","ingame_join","ingame_leave","ingame_objectives","ingame_orders","ingame_player","ingame_player2","ingame_playerforce","ingame_saber","ingame_setup","ingame_siegeobjectives","ingame_voicechat","ingame_vote","joinserver","multiplayermenu","password_popmenu","password_request","playerMenu","playerMenu2","quickbots","quickgame","quickgame2","quitMenu","rulesMenu","rulesMenu_force","rulesMenu_games","rulesMenu_items","rulesMenu_moves","rulesMenu_weapons","saberMenu","serverinfo_popmenu","setup_menu","ingame_siegeclass","siege_popmenu","videodriverMenu","videowarningMenu"};
  for(int n=0;n<ARRAY_LEN(names);++n){menuDef_t*m=Menus_FindByName(names[n]);if(m&&!Menu_FindItemByName(m,"jarStyleMarker")){Base(m);itemDef_t*i=Add(m,"jarStyleMarker",NULL,0,0,0,0,NULL);if(i)i->window.flags=WINDOW_DECORATION;Menu_PostParse(m);}}
- menuDef_t *about=Menus_FindByName("ingame_about");
- if(about){
-  for(int i=0;i<about->itemCount;++i){
-   itemDef_t *row=about->items[i];
-   if(row->cvar&&!Q_stricmp(row->cvar,"version")){
-    row->cvar=NULL;row->text=String_Alloc(JAR_BUILD_LABEL);
-    row->textalignment=ITEM_ALIGN_LEFT;
-    row->textalignx=0;
-   }
-  }
- }
+ SessionPages();
  ReportPage();DirectPage();ProfileLayout(Menus_FindByName("ingame_player"),qtrue);ProfileLayout(Menus_FindByName("playerMenu"),qfalse);
  LayoutControls(Menus_FindByName("controlsMenu"));
  LayoutControls(Menus_FindByName("ingame_controls"));
  menuDef_t *ingame=Menus_FindByName("ingame");
  itemDef_t *nativeControls=ingame?Menu_FindItemByName(ingame,"controls"):NULL;
  if(nativeControls)nativeControls->action=String_Alloc("uiScript jarNative controls ;");
- if(ingame&&!Menu_FindItemByName(ingame,"jarSessionBack")){
-  ingame->fullScreen=qtrue;
-  ingame->window.flags&=~WINDOW_OOB_CLICK;
-  ingame->onESC=String_Alloc("uiScript jarSessionBack ;");
-  Add(ingame,"jarSessionBack","Back",32,440,156,32,ingame->onESC);
-  Menu_PostParse(ingame);
- }
  // Retail popup menus with no Escape script expect their parent to dismiss them.
  for(int n=0;n<Menu_Count();++n){
   menuDef_t *child=Menu_JARAt(n);
@@ -700,7 +686,7 @@ void UI_JAR_Refresh(void){
   else if((unsigned)trap->Milliseconds()-previewStart>=8000){EndPreview(qtrue);return;}
  }
  if(focused&&focused->window.name){
-  const char *page=focused->window.name;NavigationRefresh(focused);
+  const char *page=focused->window.name;NavigationRefresh(focused);SessionRefresh(focused);
   if(!Q_stricmp(page,"jarMPDiagnostics"))ReportRefresh();
   if(!Q_stricmp(page,"jarMPHost"))HostOptions(focused);
   if(!Q_stricmp(page,"jarMPPause")||!Q_stricmp(page,"jarMPQuit")||!Q_stricmp(page,"jarMPDisconnect"))SessionInfo(focused);

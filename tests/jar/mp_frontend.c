@@ -21,6 +21,18 @@ static void SetBinding(int k,const char*text){Q_strncpyz(keys[k],text,sizeof(key
 static void Binding(int k,char*text,int size){Q_strncpyz(text,keys[k],size);}
 static void KeyLabel(int k,char*text,int size){Com_sprintf(text,size,"Key %d",k);}
 static char supportCopy[320];
+static qboolean hasBallot;
+static int BallotInfo(int index,char *text,int size){
+ const char *s=NULL;
+ switch(index){
+ case CS_VOTE_TIME:s=hasBallot?"1234":"";break;
+ case CS_VOTE_STRING:s="map jar_skyrelay";break;
+ case CS_VOTE_YES:s="2";break;
+ case CS_VOTE_NO:s="1";break;
+ default:assert(0);return 0;
+ }
+ Q_strncpyz(text,s,size);return 1;
+}
 static int ServerMapInfo(int index,char *text,int size){
  assert(index==CS_SERVERINFO);Q_strncpyz(text,"\\mapname\\jar_skyrelay\\sv_hostname\\hidden-host",size);return 1;
 }
@@ -171,6 +183,14 @@ int main(void){
  itemDef_t*preview=Add(Menu_CreateJAR("Connect"),"miniFrame",NULL,0,0,640,480,NULL);preview->window.background=78;preview->window.style=WINDOW_STYLE_SHADER;
  itemDef_t*frame=Add(browser,"frame",NULL,0,0,640,480,NULL);frame->window.background=Shader(chromeShaders[0]);frame->window.style=WINDOW_STYLE_SHADER;
  Menu_CreateJAR("setup_menu");Menu_CreateJAR("controlsMenu")->fullScreen=qtrue;Menu_CreateJAR("ingame");Menu_CreateJAR("ingame_setup");Menu_CreateJAR("ingame_player");
+ menuDef_t *strip=Menus_FindByName("ingame"),*ballot=Menu_CreateJAR("ingame_vote"),*proposal=Menu_CreateJAR("ingame_callvote");
+ itemDef_t *tab=Add(strip,"vote","Vote",425,0,70,32,"open ingame_vote ;");
+ itemDef_t *bot=Add(strip,"addBot","Add",215,0,70,32,"open ingame_addbot ;");
+ itemDef_t *yes=Add(ballot,"yes","Yes",2,4,76,30,"exec vote yes ;");
+ itemDef_t *no=Add(ballot,"no","No",2,34,76,30,"exec vote no ;");
+ itemDef_t *maps=Add(proposal,"maplist",NULL,120,55,230,108," ");
+ maps->type=ITEM_TYPE_LISTBOX;maps->special=51;
+ const char *yesAction=yes->action,*openAction=tab->action;
  Set("cg_fov","110");Set("jar_sharedEditing","1");UI_JAR_LoadMenus();assert(!strcmp(V("cg_fov"),"110")&&!strcmp(V("jar_sharedEditing"),"1")&&UI_JAR_Font()==42&&!art->window.background);
  assert(list->action==action&&list->special==123&&!memcmp(&rect,&list->window.rectClient,sizeof(rect))&&!strcmp(list->cvarTest,"native_visibility")&&list->iMenuFont==5);
  assert(icon->window.background==77&&icon->window.style==WINDOW_STYLE_SHADER&&preview->window.background==78&&preview->window.style==WINDOW_STYLE_SHADER&&!frame->window.background&&frame->window.style==WINDOW_STYLE_FILLED);
@@ -185,6 +205,23 @@ int main(void){
  menuDef_t *pause=Menus_FindByName("jarMPPause");focused=pause;
  menuDef_t *session=Menus_FindByName("ingame"),*playerPage=Menus_FindByName("ingame_player");
  assert(session->fullScreen && Menu_FindItemByName(session,"jarSessionBack"));
+ assert(yes->action==yesAction&&tab->action==openAction);
+ assert(maps->special==51&&maps->window.outlineColor[3]>0&&maps->window.outlineColor[3]<.4f);
+ assert(maps->window.rectClient.y+maps->window.rectClient.h<262);
+ assert(yes->window.rectClient.x+yes->window.rectClient.w<no->window.rectClient.x);
+ assert(ballot->window.rect.y>tab->window.rectClient.y+tab->window.rectClient.h);
+ focused=ballot;imports.GetConfigString=BallotInfo;
+ Set("sv_running","0");UI_JAR_Refresh();
+ assert(!(bot->window.flags&WINDOW_VISIBLE)&&Menu_FindItemByName(session,"jarBotNotice")->window.flags&WINDOW_VISIBLE);
+ assert(!(yes->window.flags&WINDOW_VISIBLE)&&!(no->window.flags&WINDOW_VISIBLE)&&strstr(voteSubject,"No vote"));
+ hasBallot=qtrue;Set("sv_running","1");UI_JAR_Refresh();
+ assert(bot->window.flags&WINDOW_VISIBLE);
+ assert(yes->window.flags&WINDOW_VISIBLE&&no->window.flags&WINDOW_VISIBLE);
+ assert(strstr(voteSubject,"jar_skyrelay")&&strstr(voteTally,"Yes   2")&&strstr(voteTally,"No   1"));
+ hasBallot=qfalse;Set("g_gametype","7");UI_JAR_Refresh();
+ assert(!(yes->window.flags&WINDOW_VISIBLE)&&!(no->window.flags&WINDOW_VISIBLE)&&!strstr(voteSubject,"jar_skyrelay"));
+ assert(!(bot->window.flags&WINDOW_VISIBLE)&&!(Menu_FindItemByName(session,"jarBotNotice")->window.flags&WINDOW_VISIBLE));
+ Set("sv_running","0");Set("g_gametype","0");imports.GetConfigString=NULL;focused=pause;
  assert(!strcmp(playerPage->onESC,"close ingame_player ;"));
  assert(!strcmp(Menu_FindItemByName(pause,"leave")->action,"close all ; open jarMPDisconnect ;"));
  assert(!strcmp(Menu_FindItemByName(pause,"quit")->action,"close all ; open jarMPQuit ;"));
@@ -272,6 +309,11 @@ int main(void){
  int beforeSave=commands;Set("sv_running","0");UI_JAR_Refresh();Run("jarSaveNow","");assert(commands==beforeSave);
  Set("sv_running","1");Set("ui_jarWorldSummary","Verified save");UI_JAR_Refresh();
  assert(strstr(Menu_FindItemByName(focused,"jarSubtitle")->text,"everyone")&&!strcmp(hostWorld,"Verified save"));
+ Set("ui_jarSessionGuests","1");UI_JAR_Refresh();
+ assert(strstr(hostPrompt,"1 guest")&&!strstr(hostPrompt,"1 guests"));
+ SessionInfo(pause);assert(strstr(pauseTitle,"1 guest")&&!strstr(pauseTitle,"1 guests"));
+ Set("ui_jarSessionGuests","0");SessionInfo(pause);assert(strstr(pauseTitle,"0 guests"));
+ Set("ui_jarSessionGuests","2");UI_JAR_Refresh();assert(strstr(hostPrompt,"2 guests"));
  Run("jarSaveCopy","");assert(!strcmp(command,"jar_world_save_copy\n"));
  Set("sv_running","0");Set("mapname","nomap");imports.GetConfigString=ServerMapInfo;
  ReportRefresh();assert(strstr(reportRows[1],"jar_skyrelay")&&!strstr(reportRows[1],"hidden-host"));
