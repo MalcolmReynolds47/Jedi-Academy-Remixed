@@ -15,8 +15,17 @@ src=(root/'codemp/ui/ui_jar_frontend.c').read_text(encoding='utf-8-sig');styled=
 assert styled==menus-{'main'},(styled-menus,menus-styled)
 main=text('ui/jamp/main.menu')
 for name in ['playbutton','profilebutton','controlsbutton','setupbutton','exitgamebutton']:assert re.search(r'\bname\s+"?'+name+r'\b',main,re.I)
-for name in ['jarMPSettings','jarMPHost','jarMPPause','jarMPBindings','jarMPConsole','jarMPInterface','jarMPGraphics','jarMPTextures','jarMPDetail','jarMPDisplay','jarMPDisplayConfirm','jarMPEffects']:assert name in src and name not in menus
-assert len(menus)+12<128
+# The frontend compiles page builders from its local includes as well.
+pages=src+'\n'+'\n'.join((root/'codemp/ui'/part).read_text(encoding='utf-8-sig')
+                         for part in re.findall(r'^#include "(ui_jar_\w+\.inc)"',src,re.M))
+required={'jarMP'+suffix for suffix in (
+ 'Settings Host Pause Bindings Console Interface Graphics Textures Detail Display DisplayConfirm '
+ 'Effects Combat Diagnostics Disconnect Quit HostMaps Join Preview BladeColors').split()}
+names=set(re.findall(r'"(jarMP[A-Z]\w+)"',pages))
+assert required<=names,required-names
+assert not names.intersection(menus),names.intersection(menus)
+limit=int(re.search(r'#define\s+MAX_MENUS\s+(\d+)',(root/'codemp/ui/ui_shared.h').read_text())[1])
+assert len(menus)+len(names)<limit,(len(menus),len(names),limit)
 assert 'ui/jahud.txt' in files
 assert 'fonts/arialnb.fontdat' in files and (root/'assets/jar/icons/cursor.tga').is_file()
 for z in archives:z.close()
