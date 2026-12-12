@@ -62,6 +62,7 @@ int JAR_MP_SpaceGravity(gentity_t *actor);
 void JAR_MP_SpaceFrame(gentity_t *actor);
 void JAR_MP_ClientReset(int client);
 qboolean JAR_MP_VehicleForces(int entity);
+qboolean JAR_MP_ParkedVehicle(const gentity_t *entity);
 
 void JAR_MP_NativePush(gentity_t*,gentity_t*,gentity_t*,const vec3_t);
 qboolean JAR_MP_PushTarget(gentity_t*,gentity_t*,gentity_t*);

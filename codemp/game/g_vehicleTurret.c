@@ -374,6 +374,14 @@ void VEH_TurretThink( Vehicle_t *pVeh, gentity_t *parent, int turretNum )
 		return;
 	}
 
+	// An empty Sandbox transport must let players approach and board it.
+	if ( JAR_MP_ParkedVehicle( parent ) )
+	{
+		pVeh->turretStatus[turretNum].enemyEntNum = ENTITYNUM_NONE;
+		pVeh->turretStatus[turretNum].enemyHoldTime = 0;
+		return;
+	}
+
 	vehWeapon = &g_vehWeaponInfo[turretStats->iWeapon];
 	rangeSq = (turretStats->fAIRange*turretStats->fAIRange);
 	curMuzzle = pVeh->turretStatus[turretNum].nextMuzzle;

@@ -12,6 +12,13 @@ static qboolean VehicleOccupied(const Vehicle_t*v){
  if(!v)return qfalse;if(v->m_pPilot||v->m_pOldPilot||v->m_iNumPassengers||v->m_iBoarding)return qtrue;
  for(int i=0;i<VEH_MAX_PASSENGERS;++i)if(v->m_ppPassengers[i])return qtrue;return qfalse;
 }
+// Only Sandbox creations idle while empty. Map vehicles keep native AI.
+qboolean JAR_MP_ParkedVehicle(const gentity_t *entity){
+ if(!sandbox.integer||!entity||!entity->inuse||!entity->m_pVehicle)return qfalse;
+ const int n=entity->s.number;
+ if(n<MAX_CLIENTS||n>=ENTITYNUM_WORLD||!objects[n].owner)return qfalse;
+ return VehicleOccupied(entity->m_pVehicle)?qfalse:qtrue;
+}
 static void VehicleDriftClear(gentity_t*e);
 #include "g_jar_vehicle_seats.inc"
 static qboolean VehicleAvailableMode(gentity_t*e,qboolean transition){

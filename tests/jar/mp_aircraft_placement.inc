@@ -55,6 +55,23 @@ static void AircraftPlacementCases(void){
   assert(e->r.currentOrigin[0]+e->r.mins[0]>=63.99f);
   assert(fabsf(e->r.currentOrigin[2]+e->r.mins[2]-4)<.01f);
   assert(e->r.currentOrigin[2]<166);
+  assert(JAR_MP_ParkedVehicle(e));
+  // Pilot, passenger, handoff and boarding retain the original vehicle policy.
+  Vehicle_t *v=e->m_pVehicle;
+  v->m_pPilot=(bgEntity_t*)&g_entities[0];
+  assert(!JAR_MP_ParkedVehicle(e));
+  v->m_pOldPilot=v->m_pPilot;v->m_pPilot=NULL;
+  assert(!JAR_MP_ParkedVehicle(e));
+  v->m_pOldPilot=NULL;v->m_iBoarding=1;
+  assert(!JAR_MP_ParkedVehicle(e));
+  v->m_iBoarding=0;v->m_ppPassengers[0]=(bgEntity_t*)&g_entities[0];
+  assert(!JAR_MP_ParkedVehicle(e));
+  v->m_ppPassengers[0]=NULL;assert(JAR_MP_ParkedVehicle(e));
+  const int owner=objects[n].owner;
+  objects[n].owner=0;assert(!JAR_MP_ParkedVehicle(e));
+  objects[n].owner=owner;
+  sandbox.integer=0;assert(!JAR_MP_ParkedVehicle(e));
+  sandbox.integer=1;assert(JAR_MP_ParkedVehicle(e));
   Command(0,"jar_undo","");assert(!e->inuse&&Last(0)==-1);
  }
  AircraftFixture(32,90);
