@@ -1,3 +1,10 @@
+# JA:R 1.395.0
+
+- Restored all 26 adapted characters to the multiplayer player picker, including the Rancor, Wampa and AT-ST. The menus now find packaged models even when their folders have no separate directory entries.
+- The player picker shows a matching stock portrait or a fitted preview of the actual model and skin. Larger cards show the character and variant on separate lines.
+- Search accepts multiple words in any order. Filtering, paging and clicking empty space keep the current character selected. The last page stays aligned to complete rows.
+- Fixed a Rend2 issue that could show the map in place of the in-match player menu when previewing a model.
+
 # JA:R 1.394.0
 
 - The multiplayer spawn menu replaces yellow AMMO and health labels with model previews and stock icons. Invisible logic uses symbols for its function.
