@@ -237,9 +237,15 @@ static qboolean SectionRoot(int);
 static void SectionForget(int);
 static void SectionReset(void);
 static void SectionFireSync(int);
-static qboolean CatalogBody(const jarMPEntry_t*e){return e->kind==1||(e->kind==5&&!SectionCard(e));}
+// Native team pickups are discarded outside flag modes. Keep the same
+// catalog IDs and use movable scenery there, without creating team objectives.
+static qboolean DisplayFlag(const jarMPEntry_t*e){
+ return e->kind==4&&level.gametype!=GT_CTF&&level.gametype!=GT_CTY&&
+        (!strcmp(e->name,"team_CTF_redflag")||!strcmp(e->name,"team_CTF_blueflag"));
+}
+static qboolean CatalogBody(const jarMPEntry_t*e){return e->kind==1||DisplayFlag(e)||(e->kind==5&&!SectionCard(e));}
 static qboolean CatalogModelHull(const jarMPEntry_t* entry){
- return entry->kind==1||(entry->kind==5&&(!strcmp(entry->name,"misc_model")||!strcmp(entry->name,"misc_model_static")));
+ return entry->kind==1||DisplayFlag(entry)||(entry->kind==5&&(!strcmp(entry->name,"misc_model")||!strcmp(entry->name,"misc_model_static")));
 }
 
 // The native box trace is a cheap broad phase. Where a model supplies its
@@ -751,7 +757,7 @@ static gentity_t *SpawnAtPoseState(gentity_t*p,unsigned id,const vec3_t point,co
  }else if(frame)return NULL;
  if(item->kind==2||item->kind==3){
   e=NPC_SpawnTypeAt(p,(char*)item->name,NULL,item->kind==3,point,angles);
- }else if(item->kind==4){gitem_t*pickup=BG_FindItem(JAR_MPCatalogPickupClass(item));if(!pickup)return NULL;
+ }else if(item->kind==4&&!DisplayFlag(item)){gitem_t*pickup=BG_FindItem(JAR_MPCatalogPickupClass(item));if(!pickup)return NULL;
   e=G_TrySpawn();if(!e)return NULL;e->classname=pickup->classname;VectorCopy(point,e->s.origin);
   // Runtime pickups must not inherit the final BSP entity's wait/random keys.
   int oldCount=level.numSpawnVars;qboolean oldSpawning=level.spawning;
@@ -918,7 +924,10 @@ static gentity_t *Spawn(gentity_t*p,unsigned id){
   float offset=4;for(int a=0;a<3;++a)offset-=tr.plane.normal[a]*(tr.plane.normal[a]>=0?mins[a]:maxs[a]);
   if(kind==JAR_PENDULUM_CONTROLLER)offset+=8;
   if(kind==JAR_SPINNER_CONTROLLER)offset+=10*hypotf(tr.plane.normal[0],tr.plane.normal[1]);
-  VectorMA(tr.endpos,offset,tr.plane.normal,point);return SpawnWithController(p,id,point,angles);
+  VectorMA(tr.endpos,offset,tr.plane.normal,point);
+  gentity_t*placed=SpawnWithController(p,id,point,angles);
+  if(placed&&DisplayFlag(item))Tell(p,"Flag placed as a prop. Team captures require a flag game mode.");
+  return placed;
  }
  VectorMA(tr.endpos,item->radius+4,tr.plane.normal,point);point[2]-=item->bottom;
  VectorSet(mins,-item->radius,-item->radius,item->bottom);VectorSet(maxs,item->radius,item->radius,item->bottom+item->height);
