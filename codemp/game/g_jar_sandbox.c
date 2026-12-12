@@ -890,6 +890,37 @@ static gentity_t*SpawnWithController(gentity_t*p,unsigned id,const vec3_t point,
  objects[h->s.number].order=group;objects[e->s.number].output[0]=h->s.number+1;return e;
 }
 #include "g_jar_aircraft_placement.inc"
+// Only adjust new floor placements that would enclose the builder. Find
+// the first horizontal face that can clear them along the view direction.
+// Preserve the original point if a wall or a ledge blocks that adjustment.
+static void ClearBuilderOnFloor(gentity_t*p,const trace_t*aim,const vec3_t mins,const vec3_t maxs,vec3_t point){
+ if(aim->fraction>=1||aim->plane.normal[2]<.9999f)return;
+ const playerState_t*ps=&p->client->ps;
+ vec3_t forward,start,end;
+ VectorSubtract(aim->endpos,ps->origin,forward);
+ forward[2]=0;
+ float distance=VectorNormalize(forward);
+ if(distance<1)return;
+ float shift=2048;
+ for(int a=0;a<3;++a){
+  float low=ps->origin[a]+p->r.mins[a]-point[a]-maxs[a];
+  float high=ps->origin[a]+p->r.maxs[a]-point[a]-mins[a];
+  if(low>=0||high<=0)return;
+  if(forward[a]>.001f)shift=fminf(shift,(high+8)/forward[a]);
+  if(forward[a]<-.001f)shift=fminf(shift,(low-8)/forward[a]);
+ }
+ if(distance+shift>2048)return;
+ trace_t check;
+ VectorCopy(aim->endpos,start);start[2]+=4;
+ VectorMA(start,shift,forward,end);
+ trap->Trace(&check,start,NULL,NULL,end,p->s.number,MASK_PLAYERSOLID,qfalse,JAR_TRACE_SPAWN_OVERLAP,0);
+ if(check.startsolid||check.allsolid||check.fraction<1)return;
+ VectorCopy(end,start);end[2]-=8;
+ trap->Trace(&check,start,NULL,NULL,end,p->s.number,MASK_PLAYERSOLID,qfalse,JAR_TRACE_SPAWN_OVERLAP,0);
+ if(check.startsolid||check.allsolid||check.fraction>=1||check.plane.normal[2]<.9999f)return;
+ VectorMA(point,shift,forward,point);
+ point[2]+=check.endpos[2]-aim->endpos[2];
+}
 static gentity_t *Spawn(gentity_t*p,unsigned id){
  int index;const jarMPEntry_t*item=Entry(id,&index);trace_t tr;vec3_t point,mins,maxs,angles={0,0,0};
  if(!item)return NULL;
@@ -924,7 +955,11 @@ static gentity_t *Spawn(gentity_t*p,unsigned id){
   float offset=4;for(int a=0;a<3;++a)offset-=tr.plane.normal[a]*(tr.plane.normal[a]>=0?mins[a]:maxs[a]);
   if(kind==JAR_PENDULUM_CONTROLLER)offset+=8;
   if(kind==JAR_SPINNER_CONTROLLER)offset+=10*hypotf(tr.plane.normal[0],tr.plane.normal[1]);
+  // The paired upright screen extends farther than the camera itself.
+  if(kind==JAR_PORTAL_CAMERA_CONTROLLER&&fabsf(tr.plane.normal[2])>.9999f)
+   offset=fmaxf(offset,4+.5f*JAR_PORTAL_HEIGHT);
   VectorMA(tr.endpos,offset,tr.plane.normal,point);
+  if(item->kind==1)ClearBuilderOnFloor(p,&tr,mins,maxs,point);
   gentity_t*placed=SpawnWithController(p,id,point,angles);
   if(placed&&DisplayFlag(item))Tell(p,"Flag placed as a prop. Team captures require a flag game mode.");
   return placed;
