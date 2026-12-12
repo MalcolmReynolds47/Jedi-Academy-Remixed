@@ -217,12 +217,15 @@ int main(void){
  assert(CG_JAR_Key(81,qfalse)&&!menu&&catcher==0);
  args[1]="81";CG_JAR_MenuDown();keyHeld=0;CG_JAR_Draw();assert(!menu&&catcher==0);keyHeld=1;
  catcher=KEYCATCH_CONSOLE;CG_JAR_MenuDown();assert(!menu&&catcher==KEYCATCH_CONSOLE);catcher=0;
- CG_JAR_ContextDown();assert(context&&!strcmp(request,"jar_select"));Click(100,425);assert(!strcmp(request,"jar_release"));
+ CG_JAR_ContextDown();assert(context&&!strcmp(request,"jar_select"));Click(100,342);assert(!strcmp(request,"jar_release"));
+ personalTools=1;serverTools=1;Click(100,365);assert(!strcmp(request,"jar_allowTools 0")&&personalTools==1);
+ personalTools=0;serverTools=0;Click(100,365);assert(!strcmp(request,"jar_allowTools 1")&&personalTools==0);
+ Click(100,342);assert(!strcmp(request,"jar_release"));
  args[1]="64";args[2]="1";args[3]="3";CG_JAR_Selection();assert(selectedEntity==64&&poseFrame==1&&poseFrames==3);
  Click(560,55);Click(550,220);assert(!strcmp(request,"jar_property pose_next 99"));Click(450,252);assert(!strcmp(request,"jar_property pose_undo 99"));
  Click(450,155);assert(poseEditing);int poseSent=requests;CG_JAR_Key('9'|K_CHAR_FLAG,qtrue);CG_JAR_Key(A_ENTER,qtrue);assert(requests==poseSent&&poseEditing);
  CG_JAR_Key(A_BACKSPACE,qtrue);CG_JAR_Key('2'|K_CHAR_FLAG,qtrue);CG_JAR_Key(A_ENTER,qtrue);assert(!poseEditing&&!strcmp(request,"jar_property pose_set_3 99"));
- Click(450,155);CG_JAR_Key('1'|K_CHAR_FLAG,qtrue);Click(100,425);assert(!poseEditing);
+ Click(450,155);CG_JAR_Key('1'|K_CHAR_FLAG,qtrue);Click(100,342);assert(!poseEditing);
  args[2]="3";CG_JAR_Selection();assert(poseFrame==1);args[2]="garbage";CG_JAR_Selection();assert(poseFrame==1);
  CG_JAR_Draw();CG_JAR_Key(A_ESCAPE,qtrue);args[1]="81";CG_JAR_ContextDown();assert(selectedEntity==-1&&poseFrames==0);CG_JAR_MenuUp();
  // Traverse every actual menu page and click each card: newly exposed large

@@ -1,6 +1,7 @@
 static char welderMenuRows[6][64];
 static void WelderMenuFontDraw(int x,int y,const char*s,const float*c,int font,int limit,float scale){
  FontDraw(x,y,s,c,font,limit,scale);
+ if(x==406||x==518){x-=4;y-=2;} // Button label inset relative to the hit rectangle.
  if(x==402&&y>=148&&y<=288&&(y-148)%28==0){
   const int row=(y-148)/28;
   Q_strncpyz(welderMenuRows[row],s,sizeof(welderMenuRows[row]));

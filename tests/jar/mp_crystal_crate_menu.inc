@@ -1,6 +1,7 @@
 static char crystalMenuRows[9][64];
 static void CrystalMenuFontDraw(int x,int y,const char*s,const float*c,int font,int limit,float scale){
  FontDraw(x,y,s,c,font,limit,scale);
+ if(x==406||x==518){x-=4;y-=2;} // Button label inset relative to the hit rectangle.
  int row=-1;
  if(x==402&&y>=148&&y<=304&&(y-148)%26==0)row=(y-148)/26;
  else if(x==514&&y==304)row=7;

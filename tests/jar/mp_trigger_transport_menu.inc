@@ -1,6 +1,7 @@
 static qboolean teleporterFilterDrawn,teleporterLinkDrawn;
 static void TeleporterCardFontDraw(int x,int y,const char*s,const float*c,int font,int limit,float scale){
  FontDraw(x,y,s,c,font,limit,scale);
+ if(x==406||x==518){x-=4;y-=2;} // Button label inset relative to the hit rectangle.
  if(x==402&&y==176&&!strcmp(s,"Accept: actors and spectators"))teleporterFilterDrawn=qtrue;
  if(x==402&&y==204&&!strcmp(s,"Link Primary to a destination marker."))teleporterLinkDrawn=qtrue;
 }

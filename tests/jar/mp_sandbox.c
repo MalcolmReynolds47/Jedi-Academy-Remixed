@@ -62,7 +62,8 @@ void G_KillBox(gentity_t*e){assert(!blocked);++teleportKillBoxes;}
 static int controllerPrints;static char weaponEcho[64];static int weaponEchoClient;
 static int undoSounds;
 static char spawnStatsEcho[MAX_CLIENTS][64];
-static void Send(int n,const char*s){if(!strcmp(s,"jarundo"))++undoSounds;if(!strncmp(s,"cp ",3))++controllerPrints;if(!strncmp(s,"jarequip ",9)){Q_strncpyz(weaponEcho,s,sizeof(weaponEcho));weaponEchoClient=n;}if(n>=0&&n<MAX_CLIENTS&&!strncmp(s,"jarstats ",9))Q_strncpyz(spawnStatsEcho[n],s,sizeof(spawnStatsEcho[n]));}
+static int busyNotices;
+static void Send(int n,const char*s){if(strstr(s,"Edit skipped."))++busyNotices;if(!strcmp(s,"jarundo"))++undoSounds;if(!strncmp(s,"cp ",3))++controllerPrints;if(!strncmp(s,"jarequip ",9)){Q_strncpyz(weaponEcho,s,sizeof(weaponEcho));weaponEchoClient=n;}if(n>=0&&n<MAX_CLIENTS&&!strncmp(s,"jarstats ",9))Q_strncpyz(spawnStatsEcho[n],s,sizeof(spawnStatsEcho[n]));}
 static byte defaultModel[sizeof(md3Header_t)+sizeof(md3Frame_t)];static int defaultReadAt;
 static int Open(const char*p,fileHandle_t*f,fsMode_t m){
  *f=missingModel?0:1;defaultReadAt=0;memset(defaultModel,0,sizeof(defaultModel));
@@ -511,6 +512,12 @@ int main(void){
   Q_strncpyz(argument,"in",sizeof(argument));
   for(int i=0;i<2;++i)assert(JAR_MP_Command(&g_entities[0],"jar_distance"));
   assert(fabsf(players[0].distance-194)<.01f&&players[0].nextRequest==nextEdit);
+  players[0].nextBusyNotice=0;busyNotices=0;
+  level.time+=50;
+  assert(JAR_MP_Command(&g_entities[0],"jar_undo")&&busyNotices==1);
+  assert(JAR_MP_Command(&g_entities[0],"jar_undo")&&busyNotices==1&&players[0].nextRequest==nextEdit);
+  level.time+=50;
+  assert(JAR_MP_RequestReady(level.time,&players[0].nextRequest));
   players[0].distance=2040;Command(0,"jar_distance","out");assert(players[0].distance==2048);
   players[0].distance=48;Command(0,"jar_distance","in");assert(players[0].distance==48);
   vec3_t contact;

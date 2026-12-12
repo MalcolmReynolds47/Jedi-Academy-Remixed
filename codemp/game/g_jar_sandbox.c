@@ -53,7 +53,7 @@ typedef struct {
  jarGripSample_t samples[JAR_GRIP_SAMPLES];
  int first,count,lastMoveTime;
 } jarGripMotion_t;
-typedef struct {int firstTool,linkOutput;jarPropertyUndo_t propertyUndo;int contextEchoAt,contextOpen;vec4_t firstRotation;int poseUndoEntity,poseUndoFrame;unsigned poseUndoIdentity,poseUndoRevision;int held,nextRequest,tool,first,beam,beamUntil,lastButtons,selected,freezeLatch,noTools,noGrabUntil;float distance,ropeSlack,thrustForce,rotationStep;qboolean settingsInitialized;vec3_t firstAnchor;jarMPGrip_t grip;jarGripMotion_t motion;qboolean turnInput,thrustReverse;float turnYaw,turnPitch;} jarPlayer_t;
+typedef struct {int firstTool,linkOutput;jarPropertyUndo_t propertyUndo;int contextEchoAt,contextOpen;vec4_t firstRotation;int poseUndoEntity,poseUndoFrame;unsigned poseUndoIdentity,poseUndoRevision;int held,nextRequest,nextBusyNotice,tool,first,beam,beamUntil,lastButtons,selected,freezeLatch,noTools,noGrabUntil;float distance,ropeSlack,thrustForce,rotationStep;qboolean settingsInitialized;vec3_t firstAnchor;jarMPGrip_t grip;jarGripMotion_t motion;qboolean turnInput,thrustReverse;float turnYaw,turnPitch;} jarPlayer_t;
 static jarObject_t objects[MAX_GENTITIES];
 // A mount has its own creation order, independent of the body it is on.
 static struct { unsigned order; int owner; } thrustCreation[MAX_GENTITIES];
@@ -1022,7 +1022,7 @@ static void SettingsDefaults(jarPlayer_t*p){
  if(p->settingsInitialized)return;
  p->ropeSlack=1.1f;p->thrustForce=JAR_THRUSTER_DEFAULT;p->rotationStep=15;p->settingsInitialized=qtrue;
 }
-static void SettingsEcho(gentity_t*p){jarPlayer_t*c=&players[p->s.number];SettingsDefaults(c);trap->SendServerCommand(p->s.number,va("jarsettings %.9g %.9g %d %d %.9g",c->ropeSlack,c->thrustForce,c->linkOutput,c->thrustReverse,c->rotationStep));trap->SendServerCommand(p->s.number,va("jartool %d 0",c->tool));StatsEcho(p);}
+static void SettingsEcho(gentity_t*p){jarPlayer_t*c=&players[p->s.number];SettingsDefaults(c);trap->SendServerCommand(p->s.number,va("jarsettings %.9g %.9g %d %d %.9g %d %d",c->ropeSlack,c->thrustForce,c->linkOutput,c->thrustReverse,c->rotationStep,!c->noTools,!!playerTools.integer));trap->SendServerCommand(p->s.number,va("jartool %d 0",c->tool));StatsEcho(p);}
 #include "g_jar_portalgun.inc"
 #include "g_jar_gel.inc"
 #include "g_jar_play_tools.inc"
@@ -1298,9 +1298,16 @@ qboolean JAR_MP_Command(gentity_t*p,const char*command){
  // A player can always revoke control of their own body, even while frozen.
  if(!strcmp(command,"jar_release")){VehicleRiderRelease(p);EndActor(p->s.number,qfalse);ForceDetach(p->s.number);cl->noGrabUntil=level.time+1000;GelRefreshPermissions();return qtrue;}
  if(!strcmp(command,"jar_allowTools")){char value[8];trap->Argv(1,value,sizeof(value));
-  if(!strcmp(value,"0")||!strcmp(value,"1")){cl->noTools=value[0]=='0';if(cl->noTools){VehicleRiderRelease(p);EndActor(p->s.number,qfalse);ForceDetach(p->s.number);}GelRefreshPermissions();Tell(p,cl->noTools?"Player tools disabled for you.":"Player tools allowed by you (subject to server policy).");}return qtrue;
+  if(!strcmp(value,"0")||!strcmp(value,"1")){cl->noTools=value[0]=='0';if(cl->noTools){VehicleRiderRelease(p);EndActor(p->s.number,qfalse);ForceDetach(p->s.number);}GelRefreshPermissions();SettingsEcho(p);Tell(p,cl->noTools?"Player tools disabled for you.":"Player tools allowed by you (subject to server policy).");}return qtrue;
  }
- if(!JAR_MP_RequestReady(level.time,&cl->nextRequest))return qtrue;
+ if(!JAR_MP_RequestReady(level.time,&cl->nextRequest)){
+  // A burst gets one explicit refusal, never an unbounded queue of reliable replies.
+  if(level.time>=cl->nextBusyNotice){
+   cl->nextBusyNotice=level.time+1000;
+   trap->SendServerCommand(p->s.number,"jarstatus \"Edit skipped. Please try again in a moment.\"");
+  }
+  return qtrue;
+ }
  char arg[MAX_STRING_CHARS];unsigned id;trap->Argv(1,arg,sizeof(arg));
  // Seated players may select and activate controllers through C without
  // dismounting. Other Sandbox editing/equipment commands retain their guards.

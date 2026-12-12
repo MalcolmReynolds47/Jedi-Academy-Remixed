@@ -13,6 +13,7 @@ static int contextAmmo, contextAmmoExpected;
 static int contextFireMode = -1; // Older servers only report the weapon.
 
 static const char*contextKinds[]={"No selection","Prop","NPC","Vehicle","Player","Pickup","Entity"};
+static int contextOwner,discardDraftUntil;
 static unsigned contextIdentity,contextCatalog;
 static int contextKind,contextCaps,contextFrozen,contextGravity,contextHealth,contextArmor,contextQuantity;
 static int contextActorGravity,contextActorFriction;
@@ -35,7 +36,7 @@ static void ContextClearNPCOrder(void) {
  if (contextEditing == CONTEXT_FOLLOW_DISTANCE) contextEditing = 0;
  if (contextPage == CONTEXT_NPC_ORDERS_PAGE) contextPage = 0;
 }
-static void ContextClear(void){ContextClearNPCOrder();ContextClearNPCTeams();contextIdentity=contextCatalog=0;contextWeapon=WP_NONE;contextManualSupply=contextFireMode=-1;contextKind=contextCaps=contextEditing=contextTransformPage=contextPage=contextControllerKind=0;}
+static void ContextClear(void){discardDraftUntil=contextOwner=0;ContextClearNPCOrder();ContextClearNPCTeams();contextIdentity=contextCatalog=0;contextWeapon=WP_NONE;contextManualSupply=contextFireMode=-1;contextKind=contextCaps=contextEditing=contextTransformPage=contextPage=contextControllerKind=0;}
 static int ContextField(void){return contextCaps&JAR_CONTEXT_MASS?JAR_PROPERTY_MASS:contextCaps&JAR_CONTEXT_HEALTH?JAR_PROPERTY_HEALTH:contextCaps&JAR_CONTEXT_QUANTITY?JAR_PROPERTY_QUANTITY:0;}
 void CG_JAR_Selection(void){
  int entity,frame,frames,kind,caps,frozen,gravity,health,quantity;unsigned identity,catalog;float mass;
@@ -64,6 +65,10 @@ void CG_JAR_Selection(void){
  if(!(caps&JAR_CONTEXT_NPC_TEAMS)||selectedEntity!=entity||contextIdentity!=identity)ContextClearNPCTeams();
  if(selectedEntity!=entity||contextIdentity!=identity){poseEditing=qfalse;contextWeapon=WP_NONE;contextManualSupply=contextFireMode=-1;contextEditing=contextTransformPage=contextPage=contextControllerKind=0;}
  if(contextEditing==JAR_PROPERTY_ARMOR&&kind!=contextKind)contextEditing=0;
+ if(selectedEntity!=entity||contextIdentity!=identity)discardDraftUntil=0;
+ int policy;
+ contextOwner=SelectionNumber(CG_Argv(25),0,2,&policy)?policy:0;
+ if(SelectionNumber(CG_Argv(26),0,1,&policy))serverTools=policy;
  selectedEntity=entity;poseFrame=frame;poseFrames=frames;contextIdentity=identity;contextCatalog=catalog;
  contextKind=kind;contextCaps=caps;contextFrozen=frozen;contextGravity=gravity;contextMass=mass;contextHealth=health;contextArmor=armor;contextQuantity=quantity;
  contextActorGravity=actorGravity;contextActorFriction=actorFriction;

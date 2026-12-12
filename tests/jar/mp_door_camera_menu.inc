@@ -1,6 +1,7 @@
 static char doorCameraAction[32],doorCameraStatus[32],doorCameraExtension[48];
 static void DoorCameraFontDraw(int x,int y,const char*s,const float*c,int font,int limit,float scale){
  FontDraw(x,y,s,c,font,limit,scale);
+ if(x==406||x==518){x-=4;y-=2;} // Button label inset relative to the hit rectangle.
  if(x==402&&y==204)Q_strncpyz(doorCameraAction,s,sizeof(doorCameraAction));
  if(x==402&&y==260)Q_strncpyz(doorCameraStatus,s,sizeof(doorCameraStatus));
  if(x==402&&y==288)Q_strncpyz(doorCameraExtension,s,sizeof(doorCameraExtension));

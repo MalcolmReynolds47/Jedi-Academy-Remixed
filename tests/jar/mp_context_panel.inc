@@ -5,10 +5,11 @@ static void TransformMenuCases(void){
  Click(460,155);assert(contextEditing==100);ContextType("-123.25");CG_JAR_Key(A_ENTER,qtrue);assert(requests==count&&!contextEditing);
  Click(460,175);ContextType("24.75");args[13]="500";CG_JAR_Selection();assert(contextEditing==101&&!strcmp(contextInput,"24.75")&&!strcmp(contextTransformDraft[0],"-123.25"));
  Click(460,215);assert(!strcmp(request,"jar_property transform_-123.25_24.75_300_0_90_0 99")&&!contextEditing&&contextTransform[0]==500);
+ count=requests;Click(550,125);assert(requests==count&&discardDraftUntil>cg.time&&!strcmp(contextTransformDraft[0],"-123.25"));
  Click(550,125);assert(!strcmp(contextTransformDraft[0],"500")&&!strcmp(contextTransformDraft[1],"200"));
  Click(460,195);ContextType("1e999");count=requests;Click(460,215);assert(requests==count&&contextEditing==102);
- Click(100,425);assert(!contextEditing&&!strcmp(request,"jar_release"));
- Click(460,195);ContextType("-");Click(220,450);assert(!contextEditing&&!strcmp(request,"jar_allowTools 0"));
+ Click(100,342);assert(!contextEditing&&!strcmp(request,"jar_release"));
+ Click(460,195);ContextType("-");personalTools=1;Click(100,365);assert(!contextEditing&&!strcmp(request,"jar_allowTools 0"));
  Click(460,260);ContextType("3601");count=requests;CG_JAR_Key(A_ENTER,qtrue);assert(!contextEditing&&requests==count&&!strcmp(contextTransformDraft[4],"3601"));Click(550,125);assert(!contextEditing);
  args[16]="nan";CG_JAR_Selection();assert(contextTransform[3]==0);args[16]="0";
  Click(460,155);ContextType("42");args[4]="100";CG_JAR_Selection();assert(!contextEditing&&!contextTransformPage);count=requests;CG_JAR_Key(A_ENTER,qtrue);assert(requests==count);

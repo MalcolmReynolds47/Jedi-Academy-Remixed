@@ -113,11 +113,11 @@ static void MovementMenuCases(void){
 static int npcModesDrawn, npcModesSelected, npcSupplyDrawn, npcSupplySelected;
 static void NPCModeFont(int x,int y,const char *text,const float *color,int font,int limit,float scale){
  const char *labels[]={"Native","Primary","Alternate"};
- for(int mode=0;mode<3;++mode)if(y==152&&!strcmp(text,labels[mode])){
+ for(int mode=0;mode<3;++mode)if(y==154&&!strcmp(text,labels[mode])){
   npcModesDrawn|=1<<mode;
   if(color[1]-color[0]>.2f)npcModesSelected|=1<<mode;
  }
- if(y==169&&(!strcmp(text,"Native")||!strcmp(text,"Manual"))){
+ if(y==171&&(!strcmp(text,"Native")||!strcmp(text,"Manual"))){
   int bit=!strcmp(text,"Manual")?2:1;
   npcSupplyDrawn|=bit;
   if(color[1]-color[0]>.2f)npcSupplySelected|=bit;
@@ -221,10 +221,10 @@ static void EchoNPCTeams(const char *identity,const char *own,const char *target
 }
 static int teamLinkDrawn,teamChoicesDrawn,teamHighlights[2];
 static void NPCTeamFont(int x,int y,const char *text,const float *color,int font,int limit,float scale){
- if(!strcmp(text,"NPC teams"))++teamLinkDrawn;
+ if(!strcmp(text,"Teams"))++teamLinkDrawn;
  for(int row=0;row<2;++row)for(int team=0;team<NPCTEAM_NUM_TEAMS;++team){
   jarContextRect_t r=ContextTeamChoice(row,team);
-  if(x!=(int)r.x||y!=(int)r.y)continue;
+  if(x!=(int)r.x+4||y!=(int)r.y+2)continue;
   static const char*const labels[]={"Free","Enemy","Player","Neutral"};
   assert(!strcmp(text,labels[team]));++teamChoicesDrawn;
   if(color[1]-color[0]>.2f)teamHighlights[row]|=1<<team;
@@ -265,7 +265,7 @@ static void NPCTeamMenuCases(void){
 }
 static char npcArmorLabel[48];
 static void NPCArmorFont(int x,int y,const char *text,const float *color,int font,int limit,float scale){
- if(x==514&&y==322)Q_strncpyz(npcArmorLabel,text,sizeof(npcArmorLabel));
+ if(x==518&&y==324)Q_strncpyz(npcArmorLabel,text,sizeof(npcArmorLabel));
  FontDraw(x,y,text,color,font,limit,scale);
 }
 static void CheckNPCArmorLabel(const char *expected){
@@ -302,12 +302,12 @@ static void EchoOrder(const char *identity,const char *revision,const char *mode
 static char orderStatus[64],followDistance[80];
 static int orderLinkDrawn,selectedOrders;
 static void OrderFont(int x,int y,const char *text,const float *color,int font,int limit,float scale){
- if(x==570&&y==96&&!strcmp(text,"Orders"))++orderLinkDrawn;
+ if(x==574&&y==98&&!strcmp(text,"Orders"))++orderLinkDrawn;
  if(x==402&&y==148)Q_strncpyz(orderStatus,text,sizeof(orderStatus));
- if(x==402&&y==214)Q_strncpyz(followDistance,text,sizeof(followDistance));
+ if(x==406&&y==216)Q_strncpyz(followDistance,text,sizeof(followDistance));
  for(int mode=0;mode<=2;++mode){
   jarContextRect_t r=ContextOrderChoice(mode);
-  if(x==(int)r.x&&y==(int)r.y&&color[1]-color[0]>.2f)selectedOrders|=1<<mode;
+  if(x==(int)r.x+4&&y==(int)r.y+2&&color[1]-color[0]>.2f)selectedOrders|=1<<mode;
  }
  FontDraw(x,y,text,color,font,limit,scale);
 }
@@ -325,14 +325,14 @@ static void NPCOrderMenuCases(void){
  DrawOrderFixture();assert(!orderLinkDrawn);
  EchoOrder("110","0","0","0","-1","");Click(540,104);assert(contextPage==CONTEXT_NPC_TEAMS_PAGE);
  Click(593,104);DrawOrderFixture();
- assert(orderLinkDrawn==1&&selectedOrders==1&&!strcmp(orderStatus,"Using native AI")&&!strcmp(followDistance,"Follow distance: 0"));
+ assert(orderLinkDrawn==1&&selectedOrders==1&&!strcmp(orderStatus,"Using native AI")&&!strcmp(followDistance,"Follow (units): Default (112)"));
  int sent=requests;Click(430,180);assert(requests==sent);Click(490,180);
  assert(!strcmp(request,"jar_property npcorder_0_1 110")&&contextOrderMode==JAR_NPC_ORDER_AUTONOMOUS);
  EchoOrder("110","1","1","0","-1","1");DrawOrderFixture();assert(selectedOrders==2&&!strcmp(orderStatus,"Holding position"));
  Click(438,220);ContextType("1a2.5");keyHeld=0;CG_JAR_Key(menuKey,qfalse);CG_JAR_MenuUp();CG_JAR_Draw();keyHeld=1;
  assert(contextEditing==CONTEXT_FOLLOW_DISTANCE&&menuPinned);
  EchoOrder("110","2","2","77.25","1","1");EchoOrder("110","1","1","0","-1","0");DrawOrderFixture();
- assert(contextOrderRevision==2&&contextFollowDistance==77.25f&&!strcmp(followDistance,"Follow distance: 12.5_"));
+ assert(contextOrderRevision==2&&contextFollowDistance==77.25f&&!strcmp(followDistance,"Follow (units): 12.5_"));
  Click(590,220);assert(!strcmp(request,"jar_property npcdistance_1_12.5 110")&&!contextEditing);
  cg.clientNum=0;cgs.clientinfo[1].infoValid=qtrue;Q_strncpyz(cgs.clientinfo[1].cleanname,"Partner",sizeof(cgs.clientinfo[1].cleanname));
  DrawOrderFixture();assert(!selectedOrders&&!strcmp(orderStatus,"Following Partner"));

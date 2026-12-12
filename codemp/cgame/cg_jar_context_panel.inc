@@ -134,11 +134,24 @@ static qboolean ControllerInputKey(int key){
 }
 static qboolean ContextBox(float x,float y,float w,float h){return cursorX>=x&&cursorX<x+w&&cursorY>=y&&cursorY<y+h;}
 static void ContextText(float x,float y,const char*s,float scale,qboolean focus){vec4_t normal={JAR_MENU_TEXT_COLOR},selected={JAR_MENU_FOCUS_COLOR};trap->R_Font_DrawString((int)x,(int)y,s,focus?selected:normal,jarMenuFont|STYLE_DROPSHADOW,-1,scale);}
-static void ContextButton(float x,float y,float w,const char*s){ContextText(x,y,s,.5f,ContextBox(x,y,w,20));}
-static void ContextWidget(jarContextPart_t part,int i,const char*s){jarContextRect_t r=JAR_ContextRect(part,i);ContextButton(r.x,r.y,r.w,s);}
+static void ContextControl(float x,float y,float w,float h,const char*s,qboolean current,qboolean field){
+ vec4_t idle={.085f,.14f,.19f,1},edit={.035f,.085f,.12f,1},hot={.10f,.27f,.35f,1},edge=JAR_UI_ACCENT;
+ qboolean focus=ContextBox(x,y,w,h);
+ CG_FillRect(x,y,w-1,h-1,current||focus?hot:field?edit:idle);
+ if(current)CG_FillRect(x,y,2,h-1,edge);
+ if(field)CG_FillRect(x+1,y+h-2,w-3,1,current?edge:hot);
+ float scale=.60f;
+ if(trap->R_Font_StrLenPixels){
+  int width=trap->R_Font_StrLenPixels(s,jarMenuFont,scale);
+  if(width>w-8)scale*=(w-8)/width;
+ }
+ ContextText(x+4,y+2,s,scale,current);
+}
+static void ContextButton(float x,float y,float w,const char*s){ContextControl(x,y,w,20,s,qfalse,qfalse);}
+static void ContextWidget(jarContextPart_t part,int i,const char*s){jarContextRect_t r=JAR_ContextRect(part,i);ContextControl(r.x,r.y,r.w,r.h,s,part==JC_TAB&&contextPage==i,qfalse);}
 static void ContextFieldAt(float x,float y,float width,const char*label,const char*value,int editor){
  char text[120];size_t n=strlen(value);Com_sprintf(text,sizeof(text),"%s: %s%s",label,value+(n>24?n-24:0),contextEditing==editor?"_":"");
- ContextButton(x,y,width,text);
+ ContextControl(x,y,width,editor==CONTEXT_NPC_AMMO?18:20,text,contextEditing==editor,qtrue);
 }
 static void ContextFieldDraw(float y,const char*label,const char*value,int editor){
  ContextFieldAt(402,y,220,label,value,editor);
@@ -877,18 +890,18 @@ static void ContextLoadoutDraw(void){
   ContextText(402, 152, "Fire mode", .43f, qfalse);
   for (int mode = JAR_NPC_FIRE_NATIVE; mode <= JAR_NPC_FIRE_ALTERNATE; ++mode) {
    jarContextRect_t r = ContextFireModeRect(mode);
-   ContextText(r.x, r.y, labels[mode], .45f, mode == contextFireMode);
+   ContextControl(r.x,r.y,r.w,r.h,labels[mode],mode==contextFireMode,qfalse);
   }
  }
  if (contextManualSupply >= 0) {
   ContextText(402, 169, "Supply", .43f, qfalse);
   for (int manual = 0; manual <= 1; ++manual) {
    jarContextRect_t r = ContextSupplyRect(manual);
-   ContextText(r.x, r.y, manual ? "Manual" : "Native", .45f, manual == contextManualSupply);
+   ContextControl(r.x,r.y,r.w,r.h,manual?"Manual":"Native",manual==contextManualSupply,qfalse);
   }
-  ContextText(567, 169, "-1 unlimited", .36f, qfalse);
+  ContextControl(567,169,55,16,"Unlimited",contextAmmo<0,qfalse);
   ContextFieldAt(contextAmmoField.x, contextAmmoField.y, contextAmmoField.w, "Ammo",
-                 contextEditing == CONTEXT_NPC_AMMO ? contextInput : va("%d", contextAmmo), CONTEXT_NPC_AMMO);
+                 contextEditing == CONTEXT_NPC_AMMO ? contextInput : contextAmmo<0?"Unlimited":va("%d", contextAmmo), CONTEXT_NPC_AMMO);
   ContextButton(contextAmmoApply.x, contextAmmoApply.y, contextAmmoApply.w, "Apply");
  }
  for(int i=0;i<JAR_MP_NPC_WEAPON_COUNT;++i){
@@ -896,7 +909,11 @@ static void ContextLoadoutDraw(void){
   ContextText(r.x,r.y,jarMPNPCWeapons[i].label,.43f,i==current||ContextBox(r.x,r.y,r.w,r.h));
  }
 }
-static void ContextLoadoutClick(void){
+static void ContextLoadoutClick(void) {
+ if(contextManualSupply>=0&&ContextBox(567,169,55,16)){
+  contextAmmoExpected=contextAmmo;contextEditing=CONTEXT_NPC_AMMO;
+  Q_strncpyz(contextInput,"-1",sizeof(contextInput));ContextAmmoApply();return;
+ }
  if (contextManualSupply >= 0) {
   const jarContextRect_t *r = &contextAmmoField;
   if (ContextBox(r->x, r->y, r->w, r->h)) {
@@ -937,7 +954,7 @@ static void ContextLoadoutClick(void){
   }
  }
 }
-static const jarContextRect_t contextTeamsLink = {514, 96, 108, 20};
+static const jarContextRect_t contextTeamsLink = {514, 96, 54, 20};
 static jarContextRect_t ContextTeamChoice(int row, int team) {
  jarContextRect_t r = {402 + 55.f * team, 170 + 56.f * row, 53, 20};
  return r;
@@ -948,7 +965,7 @@ static void ContextTeamsDraw(void) {
   ContextText(402, 148 + 56.f * row, row ? "Target team" : "Own faction", .5f, qfalse);
   for (int team = NPCTEAM_FREE; team < NPCTEAM_NUM_TEAMS; ++team) {
    jarContextRect_t r = ContextTeamChoice(row, team);
-   ContextText(r.x, r.y, names[team], .48f, team == (row ? contextNPCTarget : contextNPCTeam));
+   ContextControl(r.x,r.y,r.w,r.h,names[team],team==(row?contextNPCTarget:contextNPCTeam),qfalse);
   }
  }
 }
@@ -989,10 +1006,10 @@ static void ContextOrdersDraw(void) {
  ContextText(402, 148, ContextOrderStatus(), .5f, qfalse);
  for (int mode = JAR_NPC_ORDER_AUTONOMOUS; mode <= JAR_NPC_ORDER_FOLLOW; ++mode) {
   jarContextRect_t r = ContextOrderChoice(mode);
-  ContextText(r.x, r.y, labels[mode], .48f, ContextOrderSelected(mode));
+  ContextControl(r.x,r.y,r.w,r.h,labels[mode],ContextOrderSelected(mode),qfalse);
  }
- ContextFieldAt(contextDistanceField.x, contextDistanceField.y, contextDistanceField.w, "Follow distance",
-                contextEditing == CONTEXT_FOLLOW_DISTANCE ? contextInput : va("%.9g", contextFollowDistance), CONTEXT_FOLLOW_DISTANCE);
+ ContextFieldAt(contextDistanceField.x, contextDistanceField.y, contextDistanceField.w, "Follow (units)",
+                contextEditing == CONTEXT_FOLLOW_DISTANCE ? contextInput : !contextFollowDistance?"Default (112)":va("%.9g", contextFollowDistance), CONTEXT_FOLLOW_DISTANCE);
  ContextButton(contextDistanceApply.x, contextDistanceApply.y, contextDistanceApply.w, "Apply");
  ContextText(402, 238, "0 uses the NPC's default distance.", .43f, qfalse);
 }
@@ -1016,13 +1033,30 @@ static void ContextOrdersClick(void) {
   }
  }
 }
+static const jarContextRect_t releaseMe={14,332,178,21},toggleMe={14,356,178,21};
+static qboolean PersonalHit(jarContextRect_t r){return ContextBox(r.x,r.y,r.w,r.h);}
+static void PersonalDraw(void){
+ vec4_t bg={.02f,.045f,.07f,1};
+ CG_FillRect(8,306,190,77,bg);
+ ContextText(15,311,serverTools==0?"Server disabled player tools":personalTools<0?"Checking player tools...":
+  personalTools?"You allow player tools":"You blocked player tools",.6f,qtrue);
+ ContextControl(releaseMe.x,releaseMe.y,releaseMe.w,releaseMe.h,"Release myself",qfalse,qfalse);
+ ContextControl(toggleMe.x,toggleMe.y,toggleMe.w,toggleMe.h,personalTools==0?"Allow tools on me":"Block tools on me",!personalTools,qfalse);
+}
 static void ContextClick(void){
+ if(!JAR_ContextHit(JC_REFRESH,0,cursorX,cursorY))discardDraftUntil=0;
  if(JAR_ContextHit(JC_CLOSE,0,cursorX,cursorY)){MenuClose();return;}
- if(ContextBox(8,418,200,20)){contextEditing=0;trap->SendClientCommand("jar_release");return;}
- if(ContextBox(8,442,170,20)||ContextBox(184,442,190,20)){contextEditing=0;trap->SendClientCommand(cursorX<180?"jar_allowTools 1":"jar_allowTools 0");return;}
+ if(PersonalHit(releaseMe)){contextEditing=0;trap->SendClientCommand("jar_release");return;}
+ if(PersonalHit(toggleMe)){contextEditing=0;trap->SendClientCommand(personalTools==0?"jar_allowTools 1":"jar_allowTools 0");return;}
+ if(ContextBox(8,306,190,77))return;
  if(JAR_ContextHit(JC_WORLD,0,cursorX,cursorY)){contextEditing=0;ContextPick();return;}
  if(JAR_ContextHit(JC_SELF,0,cursorX,cursorY)){contextEditing=0;trap->SendClientCommand("jar_select self");return;}
- if(JAR_ContextHit(JC_REFRESH,0,cursorX,cursorY)){ContextTransformReload();ContextProperty("refresh");return;}
+ if(JAR_ContextHit(JC_REFRESH,0,cursorX,cursorY)){
+  if((contextTransformPage||(contextEditing&&contextInput[0]))&&discardDraftUntil<=cg.time){
+   discardDraftUntil=cg.time+4000;MenuStatus("Click Refresh again to discard this draft.");return;
+  }
+  discardDraftUntil=0;ContextTransformReload();ContextProperty("refresh");return;
+ }
  if(contextOrderMode>=0&&ContextBox(contextOrdersLink.x,contextOrdersLink.y,contextOrdersLink.w,contextOrdersLink.h)){
   poseEditing=qfalse;contextEditing=0;contextPage=CONTEXT_NPC_ORDERS_PAGE;return;
  }
@@ -1074,7 +1108,7 @@ static void ContextClick(void){
  contextEditing=0;
 }
 static void DrawContext(void){
- jarContextRect_t panel=JAR_ContextRect(JC_PANEL,0);vec4_t color={.04f,.04f,.04f,.95f};CG_FillRect(panel.x,panel.y,panel.w,panel.h,color);
+ jarContextRect_t panel=JAR_ContextRect(JC_PANEL,0);vec4_t color={.023f,.045f,.07f,.97f};CG_FillRect(panel.x,panel.y,panel.w,panel.h,color);
  ContextWidget(JC_TAB,0,"Properties");if(contextCaps&(JAR_CONTEXT_CONTROLLER|JAR_CONTEXT_GRAVITY|JAR_CONTEXT_MOVEMENT))ContextWidget(JC_TAB,1,contextCaps&JAR_CONTEXT_CONTROLLER?"Controller":contextCaps&JAR_CONTEXT_MOVEMENT?"Movement":"Physics");if(contextCaps&JAR_CONTEXT_LOADOUT)ContextWidget(JC_TAB,2,"Loadout");else if(poseFrames)ContextWidget(JC_TAB,2,"Pose");
  const char*name=contextKinds[contextKind];char shortName[35];
  if(contextKind==JAR_CONTEXT_PLAYER&&selectedEntity>=0&&selectedEntity<MAX_CLIENTS){
@@ -1084,11 +1118,12 @@ static void DrawContext(void){
   for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)if(jarMPCatalog[i].id==contextCatalog){name=JAR_MPCatalogName(&jarMPCatalog[i]);break;}
   const char*base=strrchr(name,'/');if(base)name=base+1;
  }
- Q_strncpyz(shortName,name,sizeof(shortName));ContextText(402,76,shortName,.43f,qfalse);
- ContextWidget(JC_INFO,0,selectedEntity<0?"Click an entity in the world":va("%s #%d",contextKinds[contextKind],selectedEntity));
- if(contextOrderMode>=0)ContextText(contextOrdersLink.x,contextOrdersLink.y,"Orders",.5f,contextPage==CONTEXT_NPC_ORDERS_PAGE);
- if(contextNPCTeam>=0)ContextText(contextTeamsLink.x,contextTeamsLink.y,"NPC teams",.5f,contextPage==CONTEXT_NPC_TEAMS_PAGE);
- ContextWidget(JC_SELF,0,"Select myself");ContextWidget(JC_REFRESH,0,"Refresh");
+ Q_strncpyz(shortName,name,sizeof(shortName));ContextText(402,76,shortName,.64f,qtrue);
+ if(contextIdentity&&contextKind!=JAR_CONTEXT_PLAYER)ContextText(560,77,contextOwner==1?"Yours":contextOwner==2?"Shared":"World",.51f,qfalse);
+ ContextText(402,98,selectedEntity<0?"Click an entity in the world":va("%s #%d",contextKinds[contextKind],selectedEntity),.5f,qfalse);
+ if(contextOrderMode>=0)ContextControl(contextOrdersLink.x,contextOrdersLink.y,contextOrdersLink.w,20,"Orders",contextPage==CONTEXT_NPC_ORDERS_PAGE,qfalse);
+ if(contextNPCTeam>=0)ContextControl(contextTeamsLink.x,contextTeamsLink.y,contextTeamsLink.w,20,"Teams",contextPage==CONTEXT_NPC_TEAMS_PAGE,qfalse);
+ ContextWidget(JC_SELF,0,"Select myself");ContextWidget(JC_REFRESH,0,discardDraftUntil>cg.time?"Discard draft?":"Refresh");
  if(selectedEntity>=0){
   if(contextPage==CONTEXT_NPC_ORDERS_PAGE)ContextOrdersDraw();
   else if(contextPage==CONTEXT_NPC_TEAMS_PAGE)ContextTeamsDraw();
@@ -1112,17 +1147,21 @@ static void DrawContext(void){
      contextEditing==field?contextInput:field==JAR_PROPERTY_MASS?va("%.9g",contextMass):va("%d",field==JAR_PROPERTY_HEALTH?contextHealth:contextQuantity),field);
     if(contextCaps&JAR_CONTEXT_ARMOR)
      ContextFieldAt(514,322,108,"Armor",contextEditing==JAR_PROPERTY_ARMOR?contextInput:va("%d",contextArmor),JAR_PROPERTY_ARMOR);
-    ContextButton(402,346,220,"Apply value");
+    ContextButton(402,346,220,contextEditing==JAR_PROPERTY_ARMOR?"Apply armor":field==JAR_PROPERTY_MASS?"Apply mass":field==JAR_PROPERTY_HEALTH?"Apply health":"Apply quantity");
    }
   }
   for(int i=0;i<11;++i)if(ContextActionAvailable(i))ContextWidget(JC_ACTION,i,jarContextActions[i]);
  }
  if(contextCaps&JAR_CONTEXT_UNDO)ContextWidget(JC_UNDO,0,"Revert property");ContextWidget(JC_CLOSE,0,"Close");
- ContextButton(8,418,200,"Release myself");ContextButton(8,442,170,"Allow tools on me");ContextButton(184,442,190,"Block tools on me");
+ PersonalDraw();
  const char*hint=menuPinned?"Click an entity or field. Typing unlocked / Esc closes.":"Hold C. Click an entity or field; release C after clicking a field to type.";
- if(ContextBox(402,322,220,20)&&!contextPage)hint=ContextField()==JAR_PROPERTY_MASS?"Mass in kilograms.":ContextField()==JAR_PROPERTY_HEALTH?"Type a whole number and press Enter.":"Zero uses the pickup's native default.";
- if(contextPage==0&&ContextBox(402,148,220,148))hint="Apply position and angles separately. Refresh discards staged edits.";
+ if(ContextField()&&ContextBox(402,322,220,20)&&!contextPage)hint=ContextField()==JAR_PROPERTY_MASS?"Mass in kilograms.":ContextField()==JAR_PROPERTY_HEALTH?"Type a whole number and press Enter.":"Zero uses the pickup's native default.";
+ if(!contextPage&&(contextCaps&JAR_CONTEXT_TRANSFORM)&&ContextBox(402,148,220,148))hint="Apply position and angles separately. Refresh discards staged edits.";
  if(contextPage==1&&contextControllerKind==JAR_MUSIC_CONTROLLER)hint="One stock track, or intro and loop separated by a space.";
  if(contextPage==1&&JAR_ControllerMedia(contextControllerKind))hint=contextControllerKind==9?"Stock sound/...wav or .mp3. Repeat 0 plays on demand.":"Effect path without effects/ or .efx. Rotate or Link Primary to aim.";
+ if(contextEditing==CONTEXT_NPC_AMMO&&contextAmmo!=contextAmmoExpected)
+  hint=va("Ammo changed from %d to %d. Draft %s. Reopen the field to retry.",contextAmmoExpected,contextAmmo,contextInput);
+ if(contextEditing==JAR_PROPERTY_ARMOR&&contextKind==JAR_CONTEXT_NPC&&contextArmor!=contextArmorExpected)
+  hint=va("Armor changed from %d to %d. Draft %s. Reopen the field to retry.",contextArmorExpected,contextArmor,contextInput);
  Widget(JM_STATUS,0,menuStatusUntil>cg.time?menuStatus:hint,qfalse);
 }

@@ -109,11 +109,12 @@ static void SelectionEcho(gentity_t*p){
  jarObject_t*o=&objects[n];gentity_t*e=&g_entities[n];unsigned id=o->catalog?jarMPCatalog[o->catalog-1].id:0;
  const int caps=ContextCaps(p,n);
  const qboolean movement=(caps&JAR_CONTEXT_MOVEMENT)!=0;
- trap->SendServerCommand(p->s.number,va("jarselection %d %d %d %u %d %u %d %d %d %.9g %d %d %.9g %.9g %.9g %.9g %.9g %.9g %d %d %d %d %d %d",n,
+ trap->SendServerCommand(p->s.number,va("jarselection %d %d %d %u %d %u %d %d %d %.9g %d %d %.9g %.9g %.9g %.9g %.9g %.9g %d %d %d %d %d %d %d %d",n,
   PhysicsProp(n)?e->s.frame:0,PhysicsPoseCount(n),ContextIdentity(n),ContextKind(n),id,caps&~(JAR_CONTEXT_MOVEMENT|JAR_CONTEXT_ARMOR|JAR_CONTEXT_LOADOUT|JAR_CONTEXT_NPC_TEAMS|JAR_CONTEXT_NPC_ORDER),o->frozen,o->noGravity,o->mass,e->client?e->health:0,e->item?e->count:0,
   e->r.currentOrigin[0],e->r.currentOrigin[1],e->r.currentOrigin[2],AngleNormalize360(e->r.currentAngles[0]),AngleNormalize360(e->r.currentAngles[1]),AngleNormalize360(e->r.currentAngles[2]),
   movement?e->client->ps.stats[STAT_JAR_ACTOR_GRAVITY]-1:-2,movement?e->client->ps.stats[STAT_JAR_ACTOR_FRICTION]-1:-2,
-  (caps&JAR_CONTEXT_ARMOR)?(int)ContextValue(n,JAR_PROPERTY_ARMOR):-1,(caps&JAR_CONTEXT_LOADOUT)!=0,(caps&JAR_CONTEXT_NPC_TEAMS)!=0,(caps&JAR_CONTEXT_NPC_ORDER)!=0));
+  (caps&JAR_CONTEXT_ARMOR)?(int)ContextValue(n,JAR_PROPERTY_ARMOR):-1,(caps&JAR_CONTEXT_LOADOUT)!=0,(caps&JAR_CONTEXT_NPC_TEAMS)!=0,(caps&JAR_CONTEXT_NPC_ORDER)!=0,
+  !o->owner?0:o->owner==p->s.number+1?1:o->owner>MAX_CLIENTS?0:2,!!playerTools.integer));
  if(caps&JAR_CONTEXT_NPC_ORDER){
   gentity_t *leader=NPCOrderBoundLeader(o->npcOrderLeader,o->npcOrderEpoch);
   trap->SendServerCommand(p->s.number,va("jarnpcorder %u %u %d %.9g %d %d",ContextIdentity(n),o->npcOrderRevision,
