@@ -269,7 +269,12 @@ int main(void){
  assert(!strcmp(jarMenuTools[JAR_MenuToolIndex(JAR_MP_THRUSTER_MODE)].name,"Thruster"));
  assert(!strcmp(jarMenuTools[JAR_MenuToolIndex(JAR_MP_UNLINK_MODE)].name,"Unlink"));
  assert(!strcmp(jarMenuTools[JAR_MenuToolIndex(JAR_MP_LINK_MODE)].name,"Link"));
- Click(40,148);args[1]="Spawn denied by server";CG_JAR_Status();CG_JAR_Draw();
+ Click(40,148);
+ MenuStatus("Undo complete");undoStatusUntil=cg.time+4500;
+ CG_JAR_Draw();
+ assert(!undoTitles&&!strcmp(resultLine,"Undo complete"));
+ args[1]="Spawn denied by server";CG_JAR_Status();CG_JAR_Draw();
+ assert(!undoStatusUntil);
  assert(!strcmp(resultLine,"Spawn denied by server")&&strstr(hoverText,JAR_MPCatalogName(&jarMPCatalog[cards[0]])));
  args[1]="81";
  Click(177,54);assert(largeCards&&cardCount==6);

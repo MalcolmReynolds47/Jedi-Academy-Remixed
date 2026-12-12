@@ -16,7 +16,10 @@ enum {
  JAR_MP_LINK_MODE = 12
 };
 static void SearchEditing(qboolean editing){searchEditing=editing;if(editing)menuPinned=qtrue;trap->Cvar_Set("jar_mpMenuTyping",editing?"1":"0");}
-static void MenuStatus(const char*message){Q_strncpyz(menuStatus,message,sizeof(menuStatus));menuStatusUntil=cg.time+6000;}
+static void MenuStatus(const char*message){
+ if(menu)undoStatusUntil=0; // Do not replay an old Undo over a newer result on release.
+ Q_strncpyz(menuStatus,message,sizeof(menuStatus));menuStatusUntil=cg.time+6000;
+}
 void CG_JAR_Status(void){MenuStatus(CG_Argv(1));}
 void CG_JAR_Stats(void){
  int owned,props,physics,actors=0;

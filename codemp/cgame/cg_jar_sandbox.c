@@ -192,7 +192,9 @@ void CG_JAR_Draw(void){
   if(trap->Key_GetCatcher()!=KEYCATCH_CGAME||(!menuPinned&&menuKey>=0&&!trap->Key_IsDown(menuKey))){MenuClose();return;}
   if(context){DrawContext();DrawCursor();}else DrawSandbox();
  }
- if(undoPopup){
+ // Open menus already draw the reply in the status strip or card footer.
+ // The two-line gameplay popup would cover the header and the next action.
+ if(undoPopup&&!menu){
   vec4_t panel=JAR_UI_PANEL;
   int width=trap->R_Font_StrLenPixels?trap->R_Font_StrLenPixels(undoStatus,jarMenuFont,.66f):512;
   CG_FillRect(8,8,Com_Clamp(110,530,width+26),46,panel);
