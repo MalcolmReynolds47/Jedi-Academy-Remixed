@@ -5009,7 +5009,7 @@ void BindingFromName( const char *cvar ) {
 			return;
 		}
 	}
-	Q_strncpyz( g_nameBind, "???", sizeof( g_nameBind ) );
+	Q_strncpyz( g_nameBind, "Unbound", sizeof( g_nameBind ) );
 }
 
 void Item_Slider_Paint(itemDef_t *item) {

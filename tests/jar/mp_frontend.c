@@ -16,6 +16,10 @@ static void Get(const char*n,char*b,int size){Q_strncpyz(b,vars[Find(n)].value,s
 static const char*V(const char*n){return vars[Find(n)].value;}
 static int Catcher(void){return catcher;}static void Catch(int n){catcher=n;}static void Clear(void){}
 static qboolean refuseDisplay,refusePort;
+static char keys[MAX_KEYS][64];
+static void SetBinding(int k,const char*text){Q_strncpyz(keys[k],text,sizeof(keys[k]));}
+static void Binding(int k,char*text,int size){Q_strncpyz(text,keys[k],size);}
+static void KeyLabel(int k,char*text,int size){Com_sprintf(text,size,"Key %d",k);}
 static int binds;
 static void Execute(int when,const char*s){
  if(when==EXEC_NOW){
@@ -215,7 +219,15 @@ int main(void){
  refusePort=qfalse;
  Run("jarStartHost","");assert(binds==2&&commands==before+1&&!strcmp(command,"map mp/ffa3\n")&&!strcmp(V("sv_maxclients"),"8")&&!strcmp(V("dedicated"),"0")&&!strcmp(V("g_gametype"),"0")&&!strcmp(V("jar_sandbox"),"1")&&!strcmp(V("jar_sharedEditing"),"1")&&!strcmp(V("sv_hostname"),"Test Sandbox")&&!focused);
  assert(!strcmp(V("net_port"),"65535")&&!strcmp(V("jar_hostCheats"),"1"));
- focused=m;Run("jarOpen","");Run("jarBindings","");assert(commands==before+1);Run("jarInstallBindings","");assert(commands==before+2&&strstr(command,"exec jar-mp-controls.cfg")&&!strcmp(focused->window.name,"jarMPSettings"));
+ focused=m;Run("jarOpen","");imports.Key_SetBinding=SetBinding;imports.Key_GetBindingBuf=Binding;imports.Key_KeynumToStringBuf=KeyLabel;
+ SetBinding(A_CAP_Q,"+jar_menu");SetBinding(A_CAP_J,"+moveup");
+ Run("jarBindings","");assert(commands==before+1);Run("jarRebind","0");
+ assert(UI_JAR_BindKey(A_CAP_J,qtrue)&&!strcmp(keys[A_CAP_J],"+moveup"));
+ assert(UI_JAR_BindKey(A_ESCAPE,qtrue)&&!strcmp(keys[A_CAP_Q],"+jar_menu"));
+ Run("jarRebind","0");UI_JAR_BindKey(A_CAP_J,qtrue);UI_JAR_BindKey(A_CAP_J,qtrue);
+ assert(!strcmp(keys[A_CAP_J],"+jar_menu")&&!keys[A_CAP_Q][0]);
+ Run("jarResetBind","0");assert(!strcmp(keys[A_CAP_Q],"+jar_menu")&&!keys[A_CAP_J][0]);
+ Run("jarInstallBindings","");assert(commands==before+2&&strstr(command,"exec jar-mp-controls.cfg")&&!strcmp(focused->window.name,"jarMPSettings"));
  list->window.foreColor[0]=1;list->window.foreColor[1]=.682f;list->window.foreColor[2]=0;UI_JAR_Refresh();assert(!memcmp(list->window.foreColor,jarMuted,sizeof(vec4_t)));
  assert(!Menu_FindItemByName(Menus_FindByName("jarMPHost"),"dedicated"));
  menuDef_t *hostPage=Menus_FindByName("jarMPHost");

@@ -75,6 +75,7 @@ static void Remember(void){menuDef_t*m=Menu_GetFocused();if(m&&m->window.name&&(
 static void Value(const char*name,char*out,int size){trap->Cvar_VariableStringBuffer(name,out,size);}
 static qboolean Number(const char*name,float lo,float hi,qboolean integer,float*out){char b[64],*end;Value(name,b,sizeof(b));float n=strtof(b,&end);if(!b[0]||*end||!isfinite(n)||n<lo||n>hi||(integer&&n!=floorf(n)))return qfalse;*out=n;return qtrue;}
 
+#include "ui_jar_bindings.inc"
 static void LayoutControls(menuDef_t *menu)
 {
  if(!menu||Menu_FindItemByName(menu,"jarControlsBack"))return;
@@ -92,6 +93,7 @@ static void LayoutControls(menuDef_t *menu)
  }
  menu->onESC=String_Alloc("uiScript jarControlsBack ;");
  Add(menu,"jarControlsBack","Back",32,440,156,32,menu->onESC);
+ Add(menu,"jarSandboxKeys","Sandbox controls",212,440,216,32,"uiScript jarBindings ;");
  Menu_PostParse(menu);
 }
 
@@ -470,12 +472,7 @@ void UI_JAR_LoadMenus(void){
  Toggle(m,"shared","Edit everyone's objects: ","ui_jarHostShared",390,136,218);Toggle(m,"cleanup","Clean on disconnect: ","ui_jarHostCleanup",390,174,218);Toggle(m,"playersTools","Player tools: ","ui_jarHostPlayerTools",390,212,218);Toggle(m,"mapEditing","Map actor tools: ","ui_jarHostMapEditing",390,250,218);Toggle(m,"worldEditing","Saved world tools: ","ui_jarHostWorldEditing",390,288,218);Toggle(m,"restore","Restore saved world: ","ui_jarHostAutoLoad",390,326,218);
  Toggle(m,"cheats","Allow cheats: ","ui_jarHostCheats",390,364,218);
  Add(m,"back","Back",32,440,156,32,"uiScript jarBack ;");Add(m,"start","Start Sandbox",452,440,156,32,"uiScript jarStartHost ;");itemDef_t*i=Add(m,"status","",32,395,576,15,NULL);if(i){i->text=jarStatus;i->textscale=.6f;}Menu_PostParse(m);}}
- m=Menus_FindByName("jarMPBindings");if(!m){m=Page("jarMPBindings","SANDBOX CONTROLS","INSTALL DEFAULT BINDINGS");if(m){
- Scale(Add(m,"line1","Q: spawn/tools menu    C: entity properties    Z: Undo",32,150,576,24,NULL),.7f);
- Scale(Add(m,"line2","Mouse wheel: move a held object nearer or farther",32,192,576,24,NULL),.7f);
- Scale(Add(m,"line3","Physgun: left hold / right freeze / USE + mouse rotate",32,234,576,24,NULL),.7f);
- Scale(Add(m,"line4","Install replaces Q, C, Z and wheel bindings. Other keys stay as set.",32,296,576,24,NULL),.6f);
- Add(m,"back","Back",32,440,156,32,"uiScript jarReturnSettings ;");Add(m,"install","Install bindings",452,440,156,32,"uiScript jarInstallBindings ;");m->onESC=String_Alloc("uiScript jarReturnSettings ;");Menu_PostParse(m);}}
+ BindPage();
  m=Menus_FindByName("jarMPPause");if(!m){m=Page("jarMPPause","GAME MENU","JA:R  /  MULTIPLAYER");if(m){
  WorldActions(m,qtrue);
  Add(m,"resume","Resume",32,156,272,44,"uiScript jarResume ;");Add(m,"player","Player and team",32,214,272,44,"uiScript jarNative player ;");Add(m,"session","Session / vote / bots",32,272,272,44,"uiScript jarNative session ;");
@@ -498,8 +495,9 @@ qboolean UI_JAR_Script(const char*name,char**args){
  }
  if(!Q_stricmp(name,"jarHostMaps")){const char*action;if(String_Parse(args,&action))HostMapsAction(action);return qtrue;}
  if(!Q_stricmp(name,"jarBack")){Open(Menus_FindByName(jarReturn)?jarReturn:Active()?"jarMPPause":"main");return qtrue;}
- if(!Q_stricmp(name,"jarBindings")){Open("jarMPBindings");return qtrue;}
- if(!Q_stricmp(name,"jarReturnSettings")){Open("jarMPSettings");return qtrue;}
+ if(!Q_stricmp(name,"jarBindings")){OpenBindings();return qtrue;}
+ if(!Q_stricmp(name,"jarRebind")||!Q_stricmp(name,"jarResetBind")){const char*arg;if(String_Parse(args,&arg))BindAction(arg,!Q_stricmp(name,"jarResetBind"));return qtrue;}
+ if(!Q_stricmp(name,"jarReturnSettings")){Open(*bindReturn?bindReturn:"jarMPSettings");return qtrue;}
  if(!Q_stricmp(name,"jarInstallBindings")){trap->Cmd_ExecuteText(EXEC_APPEND,"exec jar-mp-controls.cfg\nseta jar_mpBindings 1\n");Q_strncpyz(jarStatus,"Sandbox keys installed. Controls edits other bindings.",sizeof(jarStatus));Open("jarMPSettings");return qtrue;}
  if(!Q_stricmp(name,"jarCameraRevert")||!Q_stricmp(name,"jarSettingsRevert")){ReadSettings();Q_strncpyz(jarStatus,"Pending settings discarded.",sizeof(jarStatus));return qtrue;}
  if(!Q_stricmp(name,"jarApply")){
