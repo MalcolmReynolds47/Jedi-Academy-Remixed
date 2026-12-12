@@ -4,7 +4,7 @@
 #include <stdarg.h>
 cg_t cg;cgs_t cgs;centity_t cg_entities[MAX_GENTITIES];static cgameImport_t imports;cgameImport_t*trap=&imports;
 static snapshot_t snapshot;static int requests,keyHeld=1,previous,next;static char request[192];static const char*args[25]={"","81","","","99","1","0","1023","0","0","80","0","0","0","0","0","0","0","0","","",""};
-static int leftList,rightProperties,help;static char hoverText[128];
+static int leftList,rightProperties,help;static char hoverText[128],resultLine[192];
 static int undoTitles;
 static char undoText[128];
 const char*CG_Argv(int n){return n>=0&&n<ARRAY_LEN(args)&&args[n]?args[n]:"";}
@@ -33,6 +33,7 @@ void CG_DrawPic(float x,float y,float w,float h,qhandle_t s){}
 void CG_Text_Paint(float x,float y,float scale,vec4_t c,const char*s,float a,int l,int style,int font){
  if(x==282&&y>=108&&y<383&&scale==.64f)++leftList;
  if(x==394&&(strstr(s,"Thrust (N):")||strstr(s,"Thrust:")))++rightProperties;
+ if(x==26&&y==429)Q_strncpyz(resultLine,s,sizeof(resultLine));
  if(x==16&&y==12)++help;
  if(x==16&&y==12)Q_strncpyz(hoverText,s,sizeof(hoverText));
  if(x==16&&y==28&&!strcmp(s,"UNDO"))++undoTitles;
@@ -232,6 +233,12 @@ int main(void){
  // props use stable server catalog IDs and remain reachable beyond page 20.
  args[1]="81";CG_JAR_MenuDown();Click(558,54);assert(hullGuide&&!largeCards);
  Click(558,54);assert(!hullGuide);
+ assert(!strcmp(jarMenuTools[JAR_MenuToolIndex(JAR_MP_THRUSTER_MODE)].name,"Thruster"));
+ assert(!strcmp(jarMenuTools[JAR_MenuToolIndex(JAR_MP_UNLINK_MODE)].name,"Unlink"));
+ assert(!strcmp(jarMenuTools[JAR_MenuToolIndex(JAR_MP_LINK_MODE)].name,"Link"));
+ Click(40,148);args[1]="Spawn denied by server";CG_JAR_Status();CG_JAR_Draw();
+ assert(!strcmp(resultLine,"Spawn denied by server")&&strstr(hoverText,JAR_MPCatalogName(&jarMPCatalog[cards[0]])));
+ args[1]="81";
  Click(177,54);assert(largeCards&&cardCount==6);
  for(int i=0;i<cardCount;++i){jarMenuRect_t r=BrowserRect(JM_CARD,i);Click(r.x+9,r.y+11);assert(strstr(request,va("%u",jarMPCatalog[cards[i]].id)));}
  Click(177,54);assert(!largeCards&&PageSize()==12);byte seen[JAR_MP_CATALOG_COUNT]={0};int visited=0;

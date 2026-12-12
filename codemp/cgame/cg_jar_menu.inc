@@ -1,4 +1,20 @@
 // SP layout and tool descriptions, with multiplayer request/acknowledgement adapters.
+// Stable multiplayer IDs. UI order is independent of the server command.
+enum {
+ JAR_MP_FREEZE_MODE = 0,
+ JAR_MP_REMOVE_MODE = 1,
+ JAR_MP_THRUSTER_MODE = 2,
+ JAR_MP_DUPLICATE_MODE = 3,
+ JAR_MP_ROPE_MODE = 4,
+ JAR_MP_WELD_MODE = 5,
+ JAR_MP_HINGE_MODE = 6,
+ JAR_MP_SELECT_MODE = 7,
+ JAR_MP_ROTATE_MODE = 8,
+ JAR_MP_GRAVITY_MODE = 9,
+ JAR_MP_UNLINK_MODE = 10,
+ JAR_MP_ACTIVATE_MODE = 11,
+ JAR_MP_LINK_MODE = 12
+};
 static void SearchEditing(qboolean editing){searchEditing=editing;if(editing)menuPinned=qtrue;trap->Cvar_Set("jar_mpMenuTyping",editing?"1":"0");}
 static void MenuStatus(const char*message){Q_strncpyz(menuStatus,message,sizeof(menuStatus));menuStatusUntil=cg.time+6000;}
 void CG_JAR_Status(void){MenuStatus(CG_Argv(1));}
@@ -14,10 +30,10 @@ static void ReadGuide(void);
 void CG_JAR_Tool(void){int mode,equip;if(!SelectionNumber(CG_Argv(1),0,JAR_MP_GRAVITY_PULSE_MODE,&mode)||!SelectionNumber(CG_Argv(2),0,1,&equip))return;if(tool!=mode)toolEditing=0;tool=mode;ReadGuide();if(equip){CG_RegisterWeapon(WP_TOOLGUN);cg.weaponSelect=WP_TOOLGUN;cg.weaponSelectTime=cg.time;}}
 // Older console binds can still request the two tools retired from the Q menu.
 static const jarMenuTool_t *CurrentToolSpec(void){
- static const jarMenuTool_t select={"Select","select","Select aimed entity","Select aimed entity",7};
- static const jarMenuTool_t rotate={"Rotate","rotate","Turn clockwise around hit","Turn counterclockwise around hit",8};
- if(tool==7)return &select;
- if(tool==8)return &rotate;
+ static const jarMenuTool_t select={"Select","select","Select aimed entity","Select aimed entity",JAR_MP_SELECT_MODE};
+ static const jarMenuTool_t rotate={"Rotate","rotate","Turn clockwise around hit","Turn counterclockwise around hit",JAR_MP_ROTATE_MODE};
+ if(tool==JAR_MP_SELECT_MODE)return &select;
+ if(tool==JAR_MP_ROTATE_MODE)return &rotate;
  return &jarMenuTools[JAR_MenuToolIndex(tool)];
 }
 static void SelectTool(int mode){trap->SendClientCommand(va("jar_tool %d",mode));}
@@ -98,7 +114,7 @@ static qboolean ToolInputKey(int key){
  if(key==A_ENTER||key==A_KP_ENTER){
   float value;
   if(!JAR_ParseFloat(toolInput,&value)){MenuStatus("Enter a valid number.");return qtrue;}
-  trap->SendClientCommand(va("jar_setting %s_%.9g",toolEditing==4?"slack":toolEditing==2?"force":"rotation",value));
+  trap->SendClientCommand(va("jar_setting %s_%.9g",toolEditing==JAR_MP_ROPE_MODE?"slack":toolEditing==JAR_MP_THRUSTER_MODE?"force":"rotation",value));
   toolEditing=0;return qtrue;
  }
  return qfalse;
@@ -141,10 +157,10 @@ static void MenuClick(void){
   return;
  }
  if(Hit(JM_PHYSICS,0))return;
- if(tool==2&&Hit(JM_THRUST_DIRECTION,0)){trap->SendClientCommand(thrustReverse?"jar_setting thrust_in":"jar_setting thrust_out");return;}
- if((tool==2||tool==4||tool==8)&&Hit(JM_VALUE,0)){toolEditing=tool;toolInput[0]=0;return;}
- if(tool==12&&(Hit(JM_LESS,0)||Hit(JM_MORE,0))){trap->SendClientCommand(Hit(JM_MORE,0)?"jar_setting output_secondary":"jar_setting output_primary");return;}
- if((tool==4||tool==2)&&(Hit(JM_LESS,0)||Hit(JM_MORE,0))){trap->SendClientCommand(va("jar_setting %s_%s",tool==4?"slack":"force",Hit(JM_MORE,0)?"more":"less"));return;}
+ if(tool==JAR_MP_THRUSTER_MODE&&Hit(JM_THRUST_DIRECTION,0)){trap->SendClientCommand(thrustReverse?"jar_setting thrust_in":"jar_setting thrust_out");return;}
+ if((tool==JAR_MP_THRUSTER_MODE||tool==JAR_MP_ROPE_MODE||tool==JAR_MP_ROTATE_MODE)&&Hit(JM_VALUE,0)){toolEditing=tool;toolInput[0]=0;return;}
+ if(tool==JAR_MP_LINK_MODE&&(Hit(JM_LESS,0)||Hit(JM_MORE,0))){trap->SendClientCommand(Hit(JM_MORE,0)?"jar_setting output_secondary":"jar_setting output_primary");return;}
+ if((tool==JAR_MP_ROPE_MODE||tool==JAR_MP_THRUSTER_MODE)&&(Hit(JM_LESS,0)||Hit(JM_MORE,0))){trap->SendClientCommand(va("jar_setting %s_%s",tool==JAR_MP_ROPE_MODE?"slack":"force",Hit(JM_MORE,0)?"more":"less"));return;}
  Cards();if(Hit(JM_PREVIOUS,0)){if(page>0)--page;return;}if(Hit(JM_NEXT,0)){if((page+1)*PageSize()<total)++page;return;}
  MenuCard(qfalse);
 }
@@ -189,27 +205,27 @@ static void DrawSandbox(void){
   // Tool identifiers survive reordering the sidebar.
   const char *a="",*b="",*c="";
   switch(tool){
-   case 0:a="Pin a prop or actor in place.";b="Right releases a frozen target.";break;
-   case 9:a="Restore gravity on a target.";b="Right holds it in place.";break;
-   case 1:a="Removes the aimed target.";b="Undo only removes new creations.";break;
-   case 2:a="Aim at a face to mount.";b="Direction applies to new mounts.";c="The jet points opposite thrust.";break;
-   case 3:a="Copy a target, then aim to place.";b="Right picks a different source.";break;
-   case 4:a="Choose two contact points.";b="Slack sets the initial length.";c="Corners use part of that length.";break;
-   case 5:case 6:a=tool==5?"Keep the relative pose.":"First face sets the pivot and axis.";b="Use the world as a fixed anchor.";c="Player tools require consent.";break;
-   case 10:a="Break the target's connections.";b="Distance triggers lose all links.";break;
-   case 11:a="Test a switch, trigger or mover.";b="Inspect to check its state.";break;
-   case 12:a="Choose an output below.";b="Mark source, then destination.";c="Right cancels the source.";break;
+   case JAR_MP_FREEZE_MODE:a="Pin a prop or actor in place.";b="Right releases a frozen target.";break;
+   case JAR_MP_GRAVITY_MODE:a="Restore gravity on a target.";b="Right holds it in place.";break;
+   case JAR_MP_REMOVE_MODE:a="Removes the aimed target.";b="Undo only removes new creations.";break;
+   case JAR_MP_THRUSTER_MODE:a="Aim at a face to mount.";b="Direction applies to new mounts.";c="The jet points opposite thrust.";break;
+   case JAR_MP_DUPLICATE_MODE:a="Copy a target, then aim to place.";b="Right picks a different source.";break;
+   case JAR_MP_ROPE_MODE:a="Choose two contact points.";b="Slack sets the initial length.";c="Corners use part of that length.";break;
+   case JAR_MP_WELD_MODE:case JAR_MP_HINGE_MODE:a=tool==JAR_MP_WELD_MODE?"Keep the relative pose.":"First face sets the pivot and axis.";b="Use the world as a fixed anchor.";c="Player tools require consent.";break;
+   case JAR_MP_UNLINK_MODE:a="Break the target's connections.";b="Distance triggers lose all links.";break;
+   case JAR_MP_ACTIVATE_MODE:a="Test a switch, trigger or mover.";b="Inspect to check its state.";break;
+   case JAR_MP_LINK_MODE:a="Choose an output below.";b="Mark source, then destination.";c="Right cancels the source.";break;
    default:a="Aim at a permitted target.";break;
   }
   Widget(JM_DETAIL,2,a,qfalse);Widget(JM_DETAIL,3,b,qfalse);Widget(JM_DETAIL,4,c,qfalse);
  }
- if(tool==2||tool==4||tool==8){
-  const char *label=tool==2?"Thrust (N)":tool==4?"Rope slack":"Rotation (degrees)";
-  const float value=tool==2?thrustForce:tool==4?ropeSlack:rotationStep;
+ if(tool==JAR_MP_THRUSTER_MODE||tool==JAR_MP_ROPE_MODE||tool==JAR_MP_ROTATE_MODE){
+  const char *label=tool==JAR_MP_THRUSTER_MODE?"Thrust (N)":tool==JAR_MP_ROPE_MODE?"Rope slack":"Rotation (degrees)";
+  const float value=tool==JAR_MP_THRUSTER_MODE?thrustForce:tool==JAR_MP_ROPE_MODE?ropeSlack:rotationStep;
   Widget(JM_VALUE,0,toolEditing?va("%s: %s_",label,toolInput):va("%s: %.9g",label,value),Hit(JM_VALUE,0));
- }else if(tool==12)Widget(JM_VALUE,0,linkOutput==JAR_DISTANCE_SUBJECT?"Distance input: NPC":linkOutput==JAR_DISTANCE_REFERENCE?"Distance input: Reference":linkOutput?"Secondary output":"Primary output",qfalse);
- if(tool==4||tool==2||tool==12){Widget(JM_LESS,0,"-",Hit(JM_LESS,0));Widget(JM_MORE,0,"+",Hit(JM_MORE,0));}
- if(tool==2)Widget(JM_THRUST_DIRECTION,0,thrustReverse?JAR_THRUSTER_DIRECTION_OUT:JAR_THRUSTER_DIRECTION_IN,Hit(JM_THRUST_DIRECTION,0));
+ }else if(tool==JAR_MP_LINK_MODE)Widget(JM_VALUE,0,linkOutput==JAR_DISTANCE_SUBJECT?"Distance input: NPC":linkOutput==JAR_DISTANCE_REFERENCE?"Distance input: Reference":linkOutput?"Secondary output":"Primary output",qfalse);
+ if(tool==JAR_MP_ROPE_MODE||tool==JAR_MP_THRUSTER_MODE||tool==JAR_MP_LINK_MODE){Widget(JM_LESS,0,"-",Hit(JM_LESS,0));Widget(JM_MORE,0,"+",Hit(JM_MORE,0));}
+ if(tool==JAR_MP_THRUSTER_MODE)Widget(JM_THRUST_DIRECTION,0,thrustReverse?JAR_THRUSTER_DIRECTION_OUT:JAR_THRUSTER_DIRECTION_IN,Hit(JM_THRUST_DIRECTION,0));
  DrawPreview(hovered);
  Widget(JM_UNDO,0,va("Undo (%s)",BindingName("jar_undo")),Hit(JM_UNDO,0));Widget(JM_CLEANUP,0,cleanupUntil>cg.time?"Confirm clear mine":"Despawn All (mine)",cleanupUntil>cg.time||Hit(JM_CLEANUP,0));Widget(JM_PHYSICS,0,menuPhysics?"Server physics on":"Server physics off",qfalse);
  Widget(JM_COUNT,0,va("Your spawns: %d | NPCs/vehicles: %d | Server props: %d / %d",menuOwned,menuActors,menuProps,JAR_MP_PROP_LIMIT),qfalse);

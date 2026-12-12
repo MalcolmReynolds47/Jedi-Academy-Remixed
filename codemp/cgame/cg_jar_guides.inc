@@ -108,14 +108,14 @@ void CG_JAR_BuildGuides(void){
  if(cg.snap->ps.weapon!=WP_TOOLGUN&&!(hullGuide&&cg.snap->ps.weapon==WP_PHYSGUN))return;
  VectorCopy(cg.predictedPlayerState.origin,from);from[2]+=cg.predictedPlayerState.viewheight;
  AngleVectors(cg.predictedPlayerState.viewangles,forward,NULL,NULL);
- VectorMA(from,tool==3?2048:JAR_TOOL_AIM_RANGE,forward,to);
+ VectorMA(from,tool==JAR_MP_DUPLICATE_MODE?2048:JAR_TOOL_AIM_RANGE,forward,to);
  CG_Trace(&hit,from,NULL,NULL,to,cg.clientNum,MASK_PLAYERSOLID);
  if(hit.fraction>=1||hit.allsolid||hit.startsolid)return;
  VectorMA(hit.endpos,1,hit.plane.normal,p);
  if(hullGuide)GuideContact(&hit,p);
  if(cg.snap->ps.weapon==WP_PHYSGUN)return;
  if(tool==JAR_MP_PORTALGUN_MODE){GuidePortal(&hit,color);return;}
- if(tool==3&&guideSource==ENTITYNUM_WORLD){
+ if(tool==JAR_MP_DUPLICATE_MODE&&guideSource==ENTITYNUM_WORLD){
   float offset=2;
   for(int i=0;i<3;++i)offset-=hit.plane.normal[i]*(hit.plane.normal[i]>=0?guideA[i]:guideB[i]);
   VectorMA(hit.endpos,offset,hit.plane.normal,p);
@@ -141,14 +141,14 @@ void CG_JAR_BuildGuides(void){
   }
   return;
  }
- if(tool==2){
+ if(tool==JAR_MP_THRUSTER_MODE){
   vec3_t tip,shaft,side,tail;
   VectorMA(p,thrustReverse?46:-46,hit.plane.normal,tip);GuideLine(p,tip,color);
   VectorMA(tip,thrustReverse?-9:9,hit.plane.normal,shaft);PerpendicularVector(side,hit.plane.normal);
   for(int sign=-1;sign<=1;sign+=2){VectorMA(shaft,sign*6,side,tail);GuideLine(tip,tail,color);}
   Com_sprintf(guideLabel,sizeof(guideLabel),"Force %.5g N   |   %s   |   Jet points opposite",thrustForce,thrustReverse?"Outward":"Inward");return;
  }
- if(tool==1&&hit.entityNum>=0&&hit.entityNum<ENTITYNUM_WORLD){
+ if(tool==JAR_MP_REMOVE_MODE&&hit.entityNum>=0&&hit.entityNum<ENTITYNUM_WORLD){
   const entityState_t*s=&cg_entities[hit.entityNum].currentState;
   const char*kind=s->eType==ET_PLAYER?"player":s->eType==ET_NPC?"NPC":s->generic1==250?"sandbox object":"entity";
   if(s->generic1==250&&s->modelindex>0&&s->modelindex<MAX_MODELS){
@@ -157,7 +157,7 @@ void CG_JAR_BuildGuides(void){
   }
   Com_sprintf(guideLabel,sizeof(guideLabel),"Remove %s #%d   |   Right undoes your last creation",kind,hit.entityNum);
  }
- if(tool==JAR_MP_ARC_SLING_MODE||tool==4||tool==5||tool==6||tool==12){
+ if(tool==JAR_MP_ARC_SLING_MODE||tool==JAR_MP_ROPE_MODE||tool==JAR_MP_WELD_MODE||tool==JAR_MP_HINGE_MODE||tool==JAR_MP_LINK_MODE){
   GuidePivot(p,ENTITYNUM_NONE,qfalse);
   if(guideSource==ENTITYNUM_NONE)return;
   vec3_t start;
@@ -168,7 +168,7 @@ void CG_JAR_BuildGuides(void){
    for(int a=0;a<3;++a)VectorMA(start,guideA[a],axes[a],start);
   }
   GuidePivot(start,guideSource,qfalse);GuideLine(start,p,color);
-  if(tool==12)Com_sprintf(guideLabel,sizeof(guideLabel),"Source #%d   |   %s   |   Choose destination",guideSource,linkOutput<2?(linkOutput?"Secondary / outside":"Primary / inside"):distanceRoles[linkOutput]);
+  if(tool==JAR_MP_LINK_MODE)Com_sprintf(guideLabel,sizeof(guideLabel),"Source #%d   |   %s   |   Choose destination",guideSource,linkOutput<2?(linkOutput?"Secondary / outside":"Primary / inside"):distanceRoles[linkOutput]);
   else Com_sprintf(guideLabel,sizeof(guideLabel),"%s   |   %.0f units straight line   |   Right cancels",tool==JAR_MP_ARC_SLING_MODE?"Aim at landing":"First anchor set",Distance(start,p));
  }
 }
