@@ -1,3 +1,9 @@
+# JA:R 1.391.0
+
+- Spawn aircraft from the multiplayer Q menu at ground level. The server uses the aircraft's collision bounds to clear the floor and the player. It reports the distance or explains when the hull will not fit. Saved worlds and pasted vehicles keep their recorded positions.
+- The Lambda shuttle, YT-1300 and other large models fit in the thumbnail and hover views. Colored swoops and the wild tauntaun use their stock skins.
+- Undo feedback stays in the menu status area while browsing. During play the popup and sound still work. Despawn All still uses two clicks on the same button.
+
 # JA:R 1.390.0
 
 - Open Session from Escape to see connection details and match rules together. Join, voting, bot and exit panels now use the same navigation. Guests can see which bot control belongs to the host.
