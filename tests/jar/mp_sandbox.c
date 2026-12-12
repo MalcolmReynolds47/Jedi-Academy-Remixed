@@ -293,6 +293,7 @@ static int Last(int client){unsigned newest=0;int result=-1;for(int i=MAX_CLIENT
 #include "mp_actor.inc"
 #include "mp_duplicate.inc"
 #include "mp_vehicle.inc"
+#include "mp_aircraft_placement.inc"
 #include "mp_world.inc"
 #include "mp_forces.inc"
 #include "mp_autosave.inc"
@@ -544,7 +545,7 @@ int main(void){
  JAR_MP_Disconnect(0);assert(!g_entities[a].inuse&&g_entities[b].inuse);assert(players[0].held==ENTITYNUM_NONE&&players[0].beam==ENTITYNUM_NONE&&players[0].selected==ENTITYNUM_NONE);
  Command(1,"jar_undo","");assert(!g_entities[b].inuse);
  Command(1,"jar_spawn",key);b=Last(1);cleanupDisconnect.integer=0;JAR_MP_Disconnect(1);assert(g_entities[b].inuse&&objects[b].owner==MAX_CLIENTS+1);assert(!Edit(&g_entities[1],b));
- ActorCases();DuplicateCases();VehicleCases();ForceCases();WorldCases();GalakWorldCases();NPCLoadoutWorldCases();AutoSaveCases();RigidCases();FallenObjectCases();AttachmentCases();PoseCases();LargePlacementCases();SkeletalCases();JointCases();AliasCases();ContextCases();VehicleSeatCases();VehicleMotionCases();TransformCases();RopePathCases();
+ ActorCases();DuplicateCases();VehicleCases();AircraftPlacementCases();ForceCases();WorldCases();GalakWorldCases();NPCLoadoutWorldCases();AutoSaveCases();RigidCases();FallenObjectCases();AttachmentCases();PoseCases();LargePlacementCases();SkeletalCases();JointCases();AliasCases();ContextCases();VehicleSeatCases();VehicleMotionCases();TransformCases();RopePathCases();
  MovementContextCases();PlayerContextCases();NPCLoadoutContextCases();NPCSupplyContextCases();NPCArmorContextCases();NPCOrderContextCases();NPCTeamContextCases();NPCTeamOwnerCases();NPCThrowCases();
  ConstraintLoadCases();
  RopeLengthCases();

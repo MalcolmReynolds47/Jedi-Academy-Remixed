@@ -802,7 +802,7 @@ static gentity_t *SpawnAtPoseState(gentity_t*p,unsigned id,const vec3_t point,co
   G_FreeEntity(e);Tell(p,"Rack stock is unavailable or entity/model reserve reached.");return NULL;
  }
  if(JAR_ControllerTrigger(ControllerKind(e->s.number))||ControllerKind(e->s.number)==JAR_DIRECTIONAL_CONTROLLER)TriggerSync(e->s.number);if(ControllerKind(e->s.number)==13)LaserSync(e->s.number,NULL);if(item->kind==5&&JAR_ControllerMedia(ControllerClass(item->name)))MediaSync(e->s.number);
- if(e->m_pVehicle){trace_t space;trap->Trace(&space,point,e->r.mins,e->r.maxs,point,e->s.number,MASK_PLAYERSOLID,qfalse,JAR_TRACE_SPAWN_OVERLAP,0);if(space.startsolid||space.allsolid){G_FreeEntity(e);Tell(p,"Not enough space for the native vehicle hull.");return NULL;}}
+ if(e->m_pVehicle){trace_t space;trap->Trace(&space,point,e->r.mins,e->r.maxs,point,e->s.number,MASK_PLAYERSOLID,qfalse,JAR_TRACE_SPAWN_OVERLAP,0);if(space.startsolid||space.allsolid){G_FreeEntity(e);Tell(p,"Vehicle blocked. Aim at a larger clear area.");return NULL;}}
  return e;
 }
 static gentity_t *SpawnAtPose(gentity_t*p,unsigned id,const vec3_t point,const vec3_t angles,int frame){return SpawnAtPoseState(p,id,point,angles,frame,NULL,0);}
@@ -883,6 +883,7 @@ static gentity_t*SpawnWithController(gentity_t*p,unsigned id,const vec3_t point,
  gentity_t*h=feedback?SpawnAt(p,feedback,next,angles):NULL;if(!h){G_FreeEntity(e);Tell(p,"No clear space for the controller and its helper. Nothing spawned.");return NULL;}
  objects[h->s.number].order=group;objects[e->s.number].output[0]=h->s.number+1;return e;
 }
+#include "g_jar_aircraft_placement.inc"
 static gentity_t *Spawn(gentity_t*p,unsigned id){
  int index;const jarMPEntry_t*item=Entry(id,&index);trace_t tr;vec3_t point,mins,maxs,angles={0,0,0};
  if(!item)return NULL;
@@ -890,6 +891,12 @@ static gentity_t *Spawn(gentity_t*p,unsigned id){
  if(kind==JAR_SEARCHLIGHT_CONTROLLER||JAR_ControllerPortal(kind)||JAR_ControllerAngular(kind))angles[YAW]=p->client->ps.viewangles[YAW];
  if(kind==JAR_PORTAL_SURFACE_CONTROLLER)angles[YAW]=AngleNormalize180(angles[YAW]+180);
  if(item->kind==2||item->kind==3||JAR_ControllerStart(kind)||JAR_ControllerEmplaced(kind)||JAR_ControllerShooter(kind)||JAR_ControllerAnimatedTag(kind)||kind==JAR_SMALL_CARGO_CONTROLLER||JAR_ControllerRack(kind)||kind==JAR_DOOR_CAMERA_CONTROLLER||kind==JAR_WELDER_CONTROLLER||kind==JAR_CRYSTAL_CRATE_CONTROLLER||kind==JAR_WALL_CONTROLLER||JAR_ControllerSlide(kind)||kind==JAR_BUTTON_CONTROLLER||kind==JAR_DIRECTIONAL_CONTROLLER)angles[YAW]=p->client->ps.viewangles[YAW];
+ if(item->kind==3){
+  const int vehicle=BG_VehicleGetIndex(item->name);
+  if(vehicle==VEHICLE_NONE){Tell(p,"Vehicle definition unavailable. Choose another vehicle.");return NULL;}
+  vehicleInfo_t *info=&g_vehicleInfo[vehicle];
+  if(info->type==VH_FIGHTER||info->type==VH_FLIER)return PlaceAircraft(p,item,info,angles);
+ }
  const jarMPSectionKind_t section=SectionKind(item);
  const int range=(section==JAR_MP_SECTION_HOTH||section==JAR_MP_SECTION_YAVIN)?SECTION_LARGE_AIM_RANGE:section?SECTION_AIM_RANGE:CatalogBody(item)?2048:512;
  AimWithFlags(p,&tr,range,item->kind==2||item->kind==3?JAR_TRACE_SPAWN_OVERLAP:0);
