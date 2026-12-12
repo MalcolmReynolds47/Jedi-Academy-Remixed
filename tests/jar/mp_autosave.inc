@@ -41,6 +41,18 @@ static void AutoSaveCases(void){
  worldAutoSave.integer=30;sandbox.integer=0;AutoTick(30000);JAR_MP_Shutdown();assert(worldWrites==writes);sandbox.integer=1;
  // Existing auto snapshots aren't overwritten when automatic loading is off.
  WorldFixture();worldAutoLoad.integer=0;WorldFrame();assert(worldAutoBlocked&&!CopyCount(MAX_CLIENTS));writes=worldWrites;AutoTick(120000);assert(worldWrites==writes);
+ assert(strstr(worldSummary,"Saving blocked"));
+ assert(JAR_MP_ServerCommand("jar_world_save_now")&&worldWrites==writes);
+ char previousSlot[33];Q_strncpyz(previousSlot,worldAutoSlot,sizeof(previousSlot));
+ assert(CopySpawn(1,0,800));worldWriteFail=1;
+ assert(JAR_MP_ServerCommand("jar_world_save_copy")&&worldAutoBlocked&&!strcmp(previousSlot,worldAutoSlot));
+ assert(strstr(worldSummary,"Copy failed"));worldWriteFail=0;
+ assert(JAR_MP_ServerCommand("jar_world_save_copy")&&!worldAutoBlocked&&strcmp(previousSlot,worldAutoSlot));
+ assert(strstr(worldSummary,"verified")&&strstr(worldAutoSlot,"_copy"));
+ char copiedSlot[33];Q_strncpyz(copiedSlot,worldAutoSlot,sizeof(copiedSlot));
+ WorldFixture();Q_strncpyz(worldSuffix.string,copiedSlot+JAR_WORLD_BASE_LENGTH+1,sizeof(worldSuffix.string));WorldFrame();
+ assert(!strcmp(worldAutoSlot,copiedSlot)&&CopyCount(MAX_CLIENTS)==1);
+ WorldFixture();WorldFrame();assert(!strcmp(worldAutoSlot,previousSlot)&&!worldAutoBlocked);
  // Explicit named loads win over the automatic map snapshot.
  WorldFixture();CopySpawn(1,0,300);assert(WorldSave("chosen"));assert(WorldClear());WorldReset();Q_strncpyz(worldLoad.string,"chosen",sizeof(worldLoad.string));WorldFrame();assert(CopyCount(MAX_CLIENTS)==1&&!worldAutoBlocked);
  // A corrupt autosave is preserved after startup failure. An explicit clear

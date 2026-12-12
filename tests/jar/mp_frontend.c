@@ -229,6 +229,22 @@ int main(void){
  assert(!strcmp(V("jar_sharedEditing"),"0")&&!strcmp(V("jar_cleanupDisconnect"),"1")&&!strcmp(V("jar_worldAutoSave"),"0")&&!strcmp(V("jar_worldAutoLoad"),"0"));
  Set("ui_jarHostPersistent","1");Set("ui_jarHostShared","1");Run("jarHost","");Run("jarStartHost","");
  assert(!strcmp(V("jar_cleanupDisconnect"),"0")&&!strcmp(V("jar_worldAutoSave"),"120")&&!strcmp(V("jar_worldAutoLoad"),"1"));
+ focused=m;Run("jarHost","");Set("ui_jarHostPersistent","0");Set("ui_jarHostShared","0");
+ UI_JAR_Refresh();
+ assert(!(Menu_FindItemByName(focused,"autosave")->window.flags&WINDOW_VISIBLE));
+ assert(Menu_FindItemByName(focused,"forcedCleanup")->window.flags&WINDOW_VISIBLE);
+ assert(strstr(hostSummary,"Temporary")&&!strcmp(V("ui_jarHostAutoSave"),"120"));
+ Set("ui_jarHostPersistent","1");Set("ui_jarHostShared","1");Set("ui_jarHostAutoSave","1");
+ UI_JAR_Refresh();assert(strstr(hostSummary,"30s")&&Menu_FindItemByName(focused,"autosave")->window.flags&WINDOW_VISIBLE);
+ Set("ui_jarHostSuffix","../bad");Run("jarStartHost","");assert(strstr(jarStatus,"world name"));
+ Set("ui_jarHostSuffix","city");Run("jarStartHost","");assert(!strcmp(V("jar_worldSuffix"),"city")&&!strcmp(V("jar_worldAutoSave"),"30"));
+ Set("ui_jarHostSuffix","");Set("ui_jarHostAutoSave","120");
+ connection=CA_ACTIVE;focused=Menus_FindByName("jarMPDisconnect");
+ int beforeSave=commands;Set("sv_running","0");UI_JAR_Refresh();Run("jarSaveNow","");assert(commands==beforeSave);
+ Set("sv_running","1");Set("ui_jarWorldSummary","Verified save");UI_JAR_Refresh();
+ assert(strstr(Menu_FindItemByName(focused,"jarSubtitle")->text,"everyone")&&!strcmp(hostWorld,"Verified save"));
+ Run("jarSaveCopy","");assert(!strcmp(command,"jar_world_save_copy\n"));
+ Set("sv_running","0");connection=CA_DISCONNECTED;
  // Both converted maps are selectable with previews and use the normal host path.
  uiInfo.mapCount=3;
  uiInfo.mapList[0]=(mapInfo_t){.mapName="Flatgrass",.mapLoadName="gm_flatgrass",.imageName="levelshots/gm_flatgrass",.typeBits=1<<GT_FFA,.levelShot=-1};

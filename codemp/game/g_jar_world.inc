@@ -1,5 +1,6 @@
 // Server-console world persistence. Fixed little-endian records, no pointers,
 // native scripts, client slots or executable paths. GPL-2.0-only.
+#include "../qcommon/jar_mp_host_policy.h"
 typedef struct {
  jarCopy_t copy;
  vec3_t velocity[MAX_GENTITIES],angular[MAX_GENTITIES];
@@ -24,9 +25,12 @@ static unsigned worldLastAttempt;
 static int worldInterval,worldLastSize;
 static byte worldLastData[WORLD_BYTES];
 static char worldAutoSlot[33],worldAutoStatus[96];
-static void WorldReset(void){worldTried=worldAutoBlocked=worldAutoReplace=qfalse;worldAutoFailedMask=0;worldLastAttempt=0;worldInterval=worldLastSize=0;worldAutoSlot[0]=0;Q_strncpyz(worldAutoStatus,"waiting for map",sizeof(worldAutoStatus));}
+static char worldSummary[160];
+static unsigned lastVerified;
+static qboolean worldCopyFailed;
+static void WorldReset(void){lastVerified=0;worldCopyFailed=qfalse;worldSummary[0]=0;worldTried=worldAutoBlocked=worldAutoReplace=qfalse;worldAutoFailedMask=0;worldLastAttempt=0;worldInterval=worldLastSize=0;worldAutoSlot[0]=0;Q_strncpyz(worldAutoStatus,"waiting for map",sizeof(worldAutoStatus));}
 static void WorldRestoreFailed(void){worldAutoBlocked=qtrue;Q_strncpyz(worldAutoStatus,"blocked: restore failed; load or clear explicitly",sizeof(worldAutoStatus));}
-static int WorldInterval(void){return worldAutoSave.integer<=0?0:worldAutoSave.integer<30?30:worldAutoSave.integer>3600?3600:worldAutoSave.integer;}
+static int WorldInterval(void){return JAR_MP_AutosaveSeconds(worldAutoSave.integer);}
 static unsigned WorldHash(const byte*p,int size){unsigned h=2166136261u;for(int i=0;i<size;++i)h=(h^p[i])*16777619u;return h;}
 static unsigned WorldGet(const byte*p,int*at){unsigned n=(unsigned)p[*at]|((unsigned)p[*at+1]<<8)|((unsigned)p[*at+2]<<16)|((unsigned)p[*at+3]<<24);*at+=4;return n;}
 static void WorldPut(byte*p,int*at,unsigned n){for(int i=0;i<4;++i)p[(*at)++]=(byte)(n>>(i*8));}
@@ -359,7 +363,7 @@ static qboolean WorldWrite(const char*slot,jarWorld_t*world){
  trap->FS_Open(paths[next],&file,FS_WRITE);if(!file){Tell(NULL,"Could not open the next save revision. Previous revision retained.");return qfalse;}
  int wrote=trap->FS_Write(data,size,file);trap->FS_Close(file);
  if(wrote!=size||WorldRead(paths[next],&check)!=1||WorldEncode(&check,readback)!=size||memcmp(data,readback,size)){if(automatic)worldAutoFailedMask|=1u<<next;Tell(NULL,"Save verification failed. Previous revision retained.");return qfalse;}
- if(automatic){worldAutoReplace=qfalse;worldAutoFailedMask=0;}
+ if(automatic){worldAutoReplace=qfalse;worldAutoFailedMask=0;lastVerified=world->generation;}
  Tell(NULL,va("Saved %s revision %u: %d objects, %d attachments. Previous revision retained.",slot,world->generation,world->copy.count,world->copy.ropes));return qtrue;
 }
 static qboolean WorldSave(const char*slot){
@@ -388,19 +392,39 @@ static qboolean WorldAutomaticSave(void){
  static jarWorld_t world;static byte encoded[WORLD_BYTES];jarAutoCapture_t info={0,0};
  if(worldAutoBlocked){Tell(NULL,worldAutoStatus);return qfalse;}
  if(!WorldCaptureMode(&world,&info)){Q_strncpyz(worldAutoStatus,"deferred: world not ready; previous revision retained",sizeof(worldAutoStatus));return qfalse;}
- int size=WorldEncode(&world,encoded);if(!size)return qfalse;
- if(size==worldLastSize&&!memcmp(encoded,worldLastData,size)){Com_sprintf(worldAutoStatus,sizeof(worldAutoStatus),"unchanged; %d parked; %d transient attachments omitted",info.parked,info.transient);return qtrue;}
+ int size=WorldEncode(&world,encoded);if(!size){Q_strncpyz(worldAutoStatus,"encoding failed, previous revision retained",sizeof(worldAutoStatus));return qfalse;}
+ if(size==worldLastSize&&!memcmp(encoded,worldLastData,size)){Com_sprintf(worldAutoStatus,sizeof(worldAutoStatus),"unchanged at revision %u, %d parked, %d links omitted",lastVerified,info.parked,info.transient);return qtrue;}
  if(!WorldWrite(worldAutoSlot,&world)){Q_strncpyz(worldAutoStatus,"write failed; previous revision retained",sizeof(worldAutoStatus));return qfalse;}
  memcpy(worldLastData,encoded,size);worldLastSize=size;
  Com_sprintf(worldAutoStatus,sizeof(worldAutoStatus),"verified revision %u; %d parked; %d transient attachments omitted",world.generation,info.parked,info.transient);
  Tell(NULL,va("Autosave %s: %s.",worldAutoSlot,worldAutoStatus));return qtrue;
 }
-static void WorldFrame(void){
+// Local engine state only. Clients never get a command to save or replace server worlds.
+static void WorldPublish(void){
+ char text[sizeof(worldSummary)];
+ if(!sandbox.integer)Q_strncpyz(text,"Sandbox is disabled.",sizeof(text));
+ else if(!worldTried)Q_strncpyz(text,"Waiting for map.",sizeof(text));
+ else if(!WorldInterval())Q_strncpyz(text,"Autosave off. No automatic save on exit.",sizeof(text));
+ else if(worldCopyFailed)Q_strncpyz(text,"Copy failed. Slot unchanged. Check server log before leaving.",sizeof(text));
+ else if(worldAutoBlocked)Q_strncpyz(text,"Saving blocked. Previous world protected. Save a new copy or restore the original.",sizeof(text));
+ else Com_sprintf(text,sizeof(text),"World %s / every %ds / %s",worldAutoSlot[JAR_WORLD_BASE_LENGTH]=='_'?worldAutoSlot+JAR_WORLD_BASE_LENGTH+1:"default",WorldInterval(),worldAutoStatus);
+ if(strcmp(worldSummary,text)){
+  Q_strncpyz(worldSummary,text,sizeof(worldSummary));
+  trap->Cvar_Set("ui_jarWorldSummary",worldSummary);
+ }
+}
+static void WorldFrameInternal(void){
  trap->Cvar_Update(&worldAutoSave);trap->Cvar_Update(&worldAutoLoad);
  if(!level.mapname[0]||!sandbox.integer)return;
  if(!worldTried){
   static jarWorld_t existing;char path[MAX_QPATH];qboolean present=qfalse;worldTried=qtrue;
   Com_sprintf(worldAutoSlot,sizeof(worldAutoSlot),"auto_%08x_%08x",WorldChecksum(),WorldHash((const byte*)level.mapname,(int)strlen(level.mapname)));
+  trap->Cvar_Update(&worldSuffix);
+  if(!JAR_MP_WorldSuffix(worldSuffix.string)){WorldRestoreFailed();return;}
+  if(*worldSuffix.string){
+   size_t used=strlen(worldAutoSlot);
+   Com_sprintf(worldAutoSlot+used,sizeof(worldAutoSlot)-used,"_%s",worldSuffix.string);
+  }
   worldInterval=WorldInterval();worldLastAttempt=(unsigned)level.time;
   trap->Cvar_Update(&worldLoad);
   if(worldLoad.string[0]){if(!WorldLoad(worldLoad.string))WorldRestoreFailed();}
@@ -416,6 +440,40 @@ static void WorldFrame(void){
  if(!interval)return;
  if((unsigned)level.time-worldLastAttempt>=(unsigned)interval*1000){worldLastAttempt=(unsigned)level.time;WorldAutomaticSave();}
 }
+static void WorldFrame(void){WorldFrameInternal();WorldPublish();}
+
+static void WorldSaveNow(qboolean copy){
+ if(!sandbox.integer||!worldTried||!*worldAutoSlot||!WorldInterval())return;
+ worldCopyFailed=qfalse;
+ if(copy){
+  // Never replace either revision of an existing journal, even if corrupt.
+  static jarWorld_t probe;
+  char slot[33],suffix[12],path[MAX_QPATH],base[33];
+  Com_sprintf(base,sizeof(base),"auto_%08x_%08x",WorldChecksum(),WorldHash((const byte*)level.mapname,(int)strlen(level.mapname)));
+  int n;
+  for(n=1;n<=1000;++n){
+   Com_sprintf(suffix,sizeof(suffix),"copy%d",n);
+   Com_sprintf(slot,sizeof(slot),"%s_%s",base,suffix);
+   WorldPath(slot,0,path,sizeof(path));if(WorldRead(path,&probe)!=0)continue;
+   WorldPath(slot,1,path,sizeof(path));if(WorldRead(path,&probe)!=0)continue;
+   break;
+  }
+  if(n>1000||!WorldCapture(&probe)||!WorldWrite(slot,&probe)){
+   worldCopyFailed=qtrue;
+   WorldPublish();
+   return;
+  }
+  Q_strncpyz(worldAutoSlot,slot,sizeof(worldAutoSlot));
+  worldAutoBlocked=worldAutoReplace=qfalse;
+  worldLastSize=0;worldAutoFailedMask=0;lastVerified=probe.generation;
+  trap->Cvar_Set("jar_worldSuffix",suffix);
+  trap->Cvar_Set("ui_jarHostSuffix",suffix);
+  trap->Cvar_Set("ui_jarHostAutoLoad","1");
+  trap->Cvar_Set("jar_worldAutoLoad","1");
+  Com_sprintf(worldAutoStatus,sizeof(worldAutoStatus),"saved %s, verified revision %u",suffix,lastVerified);
+ }else WorldAutomaticSave();
+ WorldPublish();
+}
 void JAR_MP_Shutdown(void){
  trap->Cvar_Update(&sandbox);trap->Cvar_Update(&worldAutoSave);
  if(worldTried&&sandbox.integer&&WorldInterval()>0&&level.mapname[0])WorldAutomaticSave();
@@ -424,6 +482,10 @@ void JAR_MP_Shutdown(void){
 #include "g_jar_actor_info.inc"
 #include "g_jar_vehicle_rig.inc"
 qboolean JAR_MP_ServerCommand(const char*command){
+ if(!Q_stricmp(command,"jar_world_save_now")||!Q_stricmp(command,"jar_world_save_copy")){
+  WorldSaveNow(!Q_stricmp(command,"jar_world_save_copy"));
+  return qtrue;
+ }
  if(ActorInfo(command)||VehicleRigInfo(command))return qtrue;
  if(!Q_stricmp(command,"jar_model_info")){
   char idText[32],frameText[32],*end;int index;trap->Argv(1,idText,sizeof(idText));trap->Argv(2,frameText,sizeof(frameText));unsigned long id=strtoul(idText,&end,10);

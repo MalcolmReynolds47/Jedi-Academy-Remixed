@@ -65,7 +65,7 @@ static void PortalGunForget(int entity);
 static unsigned gelSerial;
 static int gelCount;
 static void GelRefreshPermissions(void);
-static vmCvar_t sandbox,sharedEditing,cleanupDisconnect,playerTools,mapEditing,worldEditing,worldLoad,worldAutoSave,worldAutoLoad,rigidEnabled;
+static vmCvar_t sandbox,sharedEditing,cleanupDisconnect,playerTools,mapEditing,worldEditing,worldLoad,worldAutoSave,worldAutoLoad,worldSuffix,rigidEnabled;
 static unsigned order;
 static qboolean spawnStatsDirty;
 static int spawnStatsPhysics;
@@ -408,6 +408,7 @@ void JAR_MP_Init(void){
  trap->Cvar_Register(&mapEditing,"jar_mapActorEditing","1",CVAR_SERVERINFO|CVAR_ARCHIVE);
  trap->Cvar_Register(&worldEditing,"jar_worldEditing","1",CVAR_SERVERINFO|CVAR_ARCHIVE);
  trap->Cvar_Register(&worldLoad,"jar_worldLoad","",CVAR_ARCHIVE);
+ trap->Cvar_Register(&worldSuffix,"jar_worldSuffix","",0);
  trap->Cvar_Register(&worldAutoSave,"jar_worldAutoSave","120",CVAR_ARCHIVE);
  trap->Cvar_Register(&worldAutoLoad,"jar_worldAutoLoad","1",CVAR_ARCHIVE);
  trap->Cvar_Register(&rigidEnabled,"jar_mpBox3D","1",CVAR_ARCHIVE);

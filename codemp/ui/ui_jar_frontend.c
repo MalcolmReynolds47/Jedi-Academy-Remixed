@@ -2,6 +2,7 @@
 #include "ui_local.h"
 #include "ui_jar_frontend.h"
 #include "qcommon/jar_host_port.h"
+#include "../qcommon/jar_mp_host_policy.h"
 #include "qcommon/jar_ui_palette.h"
 #include "qcommon/jar_ui_cursor.h"
 #include "qcommon/jar_console_style.h"
@@ -222,6 +223,64 @@ static const struct{const char*pending;const char*name;const char*value;float lo
 };
 #include "ui_jar_host_maps.inc"
 
+static char hostSummary[160],hostHint[160],hostWorld[160];
+static qboolean LocalSandbox(void){
+ char running[12],enabled[12];
+ Value("sv_running",running,sizeof(running));
+ Value("jar_sandbox",enabled,sizeof(enabled));
+ return Active()&&atoi(running)&&atoi(enabled);
+}
+static void VisibleControl(menuDef_t*m,const char*name,qboolean enabled){
+ itemDef_t*item=Menu_FindItemByName(m,name);
+ if(!item)return;
+ if(enabled)item->window.flags|=WINDOW_VISIBLE;
+ else item->window.flags&=~(WINDOW_VISIBLE|WINDOW_HASFOCUS|WINDOW_MOUSEOVER);
+}
+static void HostOptions(menuDef_t*m){
+ char value[32];
+ Value("ui_jarHostPersistent",value,sizeof(value));qboolean keep=atoi(value)!=0;
+ Value("ui_jarHostShared",value,sizeof(value));qboolean shared=atoi(value)!=0;
+ Value("ui_jarHostAutoLoad",value,sizeof(value));qboolean restore=atoi(value)!=0;
+ Value("ui_jarHostCheats",value,sizeof(value));qboolean cheats=atoi(value)!=0;
+ Value("ui_jarHostPort",value,sizeof(value));int port=JAR_HostPort(value);
+ Value("ui_jarHostAutoSave",value,sizeof(value));int seconds=JAR_MP_AutosaveSeconds(atoi(value));
+ const char*items[]={"cleanup","restore","autosave","suffix","worldEditing"};
+ const char*locked[]={"forcedCleanup","forcedRestore","forcedSave","forcedSlot","forcedEditing"};
+ for(int n=0;n<ARRAY_LEN(items);++n){
+  qboolean edit=n==4?shared:keep;
+  VisibleControl(m,items[n],edit);VisibleControl(m,locked[n],!edit);
+ }
+ const char *policy=!keep?"Temporary session. Your creations are removed on disconnect.":
+   !seconds?"Autosave off, including on exit.":
+   !restore?"Start empty. An existing save blocks autosave until you save a new copy.":
+   va("Continue this map's world. Autosave every %ds and on exit.",seconds);
+ Q_strncpyz(hostSummary,policy,sizeof(hostSummary));
+ Com_sprintf(hostHint,sizeof(hostHint),"%s%s",port&&(port<29070||port>29073)?"Outside LAN scan. Join with address:port.  ":"LAN scan uses ports 29070-29073.  ",
+             cheats?"Cheats enabled for ALL players.":"Cheats off.");
+}
+
+static void SessionInfo(menuDef_t*m){
+ qboolean host=LocalSandbox();
+ qboolean pause=!Q_stricmp(m->window.name,"jarMPPause");
+ qboolean quit=!Q_stricmp(m->window.name,"jarMPQuit");
+ itemDef_t *prompt=Menu_FindItemByName(m,"jarSubtitle");
+ if(prompt&&!pause)prompt->text=host?(quit?"Quit and end this session for everyone?":"End this session for everyone and return to the main menu?"):
+                                    (quit?"Close Jedi Academy Remixed?":"Leave this session and return to the main menu?");
+ if(host)Value("ui_jarWorldSummary",hostWorld,sizeof(hostWorld));
+ VisibleControl(m,"worldStatus",host);
+ char interval[16];Value("jar_worldAutoSave",interval,sizeof(interval));
+ VisibleControl(m,"saveNow",host&&atoi(interval)>0);
+ VisibleControl(m,"saveCopy",host&&atoi(interval)>0);
+}
+static void WorldActions(menuDef_t*m,qboolean pause){
+ itemDef_t*line=Add(m,"worldStatus","",32,pause?389:132,576,24,NULL);
+ if(line){line->text=hostWorld;line->textscale=.64f;}
+ Add(m,"saveNow","Save now",32,pause?116:308,158,30,"uiScript jarSaveNow ;");
+ Add(m,"saveCopy","Save new copy",208,pause?116:308,158,30,"uiScript jarSaveCopy ;");
+ VisibleControl(m,"worldStatus",qfalse);
+ VisibleControl(m,"saveNow",qfalse);
+ VisibleControl(m,"saveCopy",qfalse);
+}
 static void StartHost(void){
  char map[MAX_QPATH],host[128],portText[16],portStatus[8];
  float persistent,cheats,values[ARRAY_LEN(hostSettings)];
@@ -236,6 +295,8 @@ static void StartHost(void){
  for(const char*p=host;*p;++p)if((unsigned char)*p<32||*p=='"'||*p==';'||*p=='\\'){Q_strncpyz(jarStatus,"Use a server name without quotes or command punctuation.",sizeof(jarStatus));return;}
  for(int n=0;n<ARRAY_LEN(hostSettings);++n)if(!Number(hostSettings[n].pending,hostSettings[n].low,hostSettings[n].high,qtrue,&values[n])){Q_strncpyz(jarStatus,"Check players (2-32), autosave (0-3600) and toggles.",sizeof(jarStatus));return;}
  if(!Number("ui_jarHostPersistent",0,1,qtrue,&persistent)){Q_strncpyz(jarStatus,"Choose Keep world on or off.",sizeof(jarStatus));return;}
+ char suffix[64];Value("ui_jarHostSuffix",suffix,sizeof(suffix));
+ if(persistent&&!JAR_MP_WorldSuffix(suffix)){Q_strncpyz(jarStatus,"Use up to 9 letters, digits, underscores or hyphens for the world name.",sizeof(jarStatus));return;}
  const jarHostMapStatus_t status=UI_JAR_InspectHostMap(trap,map,NULL,0,NULL);
  if(status!=JAR_HOST_MAP_PLAYABLE){
   const char* message=status==JAR_HOST_MAP_MISSING?"That map is not installed.":
@@ -249,7 +310,12 @@ static void StartHost(void){
   Com_sprintf(jarStatus,sizeof(jarStatus),"Could not open UDP port %d. Choose another port or check network settings.",port);
   return;
  }
- for(int n=0;n<ARRAY_LEN(hostSettings);++n)trap->Cvar_SetValue(hostSettings[n].name,values[n]);
+ for(int n=0;n<ARRAY_LEN(hostSettings);++n){
+  if(!strcmp(hostSettings[n].name,"jar_worldAutoSave"))values[n]=JAR_MP_AutosaveSeconds((int)values[n]);
+  trap->Cvar_SetValue(hostSettings[n].name,values[n]);
+ }
+ trap->Cvar_Set("jar_worldSuffix",persistent?suffix:"");
+ if(persistent&&*suffix)trap->Cvar_Set("jar_worldLoad","");
  trap->Cvar_SetValue("jar_hostCheats",cheats);
  trap->Cvar_SetValue("ui_jarHostPort",port);
  if(values[1]==0)trap->Cvar_Set("jar_worldEditing","0");
@@ -289,6 +355,7 @@ static void PauseConfirm(const char *page, const char *title, const char *prompt
  menuDef_t *menu=Page(page,title,prompt);
  if(!menu)return;
  menu->onESC=String_Alloc("close all ; open jarMPPause ;");
+ WorldActions(menu,qfalse);
  Add(menu,"cancel","Cancel",32,220,272,44,menu->onESC);
  Add(menu,"confirm",label,336,220,272,44,action);
  Menu_PostParse(menu);
@@ -302,6 +369,7 @@ void UI_JAR_LoadMenus(void){
  trap->Cvar_Register(NULL,"ui_jarHostMapSearch","",0);
  for(int n=0;n<ARRAY_LEN(hostSettings);++n)trap->Cvar_Register(NULL,hostSettings[n].pending,hostSettings[n].value,CVAR_ARCHIVE);
  trap->Cvar_Register(NULL,"ui_jarHostPersistent","1",CVAR_ARCHIVE);
+ trap->Cvar_Register(NULL,"ui_jarHostSuffix","",CVAR_ARCHIVE);
  char port[16];Value("net_port",port,sizeof(port));
  trap->Cvar_Register(NULL,"ui_jarHostPort",JAR_HostPort(port)?port:XSTRING(JAR_DEFAULT_HOST_PORT),CVAR_ARCHIVE);
  trap->Cvar_Register(NULL,"ui_jarHostCheats","0",CVAR_ARCHIVE);
@@ -389,10 +457,19 @@ void UI_JAR_LoadMenus(void){
  Rect(Menu_FindItemByName(m,"map"),32,174,232,28);
  Scale(Add(m,"browseMaps","Browse maps",269,174,93,28,"uiScript jarHostMaps open ;"),.57f);
  Toggle(m,"persist","Keep world across sessions: ","ui_jarHostPersistent",32,326,330);
- Scale(Add(m,"modeHint","Dedicated servers: Host-JA-R-Server.cmd",32,364,330,20,NULL),.6f);
+ Field(m,"suffix","World name (blank = default): ","ui_jarHostSuffix",364,JAR_WORLD_SUFFIX,qfalse);
+ Scale(Add(m,"forcedSlot","Temporary world",32,364,330,24,NULL),.7f);
+ Scale(Add(m,"forcedCleanup","Clean on disconnect: Yes",390,174,218,24,NULL),.7f);
+ Scale(Add(m,"forcedRestore","Restore saved world: No",390,326,218,24,NULL),.7f);
+ Scale(Add(m,"forcedSave","Autosave: Off",32,288,330,24,NULL),.7f);
+ Scale(Add(m,"forcedEditing","Restored objects protected",390,288,218,24,NULL),.7f);
+ itemDef_t *info=Menu_FindItemByName(m,"jarSubtitle");
+ if(info){info->text=hostSummary;info->textscale=.7f;}
+ info=Add(m,"modeHint","",32,410,576,18,NULL);
+ if(info){info->text=hostHint;info->textscale=.6f;}
  Toggle(m,"shared","Edit everyone's objects: ","ui_jarHostShared",390,136,218);Toggle(m,"cleanup","Clean on disconnect: ","ui_jarHostCleanup",390,174,218);Toggle(m,"playersTools","Player tools: ","ui_jarHostPlayerTools",390,212,218);Toggle(m,"mapEditing","Map actor tools: ","ui_jarHostMapEditing",390,250,218);Toggle(m,"worldEditing","Saved world tools: ","ui_jarHostWorldEditing",390,288,218);Toggle(m,"restore","Restore saved world: ","ui_jarHostAutoLoad",390,326,218);
  Toggle(m,"cheats","Allow cheats: ","ui_jarHostCheats",390,364,218);
- Add(m,"back","Back",32,440,156,32,"uiScript jarBack ;");Add(m,"start","Start Sandbox",452,440,156,32,"uiScript jarStartHost ;");itemDef_t*i=Add(m,"status","",32,396,576,24,NULL);if(i){i->text=jarStatus;i->textscale=.6f;}Menu_PostParse(m);}}
+ Add(m,"back","Back",32,440,156,32,"uiScript jarBack ;");Add(m,"start","Start Sandbox",452,440,156,32,"uiScript jarStartHost ;");itemDef_t*i=Add(m,"status","",32,395,576,15,NULL);if(i){i->text=jarStatus;i->textscale=.6f;}Menu_PostParse(m);}}
  m=Menus_FindByName("jarMPBindings");if(!m){m=Page("jarMPBindings","SANDBOX CONTROLS","INSTALL DEFAULT BINDINGS");if(m){
  Scale(Add(m,"line1","Q: spawn/tools menu    C: entity properties    Z: Undo",32,150,576,24,NULL),.7f);
  Scale(Add(m,"line2","Mouse wheel: move a held object nearer or farther",32,192,576,24,NULL),.7f);
@@ -400,6 +477,7 @@ void UI_JAR_LoadMenus(void){
  Scale(Add(m,"line4","Install replaces Q, C, Z and wheel bindings. Other keys stay as set.",32,296,576,24,NULL),.6f);
  Add(m,"back","Back",32,440,156,32,"uiScript jarReturnSettings ;");Add(m,"install","Install bindings",452,440,156,32,"uiScript jarInstallBindings ;");m->onESC=String_Alloc("uiScript jarReturnSettings ;");Menu_PostParse(m);}}
  m=Menus_FindByName("jarMPPause");if(!m){m=Page("jarMPPause","GAME MENU","JA:R  /  MULTIPLAYER");if(m){
+ WorldActions(m,qtrue);
  Add(m,"resume","Resume",32,156,272,44,"uiScript jarResume ;");Add(m,"player","Player and team",32,214,272,44,"uiScript jarNative player ;");Add(m,"session","Session / vote / bots",32,272,272,44,"uiScript jarNative session ;");
  Add(m,"settings","JA:R Settings",336,156,272,44,"uiScript jarOpen ;");Add(m,"controls","Controls",336,214,272,44,"uiScript jarNative controls ;");Add(m,"setup","Video and audio",336,272,272,44,"uiScript jarNative setup ;");
  Scale(Add(m,"hint","Multiplayer keeps running while menus are open.",32,352,576,22,NULL),.7f);Add(m,"leave","Disconnect...",32,440,156,32,"close all ; open jarMPDisconnect ;");
@@ -413,7 +491,11 @@ qboolean UI_JAR_Script(const char*name,char**args){
  if(DisplayState()&&!Q_stricmpn(name,"jar",3))return qtrue;
  if(!Q_stricmp(name,"jarOpen")){Remember();ReadSettings();Open("jarMPSettings");return qtrue;}
  if(!Q_stricmp(name,"jarSettingsPage")){const char*page;if(String_Parse(args,&page)){if(!strcmp(page,"camera"))Open("jarMPSettings");else if(!strcmp(page,"console"))Open("jarMPConsole");else if(!strcmp(page,"interface"))Open("jarMPInterface");else if(!strcmp(page,"graphics"))Open("jarMPGraphics");else if(!strcmp(page,"textures"))Open("jarMPTextures");else if(!strcmp(page,"detail"))Open("jarMPDetail");else if(!strcmp(page,"display"))Open("jarMPDisplay");else if(!strcmp(page,"effects"))Open("jarMPEffects");else if(!strcmp(page,"combat"))Open("jarMPCombat");}return qtrue;}
- if(!Q_stricmp(name,"jarHost")){Remember();jarStatus[0]=0;Open("jarMPHost");return qtrue;}
+ if(!Q_stricmp(name,"jarHost")){Remember();jarStatus[0]=0;Open("jarMPHost");HostOptions(Menus_FindByName("jarMPHost"));return qtrue;}
+ if(!Q_stricmp(name,"jarSaveCopy")||!Q_stricmp(name,"jarSaveNow")){
+  if(LocalSandbox())trap->Cmd_ExecuteText(EXEC_APPEND,!Q_stricmp(name,"jarSaveCopy")?"jar_world_save_copy\n":"jar_world_save_now\n");
+  return qtrue;
+ }
  if(!Q_stricmp(name,"jarHostMaps")){const char*action;if(String_Parse(args,&action))HostMapsAction(action);return qtrue;}
  if(!Q_stricmp(name,"jarBack")){Open(Menus_FindByName(jarReturn)?jarReturn:Active()?"jarMPPause":"main");return qtrue;}
  if(!Q_stricmp(name,"jarBindings")){Open("jarMPBindings");return qtrue;}
@@ -505,6 +587,11 @@ void UI_JAR_Refresh(void){
  // Closing a retail dialog restores focus to its navigation strip. Once it is
  // the only page left, return to the JA:R screen that opened the dialog.
  menuDef_t *focused=Menu_GetFocused();
+ if(focused&&focused->window.name){
+  const char *page=focused->window.name;
+  if(!Q_stricmp(page,"jarMPHost"))HostOptions(focused);
+  if(!Q_stricmp(page,"jarMPPause")||!Q_stricmp(page,"jarMPQuit")||!Q_stricmp(page,"jarMPDisconnect"))SessionInfo(focused);
+ }
  if(sessionReturn&&focused&&!Q_stricmp(focused->window.name,"ingame")){
   Open(sessionReturn);
   sessionReturn=NULL;
