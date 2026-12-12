@@ -1,11 +1,19 @@
 """Verify finite NPC ammo with exclusive, weapon-specific projectile observations."""
 import math
 
-from mp_arsenal_smoke import frame, menu_command
+from mp_arsenal_smoke import frame, menu_command, selected
 from mp_network_smoke import aim, await_state, position_wire_client, send, snapshot
 from mp_npc_fire_mode_smoke import ALTERNATE, DISRUPTOR, EMPLACED, PRIMARY, actors, assign, firing_positions, inspect, observer_time, refused
 from mp_npc_loadout_smoke import clear_world, equip_shooter, npc_weapons, spawn_shooter
 from mp_world_smoke import decode
+
+
+def prepare_observer(client):
+    # Invulnerability alone leaves the default saber active. A reflected bolt
+    # can kill the sole test NPC and turn a successful shot into a wire timeout.
+    send(client, 'god')
+    menu_command(client, 'equip 74417838')
+    selected(client, 20)  # Toolgun, no automatic deflection
 
 
 def ammo_state(client):
@@ -27,12 +35,13 @@ def observe_combat(clients, rcon, actor, trigger, budget, unlimited=False):
 
     def collect(view):
         actor_position = actors(observer).get(actor)
+        assert actor_position, f'Observed NPC {actor} left the scene after {len(volleys)} shots'
         for e in frame(observer)[2]:
             if e[0] != 'missile' or int(e[8]) < start:
                 continue
             # A saber can reflect a paid shot and restart its trajectory.
             # Count only projectiles originating at the observed shooter.
-            if not actor_position or math.dist(tuple(map(float, e[5:8])), actor_position[1]) > 90:
+            if math.dist(tuple(map(float, e[5:8])), actor_position[1]) > 90:
                 continue
             launch = int(e[8])
             effect, trajectory = map(int, e[2:4])
@@ -101,8 +110,7 @@ def check_npc_ammo(clients, world, join_late):
     owner, guest = clients
     rcon('set d_npcfreeze 1')
     for client in clients:
-        send(client, 'god')
-        frame(client)
+        prepare_observer(client)
     actor, token, _ = spawn_shooter(owner, (0, 0, 24))
     equip_shooter(owner, actor, token, EMPLACED)
     assign(owner, token, EMPLACED, ALTERNATE)
@@ -166,8 +174,7 @@ def check_npc_ammo(clients, world, join_late):
     for record in records.values():
         assert record['manual'] and record['pools'][4] == -1 and record['pools'][2] == 2147483647
     late = join_late()
-    send(late, 'god')
-    frame(late)
+    prepare_observer(late)
     snapshot(late, lambda _: len(npc_weapons(late)) == 2)
     for member in npc_weapons(late):
         late_token = inspect(late, member, PRIMARY)
