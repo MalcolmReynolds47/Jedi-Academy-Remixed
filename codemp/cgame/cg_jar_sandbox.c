@@ -147,7 +147,7 @@ qboolean CG_JAR_Key(int key,qboolean down){
  }
  if(!context&&SearchKey(key))return qtrue;
  if(!context&&ToolInputKey(key))return qtrue;
- if(!context&&(key==A_MWHEELUP||key==A_MWHEELDOWN)){Cards();if(key==A_MWHEELUP&&page>0)--page;else if(key==A_MWHEELDOWN&&(page+1)*JAR_MENU_CARDS<total)++page;return qtrue;}
+ if(!context&&(key==A_MWHEELUP||key==A_MWHEELDOWN)){Cards();if(key==A_MWHEELUP&&page>0)--page;else if(key==A_MWHEELDOWN&&(page+1)*PageSize()<total)++page;return qtrue;}
  if(key==A_MOUSE2){if(!context){SearchEditing(qfalse);MenuCard(qtrue);}return qtrue;}
  if(key!=A_MOUSE1)return qtrue;
  if(context){

@@ -47,7 +47,7 @@ static void MakeFaces(void){
   Q_strncpyz(f->title,base,sizeof(f->title));
   Friendly(f->title);Friendly(f->detail);
   Q_strncpyz(f->search,f->title,sizeof(f->search));
-  ShortText(f->title,.56f,68);ShortText(f->detail,.48f,68);
+  ShortText(f->title,largeCards?.76f:.56f,largeCards?107:68);ShortText(f->detail,largeCards?.64f:.48f,largeCards?107:68);
  }
  // Resolve identical basenames and font-dependent elisions once, outside the draw loop.
  for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i){
@@ -91,10 +91,12 @@ static void RememberCard(int index,qboolean favorite){
   Com_sprintf(value+offset,sizeof(value)-offset,"%s%u",i?",":"",list[i]);
  }
  trap->Cvar_Set(favorite?"jar_mpFavorites":"jar_mpRecent",value);
- if(favorite)MenuStatus(old<0?"Removed from favorites.":"Added to favorites.");
+ if(favorite)MenuStatus(old<0?"Added to favorites.":"Removed from favorites.");
  if(browserMode>=BROWSER_FAVORITES)cachedTab=-1;
 }
 static void BrowserInit(void){
+ char value[16];trap->Cvar_Register(NULL,"jar_mpLargeCards","0",CVAR_ARCHIVE);
+ trap->Cvar_VariableStringBuffer("jar_mpLargeCards",value,sizeof(value));largeCards=atoi(value)!=0;
  cachedTab=-1;browserMode=BROWSER_TAB;
  ReadList("jar_mpFavorites",favorites,ARRAY_LEN(favorites));
  ReadList("jar_mpRecent",recent,ARRAY_LEN(recent));
@@ -123,17 +125,17 @@ static void Cards(void){
   }
  }
  if(page<0)page=0;
- if(page>(total?total-1:0)/JAR_MENU_CARDS)page=(total?total-1:0)/JAR_MENU_CARDS;
- cardCount=total-page*JAR_MENU_CARDS;
- if(cardCount>JAR_MENU_CARDS)cardCount=JAR_MENU_CARDS;
- memcpy(cards,shortlist+page*JAR_MENU_CARDS,cardCount*sizeof(cards[0]));
+ if(page>(total?total-1:0)/PageSize())page=(total?total-1:0)/PageSize();
+ cardCount=total-page*PageSize();
+ if(cardCount>PageSize())cardCount=PageSize();
+ memcpy(cards,shortlist+page*PageSize(),cardCount*sizeof(cards[0]));
 }
 static qboolean FilterHit(int n){
  int x=26+80*n;
  return cursorX>=x&&cursorX<x+74&&cursorY>=386&&cursorY<405;
 }
 static qboolean StarHit(int slot){
- jarMenuRect_t r=JAR_MenuRect(JM_CARD,slot);
+ jarMenuRect_t r=BrowserRect(JM_CARD,slot);
  return cursorX>=r.x+r.w-16&&cursorY<r.y+16;
 }
 static void CardText(int x,int y,const char*text,float size,qboolean active){
@@ -156,14 +158,14 @@ static int DrawCards(void){
  }
  for(int i=0;i<cardCount;++i){
   int index=cards[i];const jarMPEntry_t*e=&jarMPCatalog[index];
-  jarMenuRect_t r=JAR_MenuRect(JM_CARD,i);
+  jarMenuRect_t r=BrowserRect(JM_CARD,i);
   qboolean hit=Hit(JM_CARD,i),star=InList(favorites,ARRAY_LEN(favorites),e->id)>=0;
   Widget(JM_CARD,i,NULL,hit);
   if(hit){hovered=index;CG_FillRect(r.x,r.y,r.w,r.h,select);CG_FillRect(r.x,r.y,2,r.h,mark);}
-  if(!Thumbnail(i,e,r))CG_DrawPic(r.x+24,r.y+2,26,24,trap->R_RegisterShaderNoMip(e->icon));
-  CardText(r.x+61,r.y+1,star?"*":"+",.8f,star||(hit&&StarHit(i)));
-  CardText(r.x+3,r.y+27,faces[index].title,.56f,hit);
-  CardText(r.x+3,r.y+40,faces[index].detail,.48f,qfalse);
+  if(!Thumbnail(i,e,r))CG_DrawPic(r.x+r.w/2-(largeCards?19:13),r.y+2,largeCards?38:26,largeCards?36:24,trap->R_RegisterShaderNoMip(e->icon));
+  CardText(r.x+r.w-13,r.y+1,star?"*":"+",.8f,star||(hit&&StarHit(i)));
+  CardText(r.x+3,r.y+(largeCards?39:27),faces[index].title,largeCards?.76f:.56f,hit);
+  CardText(r.x+3,r.y+(largeCards?55:40),faces[index].detail,largeCards?.64f:.48f,qfalse);
  }
  return hovered;
 }
@@ -229,8 +231,8 @@ static qboolean Thumbnail(int slot,const jarMPEntry_t*e,jarMenuRect_t r){
  }
  if(v->failed)return qfalse;
  vec3_t angles={18,145,0};
- float size=26*fminf(cgs.screenXScale,cgs.screenYScale);
- CG_Draw3DModel((r.x+37)*cgs.screenXScale-size/2,PreviewTop(r.y+14,size),size,size,
+ float size=(largeCards?38:26)*fminf(cgs.screenXScale,cgs.screenYScale);
+ CG_Draw3DModel((r.x+r.w/2)*cgs.screenXScale-size/2,PreviewTop(r.y+(largeCards?20:14),size),size,size,
                 v->model,v->ghoul,(int)ceilf(v->radius),0,thumbOrigins[slot],angles);
  return qtrue;
 }

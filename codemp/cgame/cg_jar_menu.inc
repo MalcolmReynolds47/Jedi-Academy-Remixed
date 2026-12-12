@@ -41,8 +41,18 @@ static void HudTip(const char*text){
  CG_FillRect(8,8,widest+18,7+15*count,backing);CG_FillRect(8,8,2,7+15*count,edge);
  for(int i=0;i<count;++i)trap->R_Font_DrawString(16,12+15*i,lines[i],ink,jarMenuFont|STYLE_DROPSHADOW,-1,scale);
 }
+static qboolean largeCards;
+static int PageSize(void){return largeCards?6:JAR_MENU_CARDS;}
+static jarMenuRect_t BrowserRect(jarMenuPart_t part,int index){
+ jarMenuRect_t r=JAR_MenuRect(part,index);
+ if(part==JM_CARD&&largeCards){
+  r.x=26+119*(index%2);r.y=134+76*(index/2);r.w=115;r.h=72;
+ }
+ return r;
+}
+static qboolean SizeHit(void){return cursorX>=149&&cursorX<260&&cursorY>=43&&cursorY<65;}
 static void Widget(jarMenuPart_t part,int index,const char*text,qboolean focused){
- jarMenuRect_t r=JAR_MenuRect(part,index);vec4_t panel={JAR_MENU_PANEL_COLOR},card={JAR_MENU_CARD_COLOR},status={JAR_MENU_STATUS_COLOR},normal={JAR_MENU_TEXT_COLOR},focus={JAR_MENU_FOCUS_COLOR};
+ jarMenuRect_t r=BrowserRect(part,index);vec4_t panel={JAR_MENU_PANEL_COLOR},card={JAR_MENU_CARD_COLOR},status={JAR_MENU_STATUS_COLOR},normal={JAR_MENU_TEXT_COLOR},focus={JAR_MENU_FOCUS_COLOR};
  if(part==JM_STATUS){HudTip(text);return;}
  if(part==JM_TOOL||part==JM_TAB||part==JM_UNDO||part==JM_CLEANUP||part==JM_THRUST_DIRECTION||part==JM_VALUE){
   vec4_t chosen={.095f,.255f,.32f,1},accent=JAR_UI_ACCENT,danger={.53f,.18f,.08f,1};
@@ -57,7 +67,7 @@ static void Widget(jarMenuPart_t part,int index,const char*text,qboolean focused
  if(r.fill)CG_FillRect(r.x,r.y,r.w,r.h,r.fill==1?panel:r.fill==2?card:status);
  if(text)trap->R_Font_DrawString((int)(r.x+r.tx),(int)(r.y+r.ty),text,focused?focus:normal,jarMenuFont|STYLE_DROPSHADOW,-1,r.scale);
 }
-static qboolean Hit(jarMenuPart_t part,int index){return JAR_MenuHit(part,index,cursorX,cursorY)?qtrue:qfalse;}
+static qboolean Hit(jarMenuPart_t part,int index){jarMenuRect_t r=BrowserRect(part,index);return cursorX>=r.x&&cursorY>=r.y&&cursorX<r.x+r.w&&cursorY<r.y+r.h;}
 #include "cg_jar_browser.inc"
 static void SearchChanged(void){page=0;memset(pages,0,sizeof(pages));Cards();}
 static void MenuCard(qboolean alternate){
@@ -95,6 +105,13 @@ static qboolean ToolInputKey(int key){
 static void MenuClick(void){
  toolEditing=0;
  if(Hit(JM_SEARCH,0)){SearchEditing(qtrue);return;}SearchEditing(qfalse);
+ if(SizeHit()){
+  int previous=PageSize();
+  largeCards=!largeCards;trap->Cvar_Set("jar_mpLargeCards",largeCards?"1":"0");
+  page=page*previous/PageSize();
+  for(int n=0;n<JAR_MENU_TABS;++n)pages[n]=pages[n]*previous/PageSize();
+  BrowserClearPreview();MakeFaces();Cards();return;
+ }
  if(Hit(JM_CLEAR,0)){searchText[0]=0;SearchChanged();return;}
  for(int n=0;n<3;++n)if(FilterHit(n)){
   if(!browserMode)pages[tab]=page;
@@ -124,12 +141,14 @@ static void MenuClick(void){
  if((tool==2||tool==4||tool==8)&&Hit(JM_VALUE,0)){toolEditing=tool;toolInput[0]=0;return;}
  if(tool==12&&(Hit(JM_LESS,0)||Hit(JM_MORE,0))){trap->SendClientCommand(Hit(JM_MORE,0)?"jar_setting output_secondary":"jar_setting output_primary");return;}
  if((tool==4||tool==2)&&(Hit(JM_LESS,0)||Hit(JM_MORE,0))){trap->SendClientCommand(va("jar_setting %s_%s",tool==4?"slack":"force",Hit(JM_MORE,0)?"more":"less"));return;}
- Cards();if(Hit(JM_PREVIOUS,0)){if(page>0)--page;return;}if(Hit(JM_NEXT,0)){if((page+1)*JAR_MENU_CARDS<total)++page;return;}
+ Cards();if(Hit(JM_PREVIOUS,0)){if(page>0)--page;return;}if(Hit(JM_NEXT,0)){if((page+1)*PageSize()<total)++page;return;}
  MenuCard(qfalse);
 }
 static void DrawSandbox(void){
  const int mode=JAR_MenuToolIndex(tool);const jarMenuTool_t*spec=CurrentToolSpec();const char*hover=NULL;
  Widget(JM_PANEL,0,NULL,qfalse);Widget(JM_TITLE,0,"SANDBOX",qfalse);Widget(JM_HOLD,0,menuPinned?"Typing unlocked / Esc to close":va("Hold %s to browse / release to play",BindingName("+jar_menu")),qfalse);
+ vec4_t switchBg=JAR_UI_PANEL;CG_FillRect(149,43,111,22,switchBg);
+ CardText(155,47,largeCards?"Cards   /   Large":"Cards   /   Compact",.66f,largeCards||SizeHit());
  for(int t=0;t<JAR_MENU_TABS;++t){
   qboolean active=!browserMode&&tab==t;
   Widget(JM_TAB,t,jarMenuTabs[t],active||Hit(JM_TAB,t));
@@ -141,7 +160,7 @@ static void DrawSandbox(void){
  Widget(JM_TOOLS,0,cg.snap->ps.weapon==WP_PHYSGUN?"Physgun in hand":cg.snap->ps.weapon==WP_TOOLGUN?"Toolgun in hand":"Tools",qfalse);
  int hovered=DrawCards();
  if(hovered>=0)hover=JAR_MPCatalogName(&jarMPCatalog[hovered]);
- if(page>0)Widget(JM_PREVIOUS,0,"< Previous",Hit(JM_PREVIOUS,0));Widget(JM_PAGE,0,!total?"0 results":va("%d / %d (%d)",page+1,(total?total-1:0)/JAR_MENU_CARDS+1,total),qfalse);if((page+1)*JAR_MENU_CARDS<total)Widget(JM_NEXT,0,"Next >",Hit(JM_NEXT,0));
+ if(page>0)Widget(JM_PREVIOUS,0,"< Previous",Hit(JM_PREVIOUS,0));Widget(JM_PAGE,0,!total?"0 results":va("%d / %d (%d)",page+1,(total?total-1:0)/PageSize()+1,total),qfalse);if((page+1)*PageSize()<total)Widget(JM_NEXT,0,"Next >",Hit(JM_NEXT,0));
  for(int row=0;row<JAR_MENU_TOOLS+2;++row)Widget(JM_TOOL,row,row<2?(row?"Toolgun":"Physgun"):jarMenuTools[row-2].name,(row==mode+2&&jarMenuTools[mode].mp==tool)||Hit(JM_TOOL,row));
  Widget(JM_PROPERTIES,0,va("Toolgun / %s",spec->name),qfalse);Widget(JM_DETAIL,0,va("Left: %s",spec->left),qfalse);Widget(JM_DETAIL,1,va("Right: %s",spec->right),qfalse);
  if(tool==JAR_MP_ARC_SLING_MODE){
