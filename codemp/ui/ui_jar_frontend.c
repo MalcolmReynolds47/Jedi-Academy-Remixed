@@ -89,6 +89,14 @@ static void Remember(void){menuDef_t*m=Menu_GetFocused();if(m&&m->window.name&&(
 static void Value(const char*name,char*out,int size){trap->Cvar_VariableStringBuffer(name,out,size);}
 static qboolean Number(const char*name,float lo,float hi,qboolean integer,float*out){char b[64],*end;Value(name,b,sizeof(b));float n=strtof(b,&end);if(!b[0]||*end||!isfinite(n)||n<lo||n>hi||(integer&&n!=floorf(n)))return qfalse;*out=n;return qtrue;}
 
+static unsigned previewStart;
+static int previewMode;
+static void EndPreview(qboolean back){
+ if(!previewMode)return;
+ int mode=previewMode;previewMode=0;
+ trap->Cvar_Set("ui_jarMP_preview","0");
+ if(back&&Active())Open(mode==1?"jarMPSettings":"jarMPEffects");
+}
 #include "ui_jar_bindings.inc"
 static void LayoutControls(menuDef_t *menu)
 {
@@ -205,6 +213,34 @@ static void CombatPage(void){
  itemDef_t*i=Add(m,"status","",32,382,576,24,NULL);if(i){i->text=jarStatus;i->textscale=.6f;}
  Add(m,"back","Back",32,440,156,32,"uiScript jarBack ;");Add(m,"revert","Revert",208,440,156,32,"uiScript jarSettingsRevert ;");Add(m,"apply","Apply",452,440,156,32,"uiScript jarApply ;");Menu_PostParse(m);
 }
+static void PreviewSettings(int mode){
+ if(!Active()){Q_strncpyz(jarStatus,"Join a match to preview your character and view.",sizeof(jarStatus));return;}
+ if(!Menus_FindByName("jarMPPreview"))return;
+ for(int n=0;n<ARRAY_LEN(clientSettings);++n){
+  const char *name=clientSettings[n].name;
+  if(mode==1?n>=6:strncmp(name,"jar_face",8))continue;
+  float value;
+  if(!Number(va("ui_jarMP_%s",name),clientSettings[n].low,clientSettings[n].high,clientSettings[n].integer,&value)){
+   ShowInvalid(n);return;
+  }
+ }
+ previewStart=(unsigned)trap->Milliseconds();
+ previewMode=mode;
+ trap->Cvar_Set("ui_jarMP_preview",mode==1?"1":"2");
+ Open("jarMPPreview");
+}
+static void PreviewSound(void){
+ char pack[64],active[64];Value("ui_jarMP_jar_soundPack",pack,sizeof(pack));Value("jar_soundPack",active,sizeof(active));
+ if(!SelectionAvailable("sound",pack)){Q_strncpyz(jarStatus,"Sound pack unavailable.",sizeof(jarStatus));return;}
+ if(!strcmp(pack,"stock")&&*active&&strcmp(active,"stock")){
+  Q_strncpyz(jarStatus,"Retail audio needs a sound restart. Apply to switch back.",sizeof(jarStatus));return;
+ }
+ const char *path=!strcmp(pack,"stock")?"sound/weapons/saber/saberblock2.wav":
+  va("jar/sound/%s/sound/weapons/saber/saberblock2.%s",pack,!strcmp(pack,"plasma")?"wav":"mp3");
+ sfxHandle_t sample=trap->S_RegisterSound(path);
+ if(sample)trap->S_StartLocalSound(sample,CHAN_LOCAL);
+ Q_strncpyz(jarStatus,sample?"Playing saber impact sample.":"Sample unavailable.",sizeof(jarStatus));
+}
 static void EffectsPage(void){
  if(Menus_FindByName("jarMPEffects"))return;menuDef_t*m=Page("jarMPEffects","JA:R SETTINGS","MULTIPLAYER");if(!m)return;SettingsTabs(m);
  static const jarMenuChoice_t face[]=JAR_FACE_PRESET_CHOICES,sensitivity[]=JAR_FACE_SENSITIVITY_CHOICES;
@@ -213,6 +249,8 @@ static void EffectsPage(void){
  Choice(m,"saberPack","Saber blades: ","ui_jarMP_jar_saberPack",210,sabers,ARRAY_LEN(sabers));
  Choice(m,"soundPack","Saber sounds: ","ui_jarMP_jar_soundPack",250,sounds,ARRAY_LEN(sounds));
  Choice(m,"fxPack","Combat effects: ","ui_jarMP_jar_fxPack",290,effects,ARRAY_LEN(effects));
+ Scale(Add(m,"faceTry","See gear",516,130,92,30,"uiScript jarTryGear ;"),.68f);
+ Scale(Add(m,"soundTry","Listen",516,250,92,30,"uiScript jarTrySound ;"),.68f);
  Scale(Add(m,"effectsHelp","Face presets apply live. Stock restores native facial movement.",32,336,576,20,NULL),.65f);
  Scale(Add(m,"effectsReload","Packs reload visuals; changing saber sounds also restarts audio.",32,358,576,20,NULL),.6f);
  itemDef_t*i=Add(m,"status","",32,390,576,24,NULL);if(i){i->text=jarStatus;i->textscale=.6f;}
@@ -447,6 +485,17 @@ void UI_JAR_LoadMenus(void){
  }
  Hub(Menus_FindByName("main"));
  GraphicsPages();DisplayPages();EffectsPage();CombatPage();
+ EndPreview(qfalse);trap->Cvar_Set("ui_jarMP_preview","0");
+ if(!Menus_FindByName("jarMPPreview")){
+  menuDef_t *preview=Menu_CreateJAR("jarMPPreview");
+  if(preview){
+   Base(preview);preview->window.rect=(rectDef_t){0,0,640,480};
+   preview->window.style=WINDOW_STYLE_EMPTY;preview->fullScreen=qfalse;
+   preview->onESC=String_Alloc("uiScript jarEndPreview ;");
+   Scale(Add(preview,"close","Preview   /   Back to settings  (Esc)",190,431,260,31,"uiScript jarEndPreview ;"),.7f);
+   Menu_PostParse(preview);
+  }
+ }
  menuDef_t *blades=Menus_FindByName("jarMPBladeColors");
  if(!blades){
   blades=Page("jarMPBladeColors","SABER BLADE COLORS","MULTIPLAYER");
@@ -468,6 +517,7 @@ void UI_JAR_LoadMenus(void){
  Toggle(m,"third","Third person: ","ui_jarMP_cg_thirdPerson",32,280,330);Toggle(m,"aspect","Widescreen FOV: ","ui_jarMP_cg_fovAspectAdjust",32,318,330);
  Scale(Add(m,"cameraHelp","Comfort reduces bob/chase lag. Crisp removes them.",32,354,576,20,NULL),.6f);
  Add(m,"video","Video and audio",382,146,226,32,"uiScript jarNative setup ;");Add(m,"controls","Controls",382,190,226,32,"uiScript jarNative controls ;");Add(m,"bindings","Sandbox bindings...",382,234,226,32,"uiScript jarBindings ;");Add(m,"allow","Allow tools on me",382,278,226,32,"uiScript jarConsent 1 ;");Add(m,"block","Block tools on me",382,322,226,32,"uiScript jarConsent 0 ;");
+ Scale(Add(m,"tryView","Try view",370,440,76,32,"uiScript jarTryView ;"),.66f);
  Add(m,"bladeColors","Saber blade colors",382,360,226,30,"uiScript jarBladeColors ;");
  Scale(Add(m,"diagnostics","Diagnostics",382,113,226,28,"uiScript jarReport ;"),.7f);
  Add(m,"back","Back",32,440,156,32,"uiScript jarBack ;");Add(m,"revert","Revert",208,440,156,32,"uiScript jarCameraRevert ;");Add(m,"apply","Apply",452,440,156,32,"uiScript jarApply ;");itemDef_t*i=Add(m,"status","",32,380,576,24,NULL);if(i){i->text=jarStatus;i->textscale=.6f;}Menu_PostParse(m);}}
@@ -552,6 +602,10 @@ qboolean UI_JAR_Script(const char*name,char**args){
  if(!Q_stricmp(name,"jarReturnSettings")){Open(*bindReturn?bindReturn:"jarMPSettings");return qtrue;}
  if(!Q_stricmp(name,"jarInstallBindings")){trap->Cmd_ExecuteText(EXEC_APPEND,"exec jar-mp-controls.cfg\nseta jar_mpBindings 1\n");Q_strncpyz(jarStatus,"Sandbox keys installed. Controls edits other bindings.",sizeof(jarStatus));Open("jarMPSettings");return qtrue;}
  if(!Q_stricmp(name,"jarCameraRevert")||!Q_stricmp(name,"jarSettingsRevert")){ReadSettings();Q_strncpyz(jarStatus,"Pending settings discarded.",sizeof(jarStatus));return qtrue;}
+ if(!Q_stricmp(name,"jarTryView")){PreviewSettings(1);return qtrue;}
+ if(!Q_stricmp(name,"jarTryGear")){PreviewSettings(2);return qtrue;}
+ if(!Q_stricmp(name,"jarEndPreview")){EndPreview(qtrue);return qtrue;}
+ if(!Q_stricmp(name,"jarTrySound")){PreviewSound();return qtrue;}
  if(!Q_stricmp(name,"jarApply")){
   char values[ARRAY_LEN(clientSettings)][64];float parsed;qboolean reload=qfalse,soundRestart=qfalse;
   for(int n=0;n<ARRAY_LEN(clientSettings);++n){
@@ -637,6 +691,10 @@ void UI_JAR_Refresh(void){
  // Closing a retail dialog restores focus to its navigation strip. Once it is
  // the only page left, return to the JA:R screen that opened the dialog.
  menuDef_t *focused=Menu_GetFocused();
+ if(previewMode){
+  if(!focused||!focused->window.name||Q_stricmp(focused->window.name,"jarMPPreview")||!Active())EndPreview(qfalse);
+  else if((unsigned)trap->Milliseconds()-previewStart>=8000){EndPreview(qtrue);return;}
+ }
  if(focused&&focused->window.name){
   const char *page=focused->window.name;NavigationRefresh(focused);
   if(!Q_stricmp(page,"jarMPDiagnostics"))ReportRefresh();

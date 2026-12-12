@@ -25,6 +25,7 @@ static void OpenBindings(void){
  ReadBindings();
 }
 qboolean UI_JAR_BindKey(int key,qboolean down){
+ if(previewMode&&key==A_ESCAPE&&down){EndPreview(qtrue);return qtrue;}
  if(bindRow<0)return qfalse;
  menuDef_t*m=Menu_GetFocused();
  if(!m||Q_stricmp(m->window.name,"jarMPBindings")){bindRow=-1;return qfalse;}

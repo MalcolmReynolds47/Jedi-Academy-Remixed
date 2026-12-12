@@ -149,10 +149,12 @@ char*QDECL va(const char*fmt,...){static char b[8][4096];static unsigned at;char
 int QDECL Com_sprintf(char*b,int size,const char*fmt,...){va_list a;va_start(a,fmt);int n=vsnprintf(b,size,fmt,a);va_end(a);return n;}
 static void Error(int n,const char*s,...){abort();}static void Print(const char*s,...){}
 void(*Com_Error)(int,const char*,...)=Error;void(*Com_Printf)(const char*,...)=Print;
+static int clockMs;
+static int PreviewClock(void){return clockMs;}
 static void Run(const char*n,const char*arg){char*p=(char*)arg;assert(UI_JAR_Script(n,&p));}
 int main(void){
  HostFixture();
- imports.Cvar_Set=Set;imports.Cvar_SetValue=SetValue;imports.Cvar_Register=Register;imports.Cvar_VariableStringBuffer=Get;imports.GetClientState=State;imports.Key_GetCatcher=Catcher;imports.Key_SetCatcher=Catch;imports.Key_ClearStates=Clear;imports.Cmd_ExecuteText=Execute;imports.FS_Open=File;imports.FS_Close=Close;imports.R_RegisterFont=Font;imports.R_RegisterShaderNoMip=Shader;
+ imports.Milliseconds=PreviewClock;imports.Cvar_Set=Set;imports.Cvar_SetValue=SetValue;imports.Cvar_Register=Register;imports.Cvar_VariableStringBuffer=Get;imports.GetClientState=State;imports.Key_GetCatcher=Catcher;imports.Key_SetCatcher=Catch;imports.Key_ClearStates=Clear;imports.Cmd_ExecuteText=Execute;imports.FS_Open=File;imports.FS_Close=Close;imports.R_RegisterFont=Font;imports.R_RegisterShaderNoMip=Shader;
  imports.FS_GetFileList=MapList;imports.FS_Read=ReadMap;imports.FS_Write=WriteThumbnail;
  Set("r_mode","4");Set("r_customwidth","1600");Set("r_customheight","1024");Set("r_fullscreen","0");Set("r_noborder","0");
  menuDef_t*m=Menu_CreateJAR("main");const char*buttons[]={"playbutton","profilebutton","controlsbutton","setupbutton","exitgamebutton"};
@@ -196,6 +198,11 @@ int main(void){
  assert(Menu_FindItemByName(focused,"bind")->window.rectClient.x==265&&Menu_FindItemByName(focused,"bind")->window.rectClient.y==120);
  assert(Menu_FindItemByName(focused,"jarControlsBack"));
  Run("jarControlsBack","");assert(focused==settingsPage&&!strcmp(V("ui_jarMP_cg_fov"),"123"));
+ Run("jarTryView","");assert(previewMode==1&&!focused->fullScreen);
+ clockMs=7999;UI_JAR_Refresh();assert(previewMode==1);
+ clockMs=8000;UI_JAR_Refresh();assert(!previewMode&&focused==settingsPage&&!strcmp(V("ui_jarMP_cg_fov"),"123"));
+ Run("jarTryGear","");assert(previewMode==2&&UI_JAR_BindKey(A_ESCAPE,qtrue));
+ assert(!previewMode&&focused==Menus_FindByName("jarMPEffects")&&!strcmp(V("ui_jarMP_preview"),"0"));focused=settingsPage;
  Run("jarNative","setup");assert(!strcmp(focused->window.name,"ingame_setup"));
  focused=session;UI_JAR_Refresh();assert(focused==settingsPage);
  Run("jarBack","");assert(focused==settingsPage&&strstr(jarStatus,"Unsaved"));Run("jarBack","");assert(focused==pause);

@@ -2127,6 +2127,14 @@ extern void CG_ActualLoadDeferredPlayers( void );
 
 static int cg_siegeClassIndex = -2;
 
+// Only override this frame's local view. Never write a user or server setting.
+static float PreviewValue(const char *name,float low,float high,float current){
+ char data[48],*end;
+ trap->Cvar_VariableStringBuffer(name,data,sizeof(data));
+ float value=strtof(data,&end);
+ return *data&&!*end&&value>=low&&value<=high?value:current;
+}
+
 void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demoPlayback ) {
 	int		inwater;
 	const char *cstr;
@@ -2282,8 +2290,31 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 	// update cg.predictedPlayerState
 	CG_PredictPlayerState();
 
+	int thirdPerson=cg_thirdPerson.integer;
+	char preview[8]={0};
+	if((trap->Key_GetCatcher()&KEYCATCH_UI)&&cg.snap->ps.pm_type==PM_NORMAL&&
+	   cg.snap->ps.stats[STAT_HEALTH]>0&&!cg.snap->ps.zoomMode&&!cg.snap->ps.m_iVehicleNum&&
+	   !cg.snap->ps.emplacedIndex&&!com_cameraMode.integer&&!(cg.snap->ps.pm_flags&PMF_FOLLOW))
+		trap->Cvar_VariableStringBuffer("ui_jarMP_preview",preview,sizeof(preview));
+	const int camera=jar_cameraPreset.integer,face=jar_facePreset.integer,aspect=cg_fovAspectAdjust.integer;
+	const float angle=cg_thirdPersonAngle.value,range=cg_thirdPersonRange.value,height=cg_thirdPersonVertOffset.value;
+	const float fov=cg_fov.value,sensitivity=jar_faceSensitivity.value;
+	if(preview[0]=='1'){
+		jar_cameraPreset.integer=(int)PreviewValue("ui_jarMP_jar_cameraPreset",0,2,camera);
+		cg_fov.value=PreviewValue("ui_jarMP_cg_fov",40,140,fov);
+		cg_fovAspectAdjust.integer=(int)PreviewValue("ui_jarMP_cg_fovAspectAdjust",0,1,aspect);
+		cg_thirdPersonRange.value=PreviewValue("ui_jarMP_cg_thirdPersonRange",0,512,range);
+		cg_thirdPersonVertOffset.value=PreviewValue("ui_jarMP_cg_thirdPersonVertOffset",-128,256,height);
+		thirdPerson=(int)PreviewValue("ui_jarMP_cg_thirdPerson",0,1,thirdPerson);
+	}else if(preview[0]=='2'){
+		jar_facePreset.integer=(int)PreviewValue("ui_jarMP_jar_facePreset",0,3,face);
+		jar_faceSensitivity.value=PreviewValue("ui_jarMP_jar_faceSensitivity",.5f,2,sensitivity);
+		thirdPerson=qtrue;
+		cg_thirdPersonAngle.value=154;cg_thirdPersonRange.value=84;cg_thirdPersonVertOffset.value=-14;
+		cg_fov.value=65;
+	}
 	// decide on third person view
-	cg.renderingThirdPerson = cg_thirdPerson.integer || (cg.snap->ps.stats[STAT_HEALTH] <= 0);
+	cg.renderingThirdPerson = thirdPerson || (cg.snap->ps.stats[STAT_HEALTH] <= 0);
 
 	if (cg.snap->ps.stats[STAT_HEALTH] > 0)
 	{
@@ -2444,6 +2475,12 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 	CG_DrawActive( stereoView );
 
 	CG_DrawAutoMap();
+
+	if(preview[0]=='1'||preview[0]=='2'){
+		jar_cameraPreset.integer=camera;jar_facePreset.integer=face;cg_fovAspectAdjust.integer=aspect;
+		cg_thirdPersonAngle.value=angle;cg_thirdPersonRange.value=range;cg_thirdPersonVertOffset.value=height;
+		cg_fov.value=fov;jar_faceSensitivity.value=sensitivity;
+	}
 
 	if ( cg_stats.integer ) {
 		trap->Print( "cg.clientFrame:%i\n", cg.clientFrame );
