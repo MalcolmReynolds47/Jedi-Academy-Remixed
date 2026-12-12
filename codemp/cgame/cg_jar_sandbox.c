@@ -5,6 +5,7 @@
 #include "../../shared/qcommon/jar_tool_style.h"
 #include "qcommon/jar_ui_palette.h"
 #include "qcommon/jar_ui_cursor.h"
+#include "../qcommon/jar_mp_menu_font.h"
 #include "ui/ui_shared.h"
 #include "cg_jar_sandbox.h"
 #include "../game/jar_mp_catalog.h"
@@ -93,7 +94,7 @@ static const char*BindingName(const char*action){
 static int personalTools=-1,serverTools=-1;
 static void BrowserInit(void);
 static void BrowserClearPreview(void);
-void CG_JAR_Init(void){for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)cardOrder[i]=(int)i;qsort(cardOrder,JAR_MP_CATALOG_COUNT,sizeof(cardOrder[0]),CardCompare);jarCursor=trap->R_RegisterShaderNoMip("jar/icons/cursor");jarMenuFont=trap->R_RegisterFont(JAR_MENU_FONT);BrowserClearPreview();BrowserInit();ContextClear();PropViewsClear();poseEditing=qfalse;selectedEntity=-1;poseFrame=poseFrames=0;menu=context=menuPinned=qfalse;page=tab=linkOutput=thrustReverse=0;tool=JAR_MP_ARC_SLING_MODE;memset(pages,0,sizeof(pages));searchText[0]=menuStatus[0]=0;searchEditing=qfalse;menuStatusUntil=menuOwned=menuProps=menuPhysics=0;trap->Cvar_Set("jar_mpMenuTyping","0");ropeSlack=1.1f;thrustForce=JAR_THRUSTER_DEFAULT;rotationStep=15;toolEditing=0;menuKey=-1;trap->Cvar_Set("jar_mpMenuOpen","0");
+void CG_JAR_Init(void){for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)cardOrder[i]=(int)i;qsort(cardOrder,JAR_MP_CATALOG_COUNT,sizeof(cardOrder[0]),CardCompare);jarCursor=trap->R_RegisterShaderNoMip("jar/icons/cursor");jarMenuFont=JAR_MenuFontHandle(trap->R_RegisterFont(JAR_MENU_FONT));BrowserClearPreview();BrowserInit();ContextClear();PropViewsClear();poseEditing=qfalse;selectedEntity=-1;poseFrame=poseFrames=0;menu=context=menuPinned=qfalse;page=tab=linkOutput=thrustReverse=0;tool=JAR_MP_ARC_SLING_MODE;memset(pages,0,sizeof(pages));searchText[0]=menuStatus[0]=0;searchEditing=qfalse;menuStatusUntil=menuOwned=menuProps=menuPhysics=0;trap->Cvar_Set("jar_mpMenuTyping","0");ropeSlack=1.1f;thrustForce=JAR_THRUSTER_DEFAULT;rotationStep=15;toolEditing=0;menuKey=-1;trap->Cvar_Set("jar_mpMenuOpen","0");
  GelReset();lastLife=-1;respawnTipUntil=0;lastArrival=snapshotGap=0;guideSource=ENTITYNUM_NONE;guideHeldUntil=0;guideLabel[0]=0;undoStatusUntil=cleanupUntil=0;cleanupPressed=qfalse;
  menuActors=menuLinks=0;personalTools=serverTools=-1;
  trap->Cvar_Register(NULL,"jar_mpBindings","0",CVAR_ARCHIVE);

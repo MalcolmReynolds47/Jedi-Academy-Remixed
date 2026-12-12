@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "qcommon/sstring.h"	// stl string class won't compile in here (MS shite), so use Gil's.
 #include "tr_local.h"
 #include "tr_font.h"
+#include "../qcommon/jar_mp_menu_font.h"
 
 #include "qcommon/stringed_ingame.h"
 
@@ -1432,6 +1433,9 @@ float RE_Font_StrLenPixelsNew( const char *psText, const int iFontHandle, const 
 		fScaleAsian = fScale * 0.75f;
 	}
 
+	// Measure menu text with the same horizontal advance used by the draw pass.
+	const bool menu = (iFontHandle & JAR_MENU_FONT_STYLE) != 0;
+	const float menuX = JAR_MenuFontWidthScale(iFontHandle, glConfig.vidWidth, glConfig.vidHeight);
 	float maxLineWidth = 0.0f;
 	float thisLineWidth = 0.0f;
 	while ( *psText ) {
@@ -1447,6 +1451,7 @@ float RE_Font_StrLenPixelsNew( const char *psText, const int iFontHandle, const 
 			}
 		}
 
+		if ( menu && uiLetter == '\r' ) continue;
 		if ( uiLetter == '\n' ) {
 			thisLineWidth = 0.0f;
 		}
@@ -1455,6 +1460,11 @@ float RE_Font_StrLenPixelsNew( const char *psText, const int iFontHandle, const 
 
 			float fValue = iPixelAdvance * ((uiLetter > (unsigned)g_iNonScaledCharRange) ? fScaleAsian : fScale);
 
+			if ( menu ) {
+				thisLineWidth += (curfont->mbRoundCalcs ? Round(fValue) : fValue) * menuX;
+				if ( thisLineWidth > maxLineWidth ) maxLineWidth = thisLineWidth;
+				continue;
+			}
 			if ( r_aspectCorrectFonts->integer == 1 ) {
 				fValue *= ((float)(SCREEN_WIDTH * glConfig.vidHeight) / (float)(SCREEN_HEIGHT * glConfig.vidWidth));
 			}
@@ -1546,6 +1556,8 @@ void RE_Font_DrawString(int ox, int oy, const char *psText, const float *rgba, c
 	qhandle_t			hShader;
 	float				fScale = fScaleIn;
 	int					iFontHandle = iFontHandleIn;
+	const bool menu = (iFontHandleIn & JAR_MENU_FONT_STYLE) != 0;
+	const float menuX = JAR_MenuFontWidthScale(iFontHandleIn, glConfig.vidWidth, glConfig.vidHeight);
 
 	assert (psText);
 
@@ -1626,7 +1638,8 @@ void RE_Font_DrawString(int ox, int oy, const char *psText, const float *rgba, c
 		const vec4_t v4DKGREY2 = {0.15f, 0.15f, 0.15f, rgba?rgba[3]:1.0f};
 
 		gbInShadow = qtrue;
-		RE_Font_DrawString(ox + offset, oy + offset, psText, v4DKGREY2, iFontHandle & SET_MASK, iMaxPixelWidth, fScale);
+		RE_Font_DrawString(ox + Round(offset * menuX), oy + offset, psText, v4DKGREY2,
+			iFontHandle & (SET_MASK | JAR_MENU_FONT_STYLE), iMaxPixelWidth, fScale);
 		gbInShadow = qfalse;
 	}
 
@@ -1661,7 +1674,7 @@ void RE_Font_DrawString(int ox, int oy, const char *psText, const float *rgba, c
 			break;
 		case 32:						// Space
 			pLetter = curfont->GetLetter(' ');
-			fx += curfont->mbRoundCalcs ? Round(pLetter->horizAdvance * fScale) : pLetter->horizAdvance * fScale;
+			fx += (curfont->mbRoundCalcs ? Round(pLetter->horizAdvance * fScale) : pLetter->horizAdvance * fScale) * menuX;
 			bNextTextWouldOverflow = ( iMaxPixelWidth != -1 && ((fx-fox) > (float)iMaxPixelWidth) ) ? qtrue : qfalse; // yeuch
 			break;
 		case '_':	// has a special word-break usage if in Thai (and followed by a thai char), and should not be displayed, else treat as normal
@@ -1701,10 +1714,11 @@ void RE_Font_DrawString(int ox, int oy, const char *psText, const float *rgba, c
 			//
 			if (uiLetter == TIS_SARA_AM && GetLanguageEnum() == eThai)
 			{
-				fx -= curfont->mbRoundCalcs ? Round(7.0f * fThisScale) : 7.0f * fThisScale;
+				fx -= (curfont->mbRoundCalcs ? Round(7.0f * fThisScale) : 7.0f * fThisScale) * menuX;
 			}
 
 			float fAdvancePixels = curfont->mbRoundCalcs ? Round(pLetter->horizAdvance * fThisScale) : pLetter->horizAdvance * fThisScale;
+			fAdvancePixels *= menuX;
 			bNextTextWouldOverflow = ( iMaxPixelWidth != -1 && (((fx+fAdvancePixels)-fox) > (float)iMaxPixelWidth) ) ? qtrue : qfalse; // yeuch
 			if (!bNextTextWouldOverflow)
 			{
@@ -1716,9 +1730,9 @@ void RE_Font_DrawString(int ox, int oy, const char *psText, const float *rgba, c
 					fy += 3.0f; // I'm sick and tired of going round in circles trying to do this legally, so bollocks to it
 				}
 
-				RE_StretchPic(curfont->mbRoundCalcs ? fx + Round(pLetter->horizOffset * fThisScale) : fx + pLetter->horizOffset * fThisScale, // float x
+				RE_StretchPic(fx + (curfont->mbRoundCalcs ? Round(pLetter->horizOffset * fThisScale) : pLetter->horizOffset * fThisScale) * menuX, // float x
 								(uiLetter > (unsigned)g_iNonScaledCharRange) ? fy - fAsianYAdjust : fy,	// float y
-								curfont->mbRoundCalcs ? Round(pLetter->width * fThisScale) : pLetter->width * fThisScale,	// float w
+								(curfont->mbRoundCalcs ? Round(pLetter->width * fThisScale) : pLetter->width * fThisScale) * menuX,	// float w
 								curfont->mbRoundCalcs ? Round(pLetter->height * fThisScale) : pLetter->height * fThisScale, // float h
 								pLetter->s,						// float s1
 								pLetter->t,						// float t1
@@ -1727,7 +1741,10 @@ void RE_Font_DrawString(int ox, int oy, const char *psText, const float *rgba, c
 								//lastcolour.c,
 								hShader							// qhandle_t hShader
 								);
-				if ( r_aspectCorrectFonts->integer == 1 ) {
+				if ( menu ) {
+					fx += fAdvancePixels;
+				}
+				else if ( r_aspectCorrectFonts->integer == 1 ) {
 					fx += fAdvancePixels
 						* ((float)(SCREEN_WIDTH * glConfig.vidHeight) / (float)(SCREEN_HEIGHT * glConfig.vidWidth));
 				}

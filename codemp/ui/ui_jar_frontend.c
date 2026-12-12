@@ -5,6 +5,7 @@
 #include "ui_jar_frontend.h"
 #include "qcommon/jar_host_port.h"
 #include "../qcommon/jar_mp_host_policy.h"
+#include "../qcommon/jar_mp_menu_font.h"
 #include "qcommon/jar_ui_palette.h"
 #include "qcommon/jar_ui_cursor.h"
 #include "qcommon/jar_console_style.h"
@@ -33,7 +34,7 @@ static qhandle_t chromeHandles[ARRAY_LEN(chromeShaders)];
 static qboolean Chrome(qhandle_t shader){if(shader)for(int n=0;n<ARRAY_LEN(chromeHandles);++n)if(shader==chromeHandles[n])return qtrue;return qfalse;}
 extern void UI_LoadNonIngame(void);
 static void Color(const float*from,float*to){memcpy(to,from,sizeof(vec4_t));}
-int UI_JAR_Font(void){return jarFont?jarFont:uiInfo.uiDC.Assets.qhMediumFont;}
+int UI_JAR_Font(void){return JAR_MenuFontHandle(jarFont?jarFont:uiInfo.uiDC.Assets.qhMediumFont);}
 static void Rect(itemDef_t*i,float x,float y,float w,float h){if(!i)return;i->window.rectClient=(rectDef_t){x,y,w,h};memset(&i->textRect,0,sizeof(i->textRect));}
 static void Button(itemDef_t*i){if(!i)return;i->window.style=WINDOW_STYLE_FILLED;i->window.flags|=WINDOW_BACKCOLORSET;Color(jarPanel,i->window.backColor);Color(jarEdge,i->window.borderColor);i->window.border=WINDOW_BORDER_FULL;i->window.borderSize=1;i->textalignment=ITEM_ALIGN_LEFT;i->textalignx=10;i->textaligny=7;}
 static itemDef_t*Add(menuDef_t*m,const char*name,const char*text,float x,float y,float w,float h,const char*action){

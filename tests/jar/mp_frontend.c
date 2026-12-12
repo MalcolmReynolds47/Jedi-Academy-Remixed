@@ -191,7 +191,7 @@ int main(void){
  itemDef_t *maps=Add(proposal,"maplist",NULL,120,55,230,108," ");
  maps->type=ITEM_TYPE_LISTBOX;maps->special=51;
  const char *yesAction=yes->action,*openAction=tab->action;
- Set("cg_fov","110");Set("jar_sharedEditing","1");UI_JAR_LoadMenus();assert(!strcmp(V("cg_fov"),"110")&&!strcmp(V("jar_sharedEditing"),"1")&&UI_JAR_Font()==42&&!art->window.background);
+ Set("cg_fov","110");Set("jar_sharedEditing","1");UI_JAR_LoadMenus();assert(!strcmp(V("cg_fov"),"110")&&!strcmp(V("jar_sharedEditing"),"1")&&UI_JAR_Font()==JAR_MenuFontHandle(42)&&!art->window.background);
  assert(list->action==action&&list->special==123&&!memcmp(&rect,&list->window.rectClient,sizeof(rect))&&!strcmp(list->cvarTest,"native_visibility")&&list->iMenuFont==5);
  assert(icon->window.background==77&&icon->window.style==WINDOW_STYLE_SHADER&&preview->window.background==78&&preview->window.style==WINDOW_STYLE_SHADER&&!frame->window.background&&frame->window.style==WINDOW_STYLE_FILLED);
  assert(!strcmp(Menu_FindItemByName(m,"jarSettings")->action,"uiScript jarOpen ;")&&Menu_FindItemByName(m,"jarHost")->window.rectClient.x==32&&Menu_FindItemByName(m,"jarSettings")->window.rectClient.x==336);

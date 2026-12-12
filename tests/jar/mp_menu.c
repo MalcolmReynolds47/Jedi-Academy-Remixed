@@ -24,7 +24,7 @@ static void Line(vec3_t start,vec3_t end,float a,float b,float c,float d,float e
 
 static int Font(const char*name){assert(!strcmp(name,"arialnb"));return 7;}
 static int CardWidth(const char *s,int font,float scale){return (int)(strlen(s)*8*scale);}
-static void FontDraw(int x,int y,const char*s,const float*c,int font,int limit,float scale){assert(font==(7|STYLE_DROPSHADOW));CG_Text_Paint((float)x,(float)y,scale,(float*)c,s,0,0,0,0);}
+static void FontDraw(int x,int y,const char*s,const float*c,int font,int limit,float scale){assert(font==(JAR_MenuFontHandle(7)|STYLE_DROPSHADOW));CG_Text_Paint((float)x,(float)y,scale,(float*)c,s,0,0,0,0);}
 static int registeredWeapon;void CG_RegisterWeapon(int weapon){registeredWeapon=weapon;}
 void CG_PrevWeapon_f(void){++previous;}void CG_NextWeapon_f(void){++next;}
 void CG_Draw3DModel(float x,float y,float w,float h,qhandle_t m,void*g,int r,qhandle_t s,vec3_t o,vec3_t a){}
@@ -205,7 +205,21 @@ static void OversizedCardCases(void){
  assert(previewDraws==2&&view.radius==800&&origin[0]==3403&&origin[1]==-100);
  imports.R_ClearScene=NULL;imports.R_AddRefEntityToScene=NULL;imports.R_RenderScene=NULL;
 }
+static void MenuTypeCases(void){
+ const int font=JAR_MenuFontHandle(7),shadow=font|STYLE_DROPSHADOW;
+ assert((font&SET_MASK)==7&&font!=7&&JAR_MenuFontHandle(0)==0);
+ assert(JAR_MenuFontWidthScale(7,2560,1080)==1.0f);
+ assert(JAR_MenuFontWidthScale(font,0,1080)==1.0f&&JAR_MenuFontWidthScale(font,1920,0)==1.0f);
+ assert(JAR_MenuFontWidthScale(font,800,600)==1.0f&&JAR_MenuFontWidthScale(font,1024,1024)==1.0f);
+ const int widths[]={1440,1920,2560,3840};
+ for(int i=0;i<ARRAY_LEN(widths);i++){
+  const float x=JAR_MenuFontWidthScale(font,widths[i],1080);
+  assert(x==JAR_MenuFontWidthScale(shadow,widths[i],1080));
+  assert(fabsf(x*widths[i]/640.0f-1080.0f/480.0f)<.001f);
+ }
+}
 int main(void){
+ MenuTypeCases();
  VehiclePreviewCases();
  OversizedCardCases();
  GelDrawCases();
