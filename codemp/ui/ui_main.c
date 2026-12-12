@@ -10439,6 +10439,22 @@ GetModuleAPI
 ============
 */
 
+// Renderer coverage and Escape handling are different decisions. The
+// full-screen Player page still handles Escape through its own script.
+static qboolean UI_CoversGameView(void)
+{
+	// In a match Rend2 needs the same background every frame for 3D
+	// portraits. Otherwise the target changes every eighth frame.
+	menuDef_t *focused = Menu_GetFocused();
+	if (focused && focused->window.name && !Q_stricmp(focused->window.name, "ingame_player")) {
+		char renderer[MAX_QPATH];
+		trap->Cvar_VariableStringBuffer("ui_jarRendererActive", renderer, sizeof(renderer));
+		if (strstr(renderer, "rend2"))
+			return qfalse;
+	}
+	return Menus_AnyFullScreenVisible();
+}
+
 uiImport_t *trap = NULL;
 qboolean uiHasPortraitBounds;
 
@@ -10464,7 +10480,7 @@ Q_EXPORT uiExport_t* QDECL GetModuleAPI( int apiVersion, uiImport_t *import )
 	uie.KeyEvent			= UI_KeyEvent;
 	uie.MouseEvent			= UI_MouseEvent;
 	uie.Refresh				= UI_Refresh;
-	uie.IsFullscreen		= Menus_AnyFullScreenVisible;
+	uie.IsFullscreen		= UI_CoversGameView;
 	uie.SetActiveMenu		= UI_SetActiveMenu;
 	uie.ConsoleCommand		= UI_ConsoleCommand;
 	uie.DrawConnectScreen	= UI_DrawConnectScreen;
@@ -10507,7 +10523,7 @@ Q_EXPORT intptr_t vmMain( int command, intptr_t arg0, intptr_t arg1, intptr_t ar
 		return 0;
 
 	case UI_IS_FULLSCREEN:
-		return Menus_AnyFullScreenVisible();
+		return UI_CoversGameView();
 
 	case UI_SET_ACTIVE_MENU:
 		UI_SetActiveMenu( arg0 );
