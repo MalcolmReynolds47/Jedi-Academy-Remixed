@@ -206,7 +206,10 @@ def rcon(text):
     time.sleep(.6)
     send(f'rcon {password} {text}')
     result = b''
-    deadline = time.monotonic() + 8
+    # A map change completes a full save, shutdown and level reload before
+    # sending its reply. Allow that work to finish even under parallel tests.
+    timeout = 30 if text.startswith('map ') else 8
+    deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try: result += sock.recvfrom(65535)[0]
         except socket.timeout:
