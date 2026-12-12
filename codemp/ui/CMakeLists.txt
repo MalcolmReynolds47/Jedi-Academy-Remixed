@@ -74,6 +74,7 @@ set(MPUIUIFiles
 	"${MPDir}/ui/ui_gameinfo.c"
 	"${MPDir}/ui/ui_main.c"
 	"${MPDir}/ui/ui_jar_frontend.c"
+	"${MPDir}/ui/ui_jar_support.c"
 	"${MPDir}/ui/ui_jar_frontend.h"
 	"${MPDir}/ui/ui_jar_map_bsp.cpp"
 	"${MPDir}/ui/ui_jar_map_bsp.h"

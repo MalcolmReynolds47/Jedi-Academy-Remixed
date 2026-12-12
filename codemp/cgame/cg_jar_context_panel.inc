@@ -1126,7 +1126,8 @@ static void DrawContext(void){
   const char*base=strrchr(name,'/');if(base)name=base+1;
  }
  Q_strncpyz(shortName,name,sizeof(shortName));ContextText(402,76,shortName,.64f,qtrue);
- if(contextIdentity&&contextKind!=JAR_CONTEXT_PLAYER)ContextText(560,77,contextOwner==1?"Yours":contextOwner==2?"Shared":"World",.51f,qfalse);
+ if(contextIdentity&&contextRiders>=0)ContextText(560,77,va("%d aboard",contextRiders),.55f,qtrue);
+ else if(contextIdentity&&contextKind!=JAR_CONTEXT_PLAYER)ContextText(560,77,contextOwner==1?"Yours":contextOwner==2?"Shared":"World",.51f,qfalse);
  ContextText(402,98,selectedEntity<0?"Click an entity in the world":va("%s #%d",contextKinds[contextKind],selectedEntity),.5f,qfalse);
  if(contextOrderMode>=0)ContextControl(contextOrdersLink.x,contextOrdersLink.y,contextOrdersLink.w,20,"Orders",contextPage==CONTEXT_NPC_ORDERS_PAGE,qfalse);
  if(contextNPCTeam>=0)ContextControl(contextTeamsLink.x,contextTeamsLink.y,contextTeamsLink.w,20,"Teams",contextPage==CONTEXT_NPC_TEAMS_PAGE,qfalse);

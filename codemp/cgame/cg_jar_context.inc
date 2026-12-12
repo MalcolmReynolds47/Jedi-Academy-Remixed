@@ -13,7 +13,7 @@ static int contextAmmo, contextAmmoExpected;
 static int contextFireMode = -1; // Older servers only report the weapon.
 
 static const char*contextKinds[]={"No selection","Prop","NPC","Vehicle","Player","Pickup","Entity"};
-static int contextOwner,discardDraftUntil;
+static int contextOwner,discardDraftUntil,contextRiders=-1;
 static unsigned contextIdentity,contextCatalog;
 static int contextKind,contextCaps,contextFrozen,contextGravity,contextHealth,contextArmor,contextQuantity;
 static int contextActorGravity,contextActorFriction;
@@ -69,6 +69,7 @@ void CG_JAR_Selection(void){
  int policy;
  contextOwner=SelectionNumber(CG_Argv(25),0,2,&policy)?policy:0;
  if(SelectionNumber(CG_Argv(26),0,1,&policy))serverTools=policy;
+ contextRiders=SelectionNumber(CG_Argv(27),0,MAX_CLIENTS,&policy)?policy:-1;
  selectedEntity=entity;poseFrame=frame;poseFrames=frames;contextIdentity=identity;contextCatalog=catalog;
  contextKind=kind;contextCaps=caps;contextFrozen=frozen;contextGravity=gravity;contextMass=mass;contextHealth=health;contextArmor=armor;contextQuantity=quantity;
  contextActorGravity=actorGravity;contextActorFriction=actorFriction;

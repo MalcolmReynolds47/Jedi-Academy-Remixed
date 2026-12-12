@@ -823,7 +823,31 @@ void SV_SendClientSnapshot( client_t *client ) {
 SV_SendClientMessages
 =======================
 */
+// Read completed send timestamps only when a listen host opens Diagnostics.
+// These are outgoing snapshot gaps, not round trip times or client frame rates.
+static void JAR_ReportSnapshotGaps() {
+ static int last;
+ if (svs.time >= last && svs.time - last < 500) return;
+ last = svs.time;
+ if (!Cvar_VariableValue("ui_jarMeasuring")) return;
+ char line[128] = {};
+ int row = 0;
+ for (int i=0;i<sv_maxclients->integer;++i) {
+  const client_t* c = svs.clients + i;
+  if (c->state!=CS_ACTIVE || c->netchan.remoteAddress.type==NA_BOT) continue;
+  const int seq = c->netchan.outgoingSequence;
+  const int latest = c->frames[(seq-1)&PACKET_MASK].messageSent;
+  const int prior = c->frames[(seq-2)&PACKET_MASK].messageSent;
+  if (row%6==0) line[0]=0;
+  Q_strcat(line,sizeof(line),va("   #%d   %d ms",i,prior>0 && latest>=prior ? latest-prior : 0));
+  Cvar_Set(va("ui_jarGaps%d",row/6),line);
+  ++row;
+ }
+ for(int n=(row+5)/6;n<6;++n) Cvar_Set(va("ui_jarGaps%d",n),"");
+}
+
 void SV_SendClientMessages( void ) {
+ JAR_ReportSnapshotGaps();
 	int			i;
 	client_t	*c;
 

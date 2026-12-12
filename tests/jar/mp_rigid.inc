@@ -135,12 +135,12 @@ static void FallenObjectCases(void){
  Move(marker,(float[3]){0,0,-500});
  players[0].selected=slot;
  StatsEcho(&g_entities[0]);
- assert(!strcmp(spawnStatsEcho[0],"jarstats 2 2 1 0"));
+ assert(!strcmp(spawnStatsEcho[0],"jarstats 2 2 1 0 1"));
  RigidSteps(5);
  assert(!prop->inuse&&!rope->inuse&&safe->inuse&&marker->inuse);
  assert(players[0].selected==ENTITYNUM_NONE&&!objects[slot].owner&&!JAR_RigidOutOfBounds(slot));
- assert(!strcmp(spawnStatsEcho[0],"jarstats 1 1 1 0"));
- assert(!strcmp(spawnStatsEcho[1],"jarstats 0 1 1 0"));
+ assert(!strcmp(spawnStatsEcho[0],"jarstats 1 1 1 0 0"));
+ assert(!strcmp(spawnStatsEcho[1],"jarstats 0 1 1 0 0"));
 
  prop=CopySpawn(1,0,100);
  assert(prop);
@@ -181,7 +181,7 @@ static void FallenObjectCases(void){
  assert(vehicle);
  CopyReady(vehicle);
  StatsEcho(&g_entities[0]);
- assert(!strcmp(spawnStatsEcho[0],"jarstats 1 0 0 1"));
+ assert(!strcmp(spawnStatsEcho[0],"jarstats 1 0 0 1 0"));
  vehicle->m_pVehicle->m_pPilot=(bgEntity_t*)&g_entities[0];
  Move(vehicle,(float[3]){100,0,-500});
  CullFallenObjects();

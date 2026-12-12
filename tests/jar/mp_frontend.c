@@ -20,6 +20,9 @@ static char keys[MAX_KEYS][64];
 static void SetBinding(int k,const char*text){Q_strncpyz(keys[k],text,sizeof(keys[k]));}
 static void Binding(int k,char*text,int size){Q_strncpyz(text,keys[k],size);}
 static void KeyLabel(int k,char*text,int size){Com_sprintf(text,size,"Key %d",k);}
+static char supportCopy[320];
+int UI_JAR_CopySummary(const char*s){Q_strncpyz(supportCopy,s,sizeof(supportCopy));return 1;}
+int UI_JAR_OpenLogFolder(const char*home,const char*game){return 0;}
 static int binds;
 static void Execute(int when,const char*s){
  if(when==EXEC_NOW){
@@ -258,6 +261,9 @@ int main(void){
  assert(strstr(Menu_FindItemByName(focused,"jarSubtitle")->text,"everyone")&&!strcmp(hostWorld,"Verified save"));
  Run("jarSaveCopy","");assert(!strcmp(command,"jar_world_save_copy\n"));
  Set("sv_running","0");connection=CA_DISCONNECTED;
+ focused=m;Set("sv_hostname","hidden-host");Set("fs_homepath","private-folder");
+ Run("jarReport","");Run("jarCopyInfo","");assert(strstr(supportCopy,JAR_RELEASE_STRING)&&!strstr(supportCopy,"hidden-host")&&!strstr(supportCopy,"private-folder"));
+ Run("jarReportBack","");assert(focused==m&&!atoi(V("ui_jarMeasuring")));
  // Both converted maps are selectable with previews and use the normal host path.
  uiInfo.mapCount=3;
  uiInfo.mapList[0]=(mapInfo_t){.mapName="Flatgrass",.mapLoadName="gm_flatgrass",.imageName="levelshots/gm_flatgrass",.typeBits=1<<GT_FFA,.levelShot=-1};

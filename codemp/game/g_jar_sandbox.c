@@ -256,22 +256,32 @@ static qboolean PlacementClear(const jarMPEntry_t* entry,int frame,const vec3_t 
 static qboolean NativeMapProp(int n){return objects[n].owner==MAX_CLIENTS+1&&g_entities[n].classname&&
  !strcmp(g_entities[n].classname,"jar_construct_furniture");}
 
-typedef struct {int owned[MAX_CLIENTS],actors[MAX_CLIENTS],props;} jarSpawnStats_t;
+typedef struct {int owned[MAX_CLIENTS],actors[MAX_CLIENTS],links[MAX_CLIENTS],props,live,attachments;} jarSpawnStats_t;
+static int nextReport,frameTotal,frameSamples,framePeak;
 static jarSpawnStats_t StatsRead(void){
  jarSpawnStats_t stats={0};
- for(int n=MAX_CLIENTS;n<level.num_entities;++n){
-  if(!g_entities[n].inuse||!objects[n].owner)continue;
+ for(int n=0;n<level.num_entities;++n){
+  if(!g_entities[n].inuse)continue;
+  int builder=thrustCreation[n].owner-1;
+  if(builder>=0&&builder<MAX_CLIENTS&&thrustCreation[n].order&&objects[n].thrustMounted)++stats.links[builder];
+  if(n<MAX_CLIENTS)continue;
+  if(g_entities[n].NPC&&g_entities[n].health>0)++stats.live;
+  if(!objects[n].owner)continue;
+  if(g_entities[n].s.generic1==251){
+   ++stats.attachments;
+   if(objects[n].owner>0&&objects[n].owner<=MAX_CLIENTS)++stats.links[objects[n].owner-1];
+  }
   if(PhysicsProp(n))++stats.props;
   const int client=objects[n].owner-1;
-  if(client>=MAX_CLIENTS||objects[n].transientPickup||g_entities[n].s.generic1==251)continue;
+  if(client<0||client>=MAX_CLIENTS||objects[n].transientPickup||g_entities[n].s.generic1==251)continue;
   ++stats.owned[client];
   if(g_entities[n].NPC)++stats.actors[client];
  }
  return stats;
 }
 static void StatsSend(int client,const jarSpawnStats_t*stats){
- trap->SendServerCommand(client,va("jarstats %d %d %d %d",stats->owned[client],stats->props,
-  rigidEnabled.integer?1:0,stats->actors[client]));
+ trap->SendServerCommand(client,va("jarstats %d %d %d %d %d",stats->owned[client],stats->props,
+  rigidEnabled.integer?1:0,stats->actors[client],stats->links[client]));
 }
 static void StatsEcho(gentity_t*p){const jarSpawnStats_t stats=StatsRead();StatsSend(p->s.number,&stats);}
 static void StatsFrame(void){
@@ -388,6 +398,7 @@ void JAR_MP_Init(void){
  gelSerial=0;gelCount=0;
  memset(thrustCreation,0,sizeof(thrustCreation));
  spawnStatsDirty=qtrue;spawnStatsPhysics=0;
+ nextReport=frameTotal=frameSamples=framePeak=0;
  memset(locationOwners,0,sizeof(locationOwners));
  SectionReset();RopeReset();TriggerReset();memset(controllerEntityEpoch,0,sizeof(controllerEntityEpoch));LaserReset();MediaReset();MusicReset();BreakReset();RackReset();DoorCameraReset();CrystalCrateReset();memset(thrusterVisual,0,sizeof(thrusterVisual));memset(controllerClientEpoch,0,sizeof(controllerClientEpoch));memset(controllerCalling,0,sizeof(controllerCalling));controllerDepth=0;WorldReset();PhysicsReset();
  for(int c=0;c<MAX_CLIENTS;++c)CopyReset(c);
@@ -1592,7 +1603,26 @@ static void PhysgunMoveNative(gentity_t*e,const jarMPGrip_t*grip,const vec3_t po
   }else if(e->client)ActorSnapshot(e);
  }
 }
+static void ReportFrame(int start){
+ if(!trap->Milliseconds)return;
+ const int elapsed=trap->Milliseconds()-start;
+ if(elapsed>=0&&elapsed<60000){
+  if(elapsed>framePeak)framePeak=elapsed;
+  frameTotal+=elapsed;++frameSamples;
+ }
+ if(level.time<nextReport)return;
+ nextReport=level.time+1000;
+ const jarSpawnStats_t stats=StatsRead();int clients=0;
+ for(int i=0;i<MAX_CLIENTS;++i)
+  if(g_entities[i].inuse&&g_entities[i].client&&g_entities[i].client->pers.connected==CON_CONNECTED)++clients;
+ trap->Cvar_Set("ui_jarSessionStats",va("Players %d   /   Living NPCs %d   /   Props %d of %d   /   Constraints %d of %d",
+  clients,stats.live,stats.props,JAR_MP_PROP_LIMIT,stats.attachments,JAR_MP_ATTACHMENT_LIMIT));
+ trap->Cvar_Set("ui_jarSessionGuests",va("%d",clients>0?clients-1:0));
+ trap->Cvar_Set("ui_jarFrameCost",va("Sandbox simulation   /   %.2f ms average   /   %d ms peak",frameSamples?(double)frameTotal/frameSamples:0.,framePeak));
+ frameTotal=frameSamples=framePeak=0;
+}
 void JAR_MP_Frame(void){
+ const int reportStart=trap->Milliseconds?trap->Milliseconds():0;
  trap->Cvar_Update(&sandbox);trap->Cvar_Update(&sharedEditing);trap->Cvar_Update(&cleanupDisconnect);trap->Cvar_Update(&playerTools);trap->Cvar_Update(&mapEditing);trap->Cvar_Update(&worldEditing);
  const unsigned gelGuestMask=gelCount?GelGuestMask():0;
  if(!sandbox.integer)MusicReleaseAll();
@@ -1684,5 +1714,5 @@ void JAR_MP_Frame(void){
  }
  // Publish endpoints after prop movement so ropes share the current snapshot.
  ForceRopeVisuals();MediaFrame();LaserFrame();TriggerFrame();VisibleFrame();MusicFlush();ContextFrame();
- if(sandbox.integer)StatsFrame();
+ if(sandbox.integer){StatsFrame();ReportFrame(reportStart);}
 }

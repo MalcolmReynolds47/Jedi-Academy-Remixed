@@ -249,6 +249,7 @@ static qboolean LocalSandbox(void){
  Value("jar_sandbox",enabled,sizeof(enabled));
  return Active()&&atoi(running)&&atoi(enabled);
 }
+#include "ui_jar_report.inc"
 static void VisibleControl(menuDef_t*m,const char*name,qboolean enabled){
  itemDef_t*item=Menu_FindItemByName(m,name);
  if(!item)return;
@@ -285,7 +286,17 @@ static void SessionInfo(menuDef_t*m){
  itemDef_t *prompt=Menu_FindItemByName(m,"jarSubtitle");
  if(prompt&&!pause)prompt->text=host?(quit?"Quit and end this session for everyone?":"End this session for everyone and return to the main menu?"):
                                     (quit?"Close Jedi Academy Remixed?":"Leave this session and return to the main menu?");
- if(host)Value("ui_jarWorldSummary",hostWorld,sizeof(hostWorld));
+ if(host){
+  Value("ui_jarWorldSummary",hostWorld,sizeof(hostWorld));
+  char guests[16],port[16];Value("ui_jarSessionGuests",guests,sizeof(guests));Value("net_port",port,sizeof(port));
+  if(prompt&&!pause){
+   Com_sprintf(hostPrompt,sizeof(hostPrompt),"%s end this session for everyone?   /   %d guests",quit?"Quit and":"Disconnect and",atoi(guests));
+   prompt->text=hostPrompt;
+  }else if(prompt){
+   Com_sprintf(pauseTitle,sizeof(pauseTitle),"%s   /   UDP %d   /   %d guests",JAR_BUILD_LABEL,atoi(port),atoi(guests));
+   prompt->text=pauseTitle;
+  }
+ }else if(prompt&&pause)prompt->text=JAR_BUILD_LABEL;
  VisibleControl(m,"worldStatus",host);
  char interval[16];Value("jar_worldAutoSave",interval,sizeof(interval));
  VisibleControl(m,"saveNow",host&&atoi(interval)>0);
@@ -415,7 +426,7 @@ void UI_JAR_LoadMenus(void){
    }
   }
  }
- DirectPage();ProfileLayout(Menus_FindByName("ingame_player"),qtrue);ProfileLayout(Menus_FindByName("playerMenu"),qfalse);
+ ReportPage();DirectPage();ProfileLayout(Menus_FindByName("ingame_player"),qtrue);ProfileLayout(Menus_FindByName("playerMenu"),qfalse);
  LayoutControls(Menus_FindByName("controlsMenu"));
  LayoutControls(Menus_FindByName("ingame_controls"));
  menuDef_t *ingame=Menus_FindByName("ingame");
@@ -458,6 +469,7 @@ void UI_JAR_LoadMenus(void){
  Scale(Add(m,"cameraHelp","Comfort reduces bob/chase lag. Crisp removes them.",32,354,576,20,NULL),.6f);
  Add(m,"video","Video and audio",382,146,226,32,"uiScript jarNative setup ;");Add(m,"controls","Controls",382,190,226,32,"uiScript jarNative controls ;");Add(m,"bindings","Sandbox bindings...",382,234,226,32,"uiScript jarBindings ;");Add(m,"allow","Allow tools on me",382,278,226,32,"uiScript jarConsent 1 ;");Add(m,"block","Block tools on me",382,322,226,32,"uiScript jarConsent 0 ;");
  Add(m,"bladeColors","Saber blade colors",382,360,226,30,"uiScript jarBladeColors ;");
+ Scale(Add(m,"diagnostics","Diagnostics",382,113,226,28,"uiScript jarReport ;"),.7f);
  Add(m,"back","Back",32,440,156,32,"uiScript jarBack ;");Add(m,"revert","Revert",208,440,156,32,"uiScript jarCameraRevert ;");Add(m,"apply","Apply",452,440,156,32,"uiScript jarApply ;");itemDef_t*i=Add(m,"status","",32,380,576,24,NULL);if(i){i->text=jarStatus;i->textscale=.6f;}Menu_PostParse(m);}}
  m=Menus_FindByName("jarMPConsole");if(!m){m=Page("jarMPConsole","JA:R SETTINGS","MULTIPLAYER  /  CONSOLE");if(m){SettingsTabs(m);
  static const jarMenuChoice_t styles[]=JAR_CONSOLE_STYLE_CHOICES,fractions[]=JAR_CONSOLE_FRACTION_CHOICES,scales[]=JAR_CONSOLE_SCALE_CHOICES;
@@ -501,6 +513,7 @@ void UI_JAR_LoadMenus(void){
  BindPage();
  m=Menus_FindByName("jarMPPause");if(!m){m=Page("jarMPPause","GAME MENU","JA:R  /  MULTIPLAYER");if(m){
  WorldActions(m,qtrue);
+ Add(m,"diagnostics","Diagnostics",398,116,210,30,"uiScript jarReport ;");
  Add(m,"resume","Resume",32,156,272,44,"uiScript jarResume ;");Add(m,"player","Player and team",32,214,272,44,"uiScript jarNative player ;");Add(m,"session","Session / vote / bots",32,272,272,44,"uiScript jarNative session ;");
  Add(m,"settings","JA:R Settings",336,156,272,44,"uiScript jarOpen ;");Add(m,"controls","Controls",336,214,272,44,"uiScript jarNative controls ;");Add(m,"setup","Video and audio",336,272,272,44,"uiScript jarNative setup ;");
  Scale(Add(m,"hint","Multiplayer keeps running while menus are open.",32,352,576,22,NULL),.7f);Add(m,"leave","Disconnect...",32,440,156,32,"close all ; open jarMPDisconnect ;");
@@ -512,6 +525,7 @@ qboolean UI_JAR_Script(const char*name,char**args){
  if(!Q_stricmp(name,"jarDisplayKeep")){if(DisplayState()==2){trap->Cmd_ExecuteText(EXEC_NOW,"jar_display_keep\n");Value("ui_jarDisplayParent",jarReturn,sizeof(jarReturn));ReadSettings();Open(Menus_FindByName(jarReturn)?jarReturn:Active()?"jarMPPause":"main");}return qtrue;}
  if(!Q_stricmp(name,"jarDisplayRevert")){trap->Cmd_ExecuteText(EXEC_NOW,"jar_display_revert\n");return qtrue;}
  if(DisplayState()&&!Q_stricmpn(name,"jar",3))return qtrue;
+ if(ReportAction(name))return qtrue;
  if(!Q_stricmp(name,"jarOpen")){Remember();ReadSettings();Open("jarMPSettings");return qtrue;}
  if(!Q_stricmp(name,"jarSettingsPage")){const char*page;if(String_Parse(args,&page)){if(!strcmp(page,"camera"))Open("jarMPSettings");else if(!strcmp(page,"console"))Open("jarMPConsole");else if(!strcmp(page,"interface"))Open("jarMPInterface");else if(!strcmp(page,"graphics"))Open("jarMPGraphics");else if(!strcmp(page,"textures"))Open("jarMPTextures");else if(!strcmp(page,"detail"))Open("jarMPDetail");else if(!strcmp(page,"display"))Open("jarMPDisplay");else if(!strcmp(page,"effects"))Open("jarMPEffects");else if(!strcmp(page,"combat"))Open("jarMPCombat");}return qtrue;}
  if(!Q_stricmp(name,"jarDirect")){joinInfo[0]=0;Open("jarMPJoin");return qtrue;}
@@ -625,6 +639,7 @@ void UI_JAR_Refresh(void){
  menuDef_t *focused=Menu_GetFocused();
  if(focused&&focused->window.name){
   const char *page=focused->window.name;NavigationRefresh(focused);
+  if(!Q_stricmp(page,"jarMPDiagnostics"))ReportRefresh();
   if(!Q_stricmp(page,"jarMPHost"))HostOptions(focused);
   if(!Q_stricmp(page,"jarMPPause")||!Q_stricmp(page,"jarMPQuit")||!Q_stricmp(page,"jarMPDisconnect"))SessionInfo(focused);
  }

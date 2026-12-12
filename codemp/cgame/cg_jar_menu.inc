@@ -8,6 +8,7 @@ void CG_JAR_Stats(void){
  const char*actorCount=CG_Argv(4);
  if(*actorCount&&!SelectionNumber(actorCount,0,owned,&actors))return;
  menuOwned=owned;menuProps=props;menuPhysics=physics;menuActors=actors;
+ if(!SelectionNumber(CG_Argv(5),0,MAX_GENTITIES,&menuLinks))menuLinks=0;
 }
 static void ReadGuide(void);
 void CG_JAR_Tool(void){int mode,equip;if(!SelectionNumber(CG_Argv(1),0,JAR_MP_GRAVITY_PULSE_MODE,&mode)||!SelectionNumber(CG_Argv(2),0,1,&equip))return;if(tool!=mode)toolEditing=0;tool=mode;ReadGuide();if(equip){CG_RegisterWeapon(WP_TOOLGUN);cg.weaponSelect=WP_TOOLGUN;cg.weaponSelectTime=cg.time;}}
@@ -187,7 +188,7 @@ static void DrawSandbox(void){
  DrawPreview(hovered);
  Widget(JM_UNDO,0,va("Undo (%s)",BindingName("jar_undo")),Hit(JM_UNDO,0));Widget(JM_CLEANUP,0,cleanupUntil>cg.time?"Confirm clear mine":"Despawn All (mine)",cleanupUntil>cg.time||Hit(JM_CLEANUP,0));Widget(JM_PHYSICS,0,menuPhysics?"Server physics on":"Server physics off",qfalse);
  Widget(JM_COUNT,0,va("Your spawns: %d | NPCs/vehicles: %d | Server props: %d / %d",menuOwned,menuActors,menuProps,JAR_MP_PROP_LIMIT),qfalse);
- if(cleanupUntil>cg.time)CardText(26,429,"Click the same button again to remove your creations and attachments.",.62f,qtrue);
+ if(cleanupUntil>cg.time)CardText(26,429,va("Click again to clear yours   /   Creations %d   /   Links and mounts %d (includes shared targets)",menuOwned,menuLinks),.62f,qtrue);
  else if(hover&&menuStatusUntil>cg.time)CardText(26,429,menuStatus,.58f,qtrue);
  if(hover)Widget(JM_STATUS,0,jarMPCatalog[hovered].tab==2?va("%s | Left click: equip in hands | Right click: spawn on ground",hover):
   !strcmp(hover,"Phase Warden")?"Phase Warden | Stops while watched. Can still take damage.":

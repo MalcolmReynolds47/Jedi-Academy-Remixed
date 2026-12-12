@@ -24,7 +24,8 @@
 static qboolean menu,context,menuPinned;static qhandle_t jarCursor,jarMenuFont;
 static int page,pages[JAR_MENU_TABS],tab,menuKey=-1,tool=JAR_MP_ARC_SLING_MODE;
 static int linkOutput,thrustReverse;static qboolean searchEditing;static char searchText[96],menuStatus[240];static int menuStatusUntil,menuOwned,menuProps,menuPhysics;
-static int menuActors;
+static int menuActors,menuLinks;
+static int lastArrival,snapshotGap;
 static int cleanupUntil,guideSource=ENTITYNUM_NONE,guideHeldUntil;
 static char guideLabel[128];
 static qboolean cleanupPressed;
@@ -93,8 +94,8 @@ static int personalTools=-1,serverTools=-1;
 static void BrowserInit(void);
 static void BrowserClearPreview(void);
 void CG_JAR_Init(void){for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)cardOrder[i]=(int)i;qsort(cardOrder,JAR_MP_CATALOG_COUNT,sizeof(cardOrder[0]),CardCompare);jarCursor=trap->R_RegisterShaderNoMip("jar/icons/cursor");jarMenuFont=trap->R_RegisterFont(JAR_MENU_FONT);BrowserClearPreview();BrowserInit();ContextClear();PropViewsClear();poseEditing=qfalse;selectedEntity=-1;poseFrame=poseFrames=0;menu=context=menuPinned=qfalse;page=tab=linkOutput=thrustReverse=0;tool=JAR_MP_ARC_SLING_MODE;memset(pages,0,sizeof(pages));searchText[0]=menuStatus[0]=0;searchEditing=qfalse;menuStatusUntil=menuOwned=menuProps=menuPhysics=0;trap->Cvar_Set("jar_mpMenuTyping","0");ropeSlack=1.1f;thrustForce=JAR_THRUSTER_DEFAULT;rotationStep=15;toolEditing=0;menuKey=-1;trap->Cvar_Set("jar_mpMenuOpen","0");
- GelReset();guideSource=ENTITYNUM_NONE;guideHeldUntil=0;guideLabel[0]=0;undoStatusUntil=cleanupUntil=0;cleanupPressed=qfalse;
- menuActors=0;personalTools=serverTools=-1;
+ GelReset();lastArrival=snapshotGap=0;guideSource=ENTITYNUM_NONE;guideHeldUntil=0;guideLabel[0]=0;undoStatusUntil=cleanupUntil=0;cleanupPressed=qfalse;
+ menuActors=menuLinks=0;personalTools=serverTools=-1;
  trap->Cvar_Register(NULL,"jar_mpBindings","0",CVAR_ARCHIVE);
  char bindings[16];trap->Cvar_VariableStringBuffer("jar_mpBindings",bindings,sizeof(bindings));if(atoi(bindings)==0){trap->SendConsoleCommand("exec jar-mp-controls.cfg\nseta jar_mpBindings 1\n");}
 }
@@ -157,6 +158,13 @@ qboolean CG_JAR_Key(int key,qboolean down){
 }
 void CG_JAR_Draw(void){
  if(!cg.snap)return;
+ if(lastArrival!=cg.snap->serverTime){
+  int interval=cg.snap->serverTime-lastArrival;
+  if(lastArrival>0&&interval>=0&&interval!=snapshotGap){
+   snapshotGap=interval;trap->Cvar_Set("ui_jarSnapshotGap",va("%d",snapshotGap));
+  }
+  lastArrival=cg.snap->serverTime;
+ }
  const qboolean undoPopup=undoStatusUntil>cg.time&&cg.snap->ps.pm_type!=PM_FREEZE;
  if(!menu){
   const jarMenuTool_t*spec=CurrentToolSpec();const char*help=NULL;
