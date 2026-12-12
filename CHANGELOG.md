@@ -1,3 +1,10 @@
+# JA:R 1.390.0
+
+- Open Session from Escape to see connection details and match rules together. Join, voting, bot and exit panels now use the same navigation. Guests can see which bot control belongs to the host.
+- Vote shows the current proposal and the live Yes and No counts. The voting buttons disappear when the vote ends. Map names remain readable under the selection highlight.
+- Session exits use the same confirmation and save choices as the main game menu. The host sees the correct wording for a single guest.
+- The multiplayer player inspector puts health and armor directly below the selected name. While typing, compare your draft with the current server value. The full placement editor remains available for eligible held or frozen targets.
+
 # JA:R 1.389.0
 
 - The multiplayer host screen shows which world and rules will load. Pause to save the current world or make a separate copy. Starting fresh protects the existing save.
