@@ -9,9 +9,11 @@ from mp_world_smoke import decode
 
 
 def prepare_observer(client):
-    # Invulnerability alone leaves the default saber active. A reflected bolt
-    # can kill the sole test NPC and turn a successful shot into a wire timeout.
     send(client, 'god')
+    equip_observer(client)
+
+
+def equip_observer(client):
     menu_command(client, 'equip 74417838')
     selected(client, 20)  # Toolgun, no automatic deflection
 
@@ -31,6 +33,7 @@ def observe_combat(clients, rcon, actor, trigger, budget, unlimited=False):
     owner, observer = clients[:2]
     firing_positions(clients)
     start = observer_time(observer)
+    assert all(frame(client)[0] == 20 for client in clients), 'Observer switched away from Toolgun'
     volleys = set()
 
     def collect(view):
@@ -79,10 +82,19 @@ def check_charged_disruptor(clients, rcon):
     for amount in (6, -1):
         edit(owner, f'npcammo {DISRUPTOR} {count} {amount} {token}', (*state, amount))
         firing_positions(clients)
-        observer_time(observer)
+        next_ack = observer_time(observer)
         seen, present = [], set()
 
         def fire(view):
+            nonlocal next_ack
+            now = int(view[1])
+            if now >= next_ack:
+                # Idle clients still acknowledge the server's Context updates.
+                for peer in clients:
+                    if peer is not observer:
+                        snapshot(peer, lambda received: int(received[1]) >= now - 100)
+                    send(peer, 'prime')
+                next_ack = now + 500
             events = {int(e[1]) for e in frame(observer)[2] if e[0] == 'sniper' and int(e[8]) == actor}
             # A penetrating Disruptor shot creates one beam event per hit
             # in this same server frame. Count those segments as one shot.
@@ -112,6 +124,8 @@ def check_npc_ammo(clients, world, join_late):
     for client in clients:
         prepare_observer(client)
     actor, token, _ = spawn_shooter(owner, (0, 0, 24))
+    # The probe's aim command in spawn_shooter selects a saber again.
+    equip_observer(owner)
     equip_shooter(owner, actor, token, EMPLACED)
     assign(owner, token, EMPLACED, ALTERNATE)
     native = ammo_state(owner)
