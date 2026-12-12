@@ -90,10 +90,17 @@ static void HostMapsPaint(void) {
         if (row>=hostMapCount || !card || !shot) continue;
         hostMap_t* map=&hostMaps[hostMapRows[row]];
         HostMapLabel(card,hostMapTitles[slot],sizeof(hostMapTitles[slot]),map->title[0]?map->title:map->name,120);
+        const float height=!Q_stricmp(map->name,"gm_construct")||!Q_stricmp(map->name,"gm_flatgrass")?85.33f:80;
+        shot->window.rect.h=shot->window.rectClient.h=height;
         shot->window.background=map->preview;
         HostMapShow(shot,map->preview!=0);
-        const char* label=!map->inspected?"":map->status==JAR_HOST_MAP_NO_START?"No FFA player start":
-                          map->status!=JAR_HOST_MAP_PLAYABLE?"Map unavailable":map->title[0]?map->name:"";
+        const char* label=!map->inspected?"Inspecting map...":map->status==JAR_HOST_MAP_NO_START?"No FFA player start":
+                          map->status!=JAR_HOST_MAP_PLAYABLE?"Map unavailable":
+                          !map->previewRead?"Loading preview...":!map->preview?"No preview available":
+                          !Q_stricmp(map->name,"jar_switchyard")?"Ride the freight shuttle":
+                          !Q_stricmp(map->name,"jar_skyrelay")?"Launch between towers":
+                          !Q_stricmp(map->name,"gm_construct")?"Courtyard and interiors":
+                          !Q_stricmp(map->name,"gm_flatgrass")?"Open building space":map->title[0]?map->name:"";
         HostMapLabel(detail,hostMapDetails[slot],sizeof(hostMapDetails[slot]),label,128);
         HostMapShow(detail,label[0]!=0);
     }
@@ -143,7 +150,7 @@ static void HostMapsAction(const char* action) {
                     card->textaligny=96;
                     card->textscale=.56f;
                 }
-                itemDef_t* shot=Add(menu,va("shot%d",slot),NULL,x+5,y+5,128,88,NULL);
+                itemDef_t* shot=Add(menu,va("shot%d",slot),NULL,x+5,y+8,128,80,NULL);
                 if (shot) shot->window.style=WINDOW_STYLE_SHADER;
                 itemDef_t* detail=Add(menu,va("detail%d",slot),"",x+5,y+105,128,18,NULL);
                 if (detail) { detail->text=hostMapDetails[slot]; detail->textscale=.46f; }

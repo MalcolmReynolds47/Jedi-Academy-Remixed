@@ -1,5 +1,7 @@
 // JA:R MP menus use native widgets, input, server browser and video/audio flows.
 #include "ui_local.h"
+#include "qcommon/jar_release.h"
+#define JAR_BUILD_LABEL "JA:R " JAR_RELEASE_STRING "   /   Protocol 1053"
 #include "ui_jar_frontend.h"
 #include "qcommon/jar_host_port.h"
 #include "../qcommon/jar_mp_host_policy.h"
@@ -64,10 +66,22 @@ static void Choice(menuDef_t*m,const char*id,const char*label,const char*cvar,fl
  memset(multi,0,sizeof(*multi));multi->count=count;multi->strDef=qtrue;for(int n=0;n<count;++n){multi->cvarList[n]=String_Alloc(choices[n].label);multi->cvarStr[n]=String_Alloc(choices[n].value);}
  i->type=ITEM_TYPE_MULTI;i->cvar=String_Alloc(cvar);i->typeData.multi=multi;i->textscale=.7f;
 }
+static int SettingsPage(const char*name);
+static char pendingInfo[128];
 static void SettingsTabs(menuDef_t*m){
  itemDef_t*subtitle=Menu_FindItemByName(m,"jarSubtitle");if(subtitle)subtitle->text=NULL;
  const char*ids[]={"camera","console","interface","graphics","textures","detail","display","effects","combat"};const char*labels[]={"Camera","Console","Interface","Graphics","Textures","Detail","Display","Effects","Combat"};
- for(int n=0;n<ARRAY_LEN(ids);++n)Scale(Add(m,va("%sTab",ids[n]),labels[n],32+n*64,74,60,24,va("uiScript jarSettingsPage %s ;",ids[n])),.5f);
+ for(int n=0;n<ARRAY_LEN(ids);++n){
+  itemDef_t*item=Add(m,va("%sTab",ids[n]),labels[n],32+n*64,74,60,26,va("uiScript jarSettingsPage %s ;",ids[n]));
+  if(!item)continue;
+  item->textscale=.64f;item->textalignx=6;item->textaligny=5;
+  if(SettingsPage(m->window.name)==n){
+   Color(jarEdge,item->window.backColor);Color(jarAccent,item->window.borderColor);
+   item->window.borderSize=2;
+  }
+ }
+ itemDef_t*pending=Add(m,"pending","",280,39,328,26,NULL);
+ if(pending){pending->text=pendingInfo;pending->textscale=.68f;}
 }
 static qboolean Active(void){uiClientState_t s={0};trap->GetClientState(&s);return s.connState==CA_ACTIVE;}
 static void Open(const char*name){Menus_CloseAll();Menus_ActivateByName(name);trap->Key_SetCatcher(trap->Key_GetCatcher()|KEYCATCH_UI);}
@@ -132,8 +146,10 @@ static const struct{const char*name;const char*value;float low,high;int integer;
 static char originals[ARRAY_LEN(clientSettings)][64];
 static const char*displayNames[]=JAR_DISPLAY_NAMES;
 static char displayOriginals[5][MAX_STRING_CHARS],displayPrompt[192];
+#include "ui_jar_navigation.inc"
 static int DisplayState(void){char b[16];Value("ui_jarDisplayState",b,sizeof(b));return atoi(b);}
 static void ReadSettings(void){
+ leavePending=qfalse;
  for(int n=0;n<ARRAY_LEN(clientSettings);++n){Value(clientSettings[n].name,originals[n],sizeof(originals[n]));trap->Cvar_Set(va("ui_jarMP_%s",clientSettings[n].name),originals[n]);}
  // Engine readback preserves existing native latches; registering a display
  // cvar here would consume that pending value before a video restart.
@@ -148,9 +164,10 @@ static void DisplayPages(void){
   Field(m,"width","Custom width: ","ui_jarMP_r_customwidth",170,5,qtrue);Field(m,"height","Custom height: ","ui_jarMP_r_customheight",210,5,qtrue);
   Choice(m,"window","Window mode: ","ui_jarMP_r_fullscreen",250,window,ARRAY_LEN(window));Choice(m,"border","Window border: ","ui_jarMP_r_noborder",290,border,ARRAY_LEN(border));
   Scale(Add(m,"displayHelp","Size edits choose Custom. Borderless fullscreen uses the desktop size.",32,336,576,20,NULL),.6f);
+  itemDef_t*now=Add(m,"current","",384,130,220,28,NULL);if(now){now->text=displayInfo;now->textscale=.68f;}
   Scale(Add(m,"displayTrial","Display changes revert after 20 seconds unless you choose Keep.",32,358,576,20,NULL),.6f);
   itemDef_t*i=Add(m,"status","",32,386,576,24,NULL);if(i){i->text=jarStatus;i->textscale=.6f;}
-  Add(m,"back","Back",32,440,156,32,"uiScript jarBack ;");Add(m,"revert","Revert",208,440,156,32,"uiScript jarSettingsRevert ;");Add(m,"apply","Apply",452,440,156,32,"uiScript jarApply ;");Menu_PostParse(m);
+  Add(m,"back","Back",32,440,156,32,"uiScript jarBack ;");Add(m,"revert","Revert",208,440,156,32,"uiScript jarSettingsRevert ;");Add(m,"apply","Try for 20 seconds",452,440,156,32,"uiScript jarApply ;");Menu_PostParse(m);
  }}
  m=Menus_FindByName("jarMPDisplayConfirm");if(!m){m=Page("jarMPDisplayConfirm","KEEP THIS DISPLAY?","DISPLAY SETTINGS");if(m){
   itemDef_t*i=Add(m,"countdown","",32,172,576,32,NULL);if(i){i->text=displayPrompt;i->textscale=.75f;}
@@ -324,6 +341,7 @@ static void StartHost(void){
  if(!persistent){trap->Cvar_Set("jar_cleanupDisconnect","1");trap->Cvar_Set("jar_worldAutoSave","0");trap->Cvar_Set("jar_worldAutoLoad","0");trap->Cvar_Set("jar_worldLoad","");}
  // This menu runs in the graphical client; standalone dedicated modes belong
  // to jar_server. Old archived server-type choices are deliberately ignored.
+ trap->Cvar_Set("ui_jarLastMap",map);
  trap->Cvar_Set("dedicated","0");
  trap->Cvar_Set("sv_hostname",host);trap->Cvar_Set("jar_sandbox","1");trap->Cvar_Set("g_gametype","0");trap->Cvar_Set("fraglimit","0");trap->Cvar_Set("timelimit","0");trap->Cvar_Set("g_doWarmup","0");trap->Cvar_Set("ui_singlePlayerActive","0");
  Menus_CloseAll();trap->Key_SetCatcher(trap->Key_GetCatcher()&~KEYCATCH_UI);trap->Cvar_Set("cl_paused","0");trap->Cmd_ExecuteText(EXEC_APPEND,va("map %s\n",map));
@@ -338,15 +356,17 @@ static void Hub(menuDef_t*m){
   Menu_PostParse(m);return;
  }
  Base(m);for(int n=0;n<m->itemCount;++n){itemDef_t*i=m->items[n];if(i->window.flags&WINDOW_DECORATION){i->text=NULL;i->window.background=0;i->window.cinematicName=NULL;i->window.style=WINDOW_STYLE_EMPTY;i->window.border=WINDOW_BORDER_NONE;}}
- itemDef_t*i=Add(m,"jarMainTitle","JEDI ACADEMY",32,32,576,36,NULL);if(i)i->textscale=1.5f;i=Add(m,"jarMainSubtitle","REMIXED  /  MULTIPLAYER",34,72,572,22,NULL);if(i)i->textscale=.75f;
+ itemDef_t*i=Add(m,"jarMainTitle","JEDI ACADEMY",32,32,576,36,NULL);if(i)i->textscale=1.5f;i=Add(m,"jarMainSubtitle","REMIXED  /  MULTIPLAYER      " JAR_BUILD_LABEL,34,72,572,22,NULL);if(i)i->textscale=.75f;
  Line(m,"jarHeader",108);Add(m,"jarPlayGroup","PLAY TOGETHER",32,126,272,22,NULL);Add(m,"jarSettingsGroup","CONFIGURATION",336,126,272,22,NULL);
- Rect(play,32,156,272,44);play->text=String_Alloc("Play multiplayer");Button(play);play->textscale=.8f;play->mouseEnter=play->mouseExit=NULL;
- Add(m,"jarHost","Host JA:R Sandbox",32,214,272,44,"uiScript jarHost ;");Rect(profile,32,272,272,44);Button(profile);profile->textscale=.8f;profile->mouseEnter=profile->mouseExit=NULL;
+ Rect(play,32,156,272,44);play->text=String_Alloc("Join server");Button(play);play->textscale=.8f;play->mouseEnter=play->mouseExit=NULL;
+ Add(m,"jarHost","Host JA:R Sandbox",32,214,272,44,"uiScript jarHost ;");Rect(profile,32,272,272,44);profile->text=String_Alloc("Player and loadout");Button(profile);profile->textscale=.8f;profile->mouseEnter=profile->mouseExit=NULL;
  Add(m,"jarSettings","JA:R Settings",336,156,272,44,"uiScript jarOpen ;");Rect(controls,336,214,272,44);Button(controls);controls->action=String_Alloc("uiScript jarNative controls ;");controls->textscale=.8f;controls->mouseEnter=controls->mouseExit=NULL;
- Rect(setup,336,272,272,44);Button(setup);setup->textscale=.8f;setup->mouseEnter=setup->mouseExit=NULL;
- i=Add(m,"jarHint","Build together. JA:R Settings contains appearance and Sandbox controls.",32,352,576,22,NULL);if(i)i->textscale=.65f;Line(m,"jarFooter",430);
+ Rect(setup,336,272,272,44);setup->text=String_Alloc("Video and audio");Button(setup);setup->textscale=.8f;setup->mouseEnter=setup->mouseExit=NULL;
+ Add(m,"direct","Direct connect",32,330,272,40,"uiScript jarDirect ;");
+ i=Add(m,"again","",336,330,272,40,"uiScript jarAgain ;");if(i){i->text=recentMap;i->textscale=.7f;}
+ i=Add(m,"jarHint","Hosting with friends? Share your map and UDP port. Check that your builds match.",32,391,576,22,NULL);if(i)i->textscale=.65f;Line(m,"jarFooter",430);
  i=Menu_FindItemByName(m,"exitgamebutton");Rect(i,452,440,156,32);Button(i);if(i){i->textscale=.8f;i->mouseEnter=i->mouseExit=NULL;}
- const char*order[]={"playbutton","jarHost","profilebutton","jarSettings","controlsbutton","setupbutton","exitgamebutton"};
+ const char*order[]={"playbutton","jarHost","profilebutton","direct","jarSettings","controlsbutton","setupbutton","again","exitgamebutton"};
  for(int n=0;n<ARRAY_LEN(order);++n){itemDef_t*item=Menu_FindItemByName(m,order[n]);if(!item)continue;int at=0;while(at<m->itemCount&&m->items[at]!=item)++at;for(int k=at;k<m->itemCount-1;++k)m->items[k]=m->items[k+1];m->items[m->itemCount-1]=item;}
  m->cursorItem=-1;Menu_PostParse(m);
 }
@@ -369,6 +389,10 @@ void UI_JAR_LoadMenus(void){
  for(int n=0;n<ARRAY_LEN(clientSettings);++n)trap->Cvar_Register(NULL,clientSettings[n].name,clientSettings[n].value,CVAR_ARCHIVE|(!strcmp(clientSettings[n].name,"jar_continuousFists")?CVAR_USERINFO:0));
  trap->Cvar_Register(NULL,"ui_jarHostName","JA:R Sandbox",CVAR_ARCHIVE);trap->Cvar_Register(NULL,"ui_jarHostMap","mp/ffa3",CVAR_ARCHIVE);
  trap->Cvar_Register(NULL,"ui_jarHostMapSearch","",0);
+ trap->Cvar_Register(NULL,"ui_jarLastMap","",CVAR_ARCHIVE);
+ trap->Cvar_Register(NULL,"ui_jarModelSearch","",0);
+ trap->Cvar_Register(NULL,"ui_jarJoinAddress","",0);
+ trap->Cvar_Register(NULL,"ui_jarJoinPort",XSTRING(JAR_DEFAULT_HOST_PORT),0);
  for(int n=0;n<ARRAY_LEN(hostSettings);++n)trap->Cvar_Register(NULL,hostSettings[n].pending,hostSettings[n].value,CVAR_ARCHIVE);
  trap->Cvar_Register(NULL,"ui_jarHostPersistent","1",CVAR_ARCHIVE);
  trap->Cvar_Register(NULL,"ui_jarHostSuffix","",CVAR_ARCHIVE);
@@ -385,11 +409,13 @@ void UI_JAR_LoadMenus(void){
   for(int i=0;i<about->itemCount;++i){
    itemDef_t *row=about->items[i];
    if(row->cvar&&!Q_stricmp(row->cvar,"version")){
+    row->cvar=NULL;row->text=String_Alloc(JAR_BUILD_LABEL);
     row->textalignment=ITEM_ALIGN_LEFT;
     row->textalignx=0;
    }
   }
  }
+ DirectPage();ProfileLayout(Menus_FindByName("ingame_player"),qtrue);ProfileLayout(Menus_FindByName("playerMenu"),qfalse);
  LayoutControls(Menus_FindByName("controlsMenu"));
  LayoutControls(Menus_FindByName("ingame_controls"));
  menuDef_t *ingame=Menus_FindByName("ingame");
@@ -440,7 +466,7 @@ void UI_JAR_LoadMenus(void){
  Choice(m,"scale","Console text size: ","ui_jarMP_con_scale",228,scales,ARRAY_LEN(scales));
  Choice(m,"height","Console height: ","ui_jarMP_con_height",272,fractions,ARRAY_LEN(fractions));
  Scale(Add(m,"consoleHelp","Text size affects the console. Full-screen backgrounds stay opaque.",32,334,576,20,NULL),.6f);
- Scale(Add(m,"consolePending","Changes on all settings pages apply together. Back discards pending edits.",32,356,576,20,NULL),.6f);
+ Scale(Add(m,"consolePending","Changes on all settings pages apply together. Back asks before discarding edits.",32,356,576,20,NULL),.6f);
  Add(m,"back","Back",32,440,156,32,"uiScript jarBack ;");Add(m,"revert","Revert",208,440,156,32,"uiScript jarSettingsRevert ;");Add(m,"apply","Apply",452,440,156,32,"uiScript jarApply ;");itemDef_t*i=Add(m,"status","",32,380,576,24,NULL);if(i){i->text=jarStatus;i->textscale=.6f;}Menu_PostParse(m);}}
  m=Menus_FindByName("jarMPInterface");if(!m){m=Page("jarMPInterface","JA:R SETTINGS","MULTIPLAYER  /  INTERFACE");if(m){SettingsTabs(m);
  static const jarMenuChoice_t fonts[]=JAR_FONT_PACK_CHOICES,art[]=JAR_UI_PACK_CHOICES,detail[]=JAR_FONT_DETAIL_CHOICES,huds[]=JAR_HUD_CHOICES,motion[]=JAR_UI_MOTION_CHOICES;
@@ -488,13 +514,25 @@ qboolean UI_JAR_Script(const char*name,char**args){
  if(DisplayState()&&!Q_stricmpn(name,"jar",3))return qtrue;
  if(!Q_stricmp(name,"jarOpen")){Remember();ReadSettings();Open("jarMPSettings");return qtrue;}
  if(!Q_stricmp(name,"jarSettingsPage")){const char*page;if(String_Parse(args,&page)){if(!strcmp(page,"camera"))Open("jarMPSettings");else if(!strcmp(page,"console"))Open("jarMPConsole");else if(!strcmp(page,"interface"))Open("jarMPInterface");else if(!strcmp(page,"graphics"))Open("jarMPGraphics");else if(!strcmp(page,"textures"))Open("jarMPTextures");else if(!strcmp(page,"detail"))Open("jarMPDetail");else if(!strcmp(page,"display"))Open("jarMPDisplay");else if(!strcmp(page,"effects"))Open("jarMPEffects");else if(!strcmp(page,"combat"))Open("jarMPCombat");}return qtrue;}
+ if(!Q_stricmp(name,"jarDirect")){joinInfo[0]=0;Open("jarMPJoin");return qtrue;}
+ if(!Q_stricmp(name,"jarConnect")){if(!Active())DirectConnect();return qtrue;}
+ if(!Q_stricmp(name,"jarAgain")){
+  char map[MAX_QPATH];Value("ui_jarLastMap",map,sizeof(map));Remember();jarStatus[0]=0;
+  if(*map&&UI_JAR_HostMapNameValid(map))trap->Cvar_Set("ui_jarHostMap",map);
+  Open("jarMPHost");HostOptions(Menus_FindByName("jarMPHost"));if(!*map)HostMapsAction("open");return qtrue;
+ }
  if(!Q_stricmp(name,"jarHost")){Remember();jarStatus[0]=0;Open("jarMPHost");HostOptions(Menus_FindByName("jarMPHost"));return qtrue;}
  if(!Q_stricmp(name,"jarSaveCopy")||!Q_stricmp(name,"jarSaveNow")){
   if(LocalSandbox())trap->Cmd_ExecuteText(EXEC_APPEND,!Q_stricmp(name,"jarSaveCopy")?"jar_world_save_copy\n":"jar_world_save_now\n");
   return qtrue;
  }
  if(!Q_stricmp(name,"jarHostMaps")){const char*action;if(String_Parse(args,&action))HostMapsAction(action);return qtrue;}
- if(!Q_stricmp(name,"jarBack")){Open(Menus_FindByName(jarReturn)?jarReturn:Active()?"jarMPPause":"main");return qtrue;}
+ if(!Q_stricmp(name,"jarBack")){
+  menuDef_t*here=Menu_GetFocused();
+  if(here&&SettingsPage(here->window.name)>=0&&PendingSettings()&&!leavePending){
+   Q_strncpyz(jarStatus,"Unsaved settings. Apply them or select Back again to discard.",sizeof(jarStatus));leavePending=qtrue;return qtrue;
+  }
+  leavePending=qfalse;Open(Menus_FindByName(jarReturn)?jarReturn:Active()?"jarMPPause":"main");return qtrue;}
  if(!Q_stricmp(name,"jarBindings")){OpenBindings();return qtrue;}
  if(!Q_stricmp(name,"jarRebind")||!Q_stricmp(name,"jarResetBind")){const char*arg;if(String_Parse(args,&arg))BindAction(arg,!Q_stricmp(name,"jarResetBind"));return qtrue;}
  if(!Q_stricmp(name,"jarReturnSettings")){Open(*bindReturn?bindReturn:"jarMPSettings");return qtrue;}
@@ -504,13 +542,13 @@ qboolean UI_JAR_Script(const char*name,char**args){
   char values[ARRAY_LEN(clientSettings)][64];float parsed;qboolean reload=qfalse,soundRestart=qfalse;
   for(int n=0;n<ARRAY_LEN(clientSettings);++n){
    const char*key=va("ui_jarMP_%s",clientSettings[n].name);Value(key,values[n],sizeof(values[n]));if(!strcmp(values[n],originals[n]))continue;
-   if(clientSettings[n].choices){qboolean valid=qfalse;for(int k=0;k<clientSettings[n].count;++k)if(!strcmp(values[n],clientSettings[n].choices[k].value))valid=qtrue;if(!valid){Q_strncpyz(jarStatus,"Choose a supported graphics option. Nothing applied.",sizeof(jarStatus));return qtrue;}if(clientSettings[n].restart)reload=qtrue;}
-   else if(clientSettings[n].asset){if(!SelectionAvailable(clientSettings[n].asset,values[n])){Q_strncpyz(jarStatus,"HUD or appearance selection unavailable. Nothing applied.",sizeof(jarStatus));return qtrue;}reload=qtrue;if(!strcmp(clientSettings[n].asset,"sound"))soundRestart=qtrue;}
-   else if(!Number(key,clientSettings[n].low,clientSettings[n].high,clientSettings[n].integer,&parsed)){Q_strncpyz(jarStatus,"Setting is outside its allowed range. Nothing applied.",sizeof(jarStatus));return qtrue;}
+   if(clientSettings[n].choices){qboolean valid=qfalse;for(int k=0;k<clientSettings[n].count;++k)if(!strcmp(values[n],clientSettings[n].choices[k].value))valid=qtrue;if(!valid){ShowInvalid(n);return qtrue;}if(clientSettings[n].restart)reload=qtrue;}
+   else if(clientSettings[n].asset){if(!SelectionAvailable(clientSettings[n].asset,values[n])){ShowInvalid(n);return qtrue;}reload=qtrue;if(!strcmp(clientSettings[n].asset,"sound"))soundRestart=qtrue;}
+   else if(!Number(key,clientSettings[n].low,clientSettings[n].high,clientSettings[n].integer,&parsed)){ShowInvalid(n);return qtrue;}
   }
   char display[5][MAX_STRING_CHARS];const char*pending[5],*old[5],*mode;qboolean displayChanged=qfalse;
   for(int n=0;n<5;++n){Value(va("ui_jarMP_%s",displayNames[n]),display[n],sizeof(display[n]));pending[n]=display[n];old[n]=displayOriginals[n];if(strcmp(pending[n],old[n]))displayChanged=qtrue;}
-  if(!JAR_DisplayValidate(pending,old,&mode)){Q_strncpyz(jarStatus,"Invalid display size or option. Nothing applied.",sizeof(jarStatus));return qtrue;}
+  if(!JAR_DisplayValidate(pending,old,&mode)){Open("jarMPDisplay");Q_strncpyz(jarStatus,"Check resolution, custom dimensions and window mode. Nothing applied.",sizeof(jarStatus));return qtrue;}
   if(displayChanged){
    if(mode!=display[0])Q_strncpyz(display[0],mode,sizeof(display[0]));
    trap->Cvar_Set("ui_jarMP_r_mode",display[0]);trap->Cvar_Set("ui_jarDisplayParent",jarReturn);
@@ -586,7 +624,7 @@ void UI_JAR_Refresh(void){
  // the only page left, return to the JA:R screen that opened the dialog.
  menuDef_t *focused=Menu_GetFocused();
  if(focused&&focused->window.name){
-  const char *page=focused->window.name;
+  const char *page=focused->window.name;NavigationRefresh(focused);
   if(!Q_stricmp(page,"jarMPHost"))HostOptions(focused);
   if(!Q_stricmp(page,"jarMPPause")||!Q_stricmp(page,"jarMPQuit")||!Q_stricmp(page,"jarMPDisconnect"))SessionInfo(focused);
  }

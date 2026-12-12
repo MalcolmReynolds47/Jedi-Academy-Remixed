@@ -7286,6 +7286,7 @@ UI_HeadCountByColor
 */
 static qboolean UI_PlayerSkinMatchesColor(const char *entry)
 {
+	if (!UI_JAR_ProfileMatch(entry)) return qfalse;
 	const char *skin = strchr(entry, '/');
 	if (!skin)
 		return qfalse;

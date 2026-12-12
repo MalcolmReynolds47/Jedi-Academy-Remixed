@@ -5542,8 +5542,8 @@ static void Item_PlayerPortraitLabel(const itemDef_t *item, int index, float x, 
 	if (textWidth > width - 6)
 		scale *= (width - 6) / textWidth;
 	static vec4_t background = {0, 0, 0, .72f};
-	DC->fillRect(x+1, y+height-12, width-2, 11, background);
-	DC->drawText(x+3, y+height-3, scale, colorWhite, label, 0, 0, ITEM_TEXTSTYLE_SHADOWED, item->iMenuFont);
+	DC->fillRect(x+1, y+height-14, width-2, 13, background);
+	DC->drawText(x+3, y+height-13, scale, colorWhite, label, 0, 0, ITEM_TEXTSTYLE_SHADOWED, item->iMenuFont);
 }
 
 void Item_ListBox_Paint(itemDef_t *item) {
@@ -5740,7 +5740,7 @@ void Item_ListBox_Paint(itemDef_t *item) {
 								DC->setColor(color);
 							}
 		#endif
-							DC->drawHandlePic(x+1, y+1, listPtr->elementWidth - 2, listPtr->elementHeight - 2, image);
+							DC->drawHandlePic(x+1, y+1, listPtr->elementWidth - 2, listPtr->elementHeight - ((int)item->special==FEEDER_Q3HEADS?15:2), image);
 						}
 						Item_PlayerPortraitLabel(item, i, x, y, listPtr->elementWidth, listPtr->elementHeight);
 

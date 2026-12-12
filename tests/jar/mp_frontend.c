@@ -168,7 +168,8 @@ int main(void){
  focused=m;Run("jarNative","controls");assert(focused->fullScreen&&!strcmp(focused->window.name,"controlsMenu"));Run("jarControlsBack","");assert(focused==m);
  uiInfo.uiDC.xscale=3;uiInfo.uiDC.yscale=2;UI_JAR_DrawCursor();
  const int menus=count,items=m->itemCount;UI_JAR_LoadMenus();assert(count==menus&&m->itemCount==items);
- focused=m;Run("jarOpen","");assert(!strcmp(focused->window.name,"jarMPSettings")&&!strcmp(V("ui_jarMP_cg_fov"),"110"));Set("ui_jarMP_cg_fov","120");Set("ui_jarMP_cg_thirdPersonRange","nan");Run("jarApply","");assert(!strcmp(V("cg_fov"),"110"));Set("ui_jarMP_cg_thirdPersonRange","96");Set("ui_jarMP_cg_thirdPersonVertOffset","-12");Run("jarApply","");assert(!strcmp(V("cg_fov"),"120")&&!strcmp(V("cg_thirdPersonRange"),"96")&&!strcmp(V("cg_thirdPersonVertOffset"),"-12"));
+ focused=m;Run("jarDirect","");assert(!strcmp(focused->window.name,"jarMPJoin"));Set("ui_jarJoinAddress","host;quit");Run("jarConnect","");assert(!commands&&*joinInfo);
+ focused=m;Run("jarOpen","");assert(!strcmp(focused->window.name,"jarMPSettings")&&!strcmp(V("ui_jarMP_cg_fov"),"110"));Set("ui_jarMP_cg_fov","120");Set("ui_jarMP_cg_thirdPersonRange","nan");Run("jarSettingsPage","console");Run("jarApply","");assert(focused==Menus_FindByName("jarMPSettings")&&strstr(jarStatus,"512"));assert(!strcmp(V("cg_fov"),"110"));Set("ui_jarMP_cg_thirdPersonRange","96");Set("ui_jarMP_cg_thirdPersonVertOffset","-12");Run("jarApply","");assert(!strcmp(V("cg_fov"),"120")&&!strcmp(V("cg_thirdPersonRange"),"96")&&!strcmp(V("cg_thirdPersonVertOffset"),"-12"));
  Run("jarBack","");assert(focused==m);Run("jarOpen","");Run("jarConsent","1");assert(!commands);connection=CA_ACTIVE;Run("jarConsent","1;quit");assert(!commands);Run("jarConsent","1");assert(commands==1&&!strcmp(command,"cmd jar_allowTools 1\n"));
  menuDef_t *pause=Menus_FindByName("jarMPPause");focused=pause;
  menuDef_t *session=Menus_FindByName("ingame"),*playerPage=Menus_FindByName("ingame_player");
@@ -194,7 +195,7 @@ int main(void){
  Run("jarControlsBack","");assert(focused==settingsPage&&!strcmp(V("ui_jarMP_cg_fov"),"123"));
  Run("jarNative","setup");assert(!strcmp(focused->window.name,"ingame_setup"));
  focused=session;UI_JAR_Refresh();assert(focused==settingsPage);
- Run("jarBack","");assert(focused==pause);
+ Run("jarBack","");assert(focused==settingsPage&&strstr(jarStatus,"Unsaved"));Run("jarBack","");assert(focused==pause);
  Run("jarNative","player");assert(focused==playerPage);
  focused=session;UI_JAR_Refresh();assert(focused==pause);
  Run("jarNative","controls");Run("jarControlsBack","");assert(focused==pause);
@@ -298,7 +299,7 @@ int main(void){
  const char*invalid[]={"3","-1","1.5","nan","2;quit"};
  for(int i=0;i<ARRAY_LEN(invalid);++i){Run("jarOpen","");Set("ui_jarMP_cg_fov","125");Set("ui_jarMP_jar_cameraPreset",invalid[i]);const int oldCommands=commands;Run("jarApply","");assert(!strcmp(V("jar_cameraPreset"),"1")&&strcmp(V("cg_fov"),"125")&&commands==oldCommands);}
  Run("jarOpen","");Set("ui_jarMP_jar_cameraPreset","2");Set("ui_jarMP_cg_fov","130");Run("jarCameraRevert","");assert(!strcmp(V("ui_jarMP_jar_cameraPreset"),"1")&&!strcmp(V("ui_jarMP_cg_fov"),V("cg_fov")));
- Set("ui_jarMP_jar_cameraPreset","2");Run("jarBack","");Run("jarOpen","");assert(!strcmp(V("jar_cameraPreset"),"1")&&!strcmp(V("ui_jarMP_jar_cameraPreset"),"1"));
+ Set("ui_jarMP_jar_cameraPreset","2");Run("jarBack","");assert(leavePending);Run("jarBack","");Run("jarOpen","");assert(!strcmp(V("jar_cameraPreset"),"1")&&!strcmp(V("ui_jarMP_jar_cameraPreset"),"1"));
  Set("ui_jarMP_jar_cameraPreset","2");Run("jarApply","");assert(!strcmp(V("jar_cameraPreset"),"2"));Run("jarOpen","");assert(!strcmp(V("ui_jarMP_jar_cameraPreset"),"2"));
  puts("MP camera menu: Legacy/Comfort/Crisp, atomic validation, pending Apply/Revert/Back and custom value preservation passed.");
  // Console and camera pages share one pending transaction. Navigation does
@@ -314,7 +315,7 @@ int main(void){
  const char*low[]={"0","0.25","1","0.25"};const char*high[]={"3","1","4","1"};
  for(int edge=0;edge<2;++edge){for(int i=0;i<4;++i)Set(va("ui_jarMP_%s",consoleKeys[i]),edge?high[i]:low[i]);Run("jarApply","");for(int i=0;i<4;++i)assert(!strcmp(V(consoleKeys[i]),edge?high[i]:low[i]));}
  menuDef_t*console=focused;const int oldCommands=commands;Run("jarSettingsPage","console;quit");Run("jarSettingsPage","unknown");assert(focused==console&&commands==oldCommands);
- Set("ui_jarMP_con_scale","2");Run("jarBack","");assert(focused==m&&!strcmp(V("con_scale"),"4"));Run("jarOpen","");Run("jarSettingsPage","console");assert(!strcmp(V("ui_jarMP_con_scale"),"4"));
+ Set("ui_jarMP_con_scale","2");Run("jarBack","");assert(leavePending);Run("jarBack","");assert(focused==m&&!strcmp(V("con_scale"),"4"));Run("jarOpen","");Run("jarSettingsPage","console");assert(!strcmp(V("ui_jarMP_con_scale"),"4"));
  focused=Menus_FindByName("jarMPPause");Run("jarOpen","");Run("jarSettingsPage","console");Run("jarBack","");assert(!strcmp(focused->window.name,"jarMPPause"));
  puts("MP console menu: shared stock choices, cross-page pending state, atomic validation, custom preservation, bounds, Revert/Back and parent navigation passed.");
  // Interface settings share native assets with SP and one atomic transaction
@@ -334,7 +335,7 @@ int main(void){
  Set("ui_jarMP_jar_fontPack","stock");Set("ui_jarMP_jar_uiPack","stock");packExists=qfalse;int probes=openedFiles;Run("jarApply","");assert(commands==reloads+1&&openedFiles==probes&&!strcmp(V("jar_fontPack"),"stock"));packExists=qtrue;reloads=commands;
  Set("jar_fontPack","customfont");Set("jar_uiPack","customui");Set("r_fontSharpness","8");Run("jarOpen","");Set("ui_jarMP_jar_cameraPreset","2");Run("jarApply","");assert(commands==reloads&&!strcmp(V("jar_fontPack"),"customfont")&&!strcmp(V("jar_uiPack"),"customui")&&!strcmp(V("r_fontSharpness"),"8"));
  Set("ui_jarMP_jar_fontPack","sans");Run("jarSettingsRevert","");assert(!strcmp(V("ui_jarMP_jar_fontPack"),"customfont"));
- Set("ui_jarMP_jar_uiPack","up2");Run("jarSettingsPage","interface");Run("jarBack","");assert(focused==m);Run("jarOpen","");assert(!strcmp(V("ui_jarMP_jar_uiPack"),"customui")&&commands==reloads);
+ Set("ui_jarMP_jar_uiPack","up2");Run("jarSettingsPage","interface");Run("jarBack","");assert(leavePending);Run("jarBack","");assert(focused==m);Run("jarOpen","");assert(!strcmp(V("ui_jarMP_jar_uiPack"),"customui")&&commands==reloads);
  Set("ui_jarMP_r_fontSharpness","0");Set("ui_jarMP_jar_fontPack","sans");Run("jarApply","");assert(commands==reloads&&!strcmp(V("jar_fontPack"),"customfont"));
  focused=Menus_FindByName("jarMPPause");Run("jarOpen","");Run("jarSettingsPage","interface");Run("jarBack","");assert(!strcmp(focused->window.name,"jarMPPause"));
  puts("MP interface menu: shared SP choices, pack probes, atomic validation, one video reload, custom preservation and Revert/Back passed.");
@@ -348,7 +349,7 @@ int main(void){
  Set("ui_jarMP_cg_hudFiles","ui/jahud.txt");Set("ui_jarMP_jar_fontPack","sans");Run("jarApply","");assert(commands==reloads+1&&!strcmp(V("cg_hudFiles"),"ui/jahud.txt"));reloads=commands;
  const char*badHud[]={"2","../hud.txt","ui/custom_hud.txt","1;quit"};for(int n=0;n<ARRAY_LEN(badHud);++n){Run("jarOpen","");Set("ui_jarMP_cg_hudFiles",badHud[n]);Set("ui_jarMP_jar_uiMotion","0");Run("jarApply","");assert(commands==reloads&&!strcmp(V("jar_uiMotion"),"1")&&!strcmp(V("cg_hudFiles"),"ui/jahud.txt"));}
  Run("jarSettingsRevert","");Set("ui_jarMP_jar_uiMotion","0.5");Run("jarApply","");assert(!strcmp(V("jar_uiMotion"),"1")&&commands==reloads);Run("jarSettingsRevert","");
- Set("ui_jarMP_cg_hudFiles","1");Set("ui_jarMP_jar_uiMotion","0");Run("jarBack","");Run("jarOpen","");assert(!strcmp(V("ui_jarMP_cg_hudFiles"),"ui/jahud.txt")&&!strcmp(V("ui_jarMP_jar_uiMotion"),"1")&&commands==reloads);
+ Set("ui_jarMP_cg_hudFiles","1");Set("ui_jarMP_jar_uiMotion","0");Run("jarBack","");assert(leavePending);Run("jarBack","");Run("jarOpen","");assert(!strcmp(V("ui_jarMP_cg_hudFiles"),"ui/jahud.txt")&&!strcmp(V("ui_jarMP_jar_uiMotion"),"1")&&commands==reloads);
  puts("MP HUD/motion menu: native choices, custom preservation, resource validation, atomic Apply, one reload and cancellation passed.");
  // Classic graphics pages reuse SP's choices and native consumers. A failed
  // graphics choice blocks all pages; only restart-sensitive changes reload.
@@ -362,7 +363,7 @@ int main(void){
  for(int n=0;n<15;++n){Run("jarOpen","");char oldValue[64];Q_strncpyz(oldValue,V(gfxKeys[n]),sizeof(oldValue));Set(va("ui_jarMP_%s",gfxKeys[n]),"invalid;quit");Set("ui_jarMP_cg_fov","99");Run("jarApply","");assert(!strcmp(V(gfxKeys[n]),oldValue)&&strcmp(V("cg_fov"),"99")&&commands==reloads);}
  Set("r_picmip","7");Set("r_textureMode","GL_NEAREST");Run("jarOpen","");Set("ui_jarMP_jar_consoleStyle","1");Run("jarApply","");assert(!strcmp(V("r_picmip"),"7")&&!strcmp(V("r_textureMode"),"GL_NEAREST")&&commands==reloads);
  Run("jarSettingsPage","textures");Set("ui_jarMP_r_picmip","0");Run("jarSettingsPage","graphics");Set("ui_jarMP_r_ext_multisample","2");Run("jarSettingsPage","interface");Set("ui_jarMP_cg_hudFiles","1");Run("jarApply","");assert(commands==reloads+1&&!strcmp(V("r_picmip"),"0")&&!strcmp(V("r_ext_multisample"),"2")&&!strcmp(V("cg_hudFiles"),"1"));reloads=commands;
- Run("jarApply","");assert(commands==reloads);Set("ui_jarMP_r_picmip","3");Run("jarSettingsRevert","");assert(!strcmp(V("ui_jarMP_r_picmip"),"0"));Set("ui_jarMP_r_picmip","3");Run("jarBack","");assert(focused==m);Run("jarOpen","");assert(!strcmp(V("ui_jarMP_r_picmip"),"0"));
+ Run("jarApply","");assert(commands==reloads);Set("ui_jarMP_r_picmip","3");Run("jarSettingsRevert","");assert(!strcmp(V("ui_jarMP_r_picmip"),"0"));Set("ui_jarMP_r_picmip","3");Run("jarBack","");assert(leavePending);Run("jarBack","");assert(focused==m);Run("jarOpen","");assert(!strcmp(V("ui_jarMP_r_picmip"),"0"));
  focused=Menus_FindByName("jarMPPause");Run("jarOpen","");Run("jarSettingsPage","detail");Run("jarBack","");assert(!strcmp(focused->window.name,"jarMPPause"));
  puts("MP classic graphics menu: fifteen SP controls, native choices, live/restart routing, cross-page atomic validation, custom preservation and cancellation passed.");
  // Display transactions validate every page before writes, survive UI state
@@ -381,7 +382,7 @@ int main(void){
  assert(!strcmp(focused->onESC,"uiScript jarDisplayRevert ;"));focused=m;UI_JAR_Refresh();assert(!strcmp(focused->window.name,"jarMPDisplayConfirm"));Run("jarDisplayKeep","");assert(!DisplayState()&&focused==m&&commands==reloads);
  Run("jarOpen","");Set("ui_jarMP_r_fullscreen","2");Run("jarApply","");assert(DisplayState()==1&&!strcmp(V("r_mode"),"-2")&&!strcmp(V("r_fullscreen"),"2")&&commands==++reloads);Set("ui_jarDisplayState","2");Run("jarDisplayRevert","");assert(DisplayState()==3&&commands==++reloads);Set("ui_jarDisplayState","0");
  Set("r_mode","13");Set("r_customwidth","1234");Set("r_customheight","777");Run("jarOpen","");Run("jarApply","");assert(!DisplayState()&&!strcmp(V("r_mode"),"13")&&commands==reloads);
- Set("ui_jarMP_r_customwidth","900");Run("jarSettingsRevert","");assert(!strcmp(V("ui_jarMP_r_customwidth"),"1234"));Set("ui_jarMP_r_customwidth","900");Run("jarBack","");Run("jarOpen","");assert(!strcmp(V("ui_jarMP_r_customwidth"),"1234"));
+ Set("ui_jarMP_r_customwidth","900");Run("jarSettingsRevert","");assert(!strcmp(V("ui_jarMP_r_customwidth"),"1234"));Set("ui_jarMP_r_customwidth","900");Run("jarBack","");assert(leavePending);Run("jarBack","");Run("jarOpen","");assert(!strcmp(V("ui_jarMP_r_customwidth"),"1234"));
  puts("MP display menu: atomic validation, custom mode, desktop borderless, trial refusal, one restart, confirmation after reload, Keep/Restore and cancellation passed.");
  // Cosmetic selectors expose SP's exact choices and one complete pending
  // transaction. Native MP needs sound restart before its one video restart.
@@ -391,20 +392,20 @@ int main(void){
  for(int n=0;n<3;++n){Run("jarSettingsRevert","");char prior[64];Q_strncpyz(prior,V(effectKeys[n]),sizeof(prior));Set(va("ui_jarMP_%s",effectKeys[n]),"../bad;quit");Set("ui_jarMP_cg_fov","101");Run("jarApply","");assert(!strcmp(V(effectKeys[n]),prior)&&strcmp(V("cg_fov"),"101")&&commands==reloads);}
  Run("jarSettingsRevert","");packExists=qfalse;Set("ui_jarMP_jar_saberPack","cinematic");Set("ui_jarMP_cg_fov","101");Set("ui_jarMP_r_customwidth","1440");Run("jarApply","");assert(commands==reloads&&!DisplayState()&&strcmp(V("cg_fov"),"101"));packExists=qtrue;
  Run("jarSettingsRevert","");Set("ui_jarMP_jar_soundPack","stock");Set("ui_jarMP_jar_saberPack","stock");Set("ui_jarMP_jar_fxPack","stock");Set("ui_jarMP_r_ext_multisample","0");Set("ui_jarMP_r_customwidth","1440");Run("jarApply","");assert(commands==++reloads&&DisplayState()==1&&!strcmp(command,"snd_restart\nvid_restart\n"));Set("ui_jarDisplayState","2");Run("jarDisplayKeep","");
- Set("jar_fxPack","custom");Run("jarOpen","");Run("jarApply","");assert(commands==reloads&&!strcmp(V("jar_fxPack"),"custom"));Set("ui_jarMP_jar_fxPack","mbii");Run("jarSettingsRevert","");assert(!strcmp(V("ui_jarMP_jar_fxPack"),"custom"));Set("ui_jarMP_jar_fxPack","mbii");Run("jarBack","");Run("jarOpen","");assert(!strcmp(V("ui_jarMP_jar_fxPack"),"custom")&&commands==reloads);
+ Set("jar_fxPack","custom");Run("jarOpen","");Run("jarApply","");assert(commands==reloads&&!strcmp(V("jar_fxPack"),"custom"));Set("ui_jarMP_jar_fxPack","mbii");Run("jarSettingsRevert","");assert(!strcmp(V("ui_jarMP_jar_fxPack"),"custom"));Set("ui_jarMP_jar_fxPack","mbii");Run("jarBack","");assert(leavePending);Run("jarBack","");Run("jarOpen","");assert(!strcmp(V("ui_jarMP_jar_fxPack"),"custom")&&commands==reloads);
  puts("MP effects menu: complete shared choices, native reload ordering, cross-page atomic validation, unavailable packs, one combined display restart, custom preservation and cancellation passed.");
  // Facial controls apply live through the same transaction as every page.
  focused=m;Run("jarOpen","");Run("jarSettingsPage","effects");reloads=commands;
  itemDef_t*faceControl=Menu_FindItemByName(focused,"facePreset"),*speechControl=Menu_FindItemByName(focused,"faceSensitivity");assert(faceControl&&speechControl&&faceControl->typeData.multi->count==4&&speechControl->typeData.multi->count==4);
  for(int n=0;n<4;++n){Set("ui_jarMP_jar_facePreset",faceControl->typeData.multi->cvarStr[n]);Set("ui_jarMP_jar_faceSensitivity",speechControl->typeData.multi->cvarStr[n]);Run("jarApply","");assert(commands==reloads&&!strcmp(V("jar_facePreset"),faceControl->typeData.multi->cvarStr[n])&&!strcmp(V("jar_faceSensitivity"),speechControl->typeData.multi->cvarStr[n]));}
  Set("ui_jarMP_jar_faceSensitivity","nan");Set("ui_jarMP_cg_fov","102");Run("jarApply","");assert(!strcmp(V("jar_faceSensitivity"),"2")&&strcmp(V("cg_fov"),"102")&&commands==reloads);
- Run("jarSettingsRevert","");Set("ui_jarMP_jar_facePreset","4");Run("jarApply","");assert(!strcmp(V("jar_facePreset"),"3"));Run("jarSettingsRevert","");Set("ui_jarMP_jar_facePreset","0");Run("jarBack","");Run("jarOpen","");assert(!strcmp(V("ui_jarMP_jar_facePreset"),"3"));
+ Run("jarSettingsRevert","");Set("ui_jarMP_jar_facePreset","4");Run("jarApply","");assert(!strcmp(V("jar_facePreset"),"3"));Run("jarSettingsRevert","");Set("ui_jarMP_jar_facePreset","0");Run("jarBack","");assert(leavePending);Run("jarBack","");Run("jarOpen","");assert(!strcmp(V("ui_jarMP_jar_facePreset"),"3"));
  puts("MP facial menu: four shared presets and sensitivities, live Apply, atomic rejection and cancellation passed.");
  // Combat choices are live, transactional, and advertised through userinfo.
  Run("jarOpen","");Run("jarSettingsPage","combat");reloads=commands;assert(!strcmp(focused->window.name,"jarMPCombat")&&(fistFlags&CVAR_USERINFO));
  itemDef_t*extensionControl=Menu_FindItemByName(focused,"saberExtension"),*fistControl=Menu_FindItemByName(focused,"fistInput");assert(extensionControl&&fistControl&&extensionControl->typeData.multi->count==2&&fistControl->typeData.multi->count==2);
  for(int n=0;n<2;++n){Set("ui_jarMP_jar_saberExtension",extensionControl->typeData.multi->cvarStr[n]);Set("ui_jarMP_jar_continuousFists",fistControl->typeData.multi->cvarStr[n]);Run("jarApply","");assert(commands==reloads&&!strcmp(V("jar_saberExtension"),extensionControl->typeData.multi->cvarStr[n])&&!strcmp(V("jar_continuousFists"),fistControl->typeData.multi->cvarStr[n]));}
- Set("ui_jarMP_jar_continuousFists","1.5");Set("ui_jarMP_jar_saberExtension","1");Run("jarApply","");assert(!strcmp(V("jar_continuousFists"),"0")&&!strcmp(V("jar_saberExtension"),"0")&&commands==reloads);Run("jarSettingsRevert","");Set("ui_jarMP_jar_saberExtension","1");Run("jarBack","");Run("jarOpen","");assert(!strcmp(V("ui_jarMP_jar_saberExtension"),"0"));
+ Set("ui_jarMP_jar_continuousFists","1.5");Set("ui_jarMP_jar_saberExtension","1");Run("jarApply","");assert(!strcmp(V("jar_continuousFists"),"0")&&!strcmp(V("jar_saberExtension"),"0")&&commands==reloads);Run("jarSettingsRevert","");Set("ui_jarMP_jar_saberExtension","1");Run("jarBack","");assert(leavePending);Run("jarBack","");Run("jarOpen","");assert(!strcmp(V("ui_jarMP_jar_saberExtension"),"0"));
  puts("MP combat menu: shared choices, userinfo preference, live Apply, atomic refusal and cancellation passed.");
  // Every new field/button is inside the virtual canvas; host text scrolls within its column.
  for(int n=0;n<count;++n){menuDef_t*p=&testMenus[n];if(Q_stricmpn(p->window.name,"jarMP",5))continue;for(int k=0;k<p->itemCount;++k){rectDef_t*r=&p->items[k]->window.rectClient;assert(r->x>=0&&r->y>=0&&r->x+r->w<=640&&r->y+r->h<=480);} }
