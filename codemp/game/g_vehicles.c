@@ -309,11 +309,11 @@ qboolean Board( Vehicle_t *pVeh, bgEntity_t *pEnt )
 	// ALWAYS let the player be the pilot.
 	if ( ent->s.number < MAX_CLIENTS )
 	{
-		pVeh->m_pOldPilot = pVeh->m_pPilot;
-
-
+		// A passenger joins the pilot without replacing them. Remembering the
+		// current pilot as a second rider leaves a stale seat after handoff.
 		if ( !pVeh->m_pPilot )
 		{ //become the pilot, if there isn't one now
+			pVeh->m_pOldPilot = NULL;
 			pVeh->m_pVehicleInfo->SetPilot( pVeh, (bgEntity_t *)ent );
 		}
 		// If we're not yet full...
