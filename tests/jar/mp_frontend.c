@@ -21,6 +21,12 @@ static void SetBinding(int k,const char*text){Q_strncpyz(keys[k],text,sizeof(key
 static void Binding(int k,char*text,int size){Q_strncpyz(text,keys[k],size);}
 static void KeyLabel(int k,char*text,int size){Com_sprintf(text,size,"Key %d",k);}
 static char supportCopy[320];
+static int ServerMapInfo(int index,char *text,int size){
+ assert(index==CS_SERVERINFO);Q_strncpyz(text,"\\mapname\\jar_skyrelay\\sv_hostname\\hidden-host",size);return 1;
+}
+char *Info_ValueForKey(const char *info,const char *key){
+ assert(!strcmp(key,"mapname"));return strstr(info,"jar_skyrelay")?"jar_skyrelay":"";
+}
 int UI_JAR_CopySummary(const char*s){Q_strncpyz(supportCopy,s,sizeof(supportCopy));return 1;}
 int UI_JAR_OpenLogFolder(const char*home,const char*game){return 0;}
 static int binds;
@@ -267,7 +273,9 @@ int main(void){
  Set("sv_running","1");Set("ui_jarWorldSummary","Verified save");UI_JAR_Refresh();
  assert(strstr(Menu_FindItemByName(focused,"jarSubtitle")->text,"everyone")&&!strcmp(hostWorld,"Verified save"));
  Run("jarSaveCopy","");assert(!strcmp(command,"jar_world_save_copy\n"));
- Set("sv_running","0");connection=CA_DISCONNECTED;
+ Set("sv_running","0");Set("mapname","nomap");imports.GetConfigString=ServerMapInfo;
+ ReportRefresh();assert(strstr(reportRows[1],"jar_skyrelay")&&!strstr(reportRows[1],"hidden-host"));
+ connection=CA_DISCONNECTED;
  focused=m;Set("sv_hostname","hidden-host");Set("fs_homepath","private-folder");
  Run("jarReport","");Run("jarCopyInfo","");assert(strstr(supportCopy,JAR_RELEASE_STRING)&&!strstr(supportCopy,"hidden-host")&&!strstr(supportCopy,"private-folder"));
  Run("jarReportBack","");assert(focused==m&&!atoi(V("ui_jarMeasuring")));

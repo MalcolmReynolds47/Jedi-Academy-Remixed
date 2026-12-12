@@ -322,6 +322,7 @@ static void SessionInfo(menuDef_t*m){
  qboolean pause=!Q_stricmp(m->window.name,"jarMPPause");
  qboolean quit=!Q_stricmp(m->window.name,"jarMPQuit");
  itemDef_t *prompt=Menu_FindItemByName(m,"jarSubtitle");
+ char map[MAX_QPATH];if(pause)SessionMap(map,sizeof(map));
  if(prompt&&!pause)prompt->text=host?(quit?"Quit and end this session for everyone?":"End this session for everyone and return to the main menu?"):
                                     (quit?"Close Jedi Academy Remixed?":"Leave this session and return to the main menu?");
  if(host){
@@ -331,10 +332,13 @@ static void SessionInfo(menuDef_t*m){
    Com_sprintf(hostPrompt,sizeof(hostPrompt),"%s end this session for everyone?   /   %d guests",quit?"Quit and":"Disconnect and",atoi(guests));
    prompt->text=hostPrompt;
   }else if(prompt){
-   Com_sprintf(pauseTitle,sizeof(pauseTitle),"%s   /   UDP %d   /   %d guests",JAR_BUILD_LABEL,atoi(port),atoi(guests));
+   Com_sprintf(pauseTitle,sizeof(pauseTitle),"%s   /   %.30s   /   UDP %d   /   %d guests",JAR_BUILD_LABEL,map,atoi(port),atoi(guests));
    prompt->text=pauseTitle;
   }
- }else if(prompt&&pause)prompt->text=JAR_BUILD_LABEL;
+ }else if(prompt&&pause){
+  Com_sprintf(pauseTitle,sizeof(pauseTitle),"%s   /   %s",JAR_BUILD_LABEL,map);
+  prompt->text=pauseTitle;
+ }
  VisibleControl(m,"worldStatus",host);
  char interval[16];Value("jar_worldAutoSave",interval,sizeof(interval));
  VisibleControl(m,"saveNow",host&&atoi(interval)>0);

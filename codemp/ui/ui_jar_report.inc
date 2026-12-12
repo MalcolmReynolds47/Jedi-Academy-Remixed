@@ -2,11 +2,24 @@
 int UI_JAR_CopySummary(const char*summary);
 int UI_JAR_OpenLogFolder(const char*home,const char*game);
 static char reportReturn[64],reportRows[12][160],reportMessage[128],hostPrompt[160],pauseTitle[180];
+// The local mapname cvar belongs to the server. A joined client can retain
+// "nomap" or the map from its previous session.
+static void SessionMap(char *map,int size){
+ char info[MAX_INFO_STRING]={0};
+ if(!Active()){Q_strncpyz(map,"main menu",size);return;}
+ if(trap->GetConfigString)trap->GetConfigString(CS_SERVERINFO,info,sizeof(info));
+ const char *name=Info_ValueForKey(info,"mapname");
+ if(name&&strlen(name)<size&&UI_JAR_HostMapNameValid(name)){Q_strncpyz(map,name,size);return;}
+ if(LocalSandbox()){
+  Value("mapname",map,size);
+  if(UI_JAR_HostMapNameValid(map)&&Q_stricmp(map,"nomap"))return;
+ }
+ Q_strncpyz(map,"unknown map",size);
+}
 static void ReportRefresh(void){
  char driver[64],map[MAX_QPATH],gap[20],port[16];
- Value("ui_jarRendererActive",driver,sizeof(driver));Value("mapname",map,sizeof(map));
+ Value("ui_jarRendererActive",driver,sizeof(driver));SessionMap(map,sizeof(map));
  Value("ui_jarSnapshotGap",gap,sizeof(gap));Value("net_port",port,sizeof(port));
- if(!Active()||!UI_JAR_HostMapNameValid(map))Q_strncpyz(map,Active()?"unknown map":"main menu",sizeof(map));
  Com_sprintf(reportRows[0],sizeof(reportRows[0]),"%s   /   %s   /   %d x %d",JAR_BUILD_LABEL,strstr(driver,"rend2")?"Rend2":"Classic",
              uiInfo.uiDC.glconfig.vidWidth,uiInfo.uiDC.glconfig.vidHeight);
  Com_sprintf(reportRows[1],sizeof(reportRows[1]),"Map   /   %s",map);
