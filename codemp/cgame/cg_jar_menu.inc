@@ -69,7 +69,15 @@ static void MenuClick(void){
   else if(jarMenuTools[row-2].mp>=0)SelectTool(jarMenuTools[row-2].mp);
   else MenuStatus("This tool's multiplayer entity controllers are still being ported.");return;
  }
- if(Hit(JM_UNDO,0)){CG_JAR_Undo();return;}if(Hit(JM_CLEANUP,0)){trap->SendClientCommand("jar_cleanup");return;}
+ if(Hit(JM_UNDO,0)){CG_JAR_Undo();return;}if(Hit(JM_CLEANUP,0)){
+  if(cleanupPressed)return;
+  cleanupPressed=qtrue;
+  if(cleanupUntil>cg.time){
+   cleanupUntil=0;
+   trap->SendClientCommand("jar_cleanup");
+  }else cleanupUntil=cg.time+4000;
+  return;
+ }
  if(Hit(JM_PHYSICS,0)){MenuStatus("The host controls Box3D for the shared server world.");return;}
  if(tool==2&&Hit(JM_THRUST_DIRECTION,0)){trap->SendClientCommand(thrustReverse?"jar_setting thrust_in":"jar_setting thrust_out");return;}
  if((tool==2||tool==4||tool==8)&&Hit(JM_VALUE,0)){toolEditing=tool;toolInput[0]=0;return;}
@@ -117,7 +125,7 @@ static void DrawSandbox(void){
  }else if(tool==12)Widget(JM_VALUE,0,linkOutput==JAR_DISTANCE_SUBJECT?"Distance input: NPC":linkOutput==JAR_DISTANCE_REFERENCE?"Distance input: Reference":linkOutput?"Secondary output":"Primary output",qfalse);
  if(tool==4||tool==2||tool==12){Widget(JM_LESS,0,"-",Hit(JM_LESS,0));Widget(JM_MORE,0,"+",Hit(JM_MORE,0));}
  if(tool==2)Widget(JM_THRUST_DIRECTION,0,thrustReverse?JAR_THRUSTER_DIRECTION_OUT:JAR_THRUSTER_DIRECTION_IN,Hit(JM_THRUST_DIRECTION,0));
- Widget(JM_UNDO,0,"Undo (Z)",Hit(JM_UNDO,0));Widget(JM_CLEANUP,0,"Despawn All",Hit(JM_CLEANUP,0));Widget(JM_PHYSICS,0,menuPhysics?"Box3D: On":"Box3D: Off",Hit(JM_PHYSICS,0));
+ Widget(JM_UNDO,0,"Undo (Z)",Hit(JM_UNDO,0));Widget(JM_CLEANUP,0,cleanupUntil>cg.time?"Click again to clear mine":"Despawn All",cleanupUntil>cg.time||Hit(JM_CLEANUP,0));Widget(JM_PHYSICS,0,menuPhysics?"Box3D: On":"Box3D: Off",Hit(JM_PHYSICS,0));
  Widget(JM_COUNT,0,va("Your spawns: %d | NPCs/vehicles: %d | Server props: %d / %d",menuOwned,menuActors,menuProps,JAR_MP_PROP_LIMIT),qfalse);
  if(hover)Widget(JM_STATUS,0,tab==2?va("%s | Left click: equip in hands | Right click: spawn on ground",hover):
   !strcmp(hover,"trigger_visible")?"trigger_visible | Fires Primary when seen. Activate to rearm.":

@@ -25,6 +25,8 @@ static qboolean menu,context,menuPinned;static qhandle_t jarCursor,jarMenuFont;
 static int page,pages[JAR_MENU_TABS],tab,menuKey=-1,tool=JAR_MP_ARC_SLING_MODE;
 static int linkOutput,thrustReverse;static qboolean searchEditing;static char searchText[96],menuStatus[240];static int menuStatusUntil,menuOwned,menuProps,menuPhysics;
 static int menuActors;
+static int cleanupUntil;
+static qboolean cleanupPressed;
 static char undoStatus[sizeof(menuStatus)];
 static int undoStatusUntil;
 static float cursorX=320,cursorY=240,ropeSlack=1.1f,thrustForce=JAR_THRUSTER_DEFAULT;
@@ -77,14 +79,14 @@ void CG_JAR_ReflectionProbes(void){
  Q_strncpyz(probeStatus,status,sizeof(probeStatus));
 }
 void CG_JAR_Init(void){for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)cardOrder[i]=(int)i;qsort(cardOrder,JAR_MP_CATALOG_COUNT,sizeof(cardOrder[0]),CardCompare);jarCursor=trap->R_RegisterShaderNoMip("jar/icons/cursor");jarMenuFont=trap->R_RegisterFont(JAR_MENU_FONT);ContextClear();PropViewsClear();poseEditing=qfalse;selectedEntity=-1;poseFrame=poseFrames=0;menu=context=menuPinned=qfalse;page=tab=linkOutput=thrustReverse=0;tool=JAR_MP_ARC_SLING_MODE;memset(pages,0,sizeof(pages));searchText[0]=menuStatus[0]=0;searchEditing=qfalse;menuStatusUntil=menuOwned=menuProps=menuPhysics=0;trap->Cvar_Set("jar_mpMenuTyping","0");ropeSlack=1.1f;thrustForce=JAR_THRUSTER_DEFAULT;rotationStep=15;toolEditing=0;menuKey=-1;trap->Cvar_Set("jar_mpMenuOpen","0");
- GelReset();undoStatusUntil=0;
+ GelReset();undoStatusUntil=cleanupUntil=0;cleanupPressed=qfalse;
  menuActors=0;
  trap->Cvar_Register(NULL,"jar_mpBindings","0",CVAR_ARCHIVE);
  char bindings[16];trap->Cvar_VariableStringBuffer("jar_mpBindings",bindings,sizeof(bindings));if(atoi(bindings)==0){trap->SendConsoleCommand("exec jar-mp-controls.cfg\nseta jar_mpBindings 1\n");}
 }
 void CG_JAR_MenuDown(void){if(!cg.snap||menu||trap->Key_GetCatcher())return;menu=qtrue;context=menuPinned=qfalse;menuKey=atoi(CG_Argv(1));trap->Cvar_Set("jar_mpMenuOpen","1");trap->Key_SetCatcher(KEYCATCH_CGAME);trap->SendClientCommand("jar_setting show");}
-void CG_JAR_ContextDown(void){if(menu&&context)return;ContextClear();selectedEntity=-1;poseFrame=poseFrames=0;CG_JAR_MenuDown();if(menu){context=qtrue;trap->SendClientCommand("jar_select");}}
-static void MenuClose(void){menuPinned=qfalse;searchEditing=qfalse;toolEditing=0;trap->Cvar_Set("jar_mpMenuTyping","0");if(context)trap->SendClientCommand("jar_select close");ContextClear();poseEditing=qfalse;menu=qfalse;menuKey=-1;trap->Key_SetCatcher(trap->Key_GetCatcher()&~KEYCATCH_CGAME);trap->Cvar_Set("jar_mpMenuOpen","0");}
+void CG_JAR_ContextDown(void){if(menu&&context)return;ContextClear();selectedEntity=-1;poseFrame=poseFrames=0;CG_JAR_MenuDown();if(menu){cleanupUntil=0;context=qtrue;trap->SendClientCommand("jar_select");}}
+static void MenuClose(void){cleanupUntil=0;cleanupPressed=qfalse;menuPinned=qfalse;searchEditing=qfalse;toolEditing=0;trap->Cvar_Set("jar_mpMenuTyping","0");if(context)trap->SendClientCommand("jar_select close");ContextClear();poseEditing=qfalse;menu=qfalse;menuKey=-1;trap->Key_SetCatcher(trap->Key_GetCatcher()&~KEYCATCH_CGAME);trap->Cvar_Set("jar_mpMenuOpen","0");}
 static qboolean MenuTyping(void){return searchEditing||poseEditing||contextEditing||toolEditing;}
 static void KeepEditing(void){if(MenuTyping())menuPinned=qtrue;trap->Cvar_Set("jar_mpMenuTyping",MenuTyping()?"1":"0");}
 void CG_JAR_MenuUp(void){KeepEditing();if(!menuPinned)MenuClose();}
@@ -114,7 +116,11 @@ static void ToolButton(float x,float y,float width,const char*text){vec4_t color
 #include "cg_jar_context.inc"
 #include "cg_jar_menu.inc"
 qboolean CG_JAR_Key(int key,qboolean down){
- if(!menu)return qfalse;if(!down){if(key==menuKey)CG_JAR_MenuUp();return qtrue;}
+ if(!menu)return qfalse;
+ if(!down){
+  if(key==A_MOUSE1)cleanupPressed=qfalse;
+  if(key==menuKey)CG_JAR_MenuUp();return qtrue;}
+ if(context||key!=A_MOUSE1||!Hit(JM_CLEANUP,0))cleanupUntil=0;
  if(key==A_ESCAPE){MenuClose();return qtrue;}
  if(context&&ContextInputKey(key))return qtrue;
  if(context&&poseEditing){

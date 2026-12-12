@@ -201,7 +201,16 @@ int main(void){
  ContextType("5");CG_JAR_Key(A_ENTER,qtrue);assert(!strcmp(request,"jar_setting force_200000")&&!toolEditing);
  menuPinned=qfalse;CG_JAR_Draw();assert(leftList==JAR_MENU_TOOLS+2&&rightProperties==2&&help==1);
  args[1]="4";args[2]="1";CG_JAR_Tool();Click(395,285);assert(!strcmp(request,"jar_setting slack_less"));
- Click(280,390);assert(!strcmp(request,"jar_undo"));Click(400,390);assert(!strcmp(request,"jar_cleanup"));
+ Click(280,390);assert(!strcmp(request,"jar_undo"));sent=requests;Click(400,390);assert(requests==sent&&cleanupUntil>cg.time);
+ Click(400,390);assert(requests==sent); // A held mouse button cannot confirm.
+ CG_JAR_Key(A_MOUSE1,qfalse);cg.time+=4000;
+ Click(400,390);assert(requests==sent);CG_JAR_Key(A_MOUSE1,qfalse);
+ Click(530,390);assert(!cleanupUntil);
+ Click(400,390);assert(requests==sent);CG_JAR_Key(A_MOUSE1,qfalse);
+ Click(402,390);assert(!strcmp(request,"jar_cleanup")&&requests==sent+1&&!cleanupUntil);
+ CG_JAR_Key(A_MOUSE1,qfalse);Click(400,390);assert(requests==sent+1);
+ CG_JAR_Key(A_MOUSE1,qfalse);CG_JAR_Key(A_ESCAPE,qtrue);assert(!cleanupUntil);
+ args[1]="81";CG_JAR_MenuDown();
  Click(280,110);assert(!strncmp(request,"jar_equip ",10));
  assert(CG_JAR_Key(81,qfalse)&&!menu&&catcher==0);
  args[1]="81";CG_JAR_MenuDown();keyHeld=0;CG_JAR_Draw();assert(!menu&&catcher==0);keyHeld=1;
