@@ -53,7 +53,7 @@ typedef struct {
  jarGripSample_t samples[JAR_GRIP_SAMPLES];
  int first,count,lastMoveTime;
 } jarGripMotion_t;
-typedef struct {int firstTool,linkOutput;jarPropertyUndo_t propertyUndo;int contextEchoAt,contextOpen;vec4_t firstRotation;int poseUndoEntity,poseUndoFrame;unsigned poseUndoIdentity,poseUndoRevision;int held,nextRequest,nextBusyNotice,tool,first,beam,beamUntil,lastButtons,selected,freezeLatch,noTools,noGrabUntil;float distance,ropeSlack,thrustForce,rotationStep;qboolean settingsInitialized;vec3_t firstAnchor;jarMPGrip_t grip;jarGripMotion_t motion;qboolean turnInput,thrustReverse;float turnYaw,turnPitch;} jarPlayer_t;
+typedef struct {int firstTool,linkOutput;jarPropertyUndo_t propertyUndo;int contextEchoAt,contextOpen;vec4_t firstRotation;int poseUndoEntity,poseUndoFrame;unsigned poseUndoIdentity,poseUndoRevision;int held,nextRequest,nextBusyNotice,portalNotice,tool,first,beam,beamUntil,lastButtons,selected,freezeLatch,noTools,noGrabUntil;float distance,ropeSlack,thrustForce,rotationStep;qboolean settingsInitialized;vec3_t firstAnchor;jarMPGrip_t grip;jarGripMotion_t motion;qboolean turnInput,thrustReverse;float turnYaw,turnPitch;} jarPlayer_t;
 static jarObject_t objects[MAX_GENTITIES];
 // A mount has its own creation order, independent of the body it is on.
 static struct { unsigned order; int owner; } thrustCreation[MAX_GENTITIES];
@@ -1022,7 +1022,20 @@ static void SettingsDefaults(jarPlayer_t*p){
  if(p->settingsInitialized)return;
  p->ropeSlack=1.1f;p->thrustForce=JAR_THRUSTER_DEFAULT;p->rotationStep=15;p->settingsInitialized=qtrue;
 }
-static void SettingsEcho(gentity_t*p){jarPlayer_t*c=&players[p->s.number];SettingsDefaults(c);trap->SendServerCommand(p->s.number,va("jarsettings %.9g %.9g %d %d %.9g %d %d",c->ropeSlack,c->thrustForce,c->linkOutput,c->thrustReverse,c->rotationStep,!c->noTools,!!playerTools.integer));trap->SendServerCommand(p->s.number,va("jartool %d 0",c->tool));StatsEcho(p);}
+static void ToolEcho(gentity_t*p,int equip){
+ const int client=p->s.number;
+ const jarPlayer_t*c=&players[client];
+ int source=c->firstTool==c->tool?c->first:ENTITYNUM_NONE;
+ vec3_t a={0},b={0};
+ if(c->tool==3&&copies[client].count){
+  AssemblyBounds(&copies[client],a,b);source=ENTITYNUM_WORLD;
+ }else if(source>=0&&source<=ENTITYNUM_WORLD){
+  if(c->tool!=12)VectorCopy(c->firstAnchor,a);
+ }else source=ENTITYNUM_NONE;
+ trap->SendServerCommand(client,va("jartool %d %d %d %.7g %.7g %.7g %.7g %.7g %.7g",
+  c->tool,equip,source,a[0],a[1],a[2],b[0],b[1],b[2]));
+}
+static void SettingsEcho(gentity_t*p){jarPlayer_t*c=&players[p->s.number];SettingsDefaults(c);trap->SendServerCommand(p->s.number,va("jarsettings %.9g %.9g %d %d %.9g %d %d",c->ropeSlack,c->thrustForce,c->linkOutput,c->thrustReverse,c->rotationStep,!c->noTools,!!playerTools.integer));ToolEcho(p,0);StatsEcho(p);}
 #include "g_jar_portalgun.inc"
 #include "g_jar_gel.inc"
 #include "g_jar_play_tools.inc"
@@ -1212,7 +1225,9 @@ static void PhysgunAim(gentity_t*p,trace_t*tr){
 static void Tool(gentity_t*p,qboolean alt){trace_t tr;
  const int mode=players[p->s.number].tool;
  if(mode==JAR_MP_PORTALGUN_MODE||mode==JAR_MP_GEL_MODE)Aim(p,&tr,JAR_TOOL_AIM_RANGE);else PhysgunAim(p,&tr);
- Beam(p,tr.endpos,qtrue);G_Sound(p,CHAN_WEAPON,G_SoundIndex(JAR_TOOLGUN_SOUND));ToolTarget(p,alt,&tr);}
+ Beam(p,tr.endpos,qtrue);G_Sound(p,CHAN_WEAPON,G_SoundIndex(JAR_TOOLGUN_SOUND));ToolTarget(p,alt,&tr);
+ if(mode==3||mode==4||mode==5||mode==6||mode==12||mode==JAR_MP_ARC_SLING_MODE)ToolEcho(p,0);
+}
 static qboolean ContextTool(gentity_t*p,const char*action){
  jarPlayer_t*cl=&players[p->s.number];int n=cl->selected,mode=-1;
  if(!strcmp(action,"refresh")){SelectionEcho(p);return qtrue;}
@@ -1347,7 +1362,7 @@ qboolean JAR_MP_Command(gentity_t*p,const char*command){
  }
  else if(!Q_stricmp(command,"jar_tool")){if(JAR_MP_ParseId(arg,&id)&&id<=JAR_MP_GRAVITY_PULSE_MODE){
   for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)if(!strcmp(jarMPCatalog[i].name,"weapon_toolgun")){
-   if(EquipWeapon(p,jarMPCatalog[i].id)){if(cl->tool!=(int)id)cl->first=ENTITYNUM_NONE;cl->tool=(int)id;trap->SendServerCommand(p->s.number,va("jartool %d 1",cl->tool));}break;
+   if(EquipWeapon(p,jarMPCatalog[i].id)){if(cl->tool!=(int)id)cl->first=ENTITYNUM_NONE;cl->tool=(int)id;ToolEcho(p,1);}break;
   }
  }}
  else if(!Q_stricmp(command,"jar_undo"))Undo(p,qfalse);

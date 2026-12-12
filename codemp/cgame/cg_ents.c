@@ -3507,6 +3507,7 @@ void CG_AddPacketEntities( qboolean isPortal ) {
 	}
 	CG_CollectRiftAir();
 	CG_JAR_GelFrame();
+	if (!isPortal) CG_JAR_BuildGuides();
 
 	// the auto-rotating items will all have the same axis
 	cg.autoAngles[0] = 0;

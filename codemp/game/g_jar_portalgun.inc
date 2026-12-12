@@ -283,6 +283,10 @@ qboolean JAR_MP_PortalGunCrossing(gentity_t *actor, const vec3_t start, const ve
         trace_t clear;
         trap->Trace(&clear, arrival, mins, maxs, arrival, player, MASK_PLAYERSOLID, qfalse, 0, 0);
         if (clear.startsolid || clear.allsolid || clear.fraction < 1) {
+            if (player >= 0 && player < MAX_CLIENTS && level.time >= players[player].portalNotice){
+                players[player].portalNotice = level.time + 1200;
+                Tell(actor,"Portal exit blocked. Clear the opening or move the other portal.");
+            }
             // The actual exit point is blocked. An end-of-command estimate
             // at a different offset must not let the player pass the blocker.
             if (i < recorded) return qfalse;

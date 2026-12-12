@@ -9,7 +9,8 @@ void CG_JAR_Stats(void){
  if(*actorCount&&!SelectionNumber(actorCount,0,owned,&actors))return;
  menuOwned=owned;menuProps=props;menuPhysics=physics;menuActors=actors;
 }
-void CG_JAR_Tool(void){int mode,equip;if(!SelectionNumber(CG_Argv(1),0,JAR_MP_GRAVITY_PULSE_MODE,&mode)||!SelectionNumber(CG_Argv(2),0,1,&equip))return;if(tool!=mode)toolEditing=0;tool=mode;if(equip){CG_RegisterWeapon(WP_TOOLGUN);cg.weaponSelect=WP_TOOLGUN;cg.weaponSelectTime=cg.time;}}
+static void ReadGuide(void);
+void CG_JAR_Tool(void){int mode,equip;if(!SelectionNumber(CG_Argv(1),0,JAR_MP_GRAVITY_PULSE_MODE,&mode)||!SelectionNumber(CG_Argv(2),0,1,&equip))return;if(tool!=mode)toolEditing=0;tool=mode;ReadGuide();if(equip){CG_RegisterWeapon(WP_TOOLGUN);cg.weaponSelect=WP_TOOLGUN;cg.weaponSelectTime=cg.time;}}
 // Older console binds can still request the two tools retired from the Q menu.
 static const jarMenuTool_t *CurrentToolSpec(void){
  static const jarMenuTool_t select={"Select","select","Select aimed entity","Select aimed entity",7};

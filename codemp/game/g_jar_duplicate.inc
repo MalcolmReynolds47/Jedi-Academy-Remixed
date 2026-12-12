@@ -652,9 +652,8 @@ static qboolean PlaceCopy(gentity_t*p,const jarCopy_t*copy,const vec3_t anchor,c
  return PlaceCopyState(p,copy,anchor,velocity,angular,NULL);
 }
 
-static void PasteAssembly(gentity_t*p){
- const jarCopy_t*copy=&copies[p->s.number];vec3_t low={65536,65536,65536},high={-65536,-65536,-65536},anchor;trace_t aim;
- if(!copy->count){Tell(p,"Right click a spawned object to copy its connected assembly first.");return;}
+static void AssemblyBounds(const jarCopy_t*copy,vec3_t low,vec3_t high){
+ VectorSet(low,65536,65536,65536);VectorSet(high,-65536,-65536,-65536);
  for(int i=0;i<copy->count;++i){
   const jarCopyNode_t*node=&copy->node[i];int index;
   vec3_t mins,maxs;
@@ -669,6 +668,11 @@ static void PasteAssembly(gentity_t*p){
    high[2]=fmaxf(high[2],center+maxs[2]+amplitude);
   }
  }
+}
+static void PasteAssembly(gentity_t*p){
+ const jarCopy_t*copy=&copies[p->s.number];vec3_t low,high,anchor;trace_t aim;
+ if(!copy->count){Tell(p,"Right click a spawned object to copy its connected assembly first.");return;}
+ AssemblyBounds(copy,low,high);
  Aim(p,&aim,2048);if(aim.startsolid||aim.allsolid||aim.fraction>=1){Tell(p,"Aim at a surface within 2048 units to paste.");return;}
  float offset=2;for(int a=0;a<3;++a)offset-=aim.plane.normal[a]*(aim.plane.normal[a]>=0?low[a]:high[a]);VectorMA(aim.endpos,offset,aim.plane.normal,anchor);
  for(int i=0;i<copy->ropes;++i){

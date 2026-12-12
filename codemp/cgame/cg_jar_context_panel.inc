@@ -427,7 +427,14 @@ static void ControllerDraw(void){
   ContextButton(402,204,220,surface?(s->flags?"View: Mirror":"View: Linked camera"):(s->flags?"Aim: Manual angles":"Aim: Linked target"));
   ContextButton(402,232,104,s->active?"Power: On":"Power: Off");
   ContextButton(514,232,104,s->inactive?"Disabled":"Enabled");
-  ContextText(402,260,surface?"Link Primary to a portal camera.":"Link Primary to an aim target.",.38f,qfalse);
+  const char*message="Link Primary to an aim target.";
+  if(surface){
+   const centity_t*panel=selectedEntity>=0&&selectedEntity<ENTITYNUM_WORLD?&cg_entities[selectedEntity]:NULL;
+   message=!s->active||s->inactive?"Screen off":!panel||!panel->currentValid?"Waiting for screen":
+     panel->currentState.time==JAR_PORTAL_VIEW_MIRROR?"Active mirror":
+     panel->currentState.time==JAR_PORTAL_VIEW_CAMERA?"Active camera":"No camera. Link Primary to a camera.";
+  }
+  ContextText(402,260,message,.54f,qfalse);
   return;
  }
  if(kind==JAR_SEARCHLIGHT_CONTROLLER){

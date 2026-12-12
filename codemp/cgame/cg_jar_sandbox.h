@@ -25,6 +25,7 @@ void CG_JAR_Controller(void);
 
 void CG_JAR_PropFrame(void);
 void CG_JAR_GelFrame(void);
+void CG_JAR_BuildGuides(void);
 
 void CG_JAR_Tool(void);
 void CG_JAR_Status(void);

@@ -26,6 +26,11 @@ static void PortalGunDraw(const entityState_t* state){
   PortalGunQuad(&view,shader,w,w+edge,-h-edge,h+edge,color);
   PortalGunQuad(&view,shader,-w,w,-h-edge,-h,color);
   PortalGunQuad(&view,shader,-w,w,h,h+edge,color);
+  // One tick for primary and two for alternate, independent of color.
+  if(state->bolt2==JAR_MP_PORTALGUN_BLUE)
+   PortalGunQuad(&view,shader,-3,3,h+edge,h+edge+5,color);
+  else for(int side=-1;side<=1;side+=2)
+   PortalGunQuad(&view,shader,side*7-3,side*7+3,h+edge,h+edge+5,color);
  }
  if(state->otherEntityNum>=MAX_CLIENTS&&state->otherEntityNum<ENTITYNUM_WORLD&&trap->R_AddPortalToScene){
   view.mirror=JAR_PORTABLE_LINKED;

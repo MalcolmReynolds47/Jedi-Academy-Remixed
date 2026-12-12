@@ -25,7 +25,8 @@ static qboolean menu,context,menuPinned;static qhandle_t jarCursor,jarMenuFont;
 static int page,pages[JAR_MENU_TABS],tab,menuKey=-1,tool=JAR_MP_ARC_SLING_MODE;
 static int linkOutput,thrustReverse;static qboolean searchEditing;static char searchText[96],menuStatus[240];static int menuStatusUntil,menuOwned,menuProps,menuPhysics;
 static int menuActors;
-static int cleanupUntil;
+static int cleanupUntil,guideSource=ENTITYNUM_NONE,guideHeldUntil;
+static char guideLabel[128];
 static qboolean cleanupPressed;
 static char undoStatus[sizeof(menuStatus)];
 static int undoStatusUntil;
@@ -92,7 +93,7 @@ static int personalTools=-1,serverTools=-1;
 static void BrowserInit(void);
 static void BrowserClearPreview(void);
 void CG_JAR_Init(void){for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)cardOrder[i]=(int)i;qsort(cardOrder,JAR_MP_CATALOG_COUNT,sizeof(cardOrder[0]),CardCompare);jarCursor=trap->R_RegisterShaderNoMip("jar/icons/cursor");jarMenuFont=trap->R_RegisterFont(JAR_MENU_FONT);BrowserClearPreview();BrowserInit();ContextClear();PropViewsClear();poseEditing=qfalse;selectedEntity=-1;poseFrame=poseFrames=0;menu=context=menuPinned=qfalse;page=tab=linkOutput=thrustReverse=0;tool=JAR_MP_ARC_SLING_MODE;memset(pages,0,sizeof(pages));searchText[0]=menuStatus[0]=0;searchEditing=qfalse;menuStatusUntil=menuOwned=menuProps=menuPhysics=0;trap->Cvar_Set("jar_mpMenuTyping","0");ropeSlack=1.1f;thrustForce=JAR_THRUSTER_DEFAULT;rotationStep=15;toolEditing=0;menuKey=-1;trap->Cvar_Set("jar_mpMenuOpen","0");
- GelReset();undoStatusUntil=cleanupUntil=0;cleanupPressed=qfalse;
+ GelReset();guideSource=ENTITYNUM_NONE;guideHeldUntil=0;guideLabel[0]=0;undoStatusUntil=cleanupUntil=0;cleanupPressed=qfalse;
  menuActors=0;personalTools=serverTools=-1;
  trap->Cvar_Register(NULL,"jar_mpBindings","0",CVAR_ARCHIVE);
  char bindings[16];trap->Cvar_VariableStringBuffer("jar_mpBindings",bindings,sizeof(bindings));if(atoi(bindings)==0){trap->SendConsoleCommand("exec jar-mp-controls.cfg\nseta jar_mpBindings 1\n");}
@@ -161,6 +162,8 @@ void CG_JAR_Draw(void){
   const jarMenuTool_t*spec=CurrentToolSpec();const char*help=NULL;
   if(cg.snap->ps.pm_type==PM_FREEZE)help=va("Held / frozen  |  Hold %s to release yourself or block tools",BindingName("+jar_context"));
   else if(menuStatusUntil>cg.time)help=menuStatus;
+  else if(guideLabel[0])help=guideLabel;
+  else if(cg.snap->ps.weapon==WP_PHYSGUN&&guideHeldUntil>cg.time)help="Held   |   Use + mouse to turn   |   Right freezes   |   Release to throw";
   else if(cg.snap->ps.weapon==WP_PHYSGUN)help="PHYSGUN: left holds | use + mouse rotates | right freezes / releases | wheel distance";
   else if(cg.snap->ps.weapon==WP_TOOLGUN)help=va("%s | Left: %s | Right: %s",spec->name,spec->left,spec->right);
   else help=JAR_WeaponHelp(cg.snap->ps.weapon);
@@ -218,6 +221,7 @@ extern void CG_CalcEntityLerpPositions(centity_t *cent);
 #include "cg_jar_searchlight.inc"
 #include "cg_jar_portal.inc"
 #include "cg_jar_gel.inc"
+#include "cg_jar_guides.inc"
 
 qboolean CG_JAR_Entity(centity_t*cent){
  TriggerOutline(cent);
@@ -264,6 +268,11 @@ qboolean CG_JAR_Entity(centity_t*cent){
    for(int a=0;a<3;++a)VectorMA(end,cent->currentState.angles2[a],axis[a],end);
   }
   if(cent->currentState.otherEntityNum>=0&&cent->currentState.otherEntityNum<MAX_CLIENTS&&cg.snap)CG_CalcMuzzlePoint(cent->currentState.otherEntityNum,start);
+  if(!tool&&cg.snap&&cg.snap->ps.weapon==WP_PHYSGUN&&cent->currentState.otherEntityNum==cg.clientNum&&trap->GetUserCmd&&trap->GetCurrentCmdNumber){
+   usercmd_t cmd={0};guideHeldUntil=cg.time+120;
+   trap->GetUserCmd(trap->GetCurrentCmdNumber(),&cmd);
+   GuidePivot(end,held,!!(cmd.buttons&BUTTON_USE));
+  }
   trap->FX_AddLine(start,end,1,tool?JAR_TOOLGUN_WIDTH:JAR_PHYSGUN_WIDTH,0,1,tool?0:1,0,color,color,1,tool?40:1,trap->R_RegisterShader(tool?JAR_TOOLGUN_SHADER:JAR_PHYSGUN_SHADER),tool?FX_ALPHA_LINEAR:0);
   return qtrue;
  }

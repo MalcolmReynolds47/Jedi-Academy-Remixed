@@ -52,11 +52,11 @@ static void PortalMenuCases(void){
  VectorClear(cent.currentState.apos.trBase);
  void (*oldPolys)(qhandle_t,int,const polyVert_t*,int)=imports.R_AddPolysToScene;
  imports.R_AddPolysToScene=PortalFrameCapture;
- assert(CG_JAR_Entity(&cent)&&portalFrameQuads==5&&portalDraws==4);
+ assert(CG_JAR_Entity(&cent)&&portalFrameQuads==6&&portalDraws==4);
  cent.currentState.otherEntityNum=MAX_CLIENTS+1;
  VectorSet(cent.currentState.origin2,24,64,80);
  VectorSet(cent.currentState.angles2,0,90,0);
- assert(CG_JAR_Entity(&cent)&&portalFrameQuads==9&&portalDraws==5);
+ assert(CG_JAR_Entity(&cent)&&portalFrameQuads==11&&portalDraws==5);
  assert(portalView.mirror==JAR_PORTABLE_LINKED&&portalView.width==64&&portalView.height==104);
  assert(portalView.origin[0]==48&&portalView.cameraOrigin[1]==64&&fabsf(portalView.cameraAxis[0][1]-1)<.001f);
  imports.R_AddPolysToScene=oldPolys;
