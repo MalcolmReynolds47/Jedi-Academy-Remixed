@@ -221,6 +221,36 @@ static float PreviewTop(float center,float size){
  if(strstr(renderer,"rend2"))center=480-center;
  return center*cgs.screenYScale-size/2;
 }
+// Both multiplayer renderers clip ordinary UI scenes at 2048 units.
+// The 30-degree framing puts the far edge at 5.25 radii plus 3 units.
+// Scale the model and its offset together, never the world entity.
+static void CardModel(const jarPropView_t *v,vec3_t origin,float x,float y,float size){
+ vec3_t angles={18,145,0};
+ if(v->radius<=360){
+  CG_Draw3DModel(x,y,size,size,v->model,v->ghoul,(int)ceilf(v->radius),0,origin,angles);
+  return;
+ }
+ refEntity_t ent={0};
+ refdef_t scene={0};
+ const float scale=360.f/v->radius;
+ ent.hModel=v->model;
+ ent.ghoul2=v->ghoul;
+ ent.radius=ceilf(v->radius);
+ ent.renderfx=RF_NOSHADOW;
+ AnglesToAxis(angles,ent.axis);
+ VectorScale(origin,scale,ent.origin);
+ VectorSet(ent.modelScale,scale,scale,scale);
+ ScaleModelAxis(&ent);
+ scene.rdflags=RDF_NOWORLDMODEL;
+ AxisClear(scene.viewaxis);
+ scene.fov_x=scene.fov_y=30;
+ scene.x=(int)x;scene.y=(int)y;
+ scene.width=scene.height=(int)size;
+ scene.time=cg.time;
+ trap->R_ClearScene();
+ trap->R_AddRefEntityToScene(&ent);
+ trap->R_RenderScene(&scene);
+}
 static qboolean Thumbnail(int slot,const jarMPEntry_t*e,jarMenuRect_t r){
  // Keep only the current page. Repeated frames reuse the model and pose bounds.
  jarPropView_t*v=&thumbnails[slot];
@@ -232,13 +262,12 @@ static qboolean Thumbnail(int slot,const jarMPEntry_t*e,jarMenuRect_t r){
    PreparePreview(e,v,thumbOrigins[slot]);
  }
  if(v->failed)return qfalse;
- vec3_t angles={18,145,0};
  float size=(largeCards?38:26)*fminf(cgs.screenXScale,cgs.screenYScale);
- CG_Draw3DModel((r.x+r.w/2)*cgs.screenXScale-size/2,PreviewTop(r.y+(largeCards?20:14),size),size,size,
-                v->model,v->ghoul,(int)ceilf(v->radius),0,thumbOrigins[slot],angles);
+ CardModel(v,thumbOrigins[slot],(r.x+r.w/2)*cgs.screenXScale-size/2,PreviewTop(r.y+(largeCards?20:14),size),size);
  return qtrue;
 }
 static const char*CardPurpose(const jarMPEntry_t*e){
+ if(e->kind==3)return "Aim across a clear area for the full hull.";
  switch(e->id){
   case 3013:return "Stops while watched. Still takes damage.";
   case 68680024:return "Chain a shock between nearby targets.";
@@ -270,10 +299,8 @@ static void DrawPreview(int index){
  CardText(393,137,!Q_stricmp(jarMenuTabs[e->tab],faces[index].detail)?faces[index].detail:va("%s  /  %s",jarMenuTabs[e->tab],faces[index].detail),.55f,qfalse);
  if(preview.failed)CG_DrawPic(434,161,128,128,trap->R_RegisterShaderNoMip(e->icon));
  else {
-  vec3_t angles={18,145,0};
   float size=131*fminf(cgs.screenXScale,cgs.screenYScale);
-  CG_Draw3DModel(500*cgs.screenXScale-size/2,PreviewTop(220,size),size,size,
-                 preview.model,preview.ghoul,(int)ceilf(preview.radius),0,previewOrigin,angles);
+  CardModel(&preview,previewOrigin,500*cgs.screenXScale-size/2,PreviewTop(220,size),size);
  }
  const char*purpose=CardPurpose(e);
  if(purpose)CardText(393,289,purpose,.59f,qtrue);

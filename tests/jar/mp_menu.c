@@ -159,7 +159,33 @@ static void RopeClientCases(void){
  c.currentState.jarRopeState=2;c.currentState.jarRopeLength=100;memset(c.currentState.jarRopeBends,0,sizeof(c.currentState.jarRopeBends));ropePolys=0;assert(CG_JAR_Entity(&c)&&ropePolys==96);
  puts("MP rope client: server-chosen bends, full mesh, unresolved and malformed suppression, and unwrapping passed.");
 }
+static refEntity_t cardModel;
+static int previewDraws;
+void ScaleModelAxis(refEntity_t *e){
+ for(int i=0;i<3;++i)VectorScale(e->axis[i],e->modelScale[i],e->axis[i]);
+ e->nonNormalizedAxes=qtrue;
+}
+static void CardSceneClear(void){memset(&cardModel,0,sizeof(cardModel));}
+static void CardSceneAdd(const refEntity_t *e){cardModel=*e;}
+static void CardSceneDraw(const refdef_t *scene){
+ assert(scene->rdflags==RDF_NOWORLDMODEL&&scene->x==30&&scene->y==60&&scene->height==scene->width);
+ assert(cardModel.nonNormalizedAxes&&fabsf(cardModel.modelScale[0]-.45f)<.0001f);
+ assert(fabsf(cardModel.origin[1]+45)<.01f&&cardModel.origin[0]+cardModel.radius*cardModel.modelScale[0]<2048);
+ assert(cardModel.ghoul2||cardModel.hModel);
+ ++previewDraws;
+}
+static void OversizedCardCases(void){
+ imports.R_ClearScene=CardSceneClear;imports.R_AddRefEntityToScene=CardSceneAdd;imports.R_RenderScene=CardSceneDraw;
+ vec3_t origin={3403,-100,0};
+ jarPropView_t view={0};view.radius=800;view.ghoul=&view;
+ CardModel(&view,origin,30,60,131);
+ view.ghoul=NULL;view.model=12;
+ CardModel(&view,origin,30,60,26);
+ assert(previewDraws==2&&view.radius==800&&origin[0]==3403&&origin[1]==-100);
+ imports.R_ClearScene=NULL;imports.R_AddRefEntityToScene=NULL;imports.R_RenderScene=NULL;
+}
 int main(void){
+ OversizedCardCases();
  GelDrawCases();
  imports.SendClientCommand=imports.SendConsoleCommand=Send;imports.Key_GetCatcher=Catcher;imports.Key_SetCatcher=Catch;imports.Key_IsDown=Down;imports.Cvar_Set=Set;imports.Cvar_Register=Register;imports.Cvar_VariableStringBuffer=Cvar;imports.R_RegisterShaderNoMip=Shader;
  imports.R_RegisterFont=Font;imports.R_Font_DrawString=FontDraw;imports.R_Font_StrLenPixels=CardWidth;imports.FX_AddLine=Line;imports.R_RegisterShader=Shader;
