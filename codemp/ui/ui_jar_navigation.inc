@@ -1,6 +1,7 @@
 // Shared navigation for multiplayer settings and session information. GPL-2.0-only.
 static const char *const settingsPages[]={"jarMPSettings","jarMPConsole","jarMPInterface","jarMPGraphics","jarMPTextures","jarMPDetail","jarMPDisplay","jarMPEffects","jarMPCombat"};
 static char displayInfo[120],joinInfo[160],recentMap[100],profileQuery[48];
+static char rejectedHost[160],rejectedPort[16];
 static qboolean leavePending;
 static int SettingsPage(const char*name){
  if(name)for(int i=0;i<ARRAY_LEN(settingsPages);++i)if(!Q_stricmp(name,settingsPages[i]))return i;
@@ -39,6 +40,11 @@ static void ShowInvalid(int i){
  Com_sprintf(jarStatus,sizeof(jarStatus),"%s unavailable on this renderer. Revert to continue.",clientSettings[i].name);
 }
 static void NavigationRefresh(menuDef_t*m){
+ if(*joinInfo&&!Q_stricmp(m->window.name,"jarMPJoin")){
+  char host[160],port[16];
+  Value("ui_jarJoinAddress",host,sizeof(host));Value("ui_jarJoinPort",port,sizeof(port));
+  if(strcmp(host,rejectedHost)||strcmp(port,rejectedPort))joinInfo[0]=0;
+ }
  const char*name=m->window.name;
  if(SettingsPage(name)>=0){
   PendingSettings();
@@ -86,8 +92,8 @@ static void DirectPage(void){
  if(!m)return;
  Field(m,"address","Host or IP   ","ui_jarJoinAddress",158,128,qfalse);
  Field(m,"port","UDP port   ","ui_jarJoinPort",206,5,qtrue);
- Scale(Add(m,"scan","LAN scans ports 29070 through 29073. Enter other ports here.",32,275,576,26,NULL),.68f);
- Scale(Add(m,"access","Ask the host for a reachable address and a matching map.",32,305,576,26,NULL),.68f);
+ Scale(Add(m,"scan","Paste host:port above or enter a host and UDP port separately.",32,275,576,26,NULL),.68f);
+ Scale(Add(m,"access","A port included in the address takes priority. Use the same game version and map.",32,305,576,26,NULL),.68f);
  itemDef_t*err=Add(m,"error","",32,363,576,24,NULL);if(err){err->text=joinInfo;err->textscale=.7f;}
  Add(m,"back","Back",32,440,156,32,"close all ; open main ;");
  Add(m,"join","Connect",452,440,156,32,"uiScript jarConnect ;");
@@ -95,11 +101,25 @@ static void DirectPage(void){
 }
 static void DirectConnect(void){
  char address[160],port[16];Value("ui_jarJoinAddress",address,sizeof(address));Value("ui_jarJoinPort",port,sizeof(port));
- if(!JAR_HostPort(port)){Q_strncpyz(joinInfo,"Use a UDP port between 1 and 65535.",sizeof(joinInfo));return;}
+ Q_strncpyz(rejectedHost,address,sizeof(rejectedHost));
+ Q_strncpyz(rejectedPort,port,sizeof(rejectedPort));
+ // Accept a single copied IPv4 or host name and port. Keep the command
+ // restricted to the same host alphabet and a validated decimal port.
+ if(strlen(address)>128)goto invalid;
+ char*end=address+strlen(address);
+ while(end>address&&isspace((unsigned char)end[-1]))*--end=0;
+ char*start=address;while(isspace((unsigned char)*start))++start;
+ if(start!=address)memmove(address,start,strlen(start)+1);
+ char*colon=strchr(address,':');
+ if(colon)*colon++=0;
+ int udp=JAR_HostPort(colon?colon:port);
+ if(!udp){Q_strncpyz(joinInfo,"Use a UDP port between 1 and 65535.",sizeof(joinInfo));return;}
  if(!isalnum((unsigned char)*address)||address[strlen(address)-1]=='.'||strstr(address,".."))goto invalid;
  for(const unsigned char*s=(unsigned char*)address;*s;++s)if(!isalnum(*s)&&*s!='.'&&*s!='-')goto invalid;
+ trap->Cvar_Set("ui_jarJoinAddress",address);
+ trap->Cvar_SetValue("ui_jarJoinPort",udp);
  Menus_CloseAll();trap->Key_SetCatcher(trap->Key_GetCatcher()&~KEYCATCH_UI);
- trap->Cmd_ExecuteText(EXEC_APPEND,va("connect %s:%d\n",address,JAR_HostPort(port)));return;
+ trap->Cmd_ExecuteText(EXEC_APPEND,va("connect %s:%d\n",address,udp));return;
 invalid:
- Q_strncpyz(joinInfo,"Use a hostname or IPv4 address. Enter the port separately.",sizeof(joinInfo));
+ Q_strncpyz(joinInfo,"Enter a hostname or IPv4 address, optionally followed by :port.",sizeof(joinInfo));
 }

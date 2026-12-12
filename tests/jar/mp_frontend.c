@@ -200,6 +200,16 @@ int main(void){
  uiInfo.uiDC.xscale=3;uiInfo.uiDC.yscale=2;UI_JAR_DrawCursor();
  const int menus=count,items=m->itemCount;UI_JAR_LoadMenus();assert(count==menus&&m->itemCount==items);
  focused=m;Run("jarDirect","");assert(!strcmp(focused->window.name,"jarMPJoin"));Set("ui_jarJoinAddress","host;quit");Run("jarConnect","");assert(!commands&&*joinInfo);
+ const char *badJoin[]={"",":44","game:","game:0","game:65536","game:2:3","game:31;quit","bad name:20","game.\nquit:22","game..invalid:1"};
+ for(int i=0;i<ARRAY_LEN(badJoin);i++){
+  Set("ui_jarJoinAddress",badJoin[i]);Run("jarConnect","");assert(!commands&&*joinInfo);
+ }
+ Set("ui_jarJoinAddress","  game.invalid:31234 ");Set("ui_jarJoinPort","0");
+ NavigationRefresh(focused);assert(!*joinInfo);
+ Run("jarConnect","");assert(commands==1&&!strcmp(command,"connect game.invalid:31234\n"));
+ assert(!strcmp(V("ui_jarJoinAddress"),"game.invalid")&&!strcmp(V("ui_jarJoinPort"),"31234"));
+ Set("ui_jarJoinPort","29073");Run("jarConnect","");assert(commands==2&&!strcmp(command,"connect game.invalid:29073\n"));
+ commands=0;
  focused=m;Run("jarOpen","");assert(!strcmp(focused->window.name,"jarMPSettings")&&!strcmp(V("ui_jarMP_cg_fov"),"110"));Set("ui_jarMP_cg_fov","120");Set("ui_jarMP_cg_thirdPersonRange","nan");Run("jarSettingsPage","console");Run("jarApply","");assert(focused==Menus_FindByName("jarMPSettings")&&strstr(jarStatus,"512"));assert(!strcmp(V("cg_fov"),"110"));Set("ui_jarMP_cg_thirdPersonRange","96");Set("ui_jarMP_cg_thirdPersonVertOffset","-12");Run("jarApply","");assert(!strcmp(V("cg_fov"),"120")&&!strcmp(V("cg_thirdPersonRange"),"96")&&!strcmp(V("cg_thirdPersonVertOffset"),"-12"));
  Run("jarBack","");assert(focused==m);Run("jarOpen","");Run("jarConsent","1");assert(!commands);connection=CA_ACTIVE;Run("jarConsent","1;quit");assert(!commands);Run("jarConsent","1");assert(commands==1&&!strcmp(command,"cmd jar_allowTools 1\n"));
  menuDef_t *pause=Menus_FindByName("jarMPPause");focused=pause;
