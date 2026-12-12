@@ -1,6 +1,6 @@
 # JA:R 0.4.1 display and appearance
 
-## Latest installed release: 1.41.0 (2026-10-12)
+## Historical installation of 1.41.0 on 2026-10-12
 
 Build `20261012-065330-40bfacb4` installed at `2026-10-12T06:57:47.0929826-04:00` through
 scripts/build-jar.ps1. All 142 automated suites and the pipeline's retail
@@ -81,7 +81,7 @@ prediction, rope scenery interaction, terrain/legacy content and broader
 remote multiplayer/load/gameplay acceptance remain open. The overhaul goal
 stays active. Full build/install and exact-release receipt follow.
 
-## Latest installed release: 1.40.0 (2026-10-12)
+## Historical installation of 1.40.0 on 2026-10-12
 
 Build `20261012-063454-9d4bc743` installed at `2026-10-12T06:39:15.6323741-04:00` through
 scripts/build-jar.ps1. All 141 automated suites and the pipeline's retail
@@ -147,7 +147,7 @@ prediction, terrain/legacy content and real remote multiplayer/load/visual
 acceptance remain open. The overhaul goal stays active. Full release build,
 installation and independent receipt verification follow this checkpoint.
 
-## Latest installed release: 1.39.0 (2026-10-12)
+## Historical installation of 1.39.0 on 2026-10-12
 
 Build `20261012-061223-96ec7db6` installed at `2026-10-12T06:16:42.9982064-04:00` through
 scripts/build-jar.ps1. All 138 automated suites and the pipeline's retail

@@ -1,3 +1,14 @@
+# JA:R 1.389.0
+
+- The multiplayer host screen shows which world and rules will load. Pause to save the current world or make a separate copy. Starting fresh protects the existing save.
+- Despawn All (mine) shows the affected counts. Click the same button again within four seconds to clear your creations. Z still undoes one action.
+- Search across tabs, keep favorites and revisit recent items. Choose six large or twelve compact cards, compare variant labels and hover for a model preview.
+- The Context menu shows ownership and server replies. Personal tool permission and Release myself remain separate from the selected target.
+- Turn on Hull guide to see contact direction and predicted bounds. New guides mark grab points, anchor positions, placement and portal alignment. Relay and Switchyard have route markers.
+- Search player portraits, rebind sandbox actions individually and preview the camera, face and equipped gear. Settings identify pending changes, restarts and fields that need attention.
+- Diagnostics shows build information and update timing. Listen hosts can also see simulation time, player and object counts and per-player send intervals.
+- Prop impacts use different sounds with a shared limit on overlapping effects. New cues explain custom equipment and NPC behavior.
+
 # JA:R 1.388.0
 
 - The multiplayer Escape menu offers separate Disconnect and Quit Game buttons. Each opens a confirmation with Cancel and Escape support.

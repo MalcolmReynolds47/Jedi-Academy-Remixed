@@ -8,6 +8,25 @@ message before copying the contents of **JediAcademy** into **GameData**.
 The source deployment script handles this step automatically. The separate
 multiplayer-only friend package keeps its own installation instructions.
 
+## Choosing a package
+
+The full local archive `JediAcademyRemixed-1.389.0-win64.zip` uses **Expand-JA-R.ps1**
+and includes Construct, Flatgrass, Ashfall Freight Switchyard and Cirrus Relay.
+The public download `JA-R-Windows-x64.zip` uses **Install JA-R.cmd**. Check its
+release notes for included maps and version. Each player needs their own copy
+of Jedi Academy. Launch **Play-JA-R-Multiplayer.cmd** or the multiplayer runtime
+`jar_mp.x86_64.exe`. Compare versions before joining a friend.
+
+## Multiplayer guide for 1.389.0
+
+- **Host or join.** Check the map, port, permissions and effective save rules before starting. For a direct connection, use a host name or IPv4 address and port. While hosting, use Save Now to update the current world or Save New Copy to keep a separate world.
+- **Browse.** Hold Q to browse. Click Search to keep the menu open while typing. Escape closes it. Use All tabs for a global search and + to favorite a card. Hover to inspect it. The Cards button switches between twelve compact and six large entries.
+- **Build.** Enable Hull guide in Q and aim with the Physgun or Toolgun to see the contact normal and predicted bounds. Server physics can use a more detailed shape. Tool guides show the first anchor and the next action. The server decides whether placement is possible.
+- **Clear your work.** Click Despawn All (mine) to see counts. A second click on that button within four seconds clears your creations. Closing the menu, choosing another action or waiting cancels confirmation. Clearing is permanent. Z remains the shortcut for undoing an individual creation.
+- **Inspect.** Hold C to inspect a player or object. Click a text field to type with C released. Check the owner and server reply when an edit is refused. Permission for tools on you and Release myself affect your own player.
+- **Customize.** In Settings, choose Sandbox bindings to change a key or reset one action. In a match, Try view previews the camera and See gear under Effects shows your current equipment with pending face settings. Escape returns early. Listen plays a sample when available. Pack changes take effect after the restarts shown on the page.
+- **Diagnose.** Open Diagnostics from Pause or Settings. Hosts see simulation time and per-player snapshot send intervals. The received interval is the time between updates, distinct from round-trip ping. Copy build info when comparing versions. Open logs opens the local log folder on Windows.
+
 ## Maps, guns and tools
 
 Select **Ashfall Freight Switchyard** or **Cirrus Relay** in the multiplayer host menu. You can also start either map at the server console with `map jar_switchyard` or `map jar_skyrelay`. The shuttle carries players across the freight yard. On Relay, step on a launch pad to cross a gap.

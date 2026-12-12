@@ -2,7 +2,11 @@
 
 ## Current multiplayer status
 
-As of December 5, 2026, the latest multiplayer source version is **1.388.0**.
+As of December 12, 2026, the multiplayer source version is **1.389.0**.
+See the [multiplayer guide](JAR-multiplayer.md) for world saves, cleanup confirmation,
+spawn previews, controls and diagnostics. Verify sound balance, physical mouse feel,
+and guest responsiveness under load with two people on separate computers.
+Loopback tests cannot measure those conditions.
 The downloadable GitHub release is **1.386.0**. The installed
 version is recorded in `GameData/JediAcademyRemixed/build-info.json`. The full
 release checks its file manifest and requires the four playable multiplayer maps. The release sequence adds the multiplayer Portal
