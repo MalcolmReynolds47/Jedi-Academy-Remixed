@@ -188,6 +188,8 @@ text = '// Generated retail MP resource choices. GPL-2.0-only.\n#pragma once\n'
 text += 'typedef struct { unsigned id; int kind, tab; const char *name,*model,*icon; float radius,height,bottom; } jarMPEntry_t;\n'
 text += 'static const jarMPEntry_t jarMPCatalog[] = {\n'
 for row in rows:
+    if row[3] in ('weapon_physgun', 'weapon_toolgun'):
+        row = (*row[:5], 'jar/icons/' + row[3].removeprefix('weapon_'), *row[6:])
     text += ' {' + ','.join(json.dumps(v) if isinstance(v,str) else str(v) for v in row) + '},\n'
 text += '};\n#define JAR_MP_CATALOG_COUNT (sizeof(jarMPCatalog)/sizeof(jarMPCatalog[0]))\n'
 text += 'static inline const char *JAR_MPCatalogPickupClass(const jarMPEntry_t *entry) {\n switch (entry->id) {\n'

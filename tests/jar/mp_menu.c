@@ -23,9 +23,11 @@ static float beamWidth,beamColor[3],beamEnd[3];static int beamLifetime,beamFlags
 static void Line(vec3_t start,vec3_t end,float a,float b,float c,float d,float e,float f,vec3_t color,vec3_t color2,float g,int life,qhandle_t shader,int flags){beamWidth=b;VectorCopy(color,beamColor);VectorCopy(end,beamEnd);beamLifetime=life;beamFlags=flags;assert(start[0]==11);}
 
 static int Font(const char*name){assert(!strcmp(name,"arialnb"));return 7;}
+static int CardWidth(const char *s,int font,float scale){return (int)(strlen(s)*8*scale);}
 static void FontDraw(int x,int y,const char*s,const float*c,int font,int limit,float scale){assert(font==(7|STYLE_DROPSHADOW));CG_Text_Paint((float)x,(float)y,scale,(float*)c,s,0,0,0,0);}
 static int registeredWeapon;void CG_RegisterWeapon(int weapon){registeredWeapon=weapon;}
 void CG_PrevWeapon_f(void){++previous;}void CG_NextWeapon_f(void){++next;}
+void CG_Draw3DModel(float x,float y,float w,float h,qhandle_t m,void*g,int r,qhandle_t s,vec3_t o,vec3_t a){}
 void CG_FillRect(float x,float y,float w,float h,const float*c){}
 void CG_DrawPic(float x,float y,float w,float h,qhandle_t s){}
 void CG_Text_Paint(float x,float y,float scale,vec4_t c,const char*s,float a,int l,int style,int font){
@@ -156,7 +158,7 @@ static void RopeClientCases(void){
 int main(void){
  GelDrawCases();
  imports.SendClientCommand=imports.SendConsoleCommand=Send;imports.Key_GetCatcher=Catcher;imports.Key_SetCatcher=Catch;imports.Key_IsDown=Down;imports.Cvar_Set=Set;imports.Cvar_Register=Register;imports.Cvar_VariableStringBuffer=Cvar;imports.R_RegisterShaderNoMip=Shader;
- imports.R_RegisterFont=Font;imports.R_Font_DrawString=FontDraw;imports.FX_AddLine=Line;imports.R_RegisterShader=Shader;
+ imports.R_RegisterFont=Font;imports.R_Font_DrawString=FontDraw;imports.R_Font_StrLenPixels=CardWidth;imports.FX_AddLine=Line;imports.R_RegisterShader=Shader;
  cg.snap=&snapshot;centity_t beam={0};beam.currentState.generic1=252;CG_JAR_Entity(&beam);assert(beamWidth==1.4f&&beamLifetime==1&&!strcmp(lastShader,"gfx/effects/blueLine")&&beamColor[0]==.35f);
  beam.interpolate=qtrue;beam.nextState=beam.currentState;VectorSet(beam.nextState.origin2,8,12,16);cg.frameInterpolation=.25f;
  assert(CG_JAR_Entity(&beam)&&beamEnd[0]==2&&beamEnd[1]==3&&beamEnd[2]==4);
@@ -239,7 +241,19 @@ int main(void){
   assert((seen[i]!=0)==visible);
   if(visible)++menuEntries;
  }
- assert(visited==menuEntries);CG_JAR_MenuUp();
+ assert(visited==menuEntries);
+ for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)if(seen[i]){
+  for(unsigned j=0;j<i;++j)if(seen[j])
+   assert(Q_stricmp(faces[i].title,faces[j].title)||Q_stricmp(faces[i].detail,faces[j].detail));
+  if(!strcmp(jarMPCatalog[i].name,"weapon_physgun"))assert(!strcmp(jarMPCatalog[i].icon,"jar/icons/physgun"));
+ }
+ Click(30,85);Click(30,390);assert(total==visited);
+ Q_strncpyz(searchText,"weapon_toolgun",sizeof(searchText));SearchChanged();assert(total==1);
+ sent=requests;Click(91,137);assert(requests==sent);
+ Click(110,390);assert(total==1);Click(30,140);assert(!strncmp(request,"jar_equip ",10));
+ CG_JAR_Key(A_MOUSE2,qtrue);assert(!strncmp(request,"jar_spawn ",10));
+ Click(91,137);Cards();assert(!total);Click(200,390);assert(total==1);
+ Click(248,115);Click(30,85);CG_JAR_MenuUp();
  snapshot.ps.weapon=WP_PHYSGUN;CG_JAR_DistanceIn();assert(!strcmp(request,"jar_distance out"));
  CG_JAR_DistanceOut();assert(!strcmp(request,"jar_distance in"));
  snapshot.ps.weapon=WP_BLASTER;CG_JAR_DistanceOut();assert(next==1);CG_JAR_DistanceIn();assert(previous==1);

@@ -26,20 +26,21 @@ static void Widget(jarMenuPart_t part,int index,const char*text,qboolean focused
  if(text)trap->R_Font_DrawString((int)(r.x+r.tx),(int)(r.y+r.ty),text,focused?focus:normal,jarMenuFont|STYLE_DROPSHADOW,-1,r.scale);
 }
 static qboolean Hit(jarMenuPart_t part,int index){return JAR_MenuHit(part,index,cursorX,cursorY)?qtrue:qfalse;}
-static qboolean CardMatches(const jarMPEntry_t*entry){
- // The catalog keeps map spawner IDs for older worlds and console commands.
- if(entry->tab!=tab||!JAR_MPCatalogVisible(entry))return qfalse;
- return JAR_MenuMatches(JAR_MPCatalogName(entry),searchText)||JAR_MenuMatches(entry->name,searchText)||
-        (entry->kind==4&&JAR_MenuMatches(JAR_MPCatalogPickupClass(entry),searchText));
-}
-static void Cards(void){
- total=cardCount=0;
- for(unsigned i=0;i<JAR_MP_CATALOG_COUNT;++i)if(CardMatches(&jarMPCatalog[i]))++total;
- if(page<0)page=0;if(page>(total?total-1:0)/JAR_MENU_CARDS)page=(total?total-1:0)/JAR_MENU_CARDS;
- int at=0;for(unsigned order=0;order<JAR_MP_CATALOG_COUNT;++order){int i=cardOrder[order];if(CardMatches(&jarMPCatalog[i])){if(at++>=page*JAR_MENU_CARDS&&cardCount<JAR_MENU_CARDS)cards[cardCount++]=i;}}
-}
+#include "cg_jar_browser.inc"
 static void SearchChanged(void){page=0;memset(pages,0,sizeof(pages));Cards();}
-static void MenuCard(qboolean alternate){Cards();for(int i=0;i<cardCount;++i)if(Hit(JM_CARD,i)){if(!alternate||tab==2)trap->SendClientCommand(va("%s %u",JAR_CardEquip(tab,alternate)?"jar_equip":"jar_spawn",jarMPCatalog[cards[i]].id));return;}}
+static void MenuCard(qboolean alternate){
+ Cards();
+ for(int i=0;i<cardCount;++i)if(Hit(JM_CARD,i)){
+  const int index=cards[i];
+  if(!alternate&&StarHit(i)){RememberCard(index,qtrue);return;}
+  const jarMPEntry_t*e=&jarMPCatalog[index];
+  if(!alternate||e->tab==2){
+   trap->SendClientCommand(va("%s %u",JAR_CardEquip(e->tab,alternate)?"jar_equip":"jar_spawn",e->id));
+   if(browserMode!=BROWSER_RECENT)RememberCard(index,qfalse);
+  }
+  return;
+ }
+}
 static qboolean SearchKey(int key){
  if(!searchEditing)return qfalse;
  if(key&K_CHAR_FLAG){int c=key&~K_CHAR_FLAG;size_t len=strlen(searchText);if(c>=32&&c<127&&len<sizeof(searchText)-1){searchText[len]=(char)c;searchText[len+1]=0;SearchChanged();}return qtrue;}
@@ -63,7 +64,15 @@ static void MenuClick(void){
  toolEditing=0;
  if(Hit(JM_SEARCH,0)){SearchEditing(qtrue);return;}SearchEditing(qfalse);
  if(Hit(JM_CLEAR,0)){searchText[0]=0;SearchChanged();return;}
- for(int t=0;t<JAR_MENU_TABS;++t)if(Hit(JM_TAB,t)){pages[tab]=page;tab=t;page=pages[t];Cards();return;}
+ for(int n=0;n<3;++n)if(FilterHit(n)){
+  if(!browserMode)pages[tab]=page;
+  browserMode=browserMode==n+1?BROWSER_TAB:n+1;
+  page=browserMode?0:pages[tab];Cards();return;
+ }
+ for(int t=0;t<JAR_MENU_TABS;++t)if(Hit(JM_TAB,t)){
+  if(!browserMode)pages[tab]=page;
+  browserMode=BROWSER_TAB;tab=t;page=pages[t];Cards();return;
+ }
  for(int row=0;row<JAR_MENU_TOOLS+2;++row)if(Hit(JM_TOOL,row)){
   if(row<2)MenuWeapon(row?WP_TOOLGUN:WP_PHYSGUN);
   else if(jarMenuTools[row-2].mp>=0)SelectTool(jarMenuTools[row-2].mp);
@@ -89,12 +98,18 @@ static void MenuClick(void){
 static void DrawSandbox(void){
  const int mode=JAR_MenuToolIndex(tool);const jarMenuTool_t*spec=CurrentToolSpec();const char*hover=NULL;
  Widget(JM_PANEL,0,NULL,qfalse);Widget(JM_TITLE,0,"SANDBOX",qfalse);Widget(JM_HOLD,0,menuPinned?"Typing unlocked / Esc to close":"Hold Q to browse / release to play",qfalse);
- for(int t=0;t<JAR_MENU_TABS;++t)Widget(JM_TAB,t,jarMenuTabs[t],tab==t);
+ for(int t=0;t<JAR_MENU_TABS;++t){
+  qboolean active=!browserMode&&tab==t;
+  Widget(JM_TAB,t,jarMenuTabs[t],active||Hit(JM_TAB,t));
+  if(active){jarMenuRect_t r=JAR_MenuRect(JM_TAB,t);vec4_t mark=JAR_UI_ACCENT;CG_FillRect(r.x,r.y+17,r.w,2,mark);}
+ }
+ vec4_t input={.09f,.17f,.24f,1};CG_FillRect(26,106,202,21,input);
  // Tail scrolling keeps the caret visible without rendering over the tools.
  size_t len=strlen(searchText);Widget(JM_SEARCH,0,va("Search: %s%s",searchText+(len>23?len-23:0),searchEditing?"_":""),searchEditing);Widget(JM_CLEAR,0,"X",qfalse);
  Widget(JM_TOOLS,0,"TOOLS",qfalse);
- Cards();for(int i=0;i<cardCount;++i){const jarMPEntry_t*entry=&jarMPCatalog[cards[i]];char label[64];JAR_MenuLabel(JAR_MPCatalogName(entry),label,sizeof(label));Widget(JM_CARD,i,label,Hit(JM_CARD,i));jarMenuRect_t r=JAR_MenuRect(JM_ICON,i);CG_DrawPic(r.x,r.y,r.w,r.h,trap->R_RegisterShaderNoMip(entry->icon));if(Hit(JM_CARD,i))hover=JAR_MPCatalogName(entry);}
- if(page>0)Widget(JM_PREVIOUS,0,"< Previous",Hit(JM_PREVIOUS,0));Widget(JM_PAGE,0,va("%d / %d (%d)",page+1,(total?total-1:0)/JAR_MENU_CARDS+1,total),qfalse);if((page+1)*JAR_MENU_CARDS<total)Widget(JM_NEXT,0,"Next >",Hit(JM_NEXT,0));
+ int hovered=DrawCards();
+ if(hovered>=0)hover=JAR_MPCatalogName(&jarMPCatalog[hovered]);
+ if(page>0)Widget(JM_PREVIOUS,0,"< Previous",Hit(JM_PREVIOUS,0));Widget(JM_PAGE,0,!total?"0 results":va("%d / %d (%d)",page+1,(total?total-1:0)/JAR_MENU_CARDS+1,total),qfalse);if((page+1)*JAR_MENU_CARDS<total)Widget(JM_NEXT,0,"Next >",Hit(JM_NEXT,0));
  for(int row=0;row<JAR_MENU_TOOLS+2;++row)Widget(JM_TOOL,row,row<2?(row?"Toolgun":"Physgun"):jarMenuTools[row-2].name,(row==mode+2&&jarMenuTools[mode].mp==tool)||Hit(JM_TOOL,row));
  Widget(JM_PROPERTIES,0,spec->name,qfalse);Widget(JM_DETAIL,0,va("Left: %s",spec->left),qfalse);Widget(JM_DETAIL,1,va("Right: %s",spec->right),qfalse);
  if(tool==JAR_MP_ARC_SLING_MODE){
@@ -125,13 +140,16 @@ static void DrawSandbox(void){
  }else if(tool==12)Widget(JM_VALUE,0,linkOutput==JAR_DISTANCE_SUBJECT?"Distance input: NPC":linkOutput==JAR_DISTANCE_REFERENCE?"Distance input: Reference":linkOutput?"Secondary output":"Primary output",qfalse);
  if(tool==4||tool==2||tool==12){Widget(JM_LESS,0,"-",Hit(JM_LESS,0));Widget(JM_MORE,0,"+",Hit(JM_MORE,0));}
  if(tool==2)Widget(JM_THRUST_DIRECTION,0,thrustReverse?JAR_THRUSTER_DIRECTION_OUT:JAR_THRUSTER_DIRECTION_IN,Hit(JM_THRUST_DIRECTION,0));
+ DrawPreview(hovered);
  Widget(JM_UNDO,0,"Undo (Z)",Hit(JM_UNDO,0));Widget(JM_CLEANUP,0,cleanupUntil>cg.time?"Click again to clear mine":"Despawn All",cleanupUntil>cg.time||Hit(JM_CLEANUP,0));Widget(JM_PHYSICS,0,menuPhysics?"Box3D: On":"Box3D: Off",Hit(JM_PHYSICS,0));
  Widget(JM_COUNT,0,va("Your spawns: %d | NPCs/vehicles: %d | Server props: %d / %d",menuOwned,menuActors,menuProps,JAR_MP_PROP_LIMIT),qfalse);
- if(hover)Widget(JM_STATUS,0,tab==2?va("%s | Left click: equip in hands | Right click: spawn on ground",hover):
+ if(hover&&menuStatusUntil>cg.time)CardText(26,429,menuStatus,.58f,qtrue);
+ if(hover)Widget(JM_STATUS,0,jarMPCatalog[hovered].tab==2?va("%s | Left click: equip in hands | Right click: spawn on ground",hover):
+  !strcmp(hover,"Phase Warden")?"Phase Warden | Stops while watched. Can still take damage.":
   !strcmp(hover,"trigger_visible")?"trigger_visible | Fires Primary when seen. Activate to rearm.":
   !strcmp(hover,"trigger_entdist")?"trigger_entdist | Activate checks range once. C edits distance and links.":
   !strcmp(hover,"func_wall")?"func_wall | Activate toggles the wall. An off wall leaves a gizmo.":
   !strcmp(hover,"func_door")?"func_door | Activate opens or closes. C edits travel, direction and auto-close.":hover,qfalse);
- else Widget(JM_STATUS,0,menuStatusUntil>cg.time?menuStatus:"Choose a card to spawn. Hold Q to browse / release to play.",qfalse);
+ else Widget(JM_STATUS,0,menuStatusUntil>cg.time?menuStatus:"Choose a card to spawn. Click + to favorite it.",qfalse);
  DrawCursor();
 }
