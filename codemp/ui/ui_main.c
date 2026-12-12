@@ -8481,20 +8481,7 @@ static qhandle_t UI_FeederItemImage(float feederID, int index) {
 		index = actual;
 
 		if (index >= 0 && index < uiInfo.q3HeadCount)
-		{ //we want it to load them as it draws them, like the TA feeder
-		      //return uiInfo.q3HeadIcons[index];
-			int selModel = trap->Cvar_VariableValue("ui_selectedModelIndex");
-
-			if (selModel != -1)
-			{
-				if (uiInfo.q3SelectedHead != selModel)
-				{
-					uiInfo.q3SelectedHead = selModel;
-					//UI_FeederSelection(FEEDER_Q3HEADS, uiInfo.q3SelectedHead);
-					Menu_SetFeederSelection(NULL, FEEDER_Q3HEADS, selModel, NULL);
-				}
-			}
-
+		{
 			if (!uiInfo.q3HeadIcons[index])
 			{
 				char model[MAX_QPATH];
@@ -8700,8 +8687,9 @@ qboolean UI_FeederSelection(float feederFloat, int index, itemDef_t *item)
 	{
 		int actual = 0;
 		UI_SelectedTeamHead(index, &actual);
-		uiInfo.q3SelectedHead = index;
-		trap->Cvar_Set("ui_selectedModelIndex", va("%i", index));
+		if (actual < 0 || actual >= uiInfo.q3HeadCount) return qfalse;
+		uiInfo.q3SelectedHead = actual;
+		trap->Cvar_Set("ui_selectedModelIndex", va("%i", actual));
 		index = actual;
 		if (index >= 0 && index < uiInfo.q3HeadCount)
 		{

@@ -66,14 +66,56 @@ static void NavigationRefresh(menuDef_t*m){
   }
  }else profileQuery[0]=0;
 }
-qboolean UI_JAR_ProfileMatch(const char*model){return !profileQuery[0]||Q_stristr(model,profileQuery)!=NULL;}
+// Search by the display name, a model/skin key, or several words in any order.
+qboolean UI_JAR_ProfileMatch(const char *model){
+ if(!profileQuery[0] || Q_stristr(model,profileQuery))return qtrue;
+ const char *word=profileQuery;
+ const char *alias=!Q_stricmpn(model,"jar_player_jar_mouse/",21)?"Mouse Droid":NULL;
+ while(*word){
+  word+=strspn(word," \t");
+  if(!*word)break;
+  char term[sizeof(profileQuery)];
+  const size_t length=strcspn(word," \t");
+  memcpy(term,word,length);term[length]=0;
+  if(!Q_stristr(model,term) && (!alias || !Q_stristr(alias,term))){
+   // The labels for AT-ST and R2-D2 use punctuation absent from their keys.
+   char *out=term;
+   for(char *p=term;*p;++p)if(*p!='-'&&*p!='_')*out++=*p;
+   *out=0;
+   if(!*term||!Q_stristr(model,term))return qfalse;
+  }
+  word+=length;
+ }
+ return qtrue;
+}
 static void ProfileLayout(menuDef_t*m,qboolean ingame){
  if(!m||Menu_FindItemByName(m,"jarModelSearch"))return;
  itemDef_t*heads=Menu_FindItemByName(m,"headlist");if(!heads)return;
+ if(heads->type==ITEM_TYPE_LISTBOX && heads->typeData.listbox){
+  listBoxDef_t *list=heads->typeData.listbox;
+  list->elementWidth=96;list->elementHeight=96;
+  heads->iMenuFont=5;
+  heads->window.border=WINDOW_BORDER_NONE;
+  Color(jarBackground,heads->window.backColor);
+  heads->mouseEnter=heads->mouseExit=NULL;
+ }
  itemDef_t*search=Field(m,"jarModelSearch","Find model or skin   ","ui_jarModelSearch",0,40,qfalse);
  Rect(search,ingame?298:305,ingame?27:155,ingame?282:300,26);
  if(search&&search->typeData.edit){search->typeData.edit->maxPaintChars=19;search->textscale=.63f;}
  m->descY=ingame?430:438;m->descScale=.55f;
+ if(!ingame){
+  for(int i=0;i<m->itemCount;++i){
+   itemDef_t *part=m->items[i];const char *name=part->window.name;
+   if(!name)continue;
+   if(!Q_stricmp(name,"starwars"))part->window.flags&=~WINDOW_VISIBLE;
+   if(!Q_stricmp(name,"background") && part->window.style==WINDOW_STYLE_FILLED)
+    Color(jarPanel,part->window.backColor);
+   if(!Q_stricmp(name,"modeltitle"))part->window.rectClient.y=188;
+  }
+  Scale(Add(m,"jarProfileTitle","PLAYER PROFILE",32,30,576,36,NULL),1.5f);
+  Scale(Add(m,"jarProfileHint","Choose a model and skin, then select Apply.",34,74,572,22,NULL),.8f);
+  Line(m,"jarProfileLine",108);
+ }
  if(ingame){
   for(int i=0;i<m->itemCount;++i){
    itemDef_t*item=m->items[i];const char*n=item->window.name;if(!n)continue;

@@ -2571,10 +2571,20 @@ qboolean Item_TextScroll_HandleKey ( itemDef_t *item, int key, qboolean down, qb
 	return qfalse;
 }
 
+#ifdef UI_BUILD
+int Item_ListBox_ThumbPosition(itemDef_t *item);
+int Item_ListBox_ThumbDrawPosition(itemDef_t *item);
+#include "ui_jar_player_grid.inc"
+#endif
+
 int Item_ListBox_MaxScroll(itemDef_t *item) {
 	listBoxDef_t *listPtr = item->typeData.listbox;
 	int count = DC->feederCount(item->special);
 	int max;
+#ifdef UI_BUILD
+	if ((int)item->special == FEEDER_Q3HEADS)
+		return PlayerLastPage(count);
+#endif
 
 	if (item->window.flags & WINDOW_HORIZONTAL) {
 		max = count - (item->window.rect.w / listPtr->elementWidth) + 1;
@@ -3028,6 +3038,10 @@ qboolean Item_ListBox_HandleKey(itemDef_t *item, int key, qboolean down, qboolea
 	int max, viewmax;
 	if (force || (Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory) && item->window.flags & WINDOW_HASFOCUS))
 	{
+#ifdef UI_BUILD
+		if ((int)item->special == FEEDER_Q3HEADS)
+			return PlayerGridKey(item, key, count);
+#endif
 		max = Item_ListBox_MaxScroll(item);
 		if (item->window.flags & WINDOW_HORIZONTAL) {
 			viewmax = (item->window.rect.w / listPtr->elementWidth);
@@ -3149,7 +3163,7 @@ qboolean Item_ListBox_HandleKey(itemDef_t *item, int key, qboolean down, qboolea
 			if ( key == A_MWHEELUP )
 			{
 				int count = trap->Key_IsDown( A_CTRL ) ? 5 : 1;
-				listPtr->startPos -= ((int)item->special == FEEDER_Q3HEADS) ? viewmax : count;
+				listPtr->startPos -= count;
 				if (listPtr->startPos < 0)
 				{
 					listPtr->startPos = 0;
@@ -3162,7 +3176,7 @@ qboolean Item_ListBox_HandleKey(itemDef_t *item, int key, qboolean down, qboolea
 			if ( key == A_MWHEELDOWN )
 			{
 				int count = trap->Key_IsDown( A_CTRL ) ? 5 : 1;
-				listPtr->startPos += ((int)item->special == FEEDER_Q3HEADS) ? viewmax : count;
+				listPtr->startPos += count;
 				if (listPtr->startPos > max)
 				{
 					listPtr->startPos = max;
@@ -5520,40 +5534,7 @@ void Item_TextScroll_Paint(itemDef_t *item)
 
 #define COLOR_MAX 255.0f
 
-#ifdef UI_BUILD
-#include "ui_jar_portraits.inc"
-#endif
-
 // Draw routine for list boxes
-static void Item_PlayerPortraitLabel(const itemDef_t *item, int index, float x, float y,
-                                   float width, float height, qhandle_t image)
-{
-	if ((int)item->special != FEEDER_Q3HEADS)
-		return;
-	qhandle_t images[3];
-	const char *model = DC->feederItemText(item->special, index, 0, &images[0], &images[1], &images[2]);
-	if (!model || !*model)
-		return;
-#ifdef UI_BUILD
-	if (!image)
-		DrawPlayerBody(model, index, x+1, y+1, width-2, height-15);
-#endif
-	if (!Q_stricmpn(model, "jar_player_", 11))
-		model += 11;
-	char label[MAX_QPATH];
-	Q_strncpyz(label, model, sizeof(label));
-	char *skin = strchr(label, '/');
-	if (skin && !Q_stricmp(skin, "/default"))
-		*skin = '\0';
-	float scale = .46f;
-	const float textWidth = DC->textWidth(label, scale, item->iMenuFont);
-	if (textWidth > width - 6)
-		scale *= (width - 6) / textWidth;
-	static vec4_t background = {0, 0, 0, .72f};
-	DC->fillRect(x+1, y+height-14, width-2, 13, background);
-	DC->drawText(x+3, y+height-13, scale, colorWhite, label, 0, 0, ITEM_TEXTSTYLE_SHADOWED, item->iMenuFont);
-}
-
 void Item_ListBox_Paint(itemDef_t *item) {
 	float x, y, sizeWidth, count, i, i2,sizeHeight, thumb;
 	int startPos;
@@ -5567,6 +5548,12 @@ void Item_ListBox_Paint(itemDef_t *item) {
 	// textscale is used to size the text, textalignx and textaligny are used to size image elements
 	// there is no clipping available so only the last completely visible item is painted
 	count = DC->feederCount(item->special);
+#ifdef UI_BUILD
+	if ((int)item->special == FEEDER_Q3HEADS) {
+		DrawPlayerGrid(item, (int)count);
+		return;
+	}
+#endif
 
 	if (listPtr->startPos > (count?count-1:count))
 	{//probably changed feeders, so reset
@@ -5748,9 +5735,8 @@ void Item_ListBox_Paint(itemDef_t *item) {
 								DC->setColor(color);
 							}
 		#endif
-							DC->drawHandlePic(x+1, y+1, listPtr->elementWidth - 2, listPtr->elementHeight - ((int)item->special==FEEDER_Q3HEADS?15:2), image);
+							DC->drawHandlePic(x+1, y+1, listPtr->elementWidth - 2, listPtr->elementHeight - 2, image);
 						}
-						Item_PlayerPortraitLabel(item, i, x, y, listPtr->elementWidth, listPtr->elementHeight, image);
 
 						if (i == item->cursorPos)
 						{
@@ -5795,7 +5781,6 @@ void Item_ListBox_Paint(itemDef_t *item) {
 					{
 						DC->drawHandlePic(x+1, y+1, listPtr->elementWidth - 2, listPtr->elementHeight - 2, image);
 					}
-					Item_PlayerPortraitLabel(item, i, x, y, listPtr->elementWidth, listPtr->elementHeight, image);
 
 					if (i == item->cursorPos)
 					{

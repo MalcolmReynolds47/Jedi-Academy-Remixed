@@ -8,9 +8,8 @@ typedef struct {
 	qboolean visible;
 } jarPortrait_t;
 
-// Bounded by the original 6 x 3 player grid. Entries stay live through
-// scene submission and are released on scrolling, menu close or shutdown.
-static jarPortrait_t playerPortraits[18];
+// Retain at most the visible page, released on closing the menu.
+static jarPortrait_t playerPortraits[PLAYER_CARDS];
 
 static void ClearPortrait(jarPortrait_t *entry)
 {
@@ -125,6 +124,12 @@ static void DrawPlayerBody(const char *key, int index, float x, float y, float w
 	VectorCopy(ent.origin, ent.oldorigin);
 	VectorCopy(ent.origin, ent.lightingOrigin);
 	DC->clearScene();
+	vec3_t light;
+	VectorCopy(ent.lightingOrigin, light);
+	light[0] -= 60;
+	light[1] += 20;
+	light[2] += 28;
+	trap->R_AddLightToScene(light, 155, 1, .96f, .91f);
 	DC->addRefEntityToScene(&ent);
 	DC->renderScene(&scene);
 }

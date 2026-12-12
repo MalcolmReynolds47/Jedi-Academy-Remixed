@@ -211,7 +211,20 @@ static void SessionShare(menuDef_t *about,menuDef_t *other){
  assert(!lanShown&&!*supportCopy&&!(copy->window.flags&WINDOW_VISIBLE));
  Set("jar_sandbox","0");
 }
+static void ProfileSearch(void){
+ const char *key="jar_player_mutant_rancor/default";
+ assert(UI_JAR_ProfileMatch(key));
+ strcpy(profileQuery,"Mutant RANCOR");assert(UI_JAR_ProfileMatch(key));
+ strcpy(profileQuery,"rancor  mutant  ");assert(UI_JAR_ProfileMatch(key));
+ strcpy(profileQuery,"rancor/def");assert(UI_JAR_ProfileMatch(key));
+ strcpy(profileQuery,"rancor red");assert(!UI_JAR_ProfileMatch(key));
+ strcpy(profileQuery,"r2-d2");assert(UI_JAR_ProfileMatch("jar_player_r2d2/default"));
+ strcpy(profileQuery,"mouse droid");assert(UI_JAR_ProfileMatch("jar_player_jar_mouse/default"));
+ strcpy(profileQuery,"human merc");assert(UI_JAR_ProfileMatch("human_merc/default"));
+ profileQuery[0]=0;
+}
 int main(void){
+ ProfileSearch();
  HostFixture();
  imports.Milliseconds=PreviewClock;imports.Cvar_Set=Set;imports.Cvar_SetValue=SetValue;imports.Cvar_Register=Register;imports.Cvar_VariableStringBuffer=Get;imports.GetClientState=State;imports.Key_GetCatcher=Catcher;imports.Key_SetCatcher=Catch;imports.Key_ClearStates=Clear;imports.Cmd_ExecuteText=Execute;imports.FS_Open=File;imports.FS_Close=Close;imports.R_RegisterFont=Font;imports.R_RegisterShaderNoMip=Shader;
  imports.FS_GetFileList=MapList;imports.FS_Read=ReadMap;imports.FS_Write=WriteThumbnail;

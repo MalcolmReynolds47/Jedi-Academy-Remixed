@@ -807,7 +807,11 @@ qboolean UI_SkinColor_HandleKey(int flags, float *special, int key, int num, int
 
 	uiHoldSkinColor = uiSkinColor;
 
-	UI_FeederSelection(FEEDER_Q3HEADS, uiInfo.q3SelectedHead, NULL);
+	// Changing the color filter must not equip an unrelated list entry.
+	menuDef_t *menu = Menu_GetFocused();
+	itemDef_t *heads = menu ? Menu_FindItemByName(menu, "headlist") : NULL;
+	if (heads && heads->type == ITEM_TYPE_LISTBOX && heads->typeData.listbox)
+		heads->typeData.listbox->startPos = 0;
 
     return qtrue;
   }
