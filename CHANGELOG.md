@@ -1,3 +1,8 @@
+# JA:R 1.392.0
+
+- Empty multiplayer Sandbox transports wait for a crew. Approaching a parked YT-1300 or joining a server near one no longer draws automatic fire from it. Crewed and map-controlled vehicles keep their normal behavior.
+- After a passenger takes over and everyone gets out, the owner can use Undo or clear the ship again. Occupants still prevent removal. Cleanup still takes two clicks on the same button and remains permanent.
+
 # JA:R 1.391.0
 
 - Spawn aircraft from the multiplayer Q menu at ground level. The server uses the aircraft's collision bounds to clear the floor and the player. It reports the distance or explains when the hull will not fit. Saved worlds and pasted vehicles keep their recorded positions.

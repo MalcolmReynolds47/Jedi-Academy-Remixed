@@ -10,14 +10,16 @@ multiplayer-only friend package keeps its own installation instructions.
 
 ## Choosing a package
 
-The full local archive `JediAcademyRemixed-1.391.0-win64.zip` uses **Expand-JA-R.ps1**
+The full local archive `JediAcademyRemixed-1.392.0-win64.zip` uses **Expand-JA-R.ps1**
 and includes Construct, Flatgrass, Ashfall Freight Switchyard and Cirrus Relay.
 The public download `JA-R-Windows-x64.zip` uses **Install JA-R.cmd**. Check its
 release notes for included maps and version. Each player needs their own copy
 of Jedi Academy. Launch **Play-JA-R-Multiplayer.cmd** or the multiplayer runtime
 `jar_mp.x86_64.exe`. Compare versions before joining a friend.
 
-## Multiplayer guide for 1.391.0
+## Multiplayer guide for 1.392.0
+
+- **Board a shared transport.** Empty Sandbox vehicles leave arrivals alone. Once a pilot boards, normal vehicle behavior resumes. A passenger can take over when the pilot leaves. Get everyone out before removing the ship with Undo or confirming Despawn All.
 
 - **Place an aircraft.** Hold Q and choose Vehicles. Aim across a clear floor and click the aircraft. The server leaves room for you behind its hull, moving a close floor target forward when the surface continues. Aim into open air for a flying start. If a wall, a ceiling or another player blocks the spot, move to a wider area and try again. Check the placement distance in the status area.
 - **Preview a vehicle.** Hover a card to see its model. The colored swoops use their named stock skins. Undo shows its result in the open menu, leaving the title and controls readable.

@@ -2,7 +2,11 @@
 
 ## Current multiplayer status
 
-As of December 12, 2026, the multiplayer source version is **1.391.0**.
+As of December 12, 2026, the multiplayer source version is **1.392.0**.
+Empty Sandbox vehicles wait for a crew. A passenger boarding a transport
+no longer leaves an extra pilot reference that can prevent Undo after
+both players have left. The [crew test](../scripts/mp_listen_vehicle_crew.py)
+checks late arrivals, pilot handoff and occupied removal.
 New multiplayer aircraft use native bounds to choose a landing height and
 leave space around the player. Saved and copied positions retain their own
 clearance rules. The Q menu fits large previews within the camera range,
@@ -16,7 +20,8 @@ See the [multiplayer guide](JAR-multiplayer.md) for world saves, cleanup confirm
 spawn previews, controls and diagnostics. Verify sound balance, physical mouse feel,
 and guest responsiveness under load with two people on separate computers.
 Loopback tests cannot measure those conditions.
-See [the 1.390.0 release checks](#multiplayer-checks-for-13900) and the
+See [the 1.391.0 flight checks](#multiplayer-checks-for-13910),
+[the 1.390.0 release checks](#multiplayer-checks-for-13900) and the
 [1.389.0 acceptance summary](#overhaul-acceptance-at-13890) for what the
 previous ZIP covered and the [full register](#authoritative-requirement-checklist)
 for individual decisions. The previous public baseline was **1.386.0**. The installed
@@ -79,6 +84,32 @@ bounce and speed gels feel under player control, and a hosted game with a second
 computer over the Internet. The requested Internet test includes late joining
 and comparing NPC combat and fall damage between players. Remaining spawnable
 map sections are [last in the backlog](#spawnable-map-sections-come-last).
+
+## Multiplayer checks for 1.391.0
+
+The staged ZIP passed 169 Release tests, 47 dedicated runs and the
+76-file archive check. All 2592 archived source files matched the release
+commit. The ZIP SHA-256 was
+`149a9f8b9d74ea37f6e17a1c44526c997c1b72b7fece8c123c3a2c7f52c0f8e8`.
+This version was staged without installation. Normal retention keeps the
+newest ZIP.
+
+- All 23 Vehicles cards spawned the selected vehicle, saved it under the
+  expected ID and accepted Undo at both level and steep aim on Flatgrass.
+  The YT-1300 center was 165.625 units above the platform. Earlier placement
+  put it about 668 units up. Classic and Rend2 each showed 23 nonempty
+  previews and seven distinct named swoop colors.
+- The host spawned, saved, undid and reloaded all 23 vehicles. A guest did
+  the same for the seven aircraft. Both recorded views changed with each
+  spawn and reload and returned to baseline on Undo. These comparisons held
+  AI still. Cleanup confirmation worked for both players. An active swoop
+  retained its rider across 416 paired snapshots on a moving lift.
+- With AI active, an unoccupied YT-1300 killed both arrivals at the platform.
+  A stationary guest outside the hull survived while untargetable and died
+  when targeting resumed. Away from the platform, the crew test recorded
+  450 common snapshots with both seats filled. The passenger took over, then
+  left. The empty vehicle still blocked Undo. These two failures prompted
+  the 1.392.0 changes. All graphical checks used isolated clients on one PC.
 
 ## Multiplayer checks for 1.390.0
 
