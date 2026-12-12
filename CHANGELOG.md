@@ -1,3 +1,10 @@
+# JA:R 1.393.0
+
+- Multiplayer menu lettering keeps its proportions on widescreen and ultrawide displays. Q card labels and Context fields are easier to read, and the selected tool stays marked as you browse.
+- Hosting a Sandbox game on a local network? Open Session, choose Show LAN address and copy the address with its live port. Use Next to choose between network adapters. Leaving the page hides the address.
+- Direct Connect accepts a host and port together. An included port takes precedence over the separate field. Editing a rejected address clears its warning.
+- Despawn All still requires a second click on the same button. Removal is permanent.
+
 # JA:R 1.392.0
 
 - Empty multiplayer Sandbox transports wait for a crew. Approaching a parked YT-1300 or joining a server near one no longer draws automatic fire from it. Crewed and map-controlled vehicles keep their normal behavior.
