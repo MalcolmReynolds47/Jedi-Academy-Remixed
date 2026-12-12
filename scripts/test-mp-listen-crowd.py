@@ -606,6 +606,8 @@ def main():
     from mp_listen_tool_pivot import compare_tool_pivot, exercise_tool_pivot
     from mp_listen_prop_grip import compare_grip, exercise_grip
     from mp_listen_galak import compare_galak, exercise_galak
+    from mp_listen_vehicle_crew import compare_crew, exercise_crew
+    verify_crew = partial(compare_crew, read_demo=read_demo)
     from mp_listen_legacy_actors import compare_legacy_actors, exercise_legacy_actors
     from mp_listen_nulldriver import compare_nulldriver, exercise_nulldriver
     from mp_listen_physgun_turn import compare_turn, exercise_turn
@@ -702,6 +704,9 @@ def main():
                            const=(partial(exercise_rides, player=Player, free_port=free_port),
                                   partial(compare_rides, read_demo=read_demo)),
                            help='Check a rider on an unfrozen crate, a bobbing platform and a vertical lift')
+    scenarios.add_argument('--vehicle-crew', dest='scenario', action='store_const',
+                           const=(partial(exercise_crew, player=Player, free_port=free_port), verify_crew),
+                           help='Check two late arrivals, seat handoff and cleanup of a shared transport')
     scenarios.add_argument('--vehicle-lift', dest='scenario', action='store_const',
                            const=(partial(exercise_vehicle_lift, player=Player, free_port=free_port),
                                   partial(compare_vehicle_lift, read_demo=read_demo)),
@@ -751,7 +756,7 @@ def main():
         for path in package.iterdir():
             if path.suffix.lower() in ('.pk3', '.dll', '.exe'):
                 link_asset(path, mod / path.name)
-        if verify in (compare_cleanup, compare_pause, compare_unlink, compare_actor_freeze, compare_freeze, compare_grip, compare_turn, verify_nulldriver, compare_player_context, compare_npc_context, compare_npc_armor, compare_npc_orders, compare_crowd_scale, compare_respawn):
+        if verify in (verify_crew, compare_cleanup, compare_pause, compare_unlink, compare_actor_freeze, compare_freeze, compare_grip, compare_turn, verify_nulldriver, compare_player_context, compare_npc_context, compare_npc_armor, compare_npc_orders, compare_crowd_scale, compare_respawn):
             link_asset(package / 'jar-mp-controls.cfg', mod / 'jar-mp-controls.cfg')
         if args.crowd_timedemo:
             from mp_crowd_timedemo import replay
@@ -762,7 +767,7 @@ def main():
         phases = scenario(mod, data / 'profiles', run, stack)
         (run / 'observations.json').write_text(json.dumps(phases, indent=2))
     result = verify(args.reader.resolve(), run)
-    result['graphical_players'] = 3 if verify == compare_galak else 2
+    result['graphical_players'] = 3 if verify in (compare_galak, verify_crew) else 2
     result['machines'] = 1
     result['phases'] = phases
     result['module_sha256'] = {}
@@ -779,7 +784,9 @@ def main():
         modules.extend(('jar-mp-controls.cfg', 'jar-play-maps.pk3', 'rdjar-mp-rend2_x86_64.dll'))
     if verify == compare_cleanup:
         modules.append('jar-play-maps.pk3')
-    if verify in (compare_pause, compare_cleanup):
+    if verify == verify_crew:
+        modules.append('jar-gmod-maps.pk3')
+    if verify in (compare_pause, compare_cleanup, verify_crew):
         modules.extend(('uix86_64.dll', 'jar-mp-controls.cfg', 'rdjar-mp-rend2_x86_64.dll'))
     if verify in (compare_unlink, compare_actor_freeze, compare_freeze):
         modules.extend(('jar-mp-controls.cfg', 'jar-gmod-maps.pk3', 'rdjar-mp-rend2_x86_64.dll'))
