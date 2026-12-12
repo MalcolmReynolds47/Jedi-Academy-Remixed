@@ -17,6 +17,66 @@ static const sessionTab_t sessionTabs[]={
 
 static char voteSubject[96],voteTally[80];
 
+static qboolean lanShown;
+static int lanIndex,lanCount;
+static char lanAddress[32],lanMessage[112];
+
+static void HideLan(void){
+ lanShown=qfalse;
+ lanIndex=lanCount=0;
+ lanAddress[0]=lanMessage[0]='\0';
+}
+
+static void LanControls(menuDef_t *panel){
+ const qboolean host=LocalSandbox();
+ itemDef_t *toggle=Menu_FindItemByName(panel,"lanToggle");
+ if(!host)HideLan();
+ if(toggle)toggle->text=lanShown?"Hide LAN address":"Show LAN address";
+ VisibleControl(panel,"lanToggle",host);
+ VisibleControl(panel,"lanNext",lanShown&&lanCount>1);
+ VisibleControl(panel,"lanCopy",lanShown&&lanAddress[0]);
+ VisibleControl(panel,"lanMessage",lanShown);
+ VisibleControl(panel,"limitsHint",!lanShown);
+}
+
+static qboolean LanAction(const char *name){
+ const qboolean toggle=!Q_stricmp(name,"jarLanToggle"),next=!Q_stricmp(name,"jarLanNext");
+ if(!toggle&&!next&&Q_stricmp(name,"jarLanCopy"))return qfalse;
+ menuDef_t *panel=Menu_GetFocused();
+ if(!panel||!panel->window.name||Q_stricmp(panel->window.name,"ingame_about")||!LocalSandbox()){
+  HideLan();
+  return qtrue;
+ }
+ if(toggle&&lanShown){
+  HideLan();
+  LanControls(panel);
+  return qtrue;
+ }
+ if(!toggle&&(!lanShown||!lanAddress[0]||(next&&lanCount<2)))return qtrue;
+ if(next)lanIndex=(lanIndex+1)%lanCount;
+ lanShown=qtrue;
+ char previous[sizeof(lanAddress)],count[12];
+ Q_strncpyz(previous,lanAddress,sizeof(previous));
+ trap->Cmd_ExecuteText(EXEC_NOW,va("jar_lan_address %d",lanIndex));
+ Value("ui_jarLanAddress",lanAddress,sizeof(lanAddress));
+ Value("ui_jarLanCount",count,sizeof(count));
+ trap->Cmd_ExecuteText(EXEC_NOW,"jar_lan_address");
+ lanCount=atoi(count);
+ if(!lanAddress[0]||lanIndex>=lanCount){
+  lanAddress[0]='\0';
+  Q_strncpyz(lanMessage,"No private LAN address available for this server.",sizeof(lanMessage));
+ }else{
+  const char *hint="Local network only.";
+  if(!toggle&&!next){
+   if(strcmp(previous,lanAddress))hint="Address changed. Check before copying.";
+   else hint=UI_JAR_CopySummary(lanAddress)?"Copied for Direct Connect.":"Clipboard unavailable.";
+  }
+  Com_sprintf(lanMessage,sizeof(lanMessage),"%s   /   %s",lanAddress,hint);
+ }
+ LanControls(panel);
+ return qtrue;
+}
+
 static void SessionButton(itemDef_t *item,float x,float y,float width,float height){
  Rect(item,x,y,width,height);
  Button(item);
@@ -150,6 +210,13 @@ static void SessionPanel(const char *name,const char *title,const char *hint){
  if(!Q_stricmp(name,"ingame_about")){
   Scale(Add(m,"server","CONNECTION",24,75,284,24,NULL),.86f);
   Scale(Add(m,"rules","MATCH RULES",349,75,198,24,NULL),.86f);
+  Scale(Add(m,"lanToggle","Show LAN address",24,241,127,27,"uiScript jarLanToggle ;"),.73f);
+  Scale(Add(m,"lanNext","Next",158,241,55,27,"uiScript jarLanNext ;"),.73f);
+  Scale(Add(m,"lanCopy","Copy address",220,241,103,27,"uiScript jarLanCopy ;"),.73f);
+  itemDef_t *address=Add(m,"lanMessage","",24,280,526,22,NULL);
+  if(address){address->text=lanMessage;address->textscale=.78f;Color(jarAccent,address->window.foreColor);}
+  HideLan();
+  LanControls(m);
   itemDef_t *note=Add(m,"limitsHint","A time or score limit of 0 means unlimited.",24,280,526,22,NULL);
   if(note){note->textscale=.73f;Color(jarMuted,note->window.foreColor);}
  }else if(!Q_stricmp(name,"ingame_vote")){
@@ -200,6 +267,7 @@ static void SessionRefresh(menuDef_t *focused){
  VisibleControl(m,"jarBotNotice",!atoi(running)&&atoi(mode)!=GT_SIEGE);
  VisibleControl(m,"addBot",atoi(running)&&atoi(mode)!=GT_SIEGE);
  if(!Q_stricmp(focused->window.name,"ingame_about")){
+  LanControls(focused);
   char minPlayers[12];Value("ui_about_botminplayers",minPlayers,sizeof(minPlayers));
   for(int j=0;j<focused->itemCount;++j){
    itemDef_t *item=focused->items[j];

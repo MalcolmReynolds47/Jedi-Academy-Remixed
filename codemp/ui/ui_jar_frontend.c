@@ -646,7 +646,7 @@ qboolean UI_JAR_Script(const char*name,char**args){
   Q_strncpyz(jarStatus,"Blade colors applied.",sizeof(jarStatus));return qtrue;
  }
  if(!Q_stricmp(name,"jarBladeBack")){jarStatus[0]=0;Open("jarMPSettings");return qtrue;}
- if(!Q_stricmp(name,"jarResume")){Menus_CloseAll();trap->Key_SetCatcher(trap->Key_GetCatcher()&~KEYCATCH_UI);trap->Key_ClearStates();trap->Cvar_Set("cl_paused","0");return qtrue;}
+ if(!Q_stricmp(name,"jarResume")){HideLan();Menus_CloseAll();trap->Key_SetCatcher(trap->Key_GetCatcher()&~KEYCATCH_UI);trap->Key_ClearStates();trap->Cvar_Set("cl_paused","0");return qtrue;}
  if(!Q_stricmp(name,"jarConsent")){const char*value;if(String_Parse(args,&value)&&(!strcmp(value,"0")||!strcmp(value,"1"))){if(Active()){trap->Cmd_ExecuteText(EXEC_APPEND,va("cmd jar_allowTools %s\n",value));Q_strncpyz(jarStatus,"Tool permission request sent to the server.",sizeof(jarStatus));}else Q_strncpyz(jarStatus,"Join a Sandbox server to change player tool permission.",sizeof(jarStatus));}return qtrue;}
  if(!Q_stricmp(name,"jarControlsBack")){
   const qboolean active=Active();
@@ -655,7 +655,8 @@ qboolean UI_JAR_Script(const char*name,char**args){
   Open(parent);
   return qtrue;
  }
- if(!Q_stricmp(name,"jarSessionBack")){Open(sessionReturn?sessionReturn:"jarMPPause");sessionReturn=NULL;return qtrue;}
+ if(LanAction(name))return qtrue;
+ if(!Q_stricmp(name,"jarSessionBack")){HideLan();Open(sessionReturn?sessionReturn:"jarMPPause");sessionReturn=NULL;return qtrue;}
  if(!Q_stricmp(name,"jarNative")){
   const char *part,*dest=NULL;
   if(!String_Parse(args,&part))return qtrue;
@@ -682,6 +683,7 @@ void UI_JAR_Refresh(void){
  // Closing a retail dialog restores focus to its navigation strip. Once it is
  // the only page left, return to the JA:R screen that opened the dialog.
  menuDef_t *focused=Menu_GetFocused();
+ if(lanShown&&(!focused||!focused->window.name||Q_stricmp(focused->window.name,"ingame_about")||!LocalSandbox()))HideLan();
  if(previewMode){
   if(!focused||!focused->window.name||Q_stricmp(focused->window.name,"jarMPPreview")||!Active())EndPreview(qfalse);
   else if((unsigned)trap->Milliseconds()-previewStart>=8000){EndPreview(qtrue);return;}

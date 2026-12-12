@@ -1,4 +1,4 @@
-// OS integration is available only from the local MP diagnostics page. GPL-2.0-only.
+// Local MP diagnostics and explicit host address copying. GPL-2.0-only.
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>

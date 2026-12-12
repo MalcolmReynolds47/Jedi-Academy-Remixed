@@ -1,6 +1,7 @@
 // Production MP front-end builder/actions with engine services captured, no window.
 #include "ui/ui_jar_frontend.c"
 #include "qcommon/qfiles.h"
+#include "qcommon/jar_lan_address.h"
 #include <assert.h>
 #include <stdarg.h>
 uiInfo_t uiInfo;static uiImport_t imports;uiImport_t*trap=&imports;
@@ -41,6 +42,7 @@ char *Info_ValueForKey(const char *info,const char *key){
 }
 int UI_JAR_CopySummary(const char*s){Q_strncpyz(supportCopy,s,sizeof(supportCopy));return 1;}
 int UI_JAR_OpenLogFolder(const char*home,const char*game){return 0;}
+static int lanPorts,lanQueries,lanPort=31238;
 static int binds;
 static void Execute(int when,const char*s){
  if(when==EXEC_NOW){
@@ -48,6 +50,13 @@ static void Execute(int when,const char*s){
    ++binds;
    assert(JAR_HostPort(s+14));
    if(!refusePort){Set("net_port",s+14);Set("ui_jarHostPortStatus","1");}
+  }
+  else if(!strcmp(s,"jar_lan_address")){Set("ui_jarLanAddress","");Set("ui_jarLanCount","0");}
+  else if(!strncmp(s,"jar_lan_address ",16)){
+   ++lanQueries;
+   const int index=atoi(s+16);
+   Set("ui_jarLanCount",va("%d",lanPorts));
+   Set("ui_jarLanAddress",index<lanPorts?va("10.0.%d.5:%d",index,lanPort):"");
   }
   else if(!strcmp(s,"jar_display_read\n")){if(!atoi(V("ui_jarDisplayState")))for(int n=0;n<5;++n)Set(va("ui_jarMP_%s",displayNames[n]),V(displayNames[n]));}
   else if(!strcmp(s,"jar_display_begin\n")){if(!refuseDisplay&&!atoi(V("ui_jarDisplayState")))Set("ui_jarDisplayState","1");}
@@ -170,6 +179,38 @@ void(*Com_Error)(int,const char*,...)=Error;void(*Com_Printf)(const char*,...)=P
 static int clockMs;
 static int PreviewClock(void){return clockMs;}
 static void Run(const char*n,const char*arg){char*p=(char*)arg;assert(UI_JAR_Script(n,&p));}
+static void SessionShare(menuDef_t *about,menuDef_t *other){
+ const unsigned char any[4]={0},local[][4]={
+  {127,0,0,1},{192,0,2,7},{172,15,1,5},{172,32,1,5},{10,1,2,3},
+  {192,168,0,3},{10,1,2,3},{172,16,1,5},{172,31,1,5}};
+ unsigned char ip[4];
+ assert(JAR_LanAddresses(any,local,ARRAY_LEN(local),1,ip)==4&&!memcmp(ip,local[5],4));
+ assert(JAR_LanAddresses(any,local,ARRAY_LEN(local),3,ip)==4&&!memcmp(ip,local[8],4));
+ assert(JAR_LanAddresses(local[7],local,ARRAY_LEN(local),0,ip)==1&&!memcmp(ip,local[7],4));
+ assert(!JAR_LanAddresses(local[0],local,ARRAY_LEN(local),0,ip)&&!ip[0]);
+ assert(!JAR_LanAddresses(local[1],local,ARRAY_LEN(local),0,ip)&&!ip[0]);
+ itemDef_t *show=Menu_FindItemByName(about,"lanToggle"),*copy=Menu_FindItemByName(about,"lanCopy");
+ itemDef_t *next=Menu_FindItemByName(about,"lanNext");
+ focused=about;Set("sv_running","0");Set("jar_sandbox","1");UI_JAR_Refresh();
+ assert(!(show->window.flags&WINDOW_VISIBLE));Run("jarLanToggle","");Run("jarLanCopy","");assert(!lanQueries);
+ Set("sv_running","1");UI_JAR_Refresh();assert(show->window.flags&WINDOW_VISIBLE);
+ Run("jarLanCopy","");assert(!lanQueries);
+ Run("jarLanToggle","");assert(lanShown&&!lanAddress[0]&&!(copy->window.flags&WINDOW_VISIBLE));
+ Run("jarLanToggle","");assert(!lanShown);
+ lanPorts=2;Run("jarLanToggle","");assert(lanCount==2&&lanIndex==0&&*lanAddress&&!*supportCopy);
+ assert(!*V("ui_jarLanAddress")&&!atoi(V("ui_jarLanCount")));
+ assert((next->window.flags&WINDOW_VISIBLE)&&(copy->window.flags&WINDOW_VISIBLE));
+ Run("jarLanNext","");assert(lanIndex==1&&!*supportCopy);
+ Run("jarLanNext","");assert(lanIndex==0);
+ ++lanPort;Run("jarLanCopy","");assert(!*supportCopy&&strstr(lanMessage,"changed"));
+ Run("jarLanCopy","");assert(!strcmp(supportCopy,lanAddress)&&strstr(lanMessage,"Copied"));
+ *supportCopy=0;focused=other;UI_JAR_Refresh();assert(!lanShown&&!*lanMessage&&!*lanAddress);
+ Run("jarLanToggle","");assert(!lanShown);
+ focused=about;lanPorts=1;Run("jarLanToggle","");assert(lanShown&&!(next->window.flags&WINDOW_VISIBLE));
+ Set("sv_running","0");Run("jarLanCopy","");UI_JAR_Refresh();
+ assert(!lanShown&&!*supportCopy&&!(copy->window.flags&WINDOW_VISIBLE));
+ Set("jar_sandbox","0");
+}
 int main(void){
  HostFixture();
  imports.Milliseconds=PreviewClock;imports.Cvar_Set=Set;imports.Cvar_SetValue=SetValue;imports.Cvar_Register=Register;imports.Cvar_VariableStringBuffer=Get;imports.GetClientState=State;imports.Key_GetCatcher=Catcher;imports.Key_SetCatcher=Catch;imports.Key_ClearStates=Clear;imports.Cmd_ExecuteText=Execute;imports.FS_Open=File;imports.FS_Close=Close;imports.R_RegisterFont=Font;imports.R_RegisterShaderNoMip=Shader;
@@ -184,6 +225,7 @@ int main(void){
  itemDef_t*frame=Add(browser,"frame",NULL,0,0,640,480,NULL);frame->window.background=Shader(chromeShaders[0]);frame->window.style=WINDOW_STYLE_SHADER;
  Menu_CreateJAR("setup_menu");Menu_CreateJAR("controlsMenu")->fullScreen=qtrue;Menu_CreateJAR("ingame");Menu_CreateJAR("ingame_setup");Menu_CreateJAR("ingame_player");
  menuDef_t *strip=Menus_FindByName("ingame"),*ballot=Menu_CreateJAR("ingame_vote"),*proposal=Menu_CreateJAR("ingame_callvote");
+ menuDef_t *about=Menu_CreateJAR("ingame_about");
  itemDef_t *tab=Add(strip,"vote","Vote",425,0,70,32,"open ingame_vote ;");
  itemDef_t *bot=Add(strip,"addBot","Add",215,0,70,32,"open ingame_addbot ;");
  itemDef_t *yes=Add(ballot,"yes","Yes",2,4,76,30,"exec vote yes ;");
@@ -220,6 +262,7 @@ int main(void){
  assert(maps->window.rectClient.y+maps->window.rectClient.h<262);
  assert(yes->window.rectClient.x+yes->window.rectClient.w<no->window.rectClient.x);
  assert(ballot->window.rect.y>tab->window.rectClient.y+tab->window.rectClient.h);
+ SessionShare(about,pause);
  focused=ballot;imports.GetConfigString=BallotInfo;
  Set("sv_running","0");UI_JAR_Refresh();
  assert(!(bot->window.flags&WINDOW_VISIBLE)&&Menu_FindItemByName(session,"jarBotNotice")->window.flags&WINDOW_VISIBLE);

@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "qcommon/qcommon.h"
+#include "qcommon/jar_lan_address.h"
 
 #ifdef _WIN32
 	#include <winsock.h>
@@ -960,6 +961,30 @@ void NET_Config( qboolean enableNetworking ) {
 	}
 }
 
+// Synchronous local UI query. The menu clears the temporary result as soon
+// as it reads it. Never advertise an unbound interface or a configured port
+// that differs from the socket the listen server is actually using.
+static void NET_JAR_LanAddress_f()
+{
+	Cvar_Set("ui_jarLanAddress", "");
+	Cvar_Set("ui_jarLanCount", "0");
+	if (Cmd_Argc() != 2 || !networkingEnabled || ip_socket == INVALID_SOCKET || usingSocks
+		|| !Cvar_VariableIntegerValue("sv_running") || !Cvar_VariableIntegerValue("jar_sandbox"))
+		return;
+
+	sockaddr_in bound = {};
+	socklen_t len = sizeof(bound);
+	if (getsockname(ip_socket, (sockaddr *)&bound, &len) || !bound.sin_port)
+		return;
+	const int index = atoi(Cmd_Argv(1));
+	byte ip[4];
+	const int count = JAR_LanAddresses((const byte *)&bound.sin_addr.s_addr, localIP, numIP, index, ip);
+	if (index < 0 || index >= count)
+		return;
+	Cvar_Set("ui_jarLanCount", va("%d", count));
+	Cvar_Set("ui_jarLanAddress", va("%d.%d.%d.%d:%d", ip[0], ip[1], ip[2], ip[3], ntohs(bound.sin_port)));
+}
+
 // A graphical host needs the exact advertised port. Leave the existing socket
 // in place if the new bind fails, and keep the native startup scan for clients
 // and dedicated servers started through the command line.
@@ -1011,6 +1036,9 @@ void NET_Init( void ) {
 	NET_Config( qtrue );
 
 	Cmd_AddCommand ("net_restart", NET_Restart_f, "Restart the networking sub-system" );
+	Cvar_Get("ui_jarLanAddress", "", CVAR_TEMP | CVAR_ROM);
+	Cvar_Get("ui_jarLanCount", "0", CVAR_TEMP | CVAR_ROM);
+	Cmd_AddCommand ("jar_lan_address", NET_JAR_LanAddress_f, "Read a private listen address for the Session panel" );
 	Cmd_AddCommand ("jar_host_port", NET_JAR_HostPort_f, "Bind the exact UDP port for a JA:R host" );
 }
 
