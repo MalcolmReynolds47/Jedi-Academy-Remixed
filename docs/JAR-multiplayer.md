@@ -10,14 +10,20 @@ multiplayer-only friend package keeps its own installation instructions.
 
 ## Choosing a package
 
-The full local archive `JediAcademyRemixed-1.393.0-win64.zip` uses **Expand-JA-R.ps1**
+The full local archive `JediAcademyRemixed-1.394.0-win64.zip` uses **Expand-JA-R.ps1**
 and includes Construct, Flatgrass, Ashfall Freight Switchyard and Cirrus Relay.
 The public download `JA-R-Windows-x64.zip` uses **Install JA-R.cmd**. Check its
 release notes for included maps and version. Each player needs their own copy
 of Jedi Academy. Launch **Play-JA-R-Multiplayer.cmd** or the multiplayer runtime
 `jar_mp.x86_64.exe`. Compare versions before joining a friend.
 
-## Multiplayer guide for 1.393.0
+## Multiplayer guide for 1.394.0
+
+- **Find a map function.** Look for stock symbols on invisible entities, such as a speaker for sound or a hand for an interactive trigger. Hover over a card to see its full name.
+
+- **Mix character types.** Spawn NPCs and character props in the same session. Undo removes a spawn, and the game can reuse its animation data later.
+- **Place scenery.** Aim at an open stretch of level floor. If a wide prop would overlap you, the game tries a spot just beyond your feet. Walls and ledges can still block placement. Leave open space behind a portal camera for its screen.
+- **Place flags.** The red and blue flags in Entities are movable props outside the two flag modes. They can be saved with your world. Only flag modes use team captures.
 
 - **Share a LAN game.** On the Sandbox host, press Escape, open Session and choose **Show LAN address**. If you see **Next**, choose the adapter on the same local network as your friend. Choose **Copy address** to copy the address and port. Closing the page hides the address. A server listening only on loopback has no address to share.
 - **Join a friend.** Paste the complete `host:port` into the empty address field in **Direct Connect**. An included port overrides the separate port field. You can also enter them separately. A private LAN address only works on a network that can reach it.

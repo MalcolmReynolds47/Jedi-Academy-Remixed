@@ -1,3 +1,12 @@
+# JA:R 1.394.0
+
+- The multiplayer spawn menu replaces yellow AMMO and health labels with model previews and stock icons. Invisible logic uses symbols for its function.
+
+- Fixed a multiplayer crash when spawning many different NPCs and character props in one session. Undoing each spawn could still leave the session vulnerable to the crash.
+- In Sandbox, red and blue flags stay in the world as movable props. Capture the Flag and Capture the Ysalamiri keep their native team rules.
+- Large floor props can move just far enough to clear the builder. A portal camera on the floor now leaves room for its paired screen.
+- Despawn All still takes two clicks on the same button. Removal is permanent.
+
 # JA:R 1.393.0
 
 - Multiplayer menu lettering keeps its proportions on widescreen and ultrawide displays. Q card labels and Context fields are easier to read, and the selected tool stays marked as you browse.
