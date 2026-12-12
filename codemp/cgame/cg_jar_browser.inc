@@ -1,4 +1,5 @@
 // Local MP browser state. Only stock catalog IDs cross the network. GPL-2.0-only.
+#include "../../shared/qcommon/jar_vehicle_variants.h"
 enum { BROWSER_TAB, BROWSER_ALL, BROWSER_FAVORITES, BROWSER_RECENT };
 typedef struct { char title[80],detail[48],search[80]; } cardFace_t;
 static cardFace_t faces[JAR_MP_CATALOG_COUNT];
@@ -181,6 +182,34 @@ static void BrowserClearPreview(void){
  for(int i=0;i<JAR_MENU_CARDS;++i)PropViewClear(&thumbnails[i]);
  PropViewClear(&preview);previewEntry=-1;
 }
+// Reuse the retail palette without registering a live vehicle on hover.
+// The two named retail definitions supply fixed skins outside that palette.
+static const char *PreviewSkin(const jarMPEntry_t *e){
+ if(e->kind!=3)return NULL;
+ const jarVehicleVariant_t *variant=JAR_VehicleVariant(e->name);
+ if(variant)return variant->skin;
+ if(!Q_stricmp(e->name,"swoop_mp2"))return "blue";
+ if(!Q_stricmp(e->name,"wildtauntaun"))return "wild";
+ return NULL;
+}
+static void ApplyPreviewSkin(const jarMPEntry_t *e,void *ghoul){
+ const char *choice=PreviewSkin(e);
+ qboolean skinless=trap->G2API_SkinlessModel(ghoul,0);
+ if(!choice&&!skinless)return;
+ char path[MAX_QPATH];
+ Q_strncpyz(path,e->model,sizeof(path));
+ char *file=strrchr(path,'/');
+ if(!file)return;
+ ++file;
+ int available=sizeof(path)-(int)(file-path);
+ Com_sprintf(file,available,"model_%s.skin",choice?choice:"default");
+ qhandle_t handle=trap->R_RegisterSkin(path);
+ if(handle<=0&&choice&&skinless){
+  Q_strncpyz(file,"model_default.skin",available);
+  handle=trap->R_RegisterSkin(path);
+ }
+ if(handle>0)trap->G2API_SetSkin(ghoul,0,handle,handle);
+}
 static void PreparePreview(const jarMPEntry_t*e,jarPropView_t*view,vec3_t origin){
  const char *ext=strrchr(e->model,'.');
  vec3_t low,high,center,half,angles={18,145,0},axis[3];
@@ -193,10 +222,7 @@ static void PreparePreview(const jarMPEntry_t*e,jarPropView_t*view,vec3_t origin
   int frames;
   if(!trap->G2API_InitGhoul2Model||!trap->JAR_GhoulPoseBounds||
      trap->G2API_InitGhoul2Model(&view->ghoul,e->model,0,0,0,0,0)<0||!view->ghoul)return;
-  if(trap->G2API_SkinlessModel(view->ghoul,0)){
-   char skin[MAX_QPATH];Q_strncpyz(skin,e->model,sizeof(skin));char*slash=strrchr(skin,'/');
-   if(slash){slash[1]=0;Q_strcat(skin,sizeof(skin),"model_default.skin");qhandle_t h=trap->R_RegisterSkin(skin);if(h)trap->G2API_SetSkin(view->ghoul,0,h,h);}
-  }
+  ApplyPreviewSkin(e,view->ghoul);
   if(!trap->JAR_GhoulPoseBounds(view->ghoul,0,&frames,low,high))return;
  }else if(!Q_stricmp(ext,".md3")&&trap->R_ModelBounds){
   view->model=trap->R_RegisterModel(e->model);

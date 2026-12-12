@@ -159,6 +159,27 @@ static void RopeClientCases(void){
  c.currentState.jarRopeState=2;c.currentState.jarRopeLength=100;memset(c.currentState.jarRopeBends,0,sizeof(c.currentState.jarRopeBends));ropePolys=0;assert(CG_JAR_Entity(&c)&&ropePolys==96);
  puts("MP rope client: server-chosen bends, full mesh, unresolved and malformed suppression, and unwrapping passed.");
 }
+static char previewSkinName[MAX_QPATH];
+static qhandle_t PreviewSkinRegister(const char*name){
+ Q_strncpyz(previewSkinName,name,sizeof(previewSkinName));return 2;
+}
+static void VehiclePreviewCases(void){
+ imports.R_RegisterSkin=PreviewSkinRegister;imports.G2API_SetSkin=PropSetSkin;imports.G2API_SkinlessModel=PropSkinless;
+ int stock=0;
+ for(int i=0;i<JAR_MP_CATALOG_COUNT;++i){
+  const jarMPEntry_t*e=&jarMPCatalog[i];
+  if(e->tab!=4)continue;
+  ApplyPreviewSkin(e,&stock);
+  const char *color="default";
+  if(!strncmp(e->name,"swoop_",6)&&strcmp(e->name,"swoop_mp")&&strcmp(e->name,"swoop_cin")&&strcmp(e->name,"swoop_red"))
+   color=!strcmp(e->name,"swoop_mp2")?"blue":e->name+6;
+  if(!strcmp(e->name,"wildtauntaun"))color="wild";
+  assert(strstr(previewSkinName,va("/model_%s.skin",color)));
+  ++stock;
+ }
+ assert(stock==23);
+ imports.R_RegisterSkin=NULL;imports.G2API_SetSkin=NULL;imports.G2API_SkinlessModel=NULL;
+}
 static refEntity_t cardModel;
 static int previewDraws;
 void ScaleModelAxis(refEntity_t *e){
@@ -185,6 +206,7 @@ static void OversizedCardCases(void){
  imports.R_ClearScene=NULL;imports.R_AddRefEntityToScene=NULL;imports.R_RenderScene=NULL;
 }
 int main(void){
+ VehiclePreviewCases();
  OversizedCardCases();
  GelDrawCases();
  imports.SendClientCommand=imports.SendConsoleCommand=Send;imports.Key_GetCatcher=Catcher;imports.Key_SetCatcher=Catch;imports.Key_IsDown=Down;imports.Cvar_Set=Set;imports.Cvar_Register=Register;imports.Cvar_VariableStringBuffer=Cvar;imports.R_RegisterShaderNoMip=Shader;
