@@ -101,6 +101,9 @@ computer over the Internet. The requested Internet test includes late joining
 and comparing NPC combat and fall damage between players. Remaining spawnable
 map sections are [last in the backlog](#spawnable-map-sections-come-last).
 
+The [deferred roadmap](#unified-jar-simultaneous-worlds-and-campaign-co-op)
+starts with NPC navigation and covers simultaneous worlds and campaign co-op.
+
 ## Multiplayer checks for 1.395.0
 
 The 1.394.0 front and in-match menus missed the Rancor because the player
@@ -843,6 +846,73 @@ work for multiplayer. The earlier single-player rope hold still applies.
     the same PK3 byte for byte. Repeating setup changed zero files.
 
 [November 17 multiplayer audit](JAR-multiplayer-audit-2026-11-17.md): verified release state, reproduced defects, test coverage, and recommended follow-up.
+
+### Unified JA:R, simultaneous worlds and campaign co-op
+
+**Deferred on December 14, 2026.** All ten steps are planned for later, in the
+order below. Existing multiplayer checks remain open. Spawnable map sections
+stay last.
+
+1. **Generate NPC navigation on stock and custom maps.** Keep authored routes.
+   Generate and cache missing navigation data. Connect walkable rooms and
+   corridors across stairs, jumps, doors, lifts and moving platforms. Identify
+   cover and defensive positions. Reroute around player-built obstacles. Start
+   with `gm_construct`, `gm_flatgrass`, `jar_skyrelay` and `jar_switchyard`.
+2. **Bring single-player NPC behavior into multiplayer.** Have NPCs evaluate
+   all players fairly, investigate disturbances, account for concealment,
+   coordinate squads, follow allies, pursue, advance, take cover, flank and
+   retreat. Respect orders and scripted tasks. Port the specialized behaviors
+   of Assassin Droids, Hazard Troopers, Rocket Troopers, Saber Droids, Sand
+   Creatures and Tuskens.
+3. **Unify solo and multiplayer Sandbox.** Run solo play as a private local
+   session on the multiplayer foundation. Share physics, props, tools, NPCs,
+   graphics, menus and save behavior. Verify the same scene solo and with
+   other players.
+4. **Separate hosting from the host's game client.** Use **Option A** for
+   simultaneous worlds. One server manager presents a single server to players
+   and runs a separate `jar_server.x86_64.exe` process for each world. Give
+   each its own port, profile and save directory. Manage startup, readiness,
+   monitoring, travel and shutdown centrally. The host can travel or disconnect
+   while everyone else keeps playing.
+5. **Run simultaneous worlds with voluntary travel and shared chat.** Load a
+   new map in the background while the old one keeps running. Once ready,
+   offer each player **Join map** or **Stay here**. Let them switch later from
+   **Server Worlds** in the pause menu. Show their current world, populations,
+   capacities and a join button. Give admins a **Create world** action.
+
+   - Reconnect only the traveling player with a short loading screen. Return
+     them to their original world if the transfer fails. Consider client
+     preloading later to shorten the transition.
+   - Share the roster, permissions and global chat with map labels. Offer
+     local chat too. Keep gameplay isolated across worlds, including players,
+     physics, props, NPCs, scripts, Undo, settings and saves.
+   - Support independent copies of the same map. Save and unload empty worlds
+     after a configurable delay and reload them on demand.
+   - Start with two worlds. Measure CPU, memory and latency during loading and
+     travel. Verify that a crash in one world leaves the other playable.
+6. **Restore campaign scripts and objectives in multiplayer.** Complete
+   ICARUS support for triggers, scripted events, objectives, cinematics,
+   video, control locks, success, failure, mission menus and transitions.
+   Assign one protagonist for scripts that expect a single actor. Resolve
+   branching choices by host decision or party vote.
+7. **Add co-op checkpoints, progression and synchronized cinematics.** Start
+   with one to four players. Support custom characters and equipment, scale
+   encounters to the party, and keep individual progress and shared saves
+   separate for each party. Synchronize objectives and scenes for late joins
+   and reconnects. Fire shared triggers once even if players arrive together.
+   Allow individual deaths and revivals. Restore the checkpoint on a party wipe.
+8. **Complete the Yavin prototype.** Play through `yavin1` to `yavin1b` to
+   `academy1` in one session. Verify safe player starts, scripted actors,
+   events, cutscenes, late joins, checkpoint reloads and map transitions.
+9. **Verify every remaining campaign mission.** Track all 34 maps in the
+   [campaign audit](JAR-campaign-audit.csv). Test solo and with two to four
+   players. Verify mission selection, decisions, both endings and save loading.
+   Check that player deaths or departures never block mission progress.
+10. **Consolidate JA:R into one player application.** Offer one executable
+    and main menu with Campaign (New, Continue, Load, Host or Join Co-op),
+    Sandbox (Solo, Host or Browse), traditional Multiplayer modes and joining,
+    Customization, Settings and Quit. Keep the legacy single-player path
+    available internally until its replacement passes campaign and save tests.
 
 ## Multiplayer NPCs following around scenery
 
