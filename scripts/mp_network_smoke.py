@@ -217,9 +217,13 @@ class WireProbe:
         self.child.stdout.close()
 
 
-def receive(sock, predicate, timeout=6):
+def receive(sock, predicate, timeout=6, retry=None, interval=.25):
     deadline = time.monotonic() + timeout
+    next_retry = time.monotonic() + interval
     while time.monotonic() < deadline:
+        if retry and time.monotonic() >= next_retry:
+            retry()
+            next_retry = time.monotonic() + interval
         try:
             packet = sock.recv(65535)
         except socket.timeout:
@@ -246,7 +250,13 @@ def await_state(sock, probe, kind, accept=lambda fields: True, timeout=6):
                 return fields
         return None
 
-    return receive(sock, decode, timeout)
+    def retransmit():
+        # The real client keeps sending moves. The headless test may wait
+        # for the result of one command without generating another move.
+        if int(probe.request("pending")):
+            sock.send(probe.packet("prime"))
+
+    return receive(sock, decode, timeout, retransmit if kind == "snapshot" else None, interval=.055)
 
 
 def snapshot_entities(field):
@@ -278,6 +288,15 @@ def check_construct_furniture(owner, observer, physgun_id):
     # The open interior west of the armchair sees all four imported models.
     # Face the chair so the native teleport impulse does not change the
     # firing angle between the first and subsequent user commands.
+    # The observer may take longer than the forced idle period to join.
+    # Send a fresh owner movement before the teleport so its first
+    # snapshot is taken before the native impulse moves the player.
+    ready = await_state(sock, probe, 'snapshot')
+    for _ in range(2):
+        prior = int(ready[1])
+        sock.send(probe.packet('move 0 0 0'))
+        ready = await_state(sock, probe, 'snapshot', lambda f:
+                            int(f[1]) > prior and int(f[29]) >= prior)
     start = (-3090, -1288, -72)
     sock.send(probe.packet('setviewpos ' + ' '.join(map(str, (*start, 0)))))
     models = {f'models/jg/gm_construct/p{i:03}.md3' for i in range(4)}
@@ -299,7 +318,10 @@ def check_construct_furniture(owner, observer, physgun_id):
         settled = await_state(sock, probe, 'snapshot', lambda fields: int(fields[1]) > previous)
     initial = construct_furniture(settled)
     chair = initial['models/jg/gm_construct/p002.md3']
-    sock.send(probe.packet(f'select {chair["entity"]}'))
+    # Deliberately lose the first selection datagram. The reliable queue
+    # must deliver exactly the same command on its next transmission.
+    probe.packet(f'select {chair["entity"]}')
+    assert probe.request('pending') == '1'
     selected = await_state(sock, probe, 'snapshot', lambda fields: int(fields[10]) == chair['entity'])
     assert float(selected[23]) == 700
     await_state(sock, probe, 'snapshot', lambda fields: int(fields[1]) >= int(selected[1]) + 250)
@@ -1381,13 +1403,14 @@ def open_wire_client(stack, port, executable, run, protocol, name, rejection_che
     probe = WireProbe(executable, log)
     stack.callback(probe.close)
     nonce = secrets.randbelow(2**31 - 1) + 1
-    sock.send(OOB + f'getchallenge {nonce}'.encode('ascii'))
+    request = OOB + f'getchallenge {nonce}'.encode('ascii')
+    sock.send(request)
 
     def challenge_reply(packet):
         match = re.fullmatch(OOB + rb'challengeResponse (-?\d+) (\d+)\x00?', packet)
         return match if match and int(match[2]) == nonce else None
 
-    challenge = int(receive(sock, challenge_reply)[1])
+    challenge = int(receive(sock, challenge_reply, retry=lambda: sock.send(request), interval=1)[1])
     qport = sock.getsockname()[1]
     if rejection_checks:
         # Use the same compressed lowercase connect wire format as accepted clients.

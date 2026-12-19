@@ -114,6 +114,8 @@ static int NetworkProbe(){
     "\\rate\\25000\\snaps\\20\\model\\"+model+"\\forcepowers\\7-1-032330000000001333\\color1\\"+color+"\\color2\\4\\handicap\\100"
     "\\cg_predictItems\\1\\saber1\\"+saber+"\\saber2\\none\\char_color_red\\255\\char_color_green\\255\\char_color_blue\\255\"";
    NET_OutOfBandData(NS_CLIENT,&address,reinterpret_cast<byte*>(&command[0]),static_cast<int>(command.size()));ProbePacket();
+  }else if(action=="pending"){
+   std::cout<<(clc.reliableSequence-clc.reliableAcknowledge)<<std::endl;
   }else if(action=="playerinfo"){
    int index;
    if(!(request>>index)||index<0||index>=MAX_CLIENTS)return 2;
@@ -146,8 +148,14 @@ static int NetworkProbe(){
    for(size_t i=0;i<hex.size();i+=2)output[i/2]=static_cast<byte>(std::stoi(hex.substr(i,2),nullptr,16));
    std::cout<<"blockchecksum "<<Com_BlockChecksum(output.data(),static_cast<int>(hex.size()/2))<<std::endl;
   }else if(action=="prime"||action=="enter"||action=="aim"||action=="disconnect"||action=="spawn"||action=="undo"||action=="follow"||action=="select"||action=="activate"||action=="pure"||action=="setviewpos"||action=="equip"||action=="physgun"||action=="move"||action=="use"||action=="npcspawn"||action=="cleanup"||action=="space_height"||action=="notarget"||action=="toolmode"||action=="toolshot"||action=="gunshot"||action=="npcweapon"||action=="npcfire"||action=="npcammo"||action=="npcsupply"||action=="npcteam"||action=="npctarget"||action=="npchealth"||action=="npcarmor"||action=="npcorder"||action=="npcdistance"||action=="revert"||action=="god"||action=="copy"||action=="paste"){
-   byte data[1024]{};msg_t message;MSG_Init(&message,data,sizeof data);
+   byte data[MAX_PACKETLEN]{};msg_t message;MSG_Init(&message,data,sizeof data);
    MSG_WriteLong(&message,serverId);MSG_WriteLong(&message,clc.netchan.incomingSequence);MSG_WriteLong(&message,clc.serverCommandSequence);
+   // As in CL_WritePacket, a missing datagram must not strand a selection
+   // or skip an action. Preserve the sequence number on every retransmit.
+   for(int seq=clc.reliableAcknowledge+1;seq<=clc.reliableSequence;++seq){
+    MSG_WriteByte(&message,clc_clientCommand);MSG_WriteLong(&message,seq);
+    MSG_WriteString(&message,clc.reliableCommands[seq&(MAX_RELIABLE_COMMANDS-1)]);
+   }
    if(action=="enter"||action=="aim"||action=="physgun"||action=="move"||action=="use"||action=="toolshot"||action=="gunshot"){
     if(!serverId)return 2;
     usercmd_t zero{},idle{};idle.weapon=WP_SABER;
@@ -306,10 +314,12 @@ static int NetworkProbe(){
      if(!pureServer||proof.empty()||proof.size()>MAX_INFO_VALUE-4||proof.find_first_not_of("0123456789-@ ")!=std::string::npos)return 2;
      text="cp"+proof;
     }
+    if(clc.reliableSequence-clc.reliableAcknowledge>=MAX_RELIABLE_COMMANDS-1)return 2;
     const auto command=++clc.reliableSequence;
     Q_strncpyz(clc.reliableCommands[command&(MAX_RELIABLE_COMMANDS-1)],text.c_str(),MAX_STRING_CHARS);
     MSG_WriteByte(&message,clc_clientCommand);MSG_WriteLong(&message,command);MSG_WriteString(&message,text.c_str());
    }
+   if(message.overflowed||message.cursize+4>=FRAGMENT_SIZE)return 2;
    CL_Netchan_Transmit(&clc.netchan,&message);ProbePacket();
   }else if(action=="read"){
    std::string hex;request>>hex;
@@ -317,7 +327,10 @@ static int NetworkProbe(){
    for(size_t i=0;i<hex.size();i+=2)output[i/2]=static_cast<byte>(std::stoi(hex.substr(i,2),nullptr,16));
    msg_t message;MSG_InitOOB(&message,output.data(),static_cast<int>(output.size()));message.cursize=static_cast<int>(hex.size()/2);
    if(!CL_Netchan_Process(&clc.netchan,&message)){std::cout<<"partial"<<std::endl;continue;}
-   MSG_Bitstream(&message);MSG_ReadLong(&message);
+   MSG_Bitstream(&message);
+   const int acknowledged=MSG_ReadLong(&message);
+   if(acknowledged<0||acknowledged>clc.reliableSequence)return 3;
+   clc.reliableAcknowledge=std::max(clc.reliableAcknowledge,acknowledged);
    std::string response="message",dropReason;
    for(;;){
     const int command=MSG_ReadByte(&message);
