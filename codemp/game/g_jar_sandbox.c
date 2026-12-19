@@ -1087,6 +1087,7 @@ static void PropImpact(gentity_t*e,float speed){
 #include "g_jar_physics.inc"
 #include "g_jar_joints.inc"
 #include "g_jar_context.inc"
+#include "g_jar_sleep.inc"
 static qboolean PhysgunMoveVehicle(gentity_t*,const vec3_t,const vec3_t,const vec3_t,float);
 static qboolean ToolRotate(int n,const vec3_t angles,const vec3_t contact){
  gentity_t* e=&g_entities[n];

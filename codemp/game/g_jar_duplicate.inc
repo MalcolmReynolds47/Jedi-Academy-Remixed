@@ -571,6 +571,7 @@ static qboolean PlaceCopyState(gentity_t*p,const jarCopy_t*copy,const vec3_t anc
   const qboolean hiddenBeacon=CopyHiddenBeacon(node);
   gentity_t*e=section?SectionSpawn(p,index,point,node->angles,&sections[section]):SpawnAtPoseState(p,node->id,point,node->angles,node->poseFrame,&node->controller,contactTolerance);
   if(!e)goto fail;
+  if(!p)RememberSlot(&sleepNodes[i],e->s.number);
   mapped[made++]=e->s.number;jarObject_t*o=&objects[e->s.number];o->order=group;o->mass=node->mass;o->thruster=node->thruster;o->thrustBy=node->thruster?o->owner:0;o->noGravity=node->noGravity;CopyThrustApply(o,node);o->frozen=e->client?0:node->frozen;if(velocity)VectorCopy(velocity[i],o->velocity);if(angular&&PhysicsProp(e->s.number))VectorCopy(angular[i],o->angular);
   if(e->item)e->count=node->count;if(node->itemConsumed)ConsumePickup(e);if(!CopyControllerApply(e,node))goto fail;
   if(section==JAR_MP_SECTION_CITY&&!p)SectionCityRestore(e->s.number,node->cityDamage);
@@ -610,6 +611,7 @@ static qboolean PlaceCopyState(gentity_t*p,const jarCopy_t*copy,const vec3_t anc
                                     section?0:JAR_TRACE_SPAWN_OVERLAP,contactTolerance))goto fail;
  }
  for(int i=0;i<copy->ropes;++i){const jarCopyRope_t*link=&placedLinks[i];gentity_t*e=G_TrySpawn();if(!e)goto fail;Track(e,p?p->s.number:MAX_CLIENTS,-1);jarObject_t*o=&objects[e->s.number];o->order=group;
+  if(!p)RememberSlot(&sleepLinks[i],e->s.number);
   o->first=(link->first<0?ENTITYNUM_WORLD:mapped[link->first])+1;o->second=(link->second<0?ENTITYNUM_WORLD:mapped[link->second])+1;CopyLinkApply(o,link);
   if(p)memset(&o->ropePath,0,sizeof(o->ropePath)); // Copies reroute; world restores retain their side.
   const qboolean hiddenEndpoint=(link->first>=0&&CopyHiddenBeacon(&copy->node[link->first]))||

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "../../codemp/server/jar_host_state.h"
 #include "test_support.h"
+#include "../../codemp/qcommon/jar_sleep_state.h"
 
 using namespace jar::host;
 
@@ -124,5 +125,12 @@ int main() {
         destination.online[0] = {123, 777, 0};
         CHECK(!BuilderPresent(busy, 17, now + 50));
         CHECK(Reserve(busy, 0, 1, 123, 777, 19, now + 50));
+
+        const jarSleepJournal_t journal = {43, 100, 332, 3, 1};
+        CHECK(JAR_SameSleepJournal(&journal, &journal));
+        for (const auto& other : {jarSleepJournal_t{}, jarSleepJournal_t{42, 100, 332, 3, 1},
+                jarSleepJournal_t{43, 200, 332, 3, 1}, jarSleepJournal_t{43, 100, 322, 3, 1},
+                jarSleepJournal_t{43, 100, 332, 2, 1}, jarSleepJournal_t{43, 100, 332, 3, 0}})
+            CHECK(!JAR_SameSleepJournal(&journal, &other));
     });
 }

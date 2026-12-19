@@ -40,6 +40,124 @@ static qboolean WorldTestCaptureLegacy(jarWorld_t *world){
  for(int i=0;i<world->copy.count;++i)world->copy.node[i].npcArmor=0;
  return qtrue;
 }
+static void SleepBuilderCases(void){
+ static jarSleepState_t saved;
+ WorldTestClearFiles();
+ WorldFixture();
+ gentity_t* prop=CopySpawn(1,0,100);
+ gentity_t* npc=CopySpawn(2,1,240);
+ CopyReady(npc);
+ const int original=prop->s.number;
+ CopyLink(0,original,npc->s.number);
+ // A second builder mounts a thruster on the first builder's prop.
+ jarObject_t* host=&objects[original];
+ host->thruster=host->thrustMounted=1;
+ host->thrustForce=5000;
+ host->thrustBy=2;
+ VectorSet(host->thrustAxis,0,0,1);
+ thrustCreation[original].owner=2;
+ thrustCreation[original].order=++order;
+ SettingsDefaults(&players[0]);
+ players[0].rotationStep=27;
+ SettingsDefaults(&players[1]);
+ players[1].rotationStep=42;
+ BuilderLeave(0,17);
+ JAR_MP_Disconnect(0);
+ BuilderLeave(1,21);
+ JAR_MP_Disconnect(1);
+ assert(CopyCount(MAX_CLIENTS)==3);
+ capturingBuilders=qtrue;
+ assert(WorldSave("travel"));
+ capturingBuilders=qfalse;
+ assert(JAR_MP_SleepBuilders(&saved,sizeof(saved),0)==1);
+ assert(saved.journal.nodes==2&&saved.journal.links==1);
+ assert(WorldClear());
+
+ WorldFixture();
+ // Deliberately reuse the old prop slot for an unrelated map entity.
+ gentity_t* authored=G_Spawn();
+ assert(authored->s.number==original);
+ worldResuming=qtrue;
+ assert(WorldLoad("travel"));
+ worldResuming=qfalse;
+ int model=-1,actor=-1,rope=-1;
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n){
+  if(!g_entities[n].inuse||objects[n].owner!=MAX_CLIENTS+1)continue;
+  if(g_entities[n].s.generic1==251)rope=n;
+  else if(g_entities[n].client)actor=n;
+  else model=n;
+ }
+ assert(model>original&&actor>original&&rope>original);
+ CopyReady(&g_entities[actor]);
+ ++saved.journal.generation;
+ assert(JAR_MP_SleepBuilders(&saved,sizeof(saved),1)==-1);
+ --saved.journal.generation;
+ assert(!objects[model].awayBuilder&&!objects[actor].awayBuilder&&!objects[rope].awayBuilder);
+ assert(JAR_MP_SleepBuilders(&saved,sizeof(saved),1)==1);
+ // The first builder now occupies the second slot and vice versa.
+ BuilderRestore(1,17,qtrue);
+ BuilderRestore(0,21,qfalse);
+ assert(players[0].rotationStep==42&&!players[0].noTools);
+ assert(players[1].rotationStep==27&&players[1].noTools);
+ assert(objects[model].owner==2&&objects[actor].owner==1&&objects[rope].owner==2);
+ assert(objects[model].thrustMounted&&objects[model].thrustBy==1&&thrustCreation[model].owner==1);
+ assert(!objects[original].owner&&!objects[original].awayBuilder&&authored->inuse);
+ Undo(&g_entities[0],qfalse);
+ assert(!objects[model].thrustMounted&&CopyCount(0)==1&&CopyCount(1)==2);
+ Undo(&g_entities[1],qfalse);
+ assert(!g_entities[rope].inuse&&g_entities[model].inuse&&g_entities[actor].inuse);
+ Undo(&g_entities[0],qfalse);
+ assert(!g_entities[actor].inuse&&g_entities[model].inuse);
+ Undo(&g_entities[1],qfalse);
+ assert(!g_entities[model].inuse&&authored->inuse);
+ assert(WorldClear());
+ puts("MP hibernation retained separate prop, NPC, rope and thruster ownership with reassigned entity and player slots.");
+}
+
+static void SleepAssemblyCases(void){
+ static jarSleepState_t saved;
+ WorldTestClearFiles();
+ WorldFixture();
+ gentity_t* first=CopySpawn(1,0,100);
+ gentity_t* second=CopySpawn(1,0,170);
+ CopyLink(0,first->s.number,second->s.number);
+ CopyAssembly(&g_entities[0],first->s.number);
+ assert(copies[0].count==2&&copies[0].ropes==1);
+ aimed=ENTITYNUM_WORLD;
+ PasteAssembly(&g_entities[0]);
+ assert(CopyCount(0)==6);
+ const unsigned group=objects[players[0].selected].order;
+ BuilderLeave(0,41);
+ JAR_MP_Disconnect(0);
+ assert(!copies[0].count&&CopyCount(MAX_CLIENTS)==6);
+ capturingBuilders=qtrue;
+ assert(WorldSave("assembly"));
+ capturingBuilders=qfalse;
+ assert(JAR_MP_SleepBuilders(&saved,sizeof(saved),0)==1);
+ assert(saved.journal.nodes==4&&saved.journal.links==2);
+ assert(WorldClear());
+
+ WorldFixture();
+ worldResuming=qtrue;
+ assert(WorldLoad("assembly"));
+ worldResuming=qfalse;
+ assert(JAR_MP_SleepBuilders(&saved,sizeof(saved),1)==1);
+ BuilderRestore(1,41,qfalse);
+ assert(CopyCount(1)==6&&CopyCount(0)==0&&copies[1].count==0);
+ int pasted=0;
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n)
+  if(objects[n].owner==2&&objects[n].order==group)++pasted;
+ assert(pasted==3);
+ Undo(&g_entities[1],qfalse);
+ assert(CopyCount(1)==3);
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n)
+  if(objects[n].owner==2)assert(objects[n].order<group);
+ Undo(&g_entities[1],qfalse);
+ assert(CopyCount(1)==2);
+ assert(WorldClear());
+ puts("MP hibernation retained grouped Duplicate Undo independently from the original rope and props.");
+}
+
 static void WorldCases(void){
  assert(atexit(WorldTestClearFiles)==0);
  imports.FS_Open=WorldTestOpen;imports.FS_Read=WorldTestRead;imports.FS_Write=WorldTestWrite;imports.FS_Close=WorldTestClose;imports.Print=WorldTestPrint;imports.Cvar_VariableStringBuffer=WorldTestCvar;imports.Argc=WorldTestArgc;
@@ -99,6 +217,8 @@ static void WorldCases(void){
  for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].owner==MAX_CLIENTS+1&&g_entities[n].m_pVehicle)vehicleSlot=n;
  assert(vehicleSlot>=0);vehicle=&g_entities[vehicleSlot];CopyReady(vehicle);assert(objects[vehicleSlot].frozen&&actors[vehicleSlot].controller==MAX_CLIENTS+1&&vehicle->m_pVehicle->m_iArmor==230);
  assert(JAR_MP_ActorThink(vehicle,NULL)&&vehicle->client->ps.pm_type==PM_FREEZE&&vehicle->client->ps.vehOrientation[ROLL]==15);assert(WorldClear());
+ SleepBuilderCases();
+ SleepAssemblyCases();
  puts("MP world persistence: bounded codec, journal recovery, filesystem failure, map identity, server-only commands, world anchors, playerless restore and native readiness passed.");
 }
 

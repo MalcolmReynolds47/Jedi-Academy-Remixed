@@ -1,5 +1,13 @@
 # JA:R multiplayer sandbox
 
+## Sleeping worlds
+
+Within the same hosted session, you can leave a world empty, let it
+sleep, then return to your creations and Undo history. Only the matching
+save can recover this history. If the server has to use an older copy,
+the restored objects belong to the world. The same rule applies when a
+host starts a new session from a saved map.
+
 ## Host save controls
 
 **Save now** writes the current world. **Save copy** keeps a separate

@@ -5,9 +5,13 @@ typedef struct {
  jarCopy_t copy;
  vec3_t velocity[MAX_GENTITIES],angular[MAX_GENTITIES];
  jarSectionStates_t sections;
- unsigned generation,checksum;
+ unsigned generation,checksum,digest;
  char map[MAX_QPATH];
 } jarWorld_t;
+static jarSleepJournal_t SleepJournal(const jarWorld_t* world){
+ jarSleepJournal_t key={world->generation,world->checksum,world->digest,world->copy.count,world->copy.ropes};
+ return key;
+}
 enum {
  WORLD_HEADER=84, WORLD_NODE=284, WORLD_ROPE=172, WORLD_JRW18=0x4957524a, WORLD_JRW19=0x4a57524a,
  WORLD_JRW20=0x4b57524a, WORLD_JRW21=0x4c57524a, WORLD_JRW22=0x4d57524a, WORLD_JRW23=0x4e57524a,
@@ -29,7 +33,10 @@ static char worldAutoSlot[33],worldAutoStatus[96];
 static char worldSummary[160];
 static unsigned lastVerified;
 static qboolean worldCopyFailed;
-static void WorldReset(void){worldResuming=qfalse;lastVerified=0;worldCopyFailed=qfalse;worldSummary[0]=0;worldTried=worldAutoBlocked=worldAutoReplace=qfalse;worldAutoFailedMask=0;worldLastAttempt=0;worldInterval=worldLastSize=0;worldAutoSlot[0]=0;Q_strncpyz(worldAutoStatus,"waiting for map",sizeof(worldAutoStatus));}
+static void WorldReset(void){
+ capturingBuilders=qfalse;
+ sleepState.journal.generation=0;
+ worldResuming=qfalse;lastVerified=0;worldCopyFailed=qfalse;worldSummary[0]=0;worldTried=worldAutoBlocked=worldAutoReplace=qfalse;worldAutoFailedMask=0;worldLastAttempt=0;worldInterval=worldLastSize=0;worldAutoSlot[0]=0;Q_strncpyz(worldAutoStatus,"waiting for map",sizeof(worldAutoStatus));}
 static void WorldRestoreFailed(void){worldAutoBlocked=qtrue;Q_strncpyz(worldAutoStatus,"blocked: restore failed; load or clear explicitly",sizeof(worldAutoStatus));}
 static int WorldInterval(void){return JAR_MP_AutosaveSeconds(worldAutoSave.integer);}
 static unsigned WorldHash(const byte*p,int size){unsigned h=2166136261u;for(int i=0;i<size;++i)h=(h^p[i])*16777619u;return h;}
@@ -281,7 +288,7 @@ static qboolean WorldDecode(const byte*data,int size,jarWorld_t*out){
  }
  if(at!=payloadEnd||(magic==WORLD_JRW20&&!sentinel)||(magic==WORLD_JRW21&&!shaft&&!rift)||(magic==WORLD_JRW22&&!korriban)||(magic==WORLD_JRW23&&!yavin))return qfalse;
  if(magic<0x4257524au)for(int i=0;i<w.copy.count;++i)if(!CopyVector(w.copy.node[i].vehicleDrift,2048))return qfalse;
- if(!WorldValid(&w))return qfalse;*out=w;return qtrue;
+ if(!WorldValid(&w))return qfalse;w.digest=expected;*out=w;return qtrue;
 }
 // 0 absent, -1 unreadable/invalid, 1 complete validated revision.
 static int WorldRead(const char*path,jarWorld_t*w){
@@ -303,6 +310,7 @@ static qboolean WorldCaptureMode(jarWorld_t*w,jarAutoCapture_t*automatic){
   if(o->copyPending||(!automatic&&(o->heldBy||CopyOccupied(e)))){Tell(NULL,"Release held objects, dismount and wait for NPC initialization before saving.");return qfalse;}
   if(!o->catalog){if(e->s.generic1==251)continue;Tell(NULL,"An owned entity has no persistent catalog definition; nothing saved.");return qfalse;}
   if(o->catalog<1||o->catalog>JAR_MP_CATALOG_COUNT||(e->client&&(!e->NPC||e->health<=0||(e->s.eFlags&EF_NODRAW)))){Tell(NULL,"A catalog member is unavailable, dead or not initialized; nothing saved.");return qfalse;}
+  if(capturingBuilders)RememberSlot(&sleepNodes[w->copy.count],n);
   int i=w->copy.count++;indices[n]=i;jarCopyNode_t*node=&w->copy.node[i];node->poseFrame=PhysicsProp(n)?e->s.frame:0;node->id=jarMPCatalog[o->catalog-1].id;node->frozen=o->frozen;node->thruster=o->thruster;node->noGravity=o->noGravity;node->mass=o->mass;CopyThrustCapture(node,o);node->health=e->client?e->health:0;node->count=e->item?e->count:0;node->itemConsumed=o->itemConsumed;CopyControllerCapture(node,e);
   if(JAR_MP_WelderRootState(&e->s))node->controllerRemaining=WelderRemaining(e);
   if(node->id==SECTION_CITY_ID)SectionCityCapture(n,node->cityDamage);
@@ -345,6 +353,7 @@ static qboolean WorldCaptureMode(jarWorld_t*w,jarAutoCapture_t*automatic){
   }
   jarRopePath_t path=o->ropePath;
   if(!RopeRoute(o,&path,NULL)){Tell(NULL,"A rope route is obstructed; nothing saved. Move the obstacle or remove the rope.");return qfalse;}
+  if(capturingBuilders)RememberSlot(&sleepLinks[w->copy.ropes],n);
   jarCopyRope_t*r=&w->copy.rope[w->copy.ropes++];r->first=a==ENTITYNUM_WORLD?-1:indices[a];r->second=b==ENTITYNUM_WORLD?-1:indices[b];CopyLinkCapture(r,o);
   r->path=path;
  }
@@ -364,12 +373,16 @@ static qboolean WorldWrite(const char*slot,jarWorld_t*world){
  trap->FS_Open(paths[next],&file,FS_WRITE);if(!file){Tell(NULL,"Could not open the next save revision. Previous revision retained.");return qfalse;}
  int wrote=trap->FS_Write(data,size,file);trap->FS_Close(file);
  if(wrote!=size||WorldRead(paths[next],&check)!=1||WorldEncode(&check,readback)!=size||memcmp(data,readback,size)){if(automatic)worldAutoFailedMask|=1u<<next;Tell(NULL,"Save verification failed. Previous revision retained.");return qfalse;}
+ world->digest=check.digest;
  if(automatic){worldAutoReplace=qfalse;worldAutoFailedMask=0;lastVerified=world->generation;}
  Tell(NULL,va("Saved %s revision %u: %d objects, %d attachments. Previous revision retained.",slot,world->generation,world->copy.count,world->copy.ropes));return qtrue;
 }
 static qboolean WorldSave(const char*slot){
  static jarWorld_t world;if(!WorldSlot(slot)){Tell(NULL,"Slot names use 1-32 letters, digits, underscores or hyphens.");return qfalse;}
- return WorldCapture(&world)&&WorldWrite(slot,&world);
+ if(!WorldCapture(&world)||!WorldWrite(slot,&world))return qfalse;
+ if(!capturingBuilders)return qtrue;
+ sleepState.journal=SleepJournal(&world);
+ return CaptureBuilders();
 }
 static qboolean WorldClear(void){
  for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(g_entities[n].inuse&&objects[n].owner&&RemovalOccupied(&g_entities[n])){Tell(NULL,"Dismount or leave supported sections first. World unchanged.");return qfalse;}
@@ -386,6 +399,7 @@ static qboolean WorldLoad(const char*slot){
  const jarWorld_t*w=&revisions[newest];if(strcmp(w->map,level.mapname)||w->checksum!=WorldChecksum()){Tell(NULL,"Saved map or BSP checksum differs. Load the original map first.");return qfalse;}
  for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(g_entities[n].inuse&&objects[n].owner&&!NativeMapProp(n)){Tell(NULL,"Save/clear the existing Sandbox world first with jar_world_save / jar_world_clear. Nothing loaded.");return qfalse;}
  vec3_t origin={0,0,0};if(w->copy.count&&!PlaceCopyState(NULL,&w->copy,origin,w->velocity,w->angular,&w->sections))return qfalse;
+ if(worldResuming)sleepState.journal=SleepJournal(w);
  worldAutoBlocked=qfalse;worldAutoReplace=qtrue;worldLastSize=0;Q_strncpyz(worldAutoStatus,"loaded; save pending",sizeof(worldAutoStatus));
  Tell(NULL,va("Loaded %s revision %u: %d objects, %d attachments as server-owned. jar_worldEditing controls player edits.%s",slot,w->generation,w->copy.count,w->copy.ropes,valid[1-newest]<0?" Invalid other revision ignored.":""));return qtrue;
 }
@@ -433,9 +447,13 @@ static qboolean WorldHibernate(void){
   if(p->inuse&&p->client&&!(p->r.svFlags&SVF_BOT)&&p->client->pers.connected!=CON_DISCONNECTED)
    return qfalse;
  }
- // WorldSave always reads the written revision back, including when
- // the world was unchanged since the last ordinary autosave.
- return WorldSave(WorldSleepSlot());
+ // Capture the exact slot-to-record correspondence, then bind the
+ // transient claims to the journal revision verified by WorldWrite.
+ memset(&sleepState,0,sizeof(sleepState));
+ capturingBuilders=qtrue;
+ qboolean saved=WorldSave(WorldSleepSlot());
+ capturingBuilders=qfalse;
+ return saved;
 }
 
 static void WorldResumeReady(void){

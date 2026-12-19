@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-The multiplayer source version is **1.402.0**. Managed Sandbox save controls follow the current server’s settings, including after a host reconnects.
+The multiplayer source version is **1.403.0**. Returning to a sleeping world restores the builder’s history for the matching save.
 Six specialist families use distinct weapons and combat routines.
 Ground NPCs now have a
 [generated route network](#unified-jar-simultaneous-worlds-and-campaign-co-op)
@@ -892,6 +892,11 @@ and freezes the furniture in view of a second client.
 Run the round-trip test with `--save-policy on` and `--save-policy off`
 to exercise save buttons against the active managed server. The test
 sets the opposite preference locally and checks the resulting files.
+
+The round-trip test also supports `--sleep --property --rollback` with
+`--cleanup` or `--fallback`. It checks ownership, tool choices, property
+Revert, a failed trip and multiple sleep cycles. Native tests cover
+remapped entity numbers and a duplicated assembly with a shared Undo.
 
 1. **Generate NPC navigation on stock and custom maps.** Keep authored routes.
    Generate and cache missing navigation data. Connect walkable rooms and

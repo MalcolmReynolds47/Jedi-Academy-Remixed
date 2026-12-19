@@ -16,11 +16,15 @@ from world_return import pick_world_ports, roundtrip
 def worker(args):
     isolation.ensure_test_desktop()
     isolation.require_private_desktop()
-    report = dict(cleanup=args.cleanup, rollback=args.rollback, pids=[], workers=[], managers=[], private_desktop=True)
+    report = dict(cleanup=args.cleanup, rollback=args.rollback, sleep=args.sleep, fallback=args.fallback,
+                  property=args.property, pids=[], workers=[], managers=[], private_desktop=True)
     try:
         with laboratory(args) as lab:
             pick_world_ports(lab)
-            if args.save_policy:
+            if args.sleep:
+                from world_sleep import sleep_return
+                sleep_return(lab, report, args)
+            elif args.save_policy:
                 from world_save_menu import check_menu
                 check_menu(lab, report, args)
             else:
@@ -41,8 +45,16 @@ def main():
         parser.add_argument('--' + key, type=Path, required=True)
     parser.add_argument('--cleanup', action='store_true', help='Enable cleanup on intentional disconnect')
     parser.add_argument('--rollback', action='store_true', help='Also test returning from a refused destination')
-    parser.add_argument('--save-policy', choices=['on', 'off'], help='Click managed host save controls')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--sleep', action='store_true', help='Exercise repeated sleep, wake, quit and manager restart')
+    mode.add_argument('--save-policy', choices=['on', 'off'], help='Click managed host save controls')
+    parser.add_argument('--fallback', action='store_true', help='Check an older verified revision after sleep')
+    parser.add_argument('--property', action='store_true', help='Exercise prop mass Revert across sleep')
     args = parser.parse_args()
+    if args.property and not args.sleep:
+        parser.error('--property requires --sleep')
+    if args.fallback and not args.sleep:
+        parser.error('--fallback requires --sleep')
     if not __debug__:
         parser.error('Assertions must be enabled')
     if 'JAR_TEST_DESKTOP' in os.environ:

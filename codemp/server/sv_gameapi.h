@@ -20,6 +20,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #pragma once
 
+#if defined(_WIN64) && defined(DEDICATED)
+#include "qcommon/jar_sleep_state.h"
+int GVM_SleepBuilders(jarSleepState_t& saved, bool restore);
+#endif
+
 void		GVM_InitGame						( int levelTime, int randomSeed, int restart );
 void		GVM_ShutdownGame					( int restart );
 char *		GVM_ClientConnect					( int clientNum, qboolean firstTime, qboolean isBot );

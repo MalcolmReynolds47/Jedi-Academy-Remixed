@@ -9,7 +9,17 @@ typedef struct {
  unsigned poseIdentity, poseRevision;
 } jarAwayBuilder_t;
 
-static jarAwayBuilder_t awayBuilders[8*MAX_CLIENTS];
+#include "../qcommon/jar_sleep_state.h"
+static jarAwayBuilder_t awayBuilders[JAR_SLEEP_BUILDERS];
+typedef struct { int number; unsigned epoch; } jarSleepSlot_t;
+static jarSleepSlot_t sleepNodes[MAX_GENTITIES],sleepLinks[JAR_MP_ATTACHMENT_LIMIT];
+static jarSleepState_t sleepState;
+static qboolean capturingBuilders;
+static qboolean CaptureBuilders(void);
+static void RememberSlot(jarSleepSlot_t* slot,int n){
+ slot->number=n;
+ slot->epoch=controllerEntityEpoch[n];
+}
 static int travelDeparture[MAX_CLIENTS];
 static void SettingsDefaults(jarPlayer_t*);
 static void SettingsEcho(gentity_t*);

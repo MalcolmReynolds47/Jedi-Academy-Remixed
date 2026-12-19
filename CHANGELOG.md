@@ -1,3 +1,8 @@
+# JA:R 1.403.0
+
+- Keep ownership and Undo across a world's sleep and wake cycle. Rope and thruster attachments keep track of their creators.
+- Keep older fallback saves under server ownership when their contents differ from the sleeping world.
+
 # JA:R 1.402.0
 
 - Show Save now and Save copy when the active server allows saving, even if the host changed their local preferences.

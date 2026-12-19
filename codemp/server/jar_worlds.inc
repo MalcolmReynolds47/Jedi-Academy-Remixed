@@ -369,6 +369,22 @@ void PublishPlayers(Worker& world) {
     }
 }
 
+bool ResumeBuilders() {
+    jarSleepState_t& saved = channel.saved(workerSlot);
+    const int result = GVM_SleepBuilders(saved, true);
+    if (!result) return false;
+    if (result < 0) {
+        // A verified fallback revision may have different node ordering.
+        // Never apply stale owner or Undo metadata to another revision.
+        Com_Printf("JA:R sleep revision changed. Restored as server-owned.\n");
+    } else {
+        // Service immediately retires builders who quit during sleep.
+        std::memcpy(away, saved.builders, sizeof(away));
+    }
+    std::memset(&saved, 0, sizeof(saved));
+    return true;
+}
+
 void Service(Registry& state, Tick now) {
     Worker& world = state.worlds[workerSlot];
     PublishPlayers(world);
@@ -398,7 +414,10 @@ void Service(Registry& state, Tick now) {
     // Closing a secondary is a two-phase operation. Block new admissions,
     // wait for the game to verify the save, then allow a normal shutdown.
     if (world.phase == Saving) {
-        if (Hibernate(world, now, Cvar_VariableIntegerValue("jar_worldHibernateStatus"))) {
+        int result = Cvar_VariableIntegerValue("jar_worldHibernateStatus");
+        if (result == 1 && !world.population && GVM_SleepBuilders(channel.saved(workerSlot), false) != 1)
+            result = -1;
+        if (Hibernate(world, now, result)) {
             Com_Printf("JA:R world %i saved and sleeping.\n", workerSlot+1);
             quitting = true;
             Cbuf_AddText("quit\n");

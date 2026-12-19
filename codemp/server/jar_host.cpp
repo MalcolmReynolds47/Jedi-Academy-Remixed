@@ -11,6 +11,7 @@
 #include "qcommon/jar_mp_host_policy.h"
 #include "qcommon/jar_release.h"
 #include "server/jar_host_state.h"
+#include "qcommon/jar_sleep_state.h"
 #include "sys/jar_test_desktop.h"
 #include "ui/jar_map_bsp.h"
 
@@ -64,13 +65,24 @@ bool ControllerGone(Process controller) {
     return live.id && !Same(controller, live);
 }
 
+// The manager keeps these pages alive when a worker exits. A new
+// manager gets zeroed pages, including when reusing the same UDP port.
+struct HostMemory {
+    Registry state;
+    jarSleepState_t sleeping[Slots];
+};
+static_assert(JAR_SLEEP_BUILDERS == Slots * Players, "sleep builder limit");
+
 class Channel {
     Handle table, mutex;
+    HostMemory* memory = nullptr;
 public:
     Registry* registry = nullptr;
+    jarSleepState_t& saved(int slot) { return memory->sleeping[slot]; }
     ~Channel() { close(); }
     void close() {
-        if (registry) UnmapViewOfFile(registry);
+        if (memory) UnmapViewOfFile(memory);
+        memory = nullptr;
         registry = nullptr;
         table.reset();
         mutex.reset();
@@ -81,7 +93,7 @@ public:
         const std::wstring gate = key + L".Lock";
         if (create) {
             table.reset(CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0,
-                sizeof(Registry), key.c_str()));
+                sizeof(HostMemory), key.c_str()));
             if (!table.get() || GetLastError() == ERROR_ALREADY_EXISTS) { close(); return false; }
             mutex.reset(CreateMutexW(nullptr, FALSE, gate.c_str()));
             if (!mutex.get() || GetLastError() == ERROR_ALREADY_EXISTS) { close(); return false; }
@@ -90,9 +102,10 @@ public:
             mutex.reset(OpenMutexW(SYNCHRONIZE | MUTEX_MODIFY_STATE, FALSE, gate.c_str()));
             if (!table.get() || !mutex.get()) { close(); return false; }
         }
-        registry = static_cast<Registry*>(MapViewOfFile(table.get(), FILE_MAP_READ | FILE_MAP_WRITE,
-            0, 0, sizeof(Registry)));
-        if (!registry) { close(); return false; }
+        memory = static_cast<HostMemory*>(MapViewOfFile(table.get(), FILE_MAP_READ | FILE_MAP_WRITE,
+            0, 0, sizeof(HostMemory)));
+        if (!memory) { close(); return false; }
+        registry = &memory->state;
         return true;
     }
     HANDLE gate() const { return mutex.get(); }
@@ -366,7 +379,7 @@ void Frame() {
         if (resume) {
             const int restored = Cvar_VariableIntegerValue("jar_worldResumeStatus");
             if (!restored && now - world.changed < BootTimeout) return;
-            if (restored != 1) { WorkerError(Restore); return; }
+            if (restored != 1 || !ResumeBuilders()) { WorkerError(Restore); return; }
             world.resume = false;
         }
         if (world.announce) {

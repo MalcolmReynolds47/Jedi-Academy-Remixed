@@ -33,6 +33,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "qcommon/qfiles.h"
 #include "../../shared/qcommon/jar_md3_surface.h"
 #include "qcommon/jar_mp_model_hull.h"
+#if defined(_WIN64) && defined(DEDICATED)
+#include "sys/sys_loadlib.h"
+#include "sv_gameapi.h"
+#endif
 
 botlib_export_t	*botlib_export;
 
@@ -43,6 +47,19 @@ static vm_t *gvm; // game vm, valid for legacy and new api
 //
 // game vmMain calls
 //
+
+#if defined(_WIN64) && defined(DEDICATED)
+// Optional native JA:R extension. Never change the retail import/export
+// table layout or keep a function pointer across a module restart.
+int GVM_SleepBuilders(jarSleepState_t& saved, bool restore) {
+	if (!gvm || gvm->isLegacy || !gvm->dllHandle) return 0;
+	using Exchange = int (QDECL *)(jarSleepState_t*, unsigned, int);
+	auto exchange = reinterpret_cast<Exchange>(Sys_LoadFunction(gvm->dllHandle, "JAR_MP_SleepBuilders"));
+	if (!exchange) return 0;
+	VMSwap v(gvm);
+	return exchange(&saved, sizeof(saved), restore ? 1 : 0);
+}
+#endif
 
 void GVM_InitGame( int levelTime, int randomSeed, int restart ) {
 	if ( gvm->isLegacy ) {
