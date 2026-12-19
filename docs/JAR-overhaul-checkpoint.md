@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-The multiplayer source version is **1.403.0**. Returning to a sleeping world restores the builder’s history for the matching save.
+The multiplayer source version is **1.403.1**. Automated sessions keep the desktop display mode and brightness unchanged.
 Six specialist families use distinct weapons and combat routines.
 Ground NPCs now have a
 [generated route network](#unified-jar-simultaneous-worlds-and-campaign-co-op)
@@ -897,6 +897,11 @@ The round-trip test also supports `--sleep --property --rollback` with
 `--cleanup` or `--fallback`. It checks ownership, tool choices, property
 Revert, a failed trip and multiple sleep cycles. Native tests cover
 remapped entity numbers and a duplicated assembly with a shared Undo.
+
+The [desktop test](../scripts/test-mp-desktop-lifecycle.py) requests hardware
+gamma before restarting each renderer. Both private test clients must
+keep software gamma and dummy audio. Interactive games retain their
+normal display settings.
 
 1. **Generate NPC navigation on stock and custom maps.** Keep authored routes.
    Generate and cache missing navigation data. Connect walkable rooms and

@@ -29,6 +29,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "rd-common/tr_types.h"
 #include "sys/sys_local.h"
 #include "window_gamma.h"
+#ifdef JAR_MP
+#include "../sys/jar_test_silent.h"
+#endif
 #ifdef JAR_SP_ICON
 #include "jar_icon.h"
 #else
@@ -801,6 +804,12 @@ static qboolean GLimp_StartDriverAndSetMode(glconfig_t *glConfig, const windowDe
 		Com_Error( ERR_FATAL, "SDL_GetNumVideoDisplays() FAILED (%s)", SDL_GetError() );
 	}
 
+	// A private test station can still share the physical monitor. A
+	// profile or a video restart must never switch the display mode.
+#ifdef JAR_MP
+	if (JAR_TestSilentRequested())
+		fullscreen = qfalse;
+#endif
 	if (fullscreen && Cvar_VariableIntegerValue( "in_nograb" ) )
 	{
 		Com_Printf( "Fullscreen not allowed with in_nograb 1\n");
@@ -874,8 +883,14 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 	}
 
 	windowGamma = {};
+	// The SDL brightness probe itself writes to the display. Skip it
+	// before the first frame and after each renderer change in tests.
+	bool probeGamma = !r_ignorehwgamma->integer;
+#ifdef JAR_MP
+	probeGamma = probeGamma && !JAR_TestSilentRequested();
+#endif
 	glConfig->deviceSupportsGamma =
-		(qboolean)(!r_ignorehwgamma->integer && SDL_SetWindowBrightness( screen, 1.0f ) >= 0);
+		(qboolean)(probeGamma && SDL_SetWindowBrightness( screen, 1.0f ) >= 0);
 
 	// This depends on SDL_INIT_VIDEO, hence having it here
 	IN_Init( screen );

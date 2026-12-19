@@ -188,7 +188,7 @@ def game_popen(command, *, stdin=None, stdout=None, stderr=None, creationflags=0
         # Keep desktop gamma untouched even when SDL reports hardware ramp
         # support on the private station. Set this before the first renderer
         # and leave the user's own game configuration outside the test.
-        command = [*command, '+set', 'r_ignorehwgamma', '1']
+        command = [command[0], '+set', 'r_ignorehwgamma', '1', *command[1:]]
     child_env = dict(os.environ if env is None else env)
     child_env.update(JAR_TEST_STATION=station, JAR_TEST_DESKTOP=desktop, JAR_TEST_SILENT='1',
                      SDL_AUDIODRIVER='dummy', ALSOFT_DRIVERS='null')

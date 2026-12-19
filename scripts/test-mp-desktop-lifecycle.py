@@ -141,7 +141,10 @@ def exercise(exe, folder, data, renderer):
             wait_until(lambda: 'ISOLATION_AUDIO_RESTART' in text() and text().count('SDL audio driver is "dummy"') >= 2,
                        'Silent audio restart did not complete')
             other = 'rdjar-mp-rend2' if renderer == 'rdjar-mp-vanilla' else 'rdjar-mp-vanilla'
-            send(2, [f'set cl_renderer {other}', 'vid_restart', 'wait 10', 'screenshot_png lifecycle', 'echo ISOLATION_VIDEO_RESTART'])
+            # Simulate a profile requesting hardware gamma. The renderer
+            # must stay on software even if the startup switch was lost.
+            send(2, ['set r_ignorehwgamma 0', f'set cl_renderer {other}', 'vid_restart',
+                     'wait 10', 'screenshot_png lifecycle', 'echo ISOLATION_VIDEO_RESTART'])
             shot = profile / 'screenshots/lifecycle.png'
             wait_until(lambda: 'ISOLATION_VIDEO_RESTART' in text() and shot.is_file()
                        and shot.read_bytes().endswith(b'IEND\xaeB\x60\x82'), 'Renderer restart or rendered frame missing', 50)

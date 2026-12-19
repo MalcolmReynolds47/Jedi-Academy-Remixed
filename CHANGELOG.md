@@ -1,3 +1,7 @@
+# JA:R 1.403.1
+
+- Keep automated multiplayer sessions windowed and on software gamma, including restarts and long startup commands.
+
 # JA:R 1.403.0
 
 - Keep ownership and Undo across a world's sleep and wake cycle. Rope and thruster attachments keep track of their creators.
