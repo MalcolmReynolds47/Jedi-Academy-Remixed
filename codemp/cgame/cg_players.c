@@ -7277,6 +7277,21 @@ void CG_G2AnimEntModelLoad(centity_t *cent)
 					strcpy(slash, "/animation.cfg");
 
 					cent->localAnimIndex = BG_ParseAnimationFile(GLAName, NULL, qfalse);
+					// These retail skeletons carry weapons without the humanoid GLA.
+					// The weapon attachment expects the right hand to be bolt zero.
+					if (cent->currentState.NPC_class == CLASS_ASSASSIN_DROID ||
+					    cent->currentState.NPC_class == CLASS_HAZARD_TROOPER ||
+					    cent->currentState.NPC_class == CLASS_SABER_DROID ||
+					    cent->currentState.NPC_class == CLASS_ROCKETTROOPER)
+					{
+						trap->G2API_AddBolt(cent->ghoul2, 0, "*r_hand");
+						trap->G2API_AddBolt(cent->ghoul2, 0, "*l_hand");
+					}
+					if (cent->currentState.NPC_class == CLASS_ROCKETTROOPER)
+					{
+						cent->npcClient->rocketJets[0] = trap->G2API_AddBolt(cent->ghoul2, 0, "*jet1");
+						cent->npcClient->rocketJets[1] = trap->G2API_AddBolt(cent->ghoul2, 0, "*jet2");
+					}
 				}
 			}
 			else
@@ -9922,6 +9937,25 @@ void CG_Player( centity_t *cent ) {
 	}
 
 	CG_JAR_GalakEffects(cent);
+	if (cent->currentState.eType == ET_NPC && cent->currentState.NPC_class == CLASS_ROCKETTROOPER &&
+	    (cent->currentState.eFlags & (EF_JETPACK_ACTIVE | EF_DEAD)) == EF_JETPACK_ACTIVE)
+	{
+		// The pack is part of the trooper model. Drive both nozzles from
+		// the replicated flight flags, including for clients joining midair.
+		for (int nozzle = 0; nozzle < 2; ++nozzle)
+		{
+			mdxaBone_t matrix;
+			vec3_t origin, dir = {0, 0, -1};
+			int bolt = ci->rocketJets[nozzle];
+			if (bolt < 0 || !trap->G2API_GetBoltMatrix(cent->ghoul2, 0, bolt, &matrix, cent->turAngles,
+			    cent->lerpOrigin, cg.time, cgs.gameModels, cent->modelScale))
+				continue;
+			BG_GiveMeVectorFromMatrix(&matrix, ORIGIN, origin);
+			trap->FX_PlayEffectID(cgs.effects.mBobaJet, origin, dir, -1, -1, qfalse);
+		}
+		trap->S_AddLoopingSound(cent->currentState.number, cent->lerpOrigin, vec3_origin,
+		    trap->S_RegisterSound((cent->currentState.eFlags & EF_JETPACK_FLAMING) ? "sound/effects/fire_lp" : "sound/boba/JETHOVER"));
+	}
 
 	if ((cent->currentState.powerups & (1 << PW_YSALAMIRI)) ||
 		(cgs.gametype == GT_CTY && ((cent->currentState.powerups & (1 << PW_REDFLAG)) || (cent->currentState.powerups & (1 << PW_BLUEFLAG)))) )

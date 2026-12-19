@@ -1,6 +1,9 @@
 // Multiplayer sandbox behavior for unscripted ground NPCs.
 extern void G_UcmdMoveForDir(gentity_t *self, usercmd_t *cmd, vec3_t direction);
 
+extern qboolean NPC_FindEnemy(qboolean checkAlerts);
+extern qboolean PM_InKnockDown(playerState_t *ps);
+
 #include "jar_mp_npc_loadout.h"
 #include "g_jar_navigation.h"
 #include "jar_mp_context.h"
@@ -139,7 +142,15 @@ static qboolean NPC_FollowSandboxLeader(gentity_t *leader, float standoff, qbool
 static qboolean NPC_TacticalAim(const vec3_t target)
 {
 	vec3_t muzzle, direction, angles;
-	CalcEntitySpot(NPCS.NPC, SPOT_WEAPON, muzzle);
+	// The Disruptor traces from the eyes. A muzzle bolt can sit below the
+	// eyes on nonhuman skeletons, causing every scoped shot to sail high.
+	if (NPCS.client->ps.weapon == WP_DISRUPTOR)
+	{
+		VectorCopy(NPCS.client->ps.origin,muzzle);
+		muzzle[2] += NPCS.client->ps.viewheight;
+	}
+	else
+		CalcEntitySpot(NPCS.NPC, SPOT_WEAPON, muzzle);
 	VectorSubtract(target, muzzle, direction);
 	vectoangles(direction, angles);
 	NPCS.NPCInfo->desiredPitch = angles[PITCH];
@@ -155,6 +166,8 @@ static qboolean NPC_TacticalAim(const vec3_t target)
 	       fabsf(AngleDelta(angles[YAW], yaw)) <= tolerance;
 }
 
+#include "g_jar_squad.inc"
+
 static qboolean NPC_SandboxTactics(qboolean holdPosition)
 {
 	gentity_t *npc = NPCS.NPC;
@@ -165,6 +178,9 @@ static qboolean NPC_SandboxTactics(qboolean holdPosition)
 	    NPCS.client->NPC_class == CLASS_BOBAFETT || npc->next_roff_time > level.time ||
 	    (info->scriptFlags & (SCF_FORCED_MARCH | SCF_FIRE_WEAPON | SCF_ALT_FIRE | SCF_LOCKED_ENEMY)) ||
 	    info->charmedTime > level.time || info->surrenderTime > level.time ||
+	    info->controlledTime > level.time || info->confusionTime > level.time ||
+	    (npc->r.svFlags & SVF_ICARUS_FREEZE) || (ps->eFlags2 & EF2_HELD_BY_MONSTER) ||
+	    ps->fd.forceGripBeingGripped > level.time || trap->ICARUS_IsRunning(npc->s.number) ||
 	    trap->ICARUS_TaskIDPending((sharedEntity_t *)npc, TID_MOVE_NAV) ||
 	    trap->ICARUS_TaskIDPending((sharedEntity_t *)npc, TID_ANGLE_FACE) ||
 	    ps->pm_type != PM_NORMAL || ps->m_iVehicleNum || npc->waterlevel > 1)
@@ -176,33 +192,46 @@ static qboolean NPC_SandboxTactics(qboolean holdPosition)
 	if (!firearm && !leader && !meleeGuard)
 		return qfalse;
 
+	const qboolean patrol = !holdPosition && firearm &&
+	                         (info->scriptFlags & SCF_LOOK_FOR_ENEMIES) &&
+	                         !(info->scriptFlags & (SCF_DONT_FIRE|SCF_IGNORE_ALERTS));
 	const float pursuitRange = info->stats.visrange * 1.5f;
 	if (!NPC_ValidEnemy(npc->enemy) ||
 	    DistanceSquared(npc->r.currentOrigin, npc->enemy->r.currentOrigin) > pursuitRange * pursuitRange)
 	{
 		G_ClearEnemy(npc);
 		if ((info->scriptFlags & SCF_LOOK_FOR_ENEMIES) && !(info->scriptFlags & SCF_DONT_FIRE))
-			NPC_FindEnemy((info->scriptFlags & SCF_IGNORE_ALERTS) == 0);
+			NPC_FindEnemy(!patrol && (info->scriptFlags & SCF_IGNORE_ALERTS) == 0);
 	}
 
+	// Patrols investigate reported positions. Avoid the stock alert path
+	// that assigns a squadmate's enemy even when it cannot be seen.
+	if (patrol)
+	{
+		NPC_CheckPlayerDistance();
+		NPC_SquadUpdate();
+	}
 	if (!npc->enemy)
 	{
+		if (patrol && NPC_SquadSearch()) return qtrue;
 		if (!leader)
-			return qfalse;
+			return patrol;
 		if (ps->groundEntityNum != ENTITYNUM_NONE)
 			NPC_FollowSandboxLeader(leader, NPC_DEFAULT_FOLLOW_DISTANCE, qfalse);
 		return qtrue;
 	}
 	if (!firearm && !meleeGuard)
 		return qfalse;
-	if (npc->painDebounceTime > level.time || PM_InKnockDown(ps))
+	if (npc->painDebounceTime > level.time || PM_InKnockDown(&npc->client->ps))
 		return qtrue;
 
-	const qboolean visible = NPC_ClearLOS4(npc->enemy);
+	const qboolean visible = NPC_Noticeable(npc->enemy) && NPC_ClearLOS4(npc->enemy);
 	if (visible)
 	{
 		VectorCopy(npc->enemy->r.currentOrigin, info->enemyLastSeenLocation);
 		info->enemyLastSeenTime = level.time;
+		info->squad.sightAt = level.time;
+		info->squad.contactAt = 0;
 	}
 	else if (!info->enemyLastSeenTime || level.time - info->enemyLastSeenTime > 5000)
 	{
@@ -229,12 +258,14 @@ static qboolean NPC_SandboxTactics(qboolean holdPosition)
 	VectorSubtract(aim, npc->r.currentOrigin, heading);
 	heading[2] = 0;
 	const float distance = VectorNormalize(heading);
+	if (patrol && NPC_SquadManeuver(aim,heading,distance,visible,clearShot)) return qtrue;
 	if (visible && distance < 160.0f)
 		VectorScale(heading, -1.0f, heading);
 	else if (visible && !clearShot && distance <= 448.0f)
 	{
 		const float side = npc->s.number & 1 ? 1.0f : -1.0f;
-		VectorSet(heading, -heading[1] * side, heading[0] * side, 0);
+		const float x = heading[0];
+		VectorSet(heading, -heading[1] * side, x * side, 0);
 	}
 	else if (clearShot && distance <= 448.0f)
 		return qtrue;
@@ -274,7 +305,7 @@ static qboolean NPC_RunSandboxOrdersAndTactics(int behavior)
 
 	const playerState_t *ps = &npc->client->ps;
 	if (order == JAR_NPC_ORDER_FOLLOW && leader && ps->groundEntityNum != ENTITYNUM_NONE &&
-	    ps->forceHandExtend == HANDEXTEND_NONE && !PM_InKnockDown(ps) &&
+	    ps->forceHandExtend == HANDEXTEND_NONE && !PM_InKnockDown(&npc->client->ps) &&
 	    npc->painDebounceTime <= level.time && !(ps->pm_flags & PMF_TIME_KNOCKBACK))
 	{
 		if (!NPC_FollowSandboxLeader(leader, standoff > 0 ? standoff : NPC_DEFAULT_FOLLOW_DISTANCE, qtrue) &&

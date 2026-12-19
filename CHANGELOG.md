@@ -1,3 +1,8 @@
+# JA:R 1.397.0
+
+- Soldiers react to gunfire, movement and cover. Squads coordinate advances and flanks, track visible enemies across multiple players and seek cover when wounded.
+- Assassin Droids, Hazard Troopers, Rocket Troopers, Saber Droids, Sand Creatures and Tuskens now use their own combat routines in multiplayer.
+
 # JA:R 1.396.0
 
 - Multiplayer ground NPCs can find routes on stock and custom maps without an authored path network. They can use stairs, jump short gaps, board lifts and steer around props placed during play.

@@ -1803,6 +1803,8 @@ stringID_table_t animTable [MAX_ANIMATIONS+1] =
 	ENUM2STRING(BOTH_CIN_49),		//# Level specific cinematic
 	ENUM2STRING(BOTH_CIN_50),		//# Level specific cinematic
 
+	ENUM2STRING(BOTH_KNEELATTACK),
+
 	//must be terminated
 	{NULL,-1}
 };

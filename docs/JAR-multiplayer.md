@@ -54,6 +54,10 @@ Select **Ashfall Freight Switchyard** or **Cirrus Relay** in the multiplayer hos
 
 In **Q → Weapons**, left-click a gun to equip it or right-click to place a pickup. Try banking the Bankshot Pistol around a corner, chaining the Arc Relay through a group, or firing the Vector Driver at scenery to move yourself. Each gun shows both firing controls while equipped. The portable emplaced gun fires a straight turret bolt or a shell that arcs down. The portable turret blaster fires one bolt or two side by side.
 
+Crouch and stay out of sight to avoid patrols. Running nearby or firing a weapon can draw attention. Soldiers share alerts and make room for one another when moving into cover. A squad can send a flanker around a defensive position. Wounded troops can fall back. A guard stays near its post.
+
+Assassin Droids cycle their shields. Hazard Troopers alternate between advancing and bracing to fire. Rocket Troopers can take off to attack. Saber Droids block and strike, Sand Creatures hunt from below, and Tuskens switch tactics according to their weapon.
+
 Ground NPCs can find their own paths on custom maps. The server explores walkable ground from player starts and new route requests. It keeps authored waypoints, checks for obstacles during play and caches the terrain in `jar/nav` when the map closes. On the server, `jar_nav` shows the number of cells, connections, jumps, cover positions and lift routes. For a route check, append two sets of XYZ coordinates at floor level.
 
 Select an ordinary ground NPC with **C → Orders**. **Wait here** stops its voluntary movement and attacks. **Follow me** asks an ally to follow you, even if another player spawned it, when server permissions allow. **Autonomous** returns it to its usual AI. Enter a follow distance in game units and apply it. Zero uses the default of 112 units. A follower waits when its leader dies or changes sides and resumes when that player is a living ally again.

@@ -1321,6 +1321,7 @@ extern void Boba_FlyStop( gentity_t *self );
 extern void NPC_BSWampa_Default( void );
 extern qboolean Jedi_CultistDestroyer( gentity_t *self );
 #include "g_jar_npc_tactics.inc"
+#include "g_jar_specialists.inc"
 #include "g_jar_phase_warden.inc"
 void NPC_RunBehavior( int team, int bState )
 {
@@ -1331,6 +1332,9 @@ void NPC_RunBehavior( int team, int bState )
 	}
 
 	if (bState == BS_DEFAULT && NPC_RunPhaseWarden())
+		return;
+
+	if (bState == BS_DEFAULT && NPC_RunJARSpecialist())
 		return;
 
 	if (NPC_RunSandboxOrdersAndTactics(bState))

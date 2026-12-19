@@ -109,6 +109,9 @@ stringID_table_t WPTable[] =
 	ENUM2STRING(WP_BRYAR_OLD),
 	ENUM2STRING(WP_EMPLACED_GUN),
 	ENUM2STRING(WP_TURRET),
+	// Keep MP weapon numbers and ammo accounting. Tuskens supply their own models.
+	{"WP_TUSKEN_STAFF", WP_MELEE},
+	{"WP_TUSKEN_RIFLE", WP_DISRUPTOR},
 	{"", 0}
 };
 

@@ -57,7 +57,7 @@ static int NetworkProbe(){
  int snapshotTime=0;
  playerState_t latestPlayer{};
  std::string arsenalFrame;
- bool inspectArsenal = false;
+ bool inspectArsenal = false, includeDeaths = false;
  std::string gameDir,music,pakNames,pakSums;
  std::array<std::string,MAX_SUB_BSP> bspModels;
  std::array<std::string,MAX_SOUNDS> sounds;
@@ -134,6 +134,9 @@ static int NetworkProbe(){
    std::cout<<"loadoutmode "<<loadoutIdentity<<' '<<loadoutWeapon<<' '<<loadoutMode<<std::endl;
   }else if(action=="loadout"){
    std::cout<<"loadout "<<loadoutIdentity<<' '<<loadoutWeapon<<std::endl;
+  }else if(action=="watchlife"){
+   includeDeaths = true;
+   std::cout<<"watchlife"<<std::endl;
   }else if(action=="arsenal"){
    inspectArsenal = true;
    std::cout << "arsenal " << latestPlayer.weapon << ' ' << latestPlayer.stats[STAT_WEAPONS] << ' ' << (arsenalFrame.empty()?"-":arsenalFrame) << std::endl;
@@ -430,7 +433,11 @@ static int NetworkProbe(){
         arsenalFrame+=std::string(kind)+','+std::to_string(index)+','+std::to_string(current.weapon)+','+std::to_string(current.pos.trType)+','+std::to_string(current.modelindex);
         for(float coord:current.pos.trBase)arsenalFrame+=','+std::to_string(coord);
         if(current.eType==ET_NPC){
-         arsenalFrame+=','+std::to_string(current.teamowner);
+         arsenalFrame+=','+std::to_string(current.teamowner)+','+std::to_string(current.NPC_class);
+         arsenalFrame+=','+std::to_string(current.surfacesOn)+','+std::to_string(current.surfacesOff);
+         arsenalFrame+=','+std::to_string(current.legsAnim)+','+std::to_string(current.torsoAnim);
+         arsenalFrame+=','+std::to_string(current.eFlags)+','+std::to_string(current.saberHolstered);
+         for(float angle:current.apos.trBase)arsenalFrame+=','+std::to_string(angle);
         }else if(current.eType==ET_MISSILE){
          arsenalFrame+=','+std::to_string(current.pos.trTime);
          for(float coord:current.pos.trDelta)arsenalFrame+=','+std::to_string(coord);
@@ -613,7 +620,7 @@ static int NetworkProbe(){
       }
      }
      const bool following=(player.pm_flags&PMF_FOLLOW)!=0;
-     if(!(flags&SNAPFLAG_NOT_ACTIVE)&&time>0&&(player.clientNum==clc.clientNum||following)&&player.stats[STAT_HEALTH]>0){
+     if(!(flags&SNAPFLAG_NOT_ACTIVE)&&time>0&&(player.clientNum==clc.clientNum||following)&&(includeDeaths||player.stats[STAT_HEALTH]>0)){
       snapshotTime=time;latestPlayer=player;latestProps=std::move(propTargets);
       response="snapshot "+std::to_string(time)+" "+std::to_string(player.clientNum)+" "+std::to_string(count)+" "+std::to_string(player.stats[STAT_HEALTH])+" "+(lights.empty()?"-":lights)+" "+std::to_string(player.viewangles[PITCH])+" "+std::to_string(following)+" "+std::to_string(player.viewangles[YAW])+" "+ProbeValue(music)+" "+std::to_string(selectedEntity)+" "+std::to_string(selectedIdentity)+" "+std::to_string(selectedCatalog)+" "+(props.empty()?"-":props);
       response+=' '+ProbeBspSlots(bspModels)+' '+(sections.empty()?"-":sections)+' '+(speakers.empty()?"-":speakers);

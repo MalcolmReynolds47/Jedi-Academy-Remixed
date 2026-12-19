@@ -8,6 +8,8 @@ void NPC_SetSurfaceOnOff(gentity_t *ent, const char *surfaceName, int surfaceFla
 
 	while (i < BG_NUM_TOGGLEABLE_SURFACES && (surface=galak?JAR_GalakSurfaceName(i):bgToggleableSurfaces[i])!=NULL)
 	{
+		if (i == 12 && ent->client && ent->client->NPC_class == CLASS_ASSASSIN_DROID)
+			surface = "force_shield_off"; // Class-specific replacement for torso_shield.
 		if (!Q_stricmp(surfaceName, surface))
 		{ //got it
 			foundIt = qtrue;

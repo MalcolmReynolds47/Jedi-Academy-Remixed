@@ -235,6 +235,13 @@ typedef struct
 	int			consecutiveBlockedMoves;
 	int			sandboxFollowSide;
 	int			sandboxFollowSideUntil;
+	// Local observations only. No actor pointers persist across slot reuse.
+	struct {
+		int probeAt, listenAt, checkPlayersAt, until, reconsiderAt;
+		int contactAt, sightAt, memberCount, rank, action;
+		int reportedAt, heardAt;
+		vec3_t contact, destination;
+	} squad;
 	int			phaseLockUntil;
 	int			blockedDebounceTime;
 	int			shoveCount;

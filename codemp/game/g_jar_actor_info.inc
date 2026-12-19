@@ -1,6 +1,19 @@
 // Read-only server diagnostics of actual spawned NPC state and native geometry.
 // GPL-2.0-only.
 static qboolean ActorInfo(const char *command) {
+ if(!Q_stricmp(command,"jar_squad")){
+  static const char *const labels[]={"idle","investigate","reported","cover","flank","withdraw","advance","guard"};
+  for(int i=MAX_CLIENTS;i<level.num_entities;++i){
+   gentity_t *e=&g_entities[i];gNPC_t *ai=e->NPC;
+   if(!e->inuse||!e->client||!ai||e->health<1)continue;
+   int action=ai->squad.action;
+   Tell(NULL,va("NPC %d target %d action %s squad %d rank %d health %d/%d weapon %d origin %.0f %.0f %.0f heard %d report %d",
+    i,e->enemy?e->enemy->s.number:-1,action>=0&&action<ARRAY_LEN(labels)?labels[action]:"idle",
+    ai->squad.memberCount,ai->squad.rank,e->health,e->client->ps.stats[STAT_MAX_HEALTH],e->client->ps.weapon,
+    e->r.currentOrigin[0],e->r.currentOrigin[1],e->r.currentOrigin[2],ai->squad.heardAt,ai->squad.reportedAt));
+  }
+  return qtrue;
+ }
  if(Q_stricmp(command,"jar_actor_info"))return qfalse;
  char text[32],*end;trap->Argv(1,text,sizeof(text));unsigned long id=strtoul(text,&end,10);
  if(trap->Argc()!=2||!*text||*end||id>UINT_MAX){Tell(NULL,"Server console: jar_actor_info CATALOG_ID");return qtrue;}

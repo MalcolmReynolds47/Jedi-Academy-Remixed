@@ -289,6 +289,7 @@ typedef struct clientInfo_s {
 
 	qhandle_t		bolt_rhand;
 	qhandle_t		bolt_lhand;
+	int				rocketJets[2];
 
 	qhandle_t		bolt_head;
 

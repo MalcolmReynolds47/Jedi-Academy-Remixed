@@ -101,11 +101,16 @@ stringID_table_t ClassTable[] =
 	ENUM2STRING(CLASS_JAWA),
 	ENUM2STRING(CLASS_WEEQUAY),
 	ENUM2STRING(CLASS_BOBAFETT),
-	//ENUM2STRING(CLASS_ROCKETTROOPER),
 	//ENUM2STRING(CLASS_PLAYER),
 	ENUM2STRING(CLASS_VEHICLE),
 	ENUM2STRING(CLASS_RANCOR),
 	ENUM2STRING(CLASS_WAMPA),
+	ENUM2STRING(CLASS_ASSASSIN_DROID),
+	ENUM2STRING(CLASS_HAZARD_TROOPER),
+	ENUM2STRING(CLASS_ROCKETTROOPER),
+	ENUM2STRING(CLASS_SABER_DROID),
+	ENUM2STRING(CLASS_SAND_CREATURE),
+	ENUM2STRING(CLASS_TUSKEN),
 	{"",	-1}
 };
 
@@ -213,11 +218,18 @@ char	*ClassNames[CLASS_NUM_CLASSES] =
 	"tavion",
 	"trandoshan",
 	"ugnaught",
+	"jawa",
 	"weequay",
 	"bobafett",
 	"vehicle",
 	"rancor",
 	"wampa",
+	"assassin_droid",
+	"hazard_trooper",
+	"rockettrooper",
+	"saber_droid",
+	"sand_creature",
+	"tusken",
 };
 
 

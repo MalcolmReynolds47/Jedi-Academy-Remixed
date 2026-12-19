@@ -1086,8 +1086,31 @@ NPC_TargetVisible
 -------------------------
 */
 
+// Quiet movement and an active cloak affect both initial detection and
+// pursuit. Last known positions still give the patrol somewhere to search.
+qboolean NPC_Noticeable(const gentity_t *ent)
+{
+	if (!ent->client || !JAR_MP_AutonomousNPC(NPCS.NPC))
+		return qtrue;
+	const playerState_t *ps = &ent->client->ps;
+	if ((ps->eFlags & EF_FIRING) || (ps->weapon == WP_SABER &&
+	    !ps->saberHolstered && !ps->saberInFlight))
+		return qtrue;
+
+	float range = NPCS.NPCInfo->stats.visrange;
+	if (ps->powerups[PW_CLOAKED] > level.time)
+		range = VectorLengthSquared(ps->velocity) > 90*90 ? 96 : 48;
+	else if ((ps->pm_flags & PMF_DUCKED) && VectorLengthSquared(ps->velocity) < 120*120)
+		range = fminf(512, range * .60f);
+	else
+		return qtrue;
+	return DistanceSquared(ent->r.currentOrigin,NPCS.NPC->r.currentOrigin) <= range*range;
+}
+
 qboolean NPC_TargetVisible( gentity_t *ent )
 {
+	if (!NPC_Noticeable(ent))
+		return qfalse;
 
 	//Make sure we're in a valid range
 	if ( DistanceSquared( ent->r.currentOrigin, NPCS.NPC->r.currentOrigin ) > ( NPCS.NPCInfo->stats.visrange * NPCS.NPCInfo->stats.visrange ) )
@@ -1195,7 +1218,7 @@ gentity_t *NPC_PickEnemyExt( qboolean checkAlerts )
 			alertEvent_t *event = &level.alertEvents[alertEvent];
 
 			//Don't pay attention to our own alerts
-			if ( event->owner == NPCS.NPC )
+			if ( !event->owner || !event->owner->inuse || event->owner == NPCS.NPC )
 				return NULL;
 
 			if ( event->level >= AEL_DISCOVERED )
@@ -1227,8 +1250,15 @@ NPC_FindPlayer
 
 qboolean NPC_FindPlayer( void )
 {
-	//OJKFIXME: clientnum 0
-	return NPC_TargetVisible( &g_entities[0] );
+	for (int i = 0; i < level.maxclients; ++i)
+	{
+		gentity_t *player = &g_entities[i];
+		if (player->inuse && player->client && player->client->pers.connected == CON_CONNECTED &&
+		    player->client->sess.sessionTeam != TEAM_SPECTATOR && player->health > 0 &&
+		    !(player->flags & FL_NOTARGET) && NPC_TargetVisible(player))
+			return qtrue;
+	}
+	return qfalse;
 }
 
 /*
@@ -1237,38 +1267,38 @@ NPC_CheckPlayerDistance
 -------------------------
 */
 
-static qboolean NPC_CheckPlayerDistance( void )
+qboolean NPC_CheckPlayerDistance(void)
 {
-	return qfalse;//MOOT in MP
-	/*
-	float distance;
-
-	//Make sure we have an enemy
-	if ( NPC->enemy == NULL )
+	gentity_t *self = NPCS.NPC;
+	gNPC_t *ai = NPCS.NPCInfo;
+	if (!NPC_ValidEnemy(self->enemy) || !JAR_MP_AutonomousNPC(self) ||
+	    ai->squad.checkPlayersAt > level.time || ai->confusionTime > level.time ||
+	    !(ai->scriptFlags & SCF_LOOK_FOR_ENEMIES) ||
+	    (ai->scriptFlags & (SCF_LOCKED_ENEMY | SCF_DONT_FIRE)))
 		return qfalse;
 
-	//Only do this for non-players
-	if ( NPC->enemy->s.number == 0 )
-		return qfalse;
+	// Stagger perception work. Only abandon a visible target for a player
+	// substantially closer, to avoid thrashing when allies cross each other.
+	ai->squad.checkPlayersAt = level.time + 500 + (self->s.number%7)*31;
+	float best = ai->stats.visrange * ai->stats.visrange;
+	if (NPC_Noticeable(self->enemy) && NPC_ClearLOS4(self->enemy))
+		best = .64f * DistanceSquared(self->r.currentOrigin,self->enemy->r.currentOrigin);
 
-	//must be set up to get mad at player
-	if ( !NPC->client || NPC->client->enemyTeam != NPCTEAM_PLAYER )
-		return qfalse;
-
-	//Must be within our FOV
-	if ( InFOV( &g_entities[0], NPC, NPCInfo->stats.hfov, NPCInfo->stats.vfov ) == qfalse )
-		return qfalse;
-
-	distance = DistanceSquared( NPC->r.currentOrigin, NPC->enemy->r.currentOrigin );
-
-	if ( distance > DistanceSquared( NPC->r.currentOrigin, g_entities[0].r.currentOrigin ) )
-	{ //rwwFIXMEFIXME: care about all clients not just client 0
-		G_SetEnemy( NPC, &g_entities[0] );
-		return qtrue;
+	gentity_t *choice = NULL;
+	for (int i = 0; i < level.maxclients; ++i)
+	{
+		gentity_t *player = &g_entities[i];
+		if (player == self->enemy || !NPC_ValidEnemy(player) || !player->client ||
+		    player->client->pers.connected != CON_CONNECTED)
+			continue;
+		float d = DistanceSquared(self->r.currentOrigin,player->r.currentOrigin);
+		if (d >= best || !NPC_TargetVisible(player)) continue;
+		best = d;
+		choice = player;
 	}
-
-	return qfalse;
-	*/
+	if (!choice) return qfalse;
+	G_SetEnemy(self,choice);
+	return qtrue;
 }
 
 /*
@@ -1300,17 +1330,6 @@ qboolean NPC_FindEnemy( qboolean checkAlerts )
 	//See if the player is closer than our current enemy
 	if ( NPC_CheckPlayerDistance() )
 	{
-		return qtrue;
-	}
-
-	//Otherwise, turn off the flag
-//	NPC->svFlags &= ~SVF_LOCKEDENEMY;
-	//See if the player is closer than our current enemy
-	if ( NPCS.NPC->client->NPC_class != CLASS_RANCOR
-		&& NPCS.NPC->client->NPC_class != CLASS_WAMPA
-		//&& NPC->client->NPC_class != CLASS_SAND_CREATURE
-		&& NPC_CheckPlayerDistance() )
-	{//rancors, wampas & sand creatures don't care if player is closer, they always go with closest
 		return qtrue;
 	}
 

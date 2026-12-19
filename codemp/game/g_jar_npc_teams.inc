@@ -117,6 +117,7 @@ static void NPC_DropTeamEnemy(gentity_t *actor)
 	G_ClearEnemy(actor);
 	actor->lastEnemy = NULL;
 	actor->NPC->enemyLastSeenTime = 0;
+	memset(&actor->NPC->squad, 0, sizeof(actor->NPC->squad));
 	actor->NPC->attackHoldTime = 0;
 	actor->NPC->last_ucmd.buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);
 	actor->client->pers.cmd.buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);

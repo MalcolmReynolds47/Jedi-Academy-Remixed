@@ -233,6 +233,23 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 		ent->NPC->behaviorState = BS_CINEMATIC;
 	}
 	if (ent->client->NPC_class==CLASS_GALAKMECH) NPC_GalakMech_Init(ent);
+	if (ent->client->NPC_class == CLASS_ASSASSIN_DROID)
+	{
+		ent->client->ps.stats[STAT_ARMOR] = 250;
+		TIMER_Set(ent, "shieldCycle", 2500);
+	}
+	if (ent->client->NPC_class == CLASS_ROCKETTROOPER)
+	{
+		// This skeleton already carries a pack with *jet1 / *jet2 bolts.
+		ent->client->ps.jetpackFuel = 100;
+	}
+	if (ent->client->NPC_class == CLASS_TUSKEN && ent->client->ps.weapon == WP_DISRUPTOR)
+	{
+		// The SP rifle uses altFire for sniping. MP uses a scoped primary press.
+		ent->NPC->scriptFlags &= ~SCF_ALT_FIRE;
+		if (ent->NPC->stats.shootDistance <= 0)
+			ent->NPC->stats.shootDistance = ent->NPC->stats.visrange;
+	}
 	if ( ent->client->NPC_class == CLASS_BOBAFETT )
 	{//set some stuff, precache
 		Boba_Precache();
@@ -1041,7 +1058,8 @@ void NPC_Begin (gentity_t *ent)
 	//client->ps.friction = 6;
 	//rwwFIXMEFIXME: per ent friction?
 
-	if ( ent->client->ps.weapon == WP_NONE )
+	// Burrowing predators have no held weapon. Do not generate a fallback loadout.
+	if ( ent->client->ps.weapon == WP_NONE && ent->client->NPC_class != CLASS_SAND_CREATURE )
 	{//not set by the NPCs.cfg
 		NPC_SetWeapons(ent);
 	}

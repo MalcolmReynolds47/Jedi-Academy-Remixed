@@ -8,6 +8,8 @@
 
 		while (i < BG_NUM_TOGGLEABLE_SURFACES && (surface = galak ? JAR_GalakSurfaceName(i) : bgToggleableSurfaces[i]))
 		{
+			if (i == 12 && cent->currentState.NPC_class == CLASS_ASSASSIN_DROID)
+				surface = "force_shield_off";
 			if (!(cent->npcLocalSurfOff & (1 << i)) &&
 				(cent->currentState.surfacesOff & (1 << i)))
 			{ //it wasn't off before but it's off now, so reflect this change in the g2 instance.

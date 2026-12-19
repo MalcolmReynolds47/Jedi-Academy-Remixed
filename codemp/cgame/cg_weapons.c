@@ -1912,7 +1912,11 @@ void CG_FireWeapon( centity_t *cent, qboolean altFire ) {
 
 
 	// play a sound
-	if (altFire)
+	if (ent->eType == ET_NPC && ent->NPC_class == CLASS_TUSKEN && ent->weapon == WP_DISRUPTOR)
+	{
+		trap->S_StartSound(NULL, ent->number, CHAN_WEAPON, trap->S_RegisterSound("sound/weapons/tusken_rifle/fire_gun.wav"));
+	}
+	else if (altFire)
 	{
 		// play a sound
 		for ( c = 0 ; c < 4 ; c++ ) {
@@ -2319,6 +2323,22 @@ Ghoul2 Insert Start
 
 // create one instance of all the weapons we are going to use so we can just copy this info into each clients gun ghoul2 object in fast way
 static void *g2WeaponInstances[MAX_WEAPONS];
+static void *tuskenStaff;
+static void *tuskenRifle;
+
+static void *CG_TuskenWeapon(void **model, const char *path)
+{
+	if (!*model)
+	{
+		trap->G2API_InitGhoul2Model(model, path, 0, 0, 0, 0, 0);
+		if (*model)
+		{
+			trap->G2API_SetBoltInfo(*model, 0, 0);
+			trap->G2API_AddBolt(*model, 0, "*flash");
+		}
+	}
+	return *model;
+}
 
 void CG_InitG2Weapons(void)
 {
@@ -2363,6 +2383,8 @@ void CG_InitG2Weapons(void)
 void CG_ShutDownG2Weapons(void)
 {
 	int i;
+	trap->G2API_CleanGhoul2Models(&tuskenStaff);
+	trap->G2API_CleanGhoul2Models(&tuskenRifle);
 	for (i=0; i<MAX_WEAPONS; i++)
 	{
 		trap->G2API_CleanGhoul2Models(&g2WeaponInstances[i]);
@@ -2372,6 +2394,13 @@ void CG_ShutDownG2Weapons(void)
 void *CG_G2WeaponInstance(centity_t *cent, int weapon)
 {
 	clientInfo_t *ci = NULL;
+	if (cent && cent->currentState.eType == ET_NPC && cent->currentState.NPC_class == CLASS_TUSKEN)
+	{
+		if (weapon == WP_MELEE)
+			return CG_TuskenWeapon(&tuskenStaff, "models/weapons2/tusken_staff/tusken_staff_w.glm");
+		if (weapon == WP_DISRUPTOR)
+			return CG_TuskenWeapon(&tuskenRifle, "models/weapons2/tusken_rifle/tusken_rifle_w.glm");
+	}
 
 	if (weapon != WP_SABER)
 	{
@@ -2475,8 +2504,8 @@ void CG_CopyG2WeaponInstance(centity_t *cent, int weaponNum, void *toGhoul2)
 					trap->G2API_RemoveGhoul2Model(&(toGhoul2), 1);
 				}
 			}
-			else if (weaponNum == WP_MELEE)
-			{ //don't want a weapon on the model for this one
+			else if (weaponNum == WP_MELEE && !(cent->currentState.eType == ET_NPC && cent->currentState.NPC_class == CLASS_TUSKEN))
+			{ // Unarmed actors have no weapon model.
 				if (trap->G2API_HasGhoul2ModelOnIndex(&(toGhoul2), 1))
 				{
 					trap->G2API_RemoveGhoul2Model(&(toGhoul2), 1);

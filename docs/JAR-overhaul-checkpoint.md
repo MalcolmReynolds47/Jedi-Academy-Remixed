@@ -2,7 +2,9 @@
 
 ## Current multiplayer status
 
-The multiplayer source version is **1.396.0**. Ground NPCs now have a
+The multiplayer source version is **1.397.0**. Squads share sightings, investigate sounds and move between cover positions.
+Six specialist families use distinct weapons and combat routines.
+Ground NPCs now have a
 [generated route network](#unified-jar-simultaneous-worlds-and-campaign-co-op)
 for custom maps and gaps in authored navigation.
 The multiplayer player picker finds all 26 adapted bodies in the character
@@ -857,6 +859,11 @@ remain open. Spawnable map sections stay last.
 The [navigation test](../scripts/test-mp-navigation.py) for step 1 covers four
 custom maps, authored waypoints, cache reloads, obstacle avoidance and a
 192-unit lift. A second loopback client observes the NPC on both courses.
+
+The [combat test](../scripts/test-mp-infantry.py) for step 2 exercises
+19 two-client encounters, including concealed and audible targets, a blocked
+sight line, guard orders, changes of target, cover, flanks and retreats.
+It also checks specialist weapons, shields, flight and melee.
 
 1. **Generate NPC navigation on stock and custom maps.** Keep authored routes.
    Generate and cache missing navigation data. Connect walkable rooms and
