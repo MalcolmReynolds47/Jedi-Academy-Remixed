@@ -184,7 +184,7 @@ if(BuildMPEngine OR BuildMPDed)
 	set(MPEngineAndDedLibraries ${MPBotLib})
 	# Platform-specific libraries
 	if(WIN32)
-		set(MPEngineAndDedLibraries ${MPEngineAndDedLibraries} "winmm" "wsock32")
+		set(MPEngineAndDedLibraries ${MPEngineAndDedLibraries} "winmm" "wsock32" "iphlpapi")
 	endif(WIN32)
 
 	# Include directories
@@ -334,6 +334,7 @@ if(BuildMPEngine OR BuildMPDed)
 		"${MPDir}/server/jar_host.cpp"
 		"${MPDir}/server/jar_host.h"
 		"${MPDir}/server/jar_host_state.h"
+		"${MPDir}/server/jar_worlds.inc"
 		"${MPDir}/server/sv_ccmds.cpp"
 		"${MPDir}/server/sv_challenge.cpp"
 		"${MPDir}/server/sv_client.cpp"
@@ -452,6 +453,8 @@ if(BuildMPEngine)
 		"${MPDir}/client/cl_lan.cpp"
 		"${MPDir}/client/cl_lan.h"
 		"${MPDir}/client/cl_main.cpp"
+		"${MPDir}/client/cl_jar_travel.cpp"
+		"${MPDir}/client/cl_jar_travel.h"
 		"${MPDir}/client/cl_net_chan.cpp"
 		"${MPDir}/client/cl_parse.cpp"
 		"${MPDir}/client/cl_scrn.cpp"

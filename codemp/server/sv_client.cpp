@@ -221,6 +221,11 @@ void SV_DirectConnect( const netadr_t *from ) {
 		}
 	}
 
+	if (!JAR_HostSeatAvailable(from, qport)) {
+		NET_OutOfBandPrint(NS_SERVER, from, "print\n@@@SERVER_IS_FULL\n");
+		return;
+	}
+
 	newcl = &temp;
 	Com_Memset (newcl, 0, sizeof(client_t));
 
@@ -1238,7 +1243,8 @@ void SV_ExecuteClientCommand( client_t *cl, const char *s, qboolean clientOK ) {
 					Cmd_Args_Sanitize( MAX_CVAR_VALUE_STRING, ";", " " );
 				}
 			}
-			GVM_ClientCommand( cl - svs.clients );
+			if (!JAR_HostCommand(cl))
+				GVM_ClientCommand( cl - svs.clients );
 		}
 	}
 	else if (!bProcessed)
@@ -1283,7 +1289,7 @@ static qboolean SV_ClientCommand( client_t *cl, msg_t *msg ) {
 	// Sandbox requests have a bounded per-player game-module rate limiter. The
 	// chat flood window must not swallow wheel ticks or a selection/property pair.
 	Cmd_TokenizeString(s);
-	const bool jarRequest = JAR_MP_IsCommand(Cmd_Argv(0)) != 0;
+	const bool jarRequest = JAR_MP_IsCommand(Cmd_Argv(0)) != 0 || JAR_HostRequest(Cmd_Argv(0));
 	if ( !jarRequest && !com_cl_running->integer &&
 		cl->state >= CS_ACTIVE &&
 		sv_floodProtect->integer )

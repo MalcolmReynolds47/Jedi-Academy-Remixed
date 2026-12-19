@@ -829,7 +829,9 @@ void NET_OpenIP( void )
 	// a different net_port for each one
 
 	if ( net_enabled->integer & NET_ENABLEV4 ) {
-		for ( int i=0 ; i < 10 && port <= 65535 - i ; i++ ) {
+		// A managed world must never borrow another slot's UDP port.
+		const int attempts = JAR_HostExactPort() ? 1 : 10;
+		for ( int i=0 ; i < attempts && port <= 65535 - i ; i++ ) {
 			ip_socket = NET_IPSocket( net_ip->string, port + i, &err );
 			if ( ip_socket != INVALID_SOCKET ) {
 				boundPort = port + i;

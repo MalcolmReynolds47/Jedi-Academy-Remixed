@@ -1,5 +1,29 @@
 # JA:R multiplayer sandbox
 
+## Server Worlds
+
+In a managed Sandbox, open **Pause → Server Worlds**. The host can
+choose **Create world** and select any available Sandbox map, including
+another copy of the current map. Play continues while the server loads
+it. Select **Join map** to move, or **Stay here** to dismiss the invitation.
+Select any world in the list to join it later. Only the traveler sees a
+loading screen. If that connection fails, the game tries the original
+world again.
+
+Ordinary chat reaches all worlds and labels each message with the map
+and world number. **Local chat** reaches only the people in your world.
+The roster shows who is playing on each map. Physics, scripts, characters,
+props and save files run separately in each world.
+
+Each map runs its own server process and needs a free UDP port. The first
+uses the host port, then the next seven ports are available for additional
+maps. With the default base of 29070, a two-world host uses 29070 and
+29071. Remote players need a route to each active port. The first world
+stays available for joining. In **Server options**, set **Empty world
+sleep** before starting. Secondary worlds save and sleep after 300 empty
+seconds by default. Set it to 0 to keep them running. A failed save keeps
+the world running. Selecting a sleeping world wakes it.
+
 ## Independent hosting
 
 **Host JA:R Sandbox** starts an independent server by default. Leave the

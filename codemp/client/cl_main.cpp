@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // cl_main.c  -- client main loop
 
 #include "client.h"
+#include "client/cl_jar_travel.h"
 #include "qcommon/jar_mp_model_hull.h"
 
 #include <limits.h>
@@ -979,6 +980,7 @@ CL_Disconnect_f
 ==================
 */
 void CL_Disconnect_f( void ) {
+	CL_JAR_TravelCancel();
 	SCR_StopCinematic();
 	Cvar_Set("ui_singlePlayerActive", "0");
 	if ( cls.state != CA_DISCONNECTED && cls.state != CA_CINEMATIC ) {
@@ -1015,6 +1017,8 @@ void CL_Connect_f( void ) {
 		Com_Printf( "usage: connect [server]\n");
 		return;
 	}
+
+	CL_JAR_TravelConnect(Cmd_Argv(1));
 
 	// save arguments for reconnect
 	Cvar_Set("cl_reconnectArgs", Cmd_Args());
@@ -1940,6 +1944,8 @@ void CL_ConnectionlessPacket( const netadr_t *from, msg_t *msg ) {
 
 		if(!NET_CompareAdr(from, &clc.serverAddress))
 		{
+			// A world transfer is restricted to the original numerical host.
+			if (CL_JAR_TravelRestricted()) return;
 			// This challenge response is not coming from the expected address.
 			// Check whether we have a matching client challenge to prevent
 			// connection hi-jacking.
@@ -2030,6 +2036,7 @@ void CL_ConnectionlessPacket( const netadr_t *from, msg_t *msg ) {
 			char sTemp[MAX_STRINGED_SV_STRING];
 
 			s = MSG_ReadString( msg );
+			if (NET_CompareAdr(from, &clc.serverAddress)) CL_JAR_TravelReply(s);
 			CL_CheckSVStringEdRef(sTemp, s);
 			Q_strncpyz( clc.serverMessage, sTemp, sizeof( clc.serverMessage ) );
 			Com_Printf( "%s", sTemp );
@@ -2193,6 +2200,7 @@ void CL_Frame ( int msec ) {
 	}
 
 	CL_JAR_DisplayFrame();
+	CL_JAR_TravelFrame();
 	SE_CheckForLanguageUpdates();	// will take zero time to execute unless language changes, then will reload strings.
 									//	of course this still doesn't work for menus...
 
@@ -2859,6 +2867,7 @@ void CL_Init( void ) {
 	Cmd_AddCommand ("clientinfo", CL_Clientinfo_f, "Prints the userinfo variables" );
 	Cmd_AddCommand ("snd_restart", CL_Snd_Restart_f, "Restart sound" );
 	CL_JAR_DisplayInit();
+	CL_JAR_TravelInit();
 	Cmd_AddCommand ("vid_restart", CL_Vid_Restart_f, "Restart the renderer - or change the resolution" );
 	Cmd_AddCommand ("disconnect", CL_Disconnect_f, "Disconnect from current server" );
 	Cmd_AddCommand ("cinematic", CL_PlayCinematic_f, "Play a cinematic video" );

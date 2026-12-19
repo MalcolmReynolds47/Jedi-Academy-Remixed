@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-The multiplayer source version is **1.399.0**. The new host starts a dedicated Sandbox server independent of the client. The campaign, world travel and final application work are being tested separately.
+The multiplayer source version is **1.400.0**. Server Worlds runs independent Sandbox maps side by side. Its join prompt moves only the players who accept.
 Six specialist families use distinct weapons and combat routines.
 Ground NPCs now have a
 [generated route network](#unified-jar-simultaneous-worlds-and-campaign-co-op)
@@ -873,6 +873,12 @@ that four players can start on a map with a single start.
 The [hosting test](../scripts/test-mp-managed-host.py) for step 4 starts a
 server with two clients. It closes the owner’s client, verifies the guest
 can keep playing, then rejoins and stops the server from a new client.
+
+The [two-world test](../scripts/test-mp-managed-worlds.py) for step 5
+checks two instances of the same map, independent saves and chat, a
+failed transfer, a worker crash and sleep followed by a saved resume.
+The [menu test](../scripts/test-mp-world-menu.py) selects Stay here, then
+joins a different map from Pause. These are local network tests.
 
 1. **Generate NPC navigation on stock and custom maps.** Keep authored routes.
    Generate and cache missing navigation data. Connect walkable rooms and

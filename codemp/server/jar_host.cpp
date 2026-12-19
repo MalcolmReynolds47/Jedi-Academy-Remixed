@@ -2,6 +2,8 @@
 #include "server/jar_host.h"
 
 #if defined(_WIN64)
+#include <winsock2.h>
+#include <iphlpapi.h>
 #include "server/server.h"
 #include "qcommon/jar_mp_host_policy.h"
 #include "qcommon/jar_release.h"
@@ -48,6 +50,15 @@ Process Identity(HANDLE handle) {
 bool Observe(Process process, Handle& result) {
     result.reset(OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process.id));
     return result.alive() && Same(process, Identity(result.get()));
+}
+
+// A denied query is not proof that a controller has exited.
+bool ControllerGone(Process controller) {
+    Handle current(OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, controller.id));
+    if (!current.get()) return GetLastError() == ERROR_INVALID_PARAMETER;
+    if (WaitForSingleObject(current.get(), 0) == WAIT_OBJECT_0) return true;
+    const Process live = Identity(current.get());
+    return live.id && !Same(controller, live);
 }
 
 class Channel {
@@ -151,7 +162,8 @@ Handle manager;
 Settings settings = {};
 char map[MapBytes];
 int wantedPort;
-bool accepting, quitting;
+bool accepting, quitting, resume;
+#include "server/jar_worlds.inc"
 
 int Supervise() {
     Handle children[Slots];
@@ -166,9 +178,7 @@ int Supervise() {
                 Tick now = GetTickCount64();
                 if (children[i].get() && !children[i].alive()) {
                     children[i].reset();
-                    world.process = {};
-                    world.population = 0;
-                    if (world.phase != Failed) Fail(world, Exited, now);
+                    FinishWorker(world, now, i == 0 && !state->shutdown);
                 }
                 if (world.phase == Unused) continue;
                 if (state->shutdown) {
@@ -213,21 +223,43 @@ bool Bootstrap(int& argc, char** argv, int& exitCode) {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
     const int port = Number(argv[2], 65535);
     if (!channel.open(port, false)) return true;
+    const Process self = Identity(GetCurrentProcess());
+    if (!self.id) return true;
+    // The manager starts workers outside its mutex. Give it time to
+    // register this specific process before accepting a worker role.
+    if (worker) {
+        workerSlot = Number(argv[4], Slots) - 1;
+        if (workerSlot < 0) return true;
+        const Tick until = GetTickCount64() + 5000;
+        while (GetTickCount64() < until) {
+            {
+                Lock state(50);
+                if (state && Valid(*channel.registry, port) && state->worlds[workerSlot].process.id) break;
+            }
+            Sleep(5);
+        }
+    }
     {
         Lock state(2000);
         if (!state || !Valid(*channel.registry, port) || std::strcmp(argv[3], state->session) ||
                 state->shutdown) return true;
         if (supervisor) {
-            if (state->manager.id) return true;
-            state->manager = Identity(GetCurrentProcess());
+            if (!Same(state->manager, self)) return true;
         } else {
-            workerSlot = Number(argv[4], Slots) - 1;
-            if (workerSlot < 0 || !Observe(state->manager, manager)) return true;
+            if (!Observe(state->manager, manager)) return true;
             const Worker& world = state->worlds[workerSlot];
-            if (world.phase != Starting || world.launch || world.quit ||
+            if (!Same(world.process, self) || world.phase != Starting || world.launch || world.quit ||
                     world.map[MapBytes-1] || !mapPicker::SafeName(world.map)) return true;
             settings = state->settings;
+            if (world.saveSettings) {
+                Q_strncpyz(settings.suffix, world.suffix, sizeof(settings.suffix));
+                settings.restore = world.restore;
+                settings.autosave = world.autosave;
+            }
             wantedPort = world.port;
+            resume = world.resume;
+            lastChat = state->chatSequence;
+            lastOffer = state->latestOffer;
             std::memcpy(map, world.map, sizeof(map));
         }
     }
@@ -266,6 +298,11 @@ void ServerInfo(const char* key, const char* value) {
 void Init() {
     if (workerSlot < 0) return;
     if (NET_JAR_BoundPort() != wantedPort) { WorkerError(Port); return; }
+    if (!Playable(map)) { WorkerError(Map); return; }
+    Cvar_SetValue("jar_worldResume", resume);
+    Cvar_Set("jar_worldResumeStatus", "0");
+    Cvar_Set("jar_worldHibernateStatus", "0");
+    Cvar_SetValue("jar_worldIdleSeconds", settings.idleSeconds);
     ServerInfo("jar_worldId", va("%i", workerSlot+1));
     ServerInfo("jar_worldBasePort", va("%i", settings.port));
     ServerInfo("jar_worldSession", channel.registry->session);
@@ -323,17 +360,30 @@ void Frame() {
         return;
     }
     if (world.phase == Starting) {
+        if (resume) {
+            const int restored = Cvar_VariableIntegerValue("jar_worldResumeStatus");
+            if (!restored && now - world.changed < BootTimeout) return;
+            if (restored != 1) { WorkerError(Restore); return; }
+            world.resume = false;
+        }
+        if (world.announce) {
+            world.offer = ++state->latestOffer;
+            world.announce = false;
+        }
         world.phase = Ready;
         world.changed = now;
         world.capacity = sv_maxclients->integer;
         accepting = true;
+        if (JAR_VerifiedTestDesktop()) {
+            const Process self = Identity(GetCurrentProcess());
+            Com_Printf("JA:R QA worker=%u thread=%u born=%llu manager=%u owner=%u session=%s\n",
+                unsigned(self.id), unsigned(GetCurrentThreadId()), static_cast<unsigned long long>(self.created),
+                unsigned(state->manager.id), unsigned(state->controller.id), state->session);
+        }
         Com_Printf("JA:R world %i ready on UDP %i (%s).\n", workerSlot+1, wantedPort, map);
     }
     world.heartbeat = now;
-    world.population = 0;
-    for (int i = 0; i < sv_maxclients->integer; ++i)
-        if (svs.clients[i].state >= CS_CONNECTED && svs.clients[i].netchan.remoteAddress.type != NA_BOT)
-            ++world.population;
+    Service(*channel.registry, now);
 }
 
 #else // graphical host controls
@@ -352,6 +402,7 @@ const char* Message(Problem error) {
         case Map: return "The server could not load this map.";
         case Launch: return "Cannot launch the packaged dedicated server.";
         case Profile: return "The server profile is unavailable.";
+        case Restore: return "The saved world could not be restored.";
         case TimedOut: return "The world stopped responding.";
         default: return "The dedicated server exited.";
     }
@@ -385,6 +436,7 @@ bool ReadSettings(Settings& out, int port) {
     if (!*hostname || std::strlen(hostname) > 48 || std::strpbrk(hostname, "\\\"\n\r;")) return false;
     Q_strncpyz(out.hostname, hostname, sizeof(out.hostname));
     out.port = port;
+    out.idleSeconds = std::max(0, Cvar_VariableIntegerValue("jar_worldIdleSeconds"));
     out.capacity = std::max(2, std::min(Players, Cvar_VariableIntegerValue("sv_maxclients")));
     out.cheats = Setting("jar_hostCheats", "0");
     out.shared = Setting("jar_sharedEditing", "1");
@@ -451,6 +503,7 @@ void StartHost() {
             first.capacity = settings.capacity;
             Start(first, GetTickCount64());
             ok = LaunchServer(*channel.registry, -1, manager);
+            if (ok) state->manager = Identity(manager.get());
         }
     }
     if (!ok) { Release(); Status(Message(Launch)); }
@@ -465,11 +518,12 @@ void AttachHost() {
     bool ok = false;
     {
         Lock state(100);
-        Handle current;
         if (state && Valid(*channel.registry, port) && !state->shutdown &&
-                (Same(state->controller, Identity(GetCurrentProcess())) || !Observe(state->controller, current)) &&
-                Observe(state->manager, manager)) {
+                (Same(state->controller, Identity(GetCurrentProcess())) || ControllerGone(state->controller)) &&
+                NET_JAR_ReleaseHostPort(port) && Observe(state->manager, manager)) {
             RegisterController(*channel.registry);
+            Worker& entry = state->worlds[0];
+            if (entry.phase == Failed && !entry.process.id) Start(entry, GetTickCount64());
             ok = true;
         }
     }
@@ -492,6 +546,8 @@ void StopHost() {
 }
 
 void Init() {
+    Cvar_Get("jar_worldIdleSeconds", "300", CVAR_ARCHIVE,
+        "Save and unload empty secondary worlds after this many seconds. Zero keeps them running.");
     Cvar_Get("ui_jarManagerStatus", "", CVAR_TEMP);
     Cvar_Get("ui_jarManagerPort", "0", CVAR_TEMP);
     Cmd_AddCommand("jar_manager_start", StartHost, "Start a separate JA:R server: map port");
@@ -502,7 +558,7 @@ void Init() {
 void Frame() {
     if (!channel.registry) return;
     if (!manager.alive()) {
-        Status(stopping ? "Server stopped." : Message(channel.registry->worlds[0].error));
+        Status(stopping || channel.registry->shutdown ? "Server stopped." : Message(channel.registry->worlds[0].error));
         Release();
         return;
     }
@@ -510,7 +566,10 @@ void Frame() {
     Lock state;
     if (!state || state->shutdown) return;
     const Worker& world = state->worlds[0];
-    if (world.phase == Ready && channel.registry->manager.id) {
+    if (world.phase == Failed) {
+        waiting = false;
+        Status(Message(world.error));
+    } else if (world.phase == Ready && channel.registry->manager.id) {
         waiting = false;
         if (!Available()) return;
         Status("Server ready. Connecting...");
@@ -552,4 +611,31 @@ void JAR_HostConfigure() {}
 void JAR_HostInit() {}
 void JAR_HostFrame() {}
 bool JAR_HostAccepting() { return true; }
+#endif
+
+#if defined(_WIN64) && defined(DEDICATED)
+bool JAR_HostExactPort() { return jar::host::workerSlot >= 0; }
+bool JAR_HostSeatAvailable(const netadr_s* from, int qport) {
+    using namespace jar::host;
+    if (workerSlot < 0) return true;
+    Lock state(10);
+    if (!state) return false;
+    PublishPlayers(state->worlds[workerSlot]);
+    return HasPlace(*channel.registry, workerSlot, unsigned(from->ipi), qport, GetTickCount64());
+}
+bool JAR_HostAdvertise() {
+    return jar::host::workerSlot < 0 || (jar::host::workerSlot == 0 && jar::host::accepting);
+}
+bool JAR_HostRequest(const char* command) {
+    return jar::host::workerSlot >= 0 && jar::host::Request(command);
+}
+bool JAR_HostCommand(client_s* client) {
+    return jar::host::workerSlot >= 0 && jar::host::Command(client);
+}
+#else
+bool JAR_HostExactPort() { return false; }
+bool JAR_HostSeatAvailable(const netadr_s*, int) { return true; }
+bool JAR_HostAdvertise() { return true; }
+bool JAR_HostRequest(const char*) { return false; }
+bool JAR_HostCommand(client_s*) { return false; }
 #endif

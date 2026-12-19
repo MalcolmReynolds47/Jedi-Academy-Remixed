@@ -20,6 +20,7 @@ enum {
 };
 typedef struct {int parked,transient;} jarAutoCapture_t;
 static qboolean worldTried,worldAutoBlocked,worldAutoReplace;
+static qboolean worldResuming;
 static unsigned worldAutoFailedMask;
 static unsigned worldLastAttempt;
 static int worldInterval,worldLastSize;
@@ -28,7 +29,7 @@ static char worldAutoSlot[33],worldAutoStatus[96];
 static char worldSummary[160];
 static unsigned lastVerified;
 static qboolean worldCopyFailed;
-static void WorldReset(void){lastVerified=0;worldCopyFailed=qfalse;worldSummary[0]=0;worldTried=worldAutoBlocked=worldAutoReplace=qfalse;worldAutoFailedMask=0;worldLastAttempt=0;worldInterval=worldLastSize=0;worldAutoSlot[0]=0;Q_strncpyz(worldAutoStatus,"waiting for map",sizeof(worldAutoStatus));}
+static void WorldReset(void){worldResuming=qfalse;lastVerified=0;worldCopyFailed=qfalse;worldSummary[0]=0;worldTried=worldAutoBlocked=worldAutoReplace=qfalse;worldAutoFailedMask=0;worldLastAttempt=0;worldInterval=worldLastSize=0;worldAutoSlot[0]=0;Q_strncpyz(worldAutoStatus,"waiting for map",sizeof(worldAutoStatus));}
 static void WorldRestoreFailed(void){worldAutoBlocked=qtrue;Q_strncpyz(worldAutoStatus,"blocked: restore failed; load or clear explicitly",sizeof(worldAutoStatus));}
 static int WorldInterval(void){return JAR_MP_AutosaveSeconds(worldAutoSave.integer);}
 static unsigned WorldHash(const byte*p,int size){unsigned h=2166136261u;for(int i=0;i<size;++i)h=(h^p[i])*16777619u;return h;}
@@ -413,6 +414,41 @@ static void WorldPublish(void){
   trap->Cvar_Set("ui_jarWorldSummary",worldSummary);
  }
 }
+// A managed worker owns one profile. Keep a separate pair of journals
+// for idle suspension, even when timed saves have been disabled. This
+// must never overwrite a user's manual save or turn autosaving back on.
+static const char *WorldSleepSlot(void){
+ static char slot[33];
+ Com_sprintf(slot,sizeof(slot),"sleep_%08x_%08x",WorldChecksum(),
+             WorldHash((const byte*)level.mapname,(int)strlen(level.mapname)));
+ return slot;
+}
+
+static qboolean WorldHibernate(void){
+ if(!worldTried||!sandbox.integer||!level.mapname[0]||worldResuming||
+    !trap->Cvar_VariableIntegerValue||trap->Cvar_VariableIntegerValue("jar_worldId")<2)
+  return qfalse;
+ for(int i=0;i<level.maxclients;++i){
+  gentity_t *p=&g_entities[i];
+  if(p->inuse&&p->client&&!(p->r.svFlags&SVF_BOT)&&p->client->pers.connected!=CON_DISCONNECTED)
+   return qfalse;
+ }
+ // WorldSave always reads the written revision back, including when
+ // the world was unchanged since the last ordinary autosave.
+ return WorldSave(WorldSleepSlot());
+}
+
+static void WorldResumeReady(void){
+ if(!worldResuming)return;
+ // NPC setup is deferred. Its normal rollback path calls WorldRestoreFailed.
+ if(!worldAutoBlocked){
+  for(int n=MAX_CLIENTS;n<level.num_entities;++n)
+   if(g_entities[n].inuse&&objects[n].copyPending)return;
+ }
+ trap->Cvar_Set("jar_worldResumeStatus",worldAutoBlocked?"-1":"1");
+ worldResuming=qfalse;
+}
+
 static void WorldFrameInternal(void){
  trap->Cvar_Update(&worldAutoSave);trap->Cvar_Update(&worldAutoLoad);
  if(!level.mapname[0]||!sandbox.integer)return;
@@ -426,6 +462,12 @@ static void WorldFrameInternal(void){
    Com_sprintf(worldAutoSlot+used,sizeof(worldAutoSlot)-used,"_%s",worldSuffix.string);
   }
   worldInterval=WorldInterval();worldLastAttempt=(unsigned)level.time;
+  if(trap->Cvar_VariableIntegerValue&&trap->Cvar_VariableIntegerValue("jar_worldResume")&&
+     trap->Cvar_VariableIntegerValue("jar_worldId")>=2){
+   worldResuming=qtrue;
+   if(!WorldLoad(WorldSleepSlot()))WorldRestoreFailed();
+   return;
+  }
   trap->Cvar_Update(&worldLoad);
   if(worldLoad.string[0]){if(!WorldLoad(worldLoad.string))WorldRestoreFailed();}
   else {
@@ -440,7 +482,7 @@ static void WorldFrameInternal(void){
  if(!interval)return;
  if((unsigned)level.time-worldLastAttempt>=(unsigned)interval*1000){worldLastAttempt=(unsigned)level.time;WorldAutomaticSave();}
 }
-static void WorldFrame(void){WorldFrameInternal();WorldPublish();}
+static void WorldFrame(void){WorldFrameInternal();WorldResumeReady();WorldPublish();}
 
 static void WorldSaveNow(qboolean copy){
  if(!sandbox.integer||!worldTried||!*worldAutoSlot||!WorldInterval())return;
@@ -482,6 +524,10 @@ void JAR_MP_Shutdown(void){
 #include "g_jar_actor_info.inc"
 #include "g_jar_vehicle_rig.inc"
 qboolean JAR_MP_ServerCommand(const char*command){
+ if(!Q_stricmp(command,"jar_world_hibernate")){
+  trap->Cvar_Set("jar_worldHibernateStatus",WorldHibernate()?"1":"-1");
+  return qtrue;
+ }
  if(!Q_stricmp(command,"jar_world_save_now")||!Q_stricmp(command,"jar_world_save_copy")){
   WorldSaveNow(!Q_stricmp(command,"jar_world_save_copy"));
   return qtrue;

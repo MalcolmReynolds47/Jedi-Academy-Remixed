@@ -298,6 +298,7 @@ static void VisibleControl(menuDef_t*m,const char*name,qboolean enabled){
 }
 #include "ui_jar_session.inc"
 #include "ui_jar_manager.inc"
+#include "ui_jar_worlds.inc"
 static void HostOptions(menuDef_t*m){
  if(managerWaiting)Value("ui_jarManagerStatus",jarStatus,sizeof(jarStatus));
  char value[32];
@@ -411,6 +412,13 @@ static void StartHost(qboolean managed){
                       status==JAR_HOST_MAP_NO_START?"That map has no FFA player start.":"That map is not a readable Jedi Academy BSP.";
   Q_strncpyz(jarStatus,message,sizeof(jarStatus));return;
  }
+ if(managed){
+  float idle;
+  if(!Number("ui_jarIdleSeconds",0,999999,qtrue,&idle)){
+   Q_strncpyz(jarStatus,"Enter the number of seconds before an empty world sleeps.",sizeof(jarStatus));return;
+  }
+  trap->Cvar_SetValue("jar_worldIdleSeconds",idle);
+ }
  if(!managed){
  trap->Cvar_Set("ui_jarHostPortStatus","0");
  trap->Cmd_ExecuteText(EXEC_NOW,va("jar_host_port %d",port));
@@ -487,6 +495,8 @@ void UI_JAR_LoadMenus(void){
  for(int n=0;n<ARRAY_LEN(clientSettings);++n)trap->Cvar_Register(NULL,clientSettings[n].name,clientSettings[n].value,CVAR_ARCHIVE|(!strcmp(clientSettings[n].name,"jar_continuousFists")?CVAR_USERINFO:0));
  trap->Cvar_Register(NULL,"ui_jarHostName","JA:R Sandbox",CVAR_ARCHIVE);trap->Cvar_Register(NULL,"ui_jarHostMap","mp/ffa3",CVAR_ARCHIVE);
  trap->Cvar_Register(NULL,"ui_jarHostMapSearch","",0);
+ trap->Cvar_Register(NULL,"ui_jarIdleSeconds","300",CVAR_ARCHIVE);
+ trap->Cvar_Register(NULL,"ui_jarWorldMap","gm_flatgrass",CVAR_ARCHIVE);
  trap->Cvar_Register(NULL,"ui_jarSoloMap","gm_construct",CVAR_ARCHIVE);
  trap->Cvar_Register(NULL,"ui_jarSoloSuffix","solo",CVAR_ARCHIVE);
  trap->Cvar_Register(NULL,"ui_jarSoloSave","120",CVAR_ARCHIVE);
@@ -617,6 +627,7 @@ void UI_JAR_LoadMenus(void){
  BindPage();
  m=Menus_FindByName("jarMPPause");if(!m){m=Page("jarMPPause","GAME MENU","JA:R  /  MULTIPLAYER");if(m){
  WorldActions(m,qtrue);
+ WorldWidgets(m);
  Add(m,"manager","Server options",208,440,224,32,"uiScript jarManager ;");
  VisibleControl(m,"manager",qfalse);
  Add(m,"diagnostics","Diagnostics",398,116,210,30,"uiScript jarReport ;");
@@ -631,7 +642,7 @@ qboolean UI_JAR_Script(const char*name,char**args){
  if(!Q_stricmp(name,"jarDisplayKeep")){if(DisplayState()==2){trap->Cmd_ExecuteText(EXEC_NOW,"jar_display_keep\n");Value("ui_jarDisplayParent",jarReturn,sizeof(jarReturn));ReadSettings();Open(Menus_FindByName(jarReturn)?jarReturn:Active()?"jarMPPause":"main");}return qtrue;}
  if(!Q_stricmp(name,"jarDisplayRevert")){trap->Cmd_ExecuteText(EXEC_NOW,"jar_display_revert\n");return qtrue;}
  if(DisplayState()&&!Q_stricmpn(name,"jar",3))return qtrue;
- if(ReportAction(name)||ManagerAction(name))return qtrue;
+ if(ReportAction(name)||ManagerAction(name)||WorldsAction(name,args))return qtrue;
  if(!Q_stricmp(name,"jarManagedHost")){StartHost(qtrue);return qtrue;}
  if(!Q_stricmp(name,"jarListen")){
   if(!Active()&&!ManagerPort()){Open("jarMPHost");StartHost(qfalse);}
@@ -649,6 +660,8 @@ qboolean UI_JAR_Script(const char*name,char**args){
  if(!Q_stricmp(name,"jarHost")){managerWaiting=qfalse;Remember();jarStatus[0]=0;Open("jarMPHost");HostOptions(Menus_FindByName("jarMPHost"));return qtrue;}
  if(!Q_stricmp(name,"jarSaveCopy")||!Q_stricmp(name,"jarSaveNow")){
   if(LocalSandbox())trap->Cmd_ExecuteText(EXEC_APPEND,!Q_stricmp(name,"jarSaveCopy")?"jar_world_save_copy\n":"jar_world_save_now\n");
+  else if(CurrentWorld()&&WorldNumber("ui_jarWorldAdmin"))
+   trap->Cmd_ExecuteText(EXEC_APPEND,!Q_stricmp(name,"jarSaveCopy")?"cmd jar_world_save_copy\n":"cmd jar_world_save_now\n");
   return qtrue;
  }
  if(!Q_stricmp(name,"jarSolo")){Remember();jarStatus[0]=0;Open("jarMPSolo");return qtrue;}
@@ -659,8 +672,9 @@ qboolean UI_JAR_Script(const char*name,char**args){
    if(!strcmp(action,"open")){
     const menuDef_t *here=Menu_GetFocused();
     const qboolean solo=here&&!Q_stricmp(here->window.name,"jarMPSolo");
-    hostMapReturn=solo?"jarMPSolo":"jarMPHost";
-    hostMapField=solo?"ui_jarSoloMap":"ui_jarHostMap";
+    const qboolean world=here&&!Q_stricmp(here->window.name,"jarMPCreateWorld");
+    hostMapReturn=world?"jarMPCreateWorld":solo?"jarMPSolo":"jarMPHost";
+    hostMapField=world?"ui_jarWorldMap":solo?"ui_jarSoloMap":"ui_jarHostMap";
    }
    HostMapsAction(action);
   }
@@ -779,6 +793,8 @@ void UI_JAR_Refresh(void){
   if(!Q_stricmp(page,"jarMPManager"))ManagerRefresh(focused);
   if(!Q_stricmp(page,"jarMPPause"))VisibleControl(focused,"manager",ManagerPort()>0);
   if(!Q_stricmp(page,"jarMPPause")||!Q_stricmp(page,"jarMPQuit")||!Q_stricmp(page,"jarMPDisconnect"))SessionInfo(focused);
+  if(!Q_stricmp(page,"jarMPPause"))WorldPause(focused);
+  if(!Q_stricmp(page,"jarMPWorlds"))WorldRefresh(focused);
  }
  if(sessionReturn&&focused&&!Q_stricmp(focused->window.name,"ingame")){
   Open(sessionReturn);

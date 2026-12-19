@@ -1,3 +1,9 @@
+# JA:R 1.400.0
+
+- Open Server Worlds from Pause to see current maps, player counts and a roster. Create worlds and invite friends without interrupting the current game.
+- Join immediately, stay or travel later. The client returns to the previous world if a transfer fails.
+- Talk across maps with labeled global chat or use Local chat to stay within a world. Empty secondary maps can save, sleep and resume on demand.
+
 # JA:R 1.399.0
 
 - Host Sandbox on an independent server. Friends can stay connected when the host quits the game.

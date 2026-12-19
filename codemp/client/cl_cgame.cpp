@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // cl_cgame.c  -- client system interaction with client game
 #include "client.h"
+#include "client/cl_jar_travel.h"
 #include "qcommon/jar_mp_model_hull.h"
 #include "cl_cgameapi.h"
 #include "../../code/client/jar_soundscape.h"
@@ -362,6 +363,7 @@ qboolean CL_GetServerCommand( int serverCommandNumber ) {
 rescan:
 	Cmd_TokenizeString( s );
 	cmd = Cmd_Argv(0);
+	if (CL_JAR_TravelCommand(cmd)) return qfalse;
 
 	if ( !strcmp( cmd, "disconnect" ) ) {
 		char strEd[MAX_STRINGED_SV_STRING];

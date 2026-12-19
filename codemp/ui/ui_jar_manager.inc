@@ -17,6 +17,8 @@ static void ManagerRefresh(menuDef_t *m){
  if(attached)Com_sprintf(managerLine,sizeof(managerLine),"Independent server   /   UDP %d",port);
  else Q_strncpyz(managerLine,"Return to a server you started on this computer.",sizeof(managerLine));
  VisibleControl(m,"port",!active&&!attached);
+ VisibleControl(m,"sleep",!active&&!attached);
+ VisibleControl(m,"sleepHint",!active&&!attached);
  VisibleControl(m,"rejoin",!active);
  VisibleControl(m,"listen",!active&&!attached);
  VisibleControl(m,"localHint",!active&&!attached);
@@ -37,6 +39,8 @@ static void ManagerPage(void){
  Scale(Add(m,"stayHint","An independent server keeps running after you disconnect or quit.",32,212,576,20,NULL),.65f);
  Scale(Add(m,"stopHint","Stop server closes all its maps and disconnects everyone.",32,240,576,20,NULL),.65f);
  Add(m,"stop","Stop server",390,274,218,34,"uiScript jarManagerStop ;");
+ Field(m,"sleep","Empty world sleep (seconds): ","ui_jarIdleSeconds",278,6,qtrue);
+ Scale(Add(m,"sleepHint","0 keeps all maps running.",390,283,218,22,NULL),.61f);
  Add(m,"listen","Host here",32,326,158,34,"uiScript jarListen ;");
  Scale(Add(m,"localHint","Use local saves and end the session when you leave.",208,332,400,24,NULL),.59f);
  i=Add(m,"status","",32,389,576,24,NULL);

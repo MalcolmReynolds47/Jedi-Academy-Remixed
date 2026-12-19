@@ -475,6 +475,8 @@ if a user is interested in a server to do a full status
 ================
 */
 void SVC_Info( const netadr_t *from ) {
+	// LAN discovery advertises the manager's entry world only.
+	if (!JAR_HostAdvertise()) return;
 	int		i, count, humans, wDisable;
 	char	*gamedir;
 	char	infostring[MAX_INFO_STRING];

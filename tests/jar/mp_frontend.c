@@ -38,6 +38,7 @@ static int ServerMapInfo(int index,char *text,int size){
  assert(index==CS_SERVERINFO);Q_strncpyz(text,"\\mapname\\jar_skyrelay\\sv_hostname\\hidden-host",size);return 1;
 }
 char *Info_ValueForKey(const char *info,const char *key){
+ if(!strcmp(key,"jar_worldId"))return vars[Find("testWorld")].value;
  assert(!strcmp(key,"mapname"));return strstr(info,"jar_skyrelay")?"jar_skyrelay":"";
 }
 int UI_JAR_CopySummary(const char*s){Q_strncpyz(supportCopy,s,sizeof(supportCopy));return 1;}
@@ -64,7 +65,7 @@ static void Execute(int when,const char*s){
   else if(!strcmp(s,"jar_display_revert\n")){Set("ui_jarDisplayState","3");++commands;Q_strncpyz(command,"vid_restart\n",sizeof(command));}
   else assert(0);return;
  }
- assert(when==EXEC_APPEND);++commands;Q_strncpyz(command,s,sizeof(command));
+ assert(when==EXEC_APPEND||(when==EXEC_INSERT&&(!strncmp(s,"cmd jar_world_",14)||!strncmp(s,"jar_world_",10))));++commands;Q_strncpyz(command,s,sizeof(command));
 }
 static void State(uiClientState_t*s){memset(s,0,sizeof(*s));s->connState=connection;}
 static char hostBsp[4096],blockedBsp[4096];
@@ -444,6 +445,28 @@ int main(void){
  Run("jarManagerStop","");assert(commands==wasManaged+2);
  Run("jarManagerStop","");assert(commands==wasManaged+3&&!strcmp(command,"jar_manager_stop\n"));
  Set("ui_jarManagerPort","0");Run("jarManagerBack","");assert(!strcmp(focused->window.name,"jarMPHost"));
+ // Pause offers never move the player. Both buttons act only after input.
+ focused=pause;connection=CA_ACTIVE;imports.GetConfigString=ServerMapInfo;
+ Set("testWorld","1");Set("ui_jarWorldOffer","2 gm_flatgrass");
+ Set("ui_jarWorldRow1","jar_skyrelay 32000 ready 1 4");
+ Set("ui_jarWorldRow2","gm_flatgrass 32001 sleeping 0 4");
+ Set("ui_jarWorldNames1_0","Pilot");
+ UI_JAR_Refresh();assert(!strcmp(command,"cmd jar_world_list\n"));
+ assert(Menu_FindItemByName(pause,"joinOffer")->window.flags&WINDOW_VISIBLE);
+ Run("jarWorldStay","");assert(!strcmp(command,"jar_world_stay\n"));
+ focused=pause;Run("jarWorldJoin","offer");assert(!strcmp(command,"jar_world_join 2\n"));
+ Run("jarWorlds","");assert(!strcmp(focused->window.name,"jarMPWorlds"));
+ assert(!strcmp(worldNames[0],"Pilot")&&!(Menu_FindItemByName(focused,"create")->window.flags&WINDOW_VISIBLE));
+ Run("jarWorldSelect","2");UI_JAR_Refresh();assert(strstr(worldInfo,"Wakes"));
+ Run("jarWorldJoin","selected");assert(!strcmp(command,"jar_world_join 2\n"));
+ Run("jarWorldCreate","");assert(!strcmp(focused->window.name,"jarMPWorlds"));
+ Set("ui_jarWorldAdmin","1");Run("jarWorldCreate","");assert(!strcmp(focused->window.name,"jarMPCreateWorld"));
+ Run("jarHostMaps","open");Set("ui_jarHostMapSearch","FLAT");for(int i=0;i<4;++i)UI_JAR_Refresh();Run("jarHostMaps","0");
+ assert(!strcmp(focused->window.name,"jarMPCreateWorld")&&!strcmp(V("ui_jarWorldMap"),"gm_flatgrass"));
+ const int beforeCreate=commands;
+ Set("ui_jarWorldMap","mp/ffa3;quit");Run("jarWorldStart","");assert(commands==beforeCreate);
+ Set("ui_jarWorldMap","gm_flatgrass");Run("jarWorldStart","");assert(commands==beforeCreate+2);
+ Set("testWorld","");imports.GetConfigString=NULL;connection=CA_DISCONNECTED;
  // Preset selection is a pending transaction, just like SP. Reject invalid
  // edits atomically, preserve untouched custom values and cancel on Back.
  focused=m;Set("jar_cameraPreset","0");Set("cg_thirdPersonRange","900");Run("jarOpen","");

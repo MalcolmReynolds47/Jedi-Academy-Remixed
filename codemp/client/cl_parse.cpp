@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // cl_parse.c  -- parse a message received from the server
 
 #include "client.h"
+#include "client/cl_jar_travel.h"
 #include "cl_cgameapi.h"
 #include "qcommon/stringed_ingame.h"
 
@@ -470,6 +471,9 @@ void CL_ParseGamestate( msg_t *msg ) {
 	// Throw away the info for the old RMG system.
 	MSG_ReadShort (msg);
 
+
+	if (!CL_JAR_TravelGameState())
+		Com_Error(ERR_DROP, "JA:R world or server identity changed during transfer.");
 
 	// parse serverId and other cvars
 	CL_SystemInfoChanged();

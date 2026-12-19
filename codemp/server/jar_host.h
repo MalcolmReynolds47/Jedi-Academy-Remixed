@@ -8,6 +8,11 @@ void JAR_HostConfigure();
 void JAR_HostInit();
 void JAR_HostFrame();
 bool JAR_HostAccepting();
+bool JAR_HostExactPort();
+bool JAR_HostSeatAvailable(const struct netadr_s* from, int qport);
+bool JAR_HostAdvertise();
+bool JAR_HostCommand(struct client_s* client);
+bool JAR_HostRequest(const char* command);
 
 int NET_JAR_BoundPort();
 bool NET_JAR_ReleaseHostPort(int port);

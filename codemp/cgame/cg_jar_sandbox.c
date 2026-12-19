@@ -164,6 +164,16 @@ static const char *RestoredTool(const jarMenuTool_t *spec){
 }
 void CG_JAR_Draw(void){
  if(!cg.snap)return;
+ if(!menu&&!context&&trap->Cvar_VariableStringBuffer){
+  char offer[96];
+  trap->Cvar_VariableStringBuffer("ui_jarWorldOffer",offer,sizeof(offer));
+  if(offer[0]>='1'&&offer[0]<='8'&&offer[1]==' '){
+   const vec4_t panel=JAR_UI_PANEL;
+   CG_FillRect(363,34,260,42,panel);
+   Text(372,52,va("World %c ready    %.24s",offer[0],offer+2),.43f);
+   Text(372,68,"Esc    Join map or stay here",.37f);
+  }
+ }
  int life=cg.snap->ps.persistant[PERS_SPAWN_COUNT];
  if(life!=lastLife){
   respawnTipUntil=lastLife>=0?cg.time+2600:0;
