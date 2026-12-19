@@ -1,3 +1,9 @@
+# JA:R 1.399.0
+
+- Host Sandbox on an independent server. Friends can stay connected when the host quits the game.
+- Use Server options to reconnect by port, stop a server with a second click or run a traditional session on this computer.
+- Allocate separate server profiles and verify readiness before connecting the host. Report a busy port without taking over an existing game.
+
 # JA:R 1.398.0
 
 - Solo Sandbox runs on the multiplayer engine in a private one-player session. Pick a map and a world name, then reuse the scene when hosting with that profile.

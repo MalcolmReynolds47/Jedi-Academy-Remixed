@@ -37,6 +37,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "jar_install_path.h"
 #ifdef JAR_MP
 #include "jar_test_silent.h"
+#include "server/jar_host.h"
 #endif
 
 static char binaryPath[ MAX_OSPATH ] = { 0 };
@@ -766,6 +767,11 @@ int main ( int argc, char* argv[] )
 {
 	int		i;
 	char	commandLine[ MAX_STRING_CHARS ] = { 0 };
+
+#if defined(JAR_MP) && defined(DEDICATED)
+	int hostExit = 0;
+	if (JAR_HostBootstrap(argc, argv, hostExit)) return hostExit;
+#endif
 
 	Sys_PlatformInit( argc, argv );
 	CON_Init();

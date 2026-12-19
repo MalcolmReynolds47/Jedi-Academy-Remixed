@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "server.h"
+#include "server/jar_host.h"
 
 #include "ghoul2/ghoul2_shared.h"
 #include "sv_gameapi.h"
@@ -1109,6 +1110,8 @@ happen before SV_Frame is called
 void SV_Frame( int msec ) {
 	int		frameMsec;
 	int		startTime;
+
+	JAR_HostFrame();
 
 	// the menu kills the server with this cvar
 	if ( sv_killserver->integer ) {

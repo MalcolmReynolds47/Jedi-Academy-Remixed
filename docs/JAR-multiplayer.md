@@ -1,11 +1,24 @@
 # JA:R multiplayer sandbox
 
+## Independent hosting
+
+**Host JA:R Sandbox** starts an independent server by default. Leave the
+match or quit and your friends can keep playing. The computer running the
+server needs to stay on. Its profile and saves are separate for each host
+port. A busy port is reported before anyone joins.
+
+To reconnect on this computer, open **Server options**, enter the original
+UDP port and select **Rejoin server**. To end the session for everyone,
+select **Stop server**, then confirm on the same button within five seconds.
+To share an existing Solo save, select **Host here** in Server options.
+This uses your local profile and the session ends when you leave.
+
 ## Solo Sandbox
 
 Select **Solo Sandbox**, choose a map, name the world and set the autosave
 interval. The local session accepts one player and ignores network traffic.
 Solo defaults to its own world name. To share a saved scene, select the
-same map and world name under **Host JA:R Sandbox** using the same profile.
+same map and world name using **Host here** in the same profile.
 An interval of zero turns automatic saving and loading off for that session.
 
 From the console, use `jar_solo mp/ffa3 workshop 120` from the main menu.

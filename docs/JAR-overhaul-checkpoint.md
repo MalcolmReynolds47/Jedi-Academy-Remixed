@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-The multiplayer source version is **1.398.0**. Play Solo Sandbox with the same tools, NPCs, physics and maps as multiplayer.
+The multiplayer source version is **1.399.0**. The new host starts a dedicated Sandbox server independent of the client. The campaign, world travel and final application work are being tested separately.
 Six specialist families use distinct weapons and combat routines.
 Ground NPCs now have a
 [generated route network](#unified-jar-simultaneous-worlds-and-campaign-co-op)
@@ -869,6 +869,10 @@ The [Solo test](../scripts/test-mp-solo.py) for step 3 opens a private
 session, checks that network queries receive no reply, saves a prop and
 reopens the same world with a guest. It verifies host settings and checks
 that four players can start on a map with a single start.
+
+The [hosting test](../scripts/test-mp-managed-host.py) for step 4 starts a
+server with two clients. It closes the owner’s client, verifies the guest
+can keep playing, then rejoins and stops the server from a new client.
 
 1. **Generate NPC navigation on stock and custom maps.** Keep authored routes.
    Generate and cache missing navigation data. Connect walkable rooms and

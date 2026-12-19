@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "qcommon/qcommon.h"
 #include "qcommon/jar_lan_address.h"
+#include "server/jar_host.h"
 
 #ifdef _WIN32
 	#include <winsock.h>
@@ -959,6 +960,51 @@ void NET_Config( qboolean enableNetworking ) {
 		if ( net_enabled->integer )
 			NET_OpenIP();
 	}
+}
+
+int NET_JAR_BoundPort() {
+	return networkingEnabled && ip_socket != INVALID_SOCKET && !usingSocks ? boundPort : 0;
+}
+
+// A local client often already owns UDP 29070. Move its socket before the
+// dedicated worker starts, keeping the old one until the replacement binds.
+bool NET_JAR_ReleaseHostPort(int port) {
+	if (!NET_JAR_BoundPort() || net_socksEnabled->integer)
+		return false;
+	if (boundPort < port || boundPort >= port + 8)
+		return true;
+	// Windows may assign several consecutive ephemeral ports, including
+	// all seven additional worlds. Keep rejected sockets bound until a
+	// suitable one is found, so the OS cannot recycle a rejected port.
+	SOCKET skipped[8];
+	int count = 0;
+	bool moved = false;
+	while (count < 8) {
+		int error;
+		const SOCKET next = NET_IPSocket(net_ip->string, PORT_ANY, &error);
+		if (next == INVALID_SOCKET)
+			break;
+		sockaddr_in address = {};
+		socklen_t size = sizeof(address);
+		if (getsockname(next, (sockaddr*)&address, &size) || !address.sin_port) {
+			closesocket(next);
+			break;
+		}
+		const int actual = ntohs(address.sin_port);
+		if (actual >= port && actual < port + 8) {
+			skipped[count++] = next;
+			continue;
+		}
+		closesocket(ip_socket);
+		ip_socket = next;
+		boundPort = actual;
+		Cvar_SetValue("net_port", actual);
+		moved = true;
+		break;
+	}
+	for (int i = 0; i < count; ++i)
+		closesocket(skipped[i]);
+	return moved;
 }
 
 // Synchronous local UI query. The menu clears the temporary result as soon

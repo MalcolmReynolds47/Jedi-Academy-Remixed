@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // sv_client.c -- server code for dealing with clients
 
 #include "server.h"
+#include "server/jar_host.h"
 #include <algorithm>
 #include "qcommon/stringed_ingame.h"
 #include "game/jar_mp_policy.h"
@@ -148,6 +149,8 @@ void SV_DirectConnect( const netadr_t *from ) {
 	char		*ip;
 
 	Com_DPrintf ("SVC_DirectConnect ()\n");
+
+	if (!JAR_HostAccepting()) return;
 
 	// Check whether this client is banned.
 	if ( SV_IsBanned( from, qfalse ) )

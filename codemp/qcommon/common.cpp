@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // common.c -- misc functions used in client and server
 
 #include "stringed_ingame.h"
+#include "server/jar_host.h"
 #include "qcommon/cm_public.h"
 #include "qcommon/game_version.h"
 #include "../server/NPCNav/navigator.h"
@@ -1195,6 +1196,7 @@ void Com_Init( char *commandLine ) {
 		com_homepath = Cvar_Get("com_homepath", "", CVAR_INIT);
 
 		// Init network before filesystem
+		JAR_HostConfigure();
 		NET_Init();
 
 		FS_InitFilesystem ();
@@ -1289,6 +1291,7 @@ void Com_Init( char *commandLine ) {
 
 		VM_Init();
 		SV_Init();
+		JAR_HostInit();
 
 		com_dedicated->modified = qfalse;
 		if ( !com_dedicated->integer ) {

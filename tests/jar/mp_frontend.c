@@ -432,6 +432,18 @@ int main(void){
  Set("ui_jarSoloSuffix","shared");Set("ui_jarSoloSave","0;quit");Run("jarStartSolo","");assert(commands==beforeSolo);
  Set("ui_jarSoloSave","120");Run("jarStartSolo","");
  assert(binds==wasBound&&commands==beforeSolo+1&&!strcmp(command,"jar_solo gm_flatgrass shared 120\n"));
+ // Independent hosting never binds the client's socket to the public port.
+ const int wasManaged=commands;
+ focused=m;Run("jarHost","");Set("ui_jarHostPort","32000");
+ Run("jarManagedHost","");assert(commands==wasManaged+1&&binds==wasBound);
+ assert(!strcmp(command,"jar_manager_start mp/ffa3 32000\n"));
+ Run("jarManager","");assert(!strcmp(focused->window.name,"jarMPManager"));
+ Run("jarManagerAttach","");assert(!strcmp(command,"jar_manager_attach 32000\n"));
+ Set("ui_jarManagerPort","32000");UI_JAR_Refresh();
+ assert(Menu_FindItemByName(focused,"stop")->window.flags&WINDOW_VISIBLE);
+ Run("jarManagerStop","");assert(commands==wasManaged+2);
+ Run("jarManagerStop","");assert(commands==wasManaged+3&&!strcmp(command,"jar_manager_stop\n"));
+ Set("ui_jarManagerPort","0");Run("jarManagerBack","");assert(!strcmp(focused->window.name,"jarMPHost"));
  // Preset selection is a pending transaction, just like SP. Reject invalid
  // edits atomically, preserve untouched custom values and cancel on Back.
  focused=m;Set("jar_cameraPreset","0");Set("cg_thirdPersonRange","900");Run("jarOpen","");

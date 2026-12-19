@@ -63,6 +63,23 @@ def server_status(port):
         return dict(zip(fields[0::2], fields[1::2])), sorted(names)
 
 
+def check_status(port, names, slot=1, level='mp/ffa3', session=None, timeout=12):
+    deadline = clock() + timeout
+    while True:
+        fields, actual = server_status(port)
+        if actual == sorted(names) and fields.get('mapname') == level:
+            assert fields.get('jar_worldId') == str(slot), fields
+            assert fields.get('jar_sandbox') == '1', fields
+            assert fields.get('sv_maxclients') == '4', fields
+            assert re.fullmatch('[0-9a-f]{32}', fields['jar_worldSession'])
+            if session:
+                assert fields['jar_worldSession'] == session
+            return fields
+        if clock() > deadline:
+            raise AssertionError((names, actual, fields))
+        time.sleep(.25)
+
+
 class Laboratory:
     def __init__(self, args, stack):
         jar_test_desktop.require_private_desktop()
@@ -94,7 +111,7 @@ class Laboratory:
         self.port = open_ports()
         self.host = self.game / 'controller'
         self.profiles = self.host / 'hosts' / str(self.port)
-        print('Server port', self.port, flush=True)
+        print('Manager base port', self.port, flush=True)
 
     def copy_logs(self):
         for log in self.game.glob('**/qconsole.log'):
@@ -120,6 +137,17 @@ class Laboratory:
                                       self.results, port, entry,
                                       startup=startup, poll_commands=False)
         self.stack.callback(self.close, player)
+        if command.startswith('jar_manager_'):
+            deadline = clock() + 60
+            while clock() < deadline:
+                status = re.findall(r'JA:R host: ([^\r\n]+)', player.text())
+                if status and status[-1].startswith('Server ready.'):
+                    break
+                if status and not status[-1].startswith('Starting the independent server'):
+                    raise AssertionError('Manager startup failed: ' + status[-1])
+                if player.process.poll() is not None:
+                    raise AssertionError('Controller exited before startup completed')
+                time.sleep(.1)
         player.ready()
         print('Active client', name, flush=True)
         return player
@@ -133,6 +161,17 @@ class Laboratory:
             from mp_listen_pause import close_private_window
             close_private_window(player, ContextWindow(player))
         player.close()
+
+    def start(self, *, settings=()):
+        return self.client('Control', f'jar_manager_start mp/ffa3 {self.port}', self.port, settings=(
+            'set sv_hostname "Managed test"', 'set jar_sharedEditing 1', 'set jar_playerTools 0',
+            'set jar_mapActorEditing 1', 'set jar_worldEditing 1', *settings))
+
+    def stop(self, player):
+        player.do('jar_manager_stop')
+        player.wait('JA:R host: Server stopped.', 25)
+        assert server_status(self.port) == ({}, [])
+
 
 @contextmanager
 def laboratory(args):
