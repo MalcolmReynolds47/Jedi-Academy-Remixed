@@ -990,6 +990,9 @@ void SCR_DebugGraph (float value, int color);	// FIXME: move logging to common?
 //
 void SV_Init( void );
 void SV_Shutdown( char *finalmsg );
+qboolean SV_JARSoloActive( void );
+void SV_JAREndSolo( void );
+const char *SV_JARSoloConfig( const char *name );
 void SV_Frame( int msec );
 void SV_PacketEvent( const netadr_t *from, msg_t *msg );
 int SV_FrameMsec( void );

@@ -279,6 +279,7 @@ static void GraphicsPages(void){
 static const struct{const char*pending;const char*name;const char*value;float low,high;} hostSettings[]={
  {"ui_jarHostPlayers","sv_maxclients","8",2,32},{"ui_jarHostShared","jar_sharedEditing","1",0,1},{"ui_jarHostCleanup","jar_cleanupDisconnect","0",0,1},{"ui_jarHostPlayerTools","jar_playerTools","1",0,1},{"ui_jarHostMapEditing","jar_mapActorEditing","1",0,1},{"ui_jarHostWorldEditing","jar_worldEditing","1",0,1},{"ui_jarHostAutoLoad","jar_worldAutoLoad","1",0,1},{"ui_jarHostAutoSave","jar_worldAutoSave","120",0,3600}
 };
+static const char *hostMapReturn="jarMPHost", *hostMapField="ui_jarHostMap";
 #include "ui_jar_host_maps.inc"
 
 static char hostSummary[160],hostHint[160],hostWorld[160];
@@ -357,6 +358,34 @@ static void WorldActions(menuDef_t*m,qboolean pause){
  VisibleControl(m,"saveNow",qfalse);
  VisibleControl(m,"saveCopy",qfalse);
 }
+static void StartSolo(void) {
+ char map[MAX_QPATH],suffix[64];
+ float seconds;
+ if(Active())return;
+ Value("ui_jarSoloMap",map,sizeof(map));
+ Value("ui_jarSoloSuffix",suffix,sizeof(suffix));
+ if(!UI_JAR_HostMapNameValid(map)){
+  Q_strncpyz(jarStatus,"Enter a map name such as gm_construct, without .bsp.",sizeof(jarStatus));return;
+ }
+ if(!JAR_MP_WorldSuffix(suffix)){
+  Q_strncpyz(jarStatus,"Use up to 9 letters, digits, underscores or hyphens for the world name.",sizeof(jarStatus));return;
+ }
+ if(!Number("ui_jarSoloSave",0,3600,qtrue,&seconds)){
+  Q_strncpyz(jarStatus,"Autosave needs a whole number of seconds from 0 to 3600.",sizeof(jarStatus));return;
+ }
+ const jarHostMapStatus_t status=UI_JAR_InspectHostMap(trap,map,NULL,0,NULL);
+ if(status!=JAR_HOST_MAP_PLAYABLE){
+  Q_strncpyz(jarStatus,status==JAR_HOST_MAP_MISSING?"That map is not installed.":
+             status==JAR_HOST_MAP_NO_START?"That map has no FFA player start.":
+             "That map is not a readable Jedi Academy BSP.",sizeof(jarStatus));return;
+ }
+ trap->Cvar_Set("ui_jarLastMap",map);
+ Menus_CloseAll();
+ trap->Key_SetCatcher(trap->Key_GetCatcher()&~KEYCATCH_UI);
+ trap->Cvar_Set("cl_paused","0");
+ trap->Cmd_ExecuteText(EXEC_APPEND,va("jar_solo %s %s %d\n",map,*suffix?suffix:".",JAR_MP_AutosaveSeconds((int)seconds)));
+}
+
 static void StartHost(void){
  char map[MAX_QPATH],host[128],portText[16],portStatus[8];
  float persistent,cheats,values[ARRAY_LEN(hostSettings)];
@@ -414,16 +443,17 @@ static void Hub(menuDef_t*m){
  }
  Base(m);for(int n=0;n<m->itemCount;++n){itemDef_t*i=m->items[n];if(i->window.flags&WINDOW_DECORATION){i->text=NULL;i->window.background=0;i->window.cinematicName=NULL;i->window.style=WINDOW_STYLE_EMPTY;i->window.border=WINDOW_BORDER_NONE;}}
  itemDef_t*i=Add(m,"jarMainTitle","JEDI ACADEMY",32,32,576,36,NULL);if(i)i->textscale=1.5f;i=Add(m,"jarMainSubtitle","REMIXED  /  MULTIPLAYER      " JAR_BUILD_LABEL,34,72,572,22,NULL);if(i)i->textscale=.75f;
- Line(m,"jarHeader",108);Add(m,"jarPlayGroup","PLAY TOGETHER",32,126,272,22,NULL);Add(m,"jarSettingsGroup","CONFIGURATION",336,126,272,22,NULL);
+ Line(m,"jarHeader",108);Add(m,"jarPlayGroup","PLAY",32,126,272,22,NULL);Add(m,"jarSettingsGroup","CONFIGURATION",336,126,272,22,NULL);
  Rect(play,32,156,272,44);play->text=String_Alloc("Join server");Button(play);play->textscale=.8f;play->mouseEnter=play->mouseExit=NULL;
  Add(m,"jarHost","Host JA:R Sandbox",32,214,272,44,"uiScript jarHost ;");Rect(profile,32,272,272,44);profile->text=String_Alloc("Player and loadout");Button(profile);profile->textscale=.8f;profile->mouseEnter=profile->mouseExit=NULL;
  Add(m,"jarSettings","JA:R Settings",336,156,272,44,"uiScript jarOpen ;");Rect(controls,336,214,272,44);Button(controls);controls->action=String_Alloc("uiScript jarNative controls ;");controls->textscale=.8f;controls->mouseEnter=controls->mouseExit=NULL;
  Rect(setup,336,272,272,44);setup->text=String_Alloc("Video and audio");Button(setup);setup->textscale=.8f;setup->mouseEnter=setup->mouseExit=NULL;
  Add(m,"direct","Direct connect",32,330,272,40,"uiScript jarDirect ;");
  i=Add(m,"again","",336,330,272,40,"uiScript jarAgain ;");if(i){i->text=recentMap;i->textscale=.7f;}
- i=Add(m,"jarHint","Hosting with friends? Share your map and UDP port. Check that your builds match.",32,391,576,22,NULL);if(i)i->textscale=.65f;Line(m,"jarFooter",430);
+ Add(m,"jarSolo","Solo Sandbox",32,380,272,40,"uiScript jarSolo ;");
+ i=Add(m,"jarHint","Solo runs privately on this computer.",336,390,272,22,NULL);if(i)i->textscale=.6f;Line(m,"jarFooter",430);
  i=Menu_FindItemByName(m,"exitgamebutton");Rect(i,452,440,156,32);Button(i);if(i){i->textscale=.8f;i->mouseEnter=i->mouseExit=NULL;}
- const char*order[]={"playbutton","jarHost","profilebutton","direct","jarSettings","controlsbutton","setupbutton","again","exitgamebutton"};
+ const char*order[]={"playbutton","jarHost","profilebutton","direct","jarSolo","jarSettings","controlsbutton","setupbutton","again","exitgamebutton"};
  for(int n=0;n<ARRAY_LEN(order);++n){itemDef_t*item=Menu_FindItemByName(m,order[n]);if(!item)continue;int at=0;while(at<m->itemCount&&m->items[at]!=item)++at;for(int k=at;k<m->itemCount-1;++k)m->items[k]=m->items[k+1];m->items[m->itemCount-1]=item;}
  m->cursorItem=-1;Menu_PostParse(m);
 }
@@ -446,6 +476,9 @@ void UI_JAR_LoadMenus(void){
  for(int n=0;n<ARRAY_LEN(clientSettings);++n)trap->Cvar_Register(NULL,clientSettings[n].name,clientSettings[n].value,CVAR_ARCHIVE|(!strcmp(clientSettings[n].name,"jar_continuousFists")?CVAR_USERINFO:0));
  trap->Cvar_Register(NULL,"ui_jarHostName","JA:R Sandbox",CVAR_ARCHIVE);trap->Cvar_Register(NULL,"ui_jarHostMap","mp/ffa3",CVAR_ARCHIVE);
  trap->Cvar_Register(NULL,"ui_jarHostMapSearch","",0);
+ trap->Cvar_Register(NULL,"ui_jarSoloMap","gm_construct",CVAR_ARCHIVE);
+ trap->Cvar_Register(NULL,"ui_jarSoloSuffix","solo",CVAR_ARCHIVE);
+ trap->Cvar_Register(NULL,"ui_jarSoloSave","120",CVAR_ARCHIVE);
  trap->Cvar_Register(NULL,"ui_jarLastMap","",CVAR_ARCHIVE);
  trap->Cvar_Register(NULL,"ui_jarModelSearch","",0);
  trap->Cvar_Register(NULL,"ui_jarJoinAddress","",0);
@@ -531,6 +564,22 @@ void UI_JAR_LoadMenus(void){
  Scale(Add(m,"interfaceHelp","HUD, text and artwork changes reload video on Apply.",32,334,576,20,NULL),.6f);
  Scale(Add(m,"interfaceMemory","Reduced freezes 2D UI animation. World effects and movies keep playing.",32,356,576,20,NULL),.6f);
  Add(m,"back","Back",32,440,156,32,"uiScript jarBack ;");Add(m,"revert","Revert",208,440,156,32,"uiScript jarSettingsRevert ;");Add(m,"apply","Apply",452,440,156,32,"uiScript jarApply ;");itemDef_t*i=Add(m,"status","",32,380,576,24,NULL);if(i){i->text=jarStatus;i->textscale=.6f;}Menu_PostParse(m);}}
+ m=Menus_FindByName("jarMPSolo");if(!m){
+  m=Page("jarMPSolo","SOLO SANDBOX","PRIVATE  /  ONE PLAYER");
+  if(m){
+   Field(m,"map","Map: ","ui_jarSoloMap",144,MAX_QPATH-10,qfalse);
+   Scale(Add(m,"browseMaps","Browse maps",390,144,218,28,"uiScript jarHostMaps open ;"),.7f);
+   Field(m,"suffix","World name: ","ui_jarSoloSuffix",198,JAR_WORLD_SUFFIX,qfalse);
+   Field(m,"autosave","Autosave seconds: ","ui_jarSoloSave",252,4,qtrue);
+   Scale(Add(m,"private","Cheats and tools are enabled. Other players cannot connect.",32,305,576,21,NULL),.65f);
+   Scale(Add(m,"world","Use the same map and world name in Host Sandbox to share a save.",32,332,576,21,NULL),.65f);
+   Scale(Add(m,"saving","Autosave runs every 30 to 3600 seconds. Set 0 for a temporary world.",32,359,576,21,NULL),.65f);
+   itemDef_t *i=Add(m,"status","",32,389,576,20,NULL);if(i){i->text=jarStatus;i->textscale=.6f;}
+   Add(m,"back","Back",32,440,156,32,"uiScript jarBack ;");
+   Add(m,"start","Play solo",452,440,156,32,"uiScript jarStartSolo ;");
+   Menu_PostParse(m);
+  }
+ }
  m=Menus_FindByName("jarMPHost");if(!m){m=Page("jarMPHost","HOST JA:R SANDBOX","HOST AND PLAY  /  LAN SERVER");if(m){
  Field(m,"name","Name: ","ui_jarHostName",136,48,qfalse);Field(m,"map","Map: ","ui_jarHostMap",174,MAX_QPATH-10,qfalse);Field(m,"players","Players: ","ui_jarHostPlayers",212,2,qtrue);
  Field(m,"port","UDP port: ","ui_jarHostPort",250,5,qtrue);
@@ -574,14 +623,28 @@ qboolean UI_JAR_Script(const char*name,char**args){
  if(!Q_stricmp(name,"jarAgain")){
   char map[MAX_QPATH];Value("ui_jarLastMap",map,sizeof(map));Remember();jarStatus[0]=0;
   if(*map&&UI_JAR_HostMapNameValid(map))trap->Cvar_Set("ui_jarHostMap",map);
-  Open("jarMPHost");HostOptions(Menus_FindByName("jarMPHost"));if(!*map)HostMapsAction("open");return qtrue;
+  Open("jarMPHost");HostOptions(Menus_FindByName("jarMPHost"));if(!*map){hostMapReturn="jarMPHost";hostMapField="ui_jarHostMap";HostMapsAction("open");}return qtrue;
  }
  if(!Q_stricmp(name,"jarHost")){Remember();jarStatus[0]=0;Open("jarMPHost");HostOptions(Menus_FindByName("jarMPHost"));return qtrue;}
  if(!Q_stricmp(name,"jarSaveCopy")||!Q_stricmp(name,"jarSaveNow")){
   if(LocalSandbox())trap->Cmd_ExecuteText(EXEC_APPEND,!Q_stricmp(name,"jarSaveCopy")?"jar_world_save_copy\n":"jar_world_save_now\n");
   return qtrue;
  }
- if(!Q_stricmp(name,"jarHostMaps")){const char*action;if(String_Parse(args,&action))HostMapsAction(action);return qtrue;}
+ if(!Q_stricmp(name,"jarSolo")){Remember();jarStatus[0]=0;Open("jarMPSolo");return qtrue;}
+ if(!Q_stricmp(name,"jarStartSolo")){StartSolo();return qtrue;}
+ if(!Q_stricmp(name,"jarHostMaps")){
+  const char *action;
+  if(String_Parse(args,&action)){
+   if(!strcmp(action,"open")){
+    const menuDef_t *here=Menu_GetFocused();
+    const qboolean solo=here&&!Q_stricmp(here->window.name,"jarMPSolo");
+    hostMapReturn=solo?"jarMPSolo":"jarMPHost";
+    hostMapField=solo?"ui_jarSoloMap":"ui_jarHostMap";
+   }
+   HostMapsAction(action);
+  }
+  return qtrue;
+ }
  if(!Q_stricmp(name,"jarBack")){
   menuDef_t*here=Menu_GetFocused();
   if(here&&SettingsPage(here->window.name)>=0&&PendingSettings()&&!leavePending){

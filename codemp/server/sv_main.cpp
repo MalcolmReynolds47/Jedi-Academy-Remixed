@@ -784,6 +784,9 @@ SV_ReadPackets
 =================
 */
 void SV_PacketEvent( const netadr_t *from, msg_t *msg ) {
+	// Exclude all network traffic, including discovery and remote console.
+	// The local client exchanges messages through the in-process queue.
+	if (from->type != NA_LOOPBACK && SV_JARSoloActive()) return;
 	int			i;
 	client_t	*cl;
 	int			qport;

@@ -1,5 +1,16 @@
 # JA:R multiplayer sandbox
 
+## Solo Sandbox
+
+Select **Solo Sandbox**, choose a map, name the world and set the autosave
+interval. The local session accepts one player and ignores network traffic.
+Solo defaults to its own world name. To share a saved scene, select the
+same map and world name under **Host JA:R Sandbox** using the same profile.
+An interval of zero turns automatic saving and loading off for that session.
+
+From the console, use `jar_solo mp/ffa3 workshop 120` from the main menu.
+Leaving restores the server preferences you had before playing solo.
+
 The public source version is defined in `shared/qcommon/jar_release.h`. For a local installation, read the **Version** and **BuildId** in `JediAcademyRemixed/build-info.json` under GameData. A staged ZIP or a separate multiplayer test ZIP does not change the installed version. The dated entries below describe earlier builds.
 
 Full Windows releases from 1.341.0 store shared UI data once. Extract the ZIP

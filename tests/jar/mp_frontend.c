@@ -420,6 +420,18 @@ int main(void){
  Set("ui_jarHostMap","bad");Run("jarStartHost","");
  assert(commands==beforeMap+3&&strstr(jarStatus,"readable Jedi Academy BSP"));
  Set("ui_jarHostMap","mp/ffa3");
+ // Solo reuses the map browser without mutating the host form or binding a port.
+ const int beforeSolo=commands,wasBound=binds;
+ focused=m;Run("jarSolo","");assert(!strcmp(focused->window.name,"jarMPSolo"));
+ Run("jarHostMaps","open");Run("jarHostMaps","back");assert(!strcmp(focused->window.name,"jarMPSolo"));
+ Run("jarHostMaps","open");Set("ui_jarHostMapSearch","FLAT");for(int n=0;n<4;++n)UI_JAR_Refresh();
+ Run("jarHostMaps","0");
+ assert(!strcmp(focused->window.name,"jarMPSolo")&&!strcmp(V("ui_jarSoloMap"),"gm_flatgrass"));
+ assert(!strcmp(V("ui_jarHostMap"),"mp/ffa3"));
+ Set("ui_jarSoloSuffix","../world");Run("jarStartSolo","");assert(commands==beforeSolo);
+ Set("ui_jarSoloSuffix","shared");Set("ui_jarSoloSave","0;quit");Run("jarStartSolo","");assert(commands==beforeSolo);
+ Set("ui_jarSoloSave","120");Run("jarStartSolo","");
+ assert(binds==wasBound&&commands==beforeSolo+1&&!strcmp(command,"jar_solo gm_flatgrass shared 120\n"));
  // Preset selection is a pending transaction, just like SP. Reject invalid
  // edits atomically, preserve untouched custom values and cancel on Back.
  focused=m;Set("jar_cameraPreset","0");Set("cg_thirdPersonRange","900");Run("jarOpen","");

@@ -3090,6 +3090,8 @@ after the first ClientBegin, and after each respawn
 Initializes all non-persistant parts of playerState
 ============
 */
+#include "g_jar_shared_spawn.inc"
+
 extern qboolean WP_HasForcePowers( const playerState_t *ps );
 void ClientSpawn(gentity_t *ent) {
 	int					i = 0, index = 0, saveSaberNum = ENTITYNUM_NONE, wDisable = 0, savedSiegeIndex = 0, maxHealth = 100;
@@ -3735,6 +3737,11 @@ void ClientSpawn(gentity_t *ent) {
 		client->ps.stats[STAT_ARMOR] = client->ps.stats[STAT_MAX_HEALTH] * 0.25;
 	}
 
+	const qboolean sharedStart = spawnPoint && level.gametype == GT_FFA &&
+		client->sess.sessionTeam != TEAM_SPECTATOR && !ent->NPC &&
+		trap->Cvar_VariableIntegerValue("jar_sandbox");
+	if (sharedStart && !JAR_SharedStart(ent,spawn_origin,spawn_angles[YAW]))
+		trap->Print("JA:R: No free start nearby. Leaving the occupied start intact.\n");
 	G_SetOrigin( ent, spawn_origin );
 	VectorCopy( spawn_origin, client->ps.origin );
 
@@ -3753,7 +3760,7 @@ void ClientSpawn(gentity_t *ent) {
 
 	if (!level.intermissiontime) {
 		if (ent->client->sess.sessionTeam != TEAM_SPECTATOR) {
-			G_KillBox(ent);
+			if (!sharedStart) G_KillBox(ent);
 			// force the base weapon up
 			//client->ps.weapon = WP_BRYAR_PISTOL;
 			//client->ps.weaponstate = FIRST_WEAPON;

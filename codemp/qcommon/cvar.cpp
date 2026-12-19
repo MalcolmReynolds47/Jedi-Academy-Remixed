@@ -1169,8 +1169,13 @@ void Cvar_WriteVariables( fileHandle_t f ) {
 			continue;
 
 		if ( var->flags & CVAR_ARCHIVE ) {
-			// write the latched value, even if it hasn't taken effect yet
-			if ( var->latchedString ) {
+			// Preserve hosting settings during private Sandbox sessions.
+			if (const char *saved = SV_JARSoloConfig(var->name)) {
+				if (strlen(var->name) + strlen(saved) + 10 > sizeof(buffer)) continue;
+				Com_sprintf(buffer,sizeof(buffer),"seta %s \"%s\"\n",var->name,saved);
+			}
+			// Write the latched value, even if it hasn't taken effect yet.
+			else if ( var->latchedString ) {
 				if( strlen( var->name ) + strlen( var->latchedString ) + 10 > sizeof( buffer ) ) {
 					Com_Printf( S_COLOR_YELLOW "WARNING: value of variable "
 							"\"%s\" too long to write to file\n", var->name );

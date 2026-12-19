@@ -224,6 +224,8 @@ static void SV_Map_f( void ) {
 }
 
 
+#include "sv_jar_solo.inc"
+
 /*
 ================
 SV_MapRestart_f
@@ -1963,6 +1965,8 @@ void SV_AddOperatorCommands( void ) {
 	Cmd_AddCommand ("dumpuser", SV_DumpUser_f, "Prints the userinfo for a given userid" );
 	Cmd_AddCommand ("map_restart", SV_MapRestart_f, "Restart the current map" );
 	Cmd_AddCommand ("sectorlist", SV_SectorList_f);
+	Cmd_AddCommand ("jar_solo", SV_JARSolo_f, "Start a private one-player Sandbox" );
+	Cmd_SetCommandCompletionFunc( "jar_solo", SV_CompleteMapName );
 	Cmd_AddCommand ("map", SV_Map_f, "Load a new map using the server's cheats setting" );
 	Cmd_SetCommandCompletionFunc( "map", SV_CompleteMapName );
 	Cmd_AddCommand ("devmap", SV_Map_f, "Load a new map with cheats enabled" );

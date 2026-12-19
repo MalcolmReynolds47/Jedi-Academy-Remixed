@@ -134,7 +134,7 @@ static void HostMapsFilter(void) {
 
 static void HostMapsAction(const char* action) {
     if (!strcmp(action,"open")) {
-        if (!Menu_GetFocused() || Q_stricmp(Menu_GetFocused()->window.name,"jarMPHost")) return;
+        if (!Menu_GetFocused() || Q_stricmp(Menu_GetFocused()->window.name,hostMapReturn)) return;
         menuDef_t* menu=Page("jarMPHostMaps","Maps",NULL);
         if (!menu) return;
         UI_LoadArenas();
@@ -171,7 +171,7 @@ static void HostMapsAction(const char* action) {
     }
     if (!Menu_GetFocused() || Q_stricmp(Menu_GetFocused()->window.name,"jarMPHostMaps")) return;
     if (!strcmp(action,"back")) {
-        Open("jarMPHost");
+        Open(hostMapReturn);
     } else if (!strcmp(action,"previous")) {
         if (hostMapPage>0) --hostMapPage;
         HostMapsPaint();
@@ -184,8 +184,8 @@ static void HostMapsAction(const char* action) {
             hostMap_t* map=&hostMaps[hostMapRows[row]];
             HostMapInspect(map,qtrue);
             if (map->status!=JAR_HOST_MAP_PLAYABLE) { HostMapsPaint(); return; }
-            trap->Cvar_Set("ui_jarHostMap",map->name);
-            Open("jarMPHost");
+            trap->Cvar_Set(hostMapField,map->name);
+            Open(hostMapReturn);
         }
     }
 }

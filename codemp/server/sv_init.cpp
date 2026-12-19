@@ -487,7 +487,11 @@ Ghoul2 Insert End
 
 	// if not running a dedicated server CL_MapLoading will connect the client to the server
 	// also print some status stuff
+	// A listen client disconnects from its previous session here. That
+	// resets local cheats, even after the host selected a new policy.
+	const bool allowCheats = Cvar_VariableIntegerValue("sv_cheats") != 0;
 	CL_MapLoading();
+	Cvar_Set("sv_cheats", allowCheats ? "1" : "0");
 
 #ifndef DEDICATED
 	// make sure all the client stuff is unloaded
@@ -955,6 +959,8 @@ void SV_Init (void) {
 	sv_privateClients = Cvar_Get ("sv_privateClients", "0", CVAR_SERVERINFO, "Number of reserved client slots available with password" );
 	Cvar_CheckRange( sv_privateClients, 0, MAX_CLIENTS, qtrue );
 	sv_hostname = Cvar_Get ("sv_hostname", "*Jedi*", CVAR_SERVERINFO | CVAR_ARCHIVE, "The name of the server that is displayed in the serverlist" );
+	Cvar_Get("sv_jarSolo","0",CVAR_ROM,"Private local Sandbox");
+	Cvar_Set("sv_jarSolo","0");
 	sv_maxclients = Cvar_Get ("sv_maxclients", "8", CVAR_SERVERINFO | CVAR_LATCH, "Max. connected clients" );
 
 
@@ -1121,6 +1127,7 @@ Ghoul2 Insert Start
 	Com_Memset( &svs, 0, sizeof( svs ) );
 
 	Cvar_Set( "sv_running", "0" );
+	SV_JAREndSolo();
 	Cvar_Set("ui_singlePlayerActive", "0");
 
 //	Com_Printf( "---------------------------\n" );

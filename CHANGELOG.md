@@ -1,3 +1,9 @@
+# JA:R 1.398.0
+
+- Solo Sandbox runs on the multiplayer engine in a private one-player session. Pick a map and a world name, then reuse the scene when hosting with that profile.
+- The game restores hosting preferences when you leave Solo. New players have separate starting positions even on maps with only one start.
+- Listen servers keep the chosen cheats setting when loading a map.
+
 # JA:R 1.397.0
 
 - Soldiers react to gunfire, movement and cover. Squads coordinate advances and flanks, track visible enemies across multiple players and seek cover when wounded.
