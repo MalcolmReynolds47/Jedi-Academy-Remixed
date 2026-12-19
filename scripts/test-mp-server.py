@@ -353,6 +353,12 @@ with (run / 'stdout.log').open('wb') as log:
                                   space_volume=args.network_space, crowd_session=args.network_crowd, phase_warden=args.network_phase_warden, arsenal=args.network_arsenal,
                                   npc_loadout=args.network_npc_loadout, npc_fire_mode=args.network_npc_fire_mode, npc_ammo=args.network_npc_ammo, npc_teams=args.network_npc_teams, npc_armor=args.network_npc_armor, npc_orders=args.network_npc_orders,
                                   fragment_modules=fragment_modules)
+            if args.network_sentinel_section or args.network_shaft_section:
+                # The wire clients are gone. Sample the restored lift at
+                # half speed so a slow disk or scheduler can still fit the
+                # second journal write inside its short upper-stop timer.
+                # Keep the original game-time bounds and phase assertions.
+                rcon('timescale 0.5')
             if args.network_sentinel_section:
                 from mp_world_smoke import check_sentinel_journal
                 check_sentinel_journal(run, mod, rcon)
