@@ -583,6 +583,7 @@ def compare_falls(tool, run):
 def main():
     from mp_listen_alerts import compare_alerts, exercise_alerts
     from mp_listen_capacity import compare_prop_limit, exercise_prop_limit
+    from mp_listen_visibility import exercise_visibility, verify_visibility
     from mp_listen_camera_feeds import compare_feeds, exercise_feeds
     from mp_listen_portals import compare_linked_sky, compare_portals, exercise_linked_sky, exercise_portals
     from mp_listen_gel_course import compare_gel_course, exercise_gel_course
@@ -622,6 +623,9 @@ def main():
     parser.set_defaults(scenario=(exercise, compare))
     scenarios.add_argument('--crowd-timedemo', type=Path, metavar='DEMO',
                            help='Benchmark a recorded crowd fight in the staged Classic client')
+    scenarios.add_argument('--guest-visibility', dest='scenario', action='store_const',
+                           const=(partial(exercise_visibility, player=Player, free_port=free_port), verify_visibility),
+                           help='Check thermal pickup, gun projectiles and Ghoul2 props before and after a late join')
     scenarios.add_argument('--camera-feeds', dest='scenario', action='store_const',
                            const=(partial(exercise_feeds, player=Player, free_port=free_port), compare_feeds),
                            help='Check four simultaneous multiplayer cameras, feed sharing, fallback and frame time')
@@ -767,13 +771,15 @@ def main():
         phases = scenario(mod, data / 'profiles', run, stack)
         (run / 'observations.json').write_text(json.dumps(phases, indent=2))
     result = verify(args.reader.resolve(), run)
-    result['graphical_players'] = 3 if verify in (compare_galak, verify_crew) else 2
+    result['graphical_players'] = 3 if verify in (compare_galak, verify_crew, verify_visibility) else 2
     result['machines'] = 1
     result['phases'] = phases
     result['module_sha256'] = {}
     modules = ['jar_mp.x86_64.exe', 'jampgamex86_64.dll', 'cgamex86_64.dll', 'rdjar-mp-vanilla_x86_64.dll']
-    if verify in (compare_portals, compare_feeds, compare_linked_sky, verify_wall, verify_legacy, compare_galak, compare_crossings, compare_gel_course):
+    if verify in (verify_visibility, compare_portals, compare_feeds, compare_linked_sky, verify_wall, verify_legacy, compare_galak, compare_crossings, compare_gel_course):
         modules.append('rdjar-mp-rend2_x86_64.dll')
+    if verify == verify_visibility:
+        modules.append('jar-gmod-maps.pk3')
     if verify == compare_galak:
         modules.extend(('jar-effects.pk3', 'jar-legacy-npcs.pk3'))
     if verify == compare_gel_course:
