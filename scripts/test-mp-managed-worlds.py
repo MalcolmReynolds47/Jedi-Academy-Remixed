@@ -55,6 +55,41 @@ def timed_travel(player, slot, *, rollback=False):
     return round(clock() - start, 3)
 
 
+def sample_travel(guest, destination, entry, other):
+    """Measure both live workers and the remaining player's command latency."""
+    owner = entry.owner
+    offset = len(owner.text())
+    workers = (entry, other)
+    before = [worker.sample() for worker in workers]
+    peak = [item['private_mib'] for item in before]
+    timings = []
+    start = clock()
+    owner.do(f'jar_world_join {destination}')
+    while True:
+        # Exercise the existing connection. Repeated server browser polls
+        # consume the same address budget as connection setup on loopback.
+        mark = len(guest.text())
+        sent = clock()
+        echo = guest.queue('cmd jar_setting show')
+        while True:
+            text = guest.text()[mark:]
+            if echo in text and ' : jarstats ' in text:
+                break
+            require(guest.process.poll() is None and clock() - sent < 5, 'Guest stopped receiving world state')
+            time.sleep(.005)
+        timings.append(round((clock() - sent) * 1000, 3))
+        after = [worker.sample() for worker in workers]
+        peak = [max(previous, item['private_mib']) for previous, item in zip(peak, after)]
+        if 'JA:R travel: Joined the new world.' in owner.text()[offset:]:
+            break
+        require(owner.process.poll() is None and clock() - start < 65, 'Controller transfer took too long')
+        time.sleep(.15)
+    return dict(seconds=round(clock() - start, 3), guest_command_ms=timings,
+                workers=[dict(slot=worker.slot, cpu_s=round(b['cpu_s'] - a['cpu_s'], 4),
+                              before_mib=a['private_mib'], peak_mib=high, after_mib=b['private_mib'])
+                         for worker, a, b, high in zip(workers, before, after, peak)])
+
+
 def image(handle):
     path = C.create_unicode_buffer(32768)
     size = W.DWORD(len(path))
@@ -291,7 +326,8 @@ def execute(args):
         if args.recovery:
             cancel_pending(test, guest, owner, session)
             result.update(failed_boot_recovered=True, canceled_travel=True)
-        result['to_second_s'] = timed_travel(owner, 2)
+        result['outbound'] = sample_travel(guest, 2, first, second)
+        result['to_second_s'] = result['outbound']['seconds']
         check_status(test.port, [guest.name], session=session)
         check_status(test.port + 1, [owner.name], slot=2, session=session)
         print('Voluntary travel completed', result['to_second_s'], flush=True)
@@ -302,7 +338,8 @@ def execute(args):
             save_copy(test, owner, second)
             expect_props(owner, 1)
             expect_props(guest, 0)
-        result['to_first_s'] = timed_travel(owner, 1)
+        result['return'] = sample_travel(guest, 1, first, second)
+        result['to_first_s'] = result['return']['seconds']
         check_status(test.port, [owner.name, guest.name], session=session)
         check_status(test.port+1, [], slot=2, session=session)
         if args.hibernate:
