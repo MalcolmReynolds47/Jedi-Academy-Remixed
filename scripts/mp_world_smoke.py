@@ -159,6 +159,30 @@ def check_construct_overlap(run, mod, rcon):
         rejected_placement_created_objects=0, authored_furniture_preserved=4), indent=2) + '\n')
 
 
+def sentinel_elapsed(saved, resumed):
+    # The collected rifle and pad have independent countdowns. Use them to
+    # check the clock even when a lift leaves its upper stop between saves.
+    weapon, = [i for i, timer in enumerate(saved['pickups']) if timer]
+    elapsed = saved['pickups'][weapon] - resumed['pickups'][weapon]
+    assert 0 < elapsed < saved['pickups'][weapon]
+    assert [max(0, timer - elapsed) for timer in saved['pickups']] == list(resumed['pickups'])
+    assert 0 < max(timer for _, timer in resumed['pads']) < max(timer for _, timer in saved['pads'])
+    for (pending, cooldown), (after_pending, after) in zip(saved['pads'], resumed['pads']):
+        assert not pending and not after_pending and after == max(0, cooldown - elapsed)
+    assert sum(phase == 1 for phase, _ in saved['lifts']) == 5
+    for (start, before), (phase, after) in zip(saved['lifts'], resumed['lifts']):
+        if start == 0:
+            assert before == phase == after == 0
+        elif before > elapsed:
+            assert start == phase == 1 and after == before - elapsed
+        else:
+            # MOVER_2TO1 stores elapsed movement plus a 50 ms lead.
+            # The return Think runs on the first tick after the deadline.
+            assert start == 1 and phase == 3 and 50 <= after <= 2050
+            assert 0 <= elapsed - (before + after - 50) <= 25
+    return elapsed
+
+
 def check_sentinel_journal(run, mod, rcon):
     directory = mod / 'jar/worlds'
     original = directory / 'sentinel_active.0.jrw'
@@ -169,11 +193,7 @@ def check_sentinel_journal(run, mod, rcon):
     assert 'Loaded sentinel_active revision 1: 1 objects' in rcon('jar_world_load sentinel_active')
     assert 'Saved sentinel_resumed revision 1: 1 objects' in rcon('jar_world_save sentinel_resumed')
     resumed, = decode(directory / 'sentinel_resumed.0.jrw')['sentinels']
-    for field, position in (('lifts', 1), ('pads', 1)):
-        before = max(timer[position] for timer in saved[field])
-        after = max(timer[position] for timer in resumed[field])
-        assert 0 < after < before, (field, before, after)
-    assert 0 < max(resumed['pickups']) < max(saved['pickups']), (saved, resumed)
+    elapsed = sentinel_elapsed(saved, resumed)
     assert 'world cleared' in rcon('jar_world_clear')
 
     # Rehash a payload within the generic timer limit but beyond the first
@@ -215,7 +235,7 @@ def check_sentinel_journal(run, mod, rcon):
     assert not any(pending or timer for pending, timer in stock['pads']) and not any(stock['pickups'])
     assert 'world cleared' in rcon('jar_world_clear')
     (run / 'sentinel-journal.json').write_text(json.dumps(dict(
-        version=20, saved=saved, resumed=resumed, queued=queued,
+        version=20, saved=saved, resumed=resumed, queued=queued, elapsed_ms=elapsed,
         legacy_defaults=True, malformed_travel_rolled_back=True),
         indent=2) + '\n', encoding='utf-8')
 
