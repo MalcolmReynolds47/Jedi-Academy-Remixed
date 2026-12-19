@@ -45,6 +45,7 @@ static int qconsole_history_oldest = 0;
 static char qconsole_line[ MAX_EDIT_LINE ];
 static int qconsole_linelen = 0;
 static bool qconsole_drawinput = true;
+static bool qconsole_interactive;
 static int qconsole_cursor;
 
 static HANDLE qconsole_hout;
@@ -190,16 +191,18 @@ static void CON_Show( void )
 	CHAR_INFO line[ MAX_EDIT_LINE ];
 	WORD attrib;
 
-	GetConsoleScreenBufferInfo( qconsole_hout, &binfo );
-
-	// if we're in the middle of printf, don't bother writing the buffer
-	if( !qconsole_drawinput )
+	// Dedicated workers may have redirected output, no console or a
+	// detached console. Geometry is valid only after a successful query.
+	if (!qconsole_interactive || !qconsole_drawinput ||
+	    !GetConsoleScreenBufferInfo(qconsole_hout, &binfo) || binfo.dwSize.X < 1)
 		return;
 
+	const int width = binfo.dwSize.X < MAX_EDIT_LINE ? binfo.dwSize.X : MAX_EDIT_LINE;
+	const int cursor = qconsole_cursor < qconsole_linelen ? qconsole_cursor : qconsole_linelen;
+	writePos.X = (SHORT)(cursor >= width ? cursor - width + 1 : 0);
 	writeArea.Left = 0;
-	writeArea.Top = binfo.dwCursorPosition.Y;
-	writeArea.Bottom = binfo.dwCursorPosition.Y;
-	writeArea.Right = MAX_EDIT_LINE;
+	writeArea.Top = writeArea.Bottom = binfo.dwCursorPosition.Y;
+	writeArea.Right = (SHORT)(width - 1);
 
 	// set color to white
 	attrib = CON_ColorCharToAttrib( COLOR_WHITE );
@@ -220,26 +223,12 @@ static void CON_Show( void )
 		line[ i ].Attributes = attrib;
 	}
 
-	if( qconsole_linelen > binfo.srWindow.Right )
-	{
-		WriteConsoleOutput( qconsole_hout,
-			line + (qconsole_linelen - binfo.srWindow.Right ),
-			writeSize, writePos, &writeArea );
-	}
-	else
-	{
-		WriteConsoleOutput( qconsole_hout, line, writeSize,
-			writePos, &writeArea );
-	}
-
-	// set curor position
+	// Keep the source pointer and dimensions consistent even if the
+	// console is narrower than the command line.
+	if (!WriteConsoleOutput(qconsole_hout, line, writeSize, writePos, &writeArea))
+		return;
 	cursorPos.Y = binfo.dwCursorPosition.Y;
-	cursorPos.X = qconsole_cursor < qconsole_linelen
-					? qconsole_cursor
-					: qconsole_linelen > binfo.srWindow.Right
-						? binfo.srWindow.Right
-						: qconsole_linelen;
-
+	cursorPos.X = (SHORT)(cursor - writePos.X);
 	SetConsoleCursorPosition( qconsole_hout, cursorPos );
 }
 
@@ -269,12 +258,13 @@ CON_Shutdown
 */
 void CON_Shutdown( void )
 {
+	SetConsoleCtrlHandler(CON_CtrlHandler, FALSE);
+	if (!qconsole_interactive) return;
 	CON_Hide( );
 	SetConsoleMode( qconsole_hin, qconsole_orig_mode );
 	SetConsoleCursorInfo( qconsole_hout, &qconsole_orig_cursorinfo );
 	SetConsoleTextAttribute( qconsole_hout, qconsole_attrib );
-	CloseHandle( qconsole_hout );
-	CloseHandle( qconsole_hin );
+	qconsole_interactive = false; // Standard handles belong to the process.
 }
 
 /*
@@ -290,22 +280,19 @@ void CON_Init( void )
 	// handle Ctrl-C or other console termination
 	SetConsoleCtrlHandler( CON_CtrlHandler, TRUE );
 
-	qconsole_hin = GetStdHandle( STD_INPUT_HANDLE );
-	if( qconsole_hin == INVALID_HANDLE_VALUE )
+	qconsole_hin = GetStdHandle(STD_INPUT_HANDLE);
+	qconsole_hout = GetStdHandle(STD_OUTPUT_HANDLE);
+	qconsole_interactive = GetConsoleMode(qconsole_hin, &qconsole_orig_mode) &&
+		GetConsoleScreenBufferInfo(qconsole_hout, &info) &&
+		GetConsoleCursorInfo(qconsole_hout, &qconsole_orig_cursorinfo);
+	if (!qconsole_interactive)
 		return;
-
-	qconsole_hout = GetStdHandle( STD_OUTPUT_HANDLE );
-	if( qconsole_hout == INVALID_HANDLE_VALUE )
-		return;
-
-	GetConsoleMode( qconsole_hin, &qconsole_orig_mode );
 
 	// allow mouse wheel scrolling
 	SetConsoleMode( qconsole_hin, qconsole_orig_mode & ~ENABLE_MOUSE_INPUT );
 
 	FlushConsoleInputBuffer( qconsole_hin );
 
-	GetConsoleScreenBufferInfo( qconsole_hout, &info );
 	qconsole_attrib = info.wAttributes;
 	qconsole_backgroundAttrib = qconsole_attrib & (BACKGROUND_BLUE|BACKGROUND_GREEN|BACKGROUND_RED|BACKGROUND_INTENSITY);
 
@@ -332,7 +319,7 @@ char *CON_Input( void )
 	int i;
 	int newlinepos = -1;
 
-	if( !GetNumberOfConsoleInputEvents( qconsole_hin, &events ) )
+	if( !qconsole_interactive || !GetNumberOfConsoleInputEvents( qconsole_hin, &events ) )
 		return NULL;
 
 	if( events < 1 )
@@ -510,14 +497,14 @@ void CON_WindowsColorPrint( const char *msg )
 			if( *msg == '\n' )
 			{
 				// Reset color and then add the newline
-				SetConsoleTextAttribute( qconsole_hout, CON_ColorCharToAttrib( COLOR_WHITE ) );
+				if (qconsole_interactive) SetConsoleTextAttribute( qconsole_hout, CON_ColorCharToAttrib( COLOR_WHITE ) );
 				fputs( "\n", stderr );
 				msg++;
 			}
 			else
 			{
 				// Set the color
-				SetConsoleTextAttribute( qconsole_hout, CON_ColorCharToAttrib( *( msg + 1 ) ) );
+				if (qconsole_interactive) SetConsoleTextAttribute( qconsole_hout, CON_ColorCharToAttrib( *( msg + 1 ) ) );
 				msg += 2;
 			}
 		}
