@@ -3673,7 +3673,10 @@ void G_RunClient( gentity_t *ent ) {
 
 		ent->client->lastCmdTime = level.time;
 
-		// fill with seemingly valid data
+		// A reliable equip can arrive without a new movement packet. Keep
+		// the active weapon and never replay an old one-shot Force command.
+		ent->client->pers.cmd.weapon = ent->client->ps.weapon;
+		ent->client->pers.cmd.generic_cmd = 0;
 		ent->client->pers.cmd.serverTime = level.time;
 		ent->client->pers.cmd.buttons = 0;
 		ent->client->pers.cmd.forwardmove = ent->client->pers.cmd.rightmove = ent->client->pers.cmd.upmove = 0;

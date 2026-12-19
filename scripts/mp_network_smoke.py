@@ -328,7 +328,12 @@ def check_construct_furniture(owner, observer, physgun_id):
     sock.send(probe.packet(f'equip {physgun_id}'))
     equipped = await_state(sock, probe, 'snapshot', lambda fields: fields[24] != selected[24])
     assert int(equipped[25]) == 0
-    held = equipped
+    # Cross a forced idle update with no movement packets. Check the
+    # replicated player weapon as well as the reliable equip instruction.
+    held = await_state(sock, probe, 'snapshot', lambda fields: int(fields[1]) >= int(equipped[1])+400)
+    assert int(held[29]) > int(equipped[29]), 'No idle client update observed'
+    weapon = probe.request('arsenal').split()[1]
+    assert weapon == equipped[24], ('Idle reverted the equipped weapon', equipped[24], weapon)
     # Aim at the solid seat/base and allow repeated shots at each height.
     # Native weapon timing can defer a shot past the first command at a height.
     for target_height in (-10, -14, -6, 0) * 8:
