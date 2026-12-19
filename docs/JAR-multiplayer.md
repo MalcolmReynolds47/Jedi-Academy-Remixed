@@ -1,5 +1,12 @@
 # JA:R multiplayer sandbox
 
+## Host save controls
+
+**Save now** writes the current world. **Save copy** keeps a separate
+copy. In a managed session the server decides whether to show these
+buttons. Reopening the game with different preferences leaves the active
+world's policy alone.
+
 ## Returning to a running world
 
 Map changes through **Server Worlds** leave your work where you built it.

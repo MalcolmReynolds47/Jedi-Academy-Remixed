@@ -10,6 +10,7 @@ int remainingRows;
 void DirectoryReset() {
     Cvar_Set("ui_jarWorldOffer","");
     Cvar_Set("ui_jarWorldAdmin","0");
+    Cvar_Set("ui_jarWorldSaving","0");
     Cvar_Set("ui_jarWorldError","");
     remainingRows = 0;
     for (int slot = 1; slot <= Slots; ++slot) {
@@ -42,11 +43,15 @@ bool WorldMessage(const char* command) {
         int rows = Number(Cmd_Argv(3),Slots);
         if (!rows) return true;
         remainingRows = rows;
-        Cvar_Set("ui_jarWorldAdmin",!std::strcmp(Cmd_Argv(2),"1") ? "1":"0");
+        const bool admin = !std::strcmp(Cmd_Argv(2),"1");
+        Cvar_Set("ui_jarWorldAdmin",admin ? "1":"0");
+        if (!admin) Cvar_Set("ui_jarWorldSaving","0");
         for (int i=1;i<=Slots;++i) {
             directory[i-1]={};
             Cvar_Set(va("ui_jarWorldRow%d",i),"");
         }
+    } else if (!std::strcmp(command,"jar_world_saving") && Cmd_Argc()==3 && slot==here) {
+        Cvar_Set("ui_jarWorldSaving",!std::strcmp(Cmd_Argv(2),"1") ? "1":"0");
     } else if (!std::strcmp(command,"jar_world_player") && Cmd_Argc()==3 && entry.received<entry.members) {
         char name[Names];
         Q_strncpyz(name,Cmd_Argv(2),sizeof(name));

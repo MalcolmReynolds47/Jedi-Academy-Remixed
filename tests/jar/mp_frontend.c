@@ -453,6 +453,26 @@ int main(void){
  Set("ui_jarWorldNames1_0","Pilot");
  UI_JAR_Refresh();assert(!strcmp(command,"cmd jar_world_list\n"));
  assert(Menu_FindItemByName(pause,"joinOffer")->window.flags&WINDOW_VISIBLE);
+ // The current worker's policy wins over an attached host's preferences.
+ Set("ui_jarWorldAdmin","1");Set("ui_jarWorldSaving","0");Set("jar_worldAutoSave","120");
+ UI_JAR_Refresh();assert(!(Menu_FindItemByName(pause,"saveNow")->window.flags&WINDOW_VISIBLE));
+ assert(!(Menu_FindItemByName(pause,"saveCopy")->window.flags&WINDOW_VISIBLE));
+ assert(!(Menu_FindItemByName(pause,"worldStatus")->window.flags&WINDOW_VISIBLE));
+ const int managedSaveCommands=commands;Run("jarSaveNow","");Run("jarSaveCopy","");assert(commands==managedSaveCommands);
+ Set("ui_jarWorldOffer","");UI_JAR_Refresh();assert(Menu_FindItemByName(pause,"worldStatus")->window.flags&WINDOW_VISIBLE);
+ Set("ui_jarWorldSaving","1");Set("jar_worldAutoSave","0");UI_JAR_Refresh();
+ assert(Menu_FindItemByName(pause,"saveNow")->window.flags&WINDOW_VISIBLE);
+ assert(Menu_FindItemByName(pause,"saveCopy")->window.flags&WINDOW_VISIBLE);
+ itemDef_t*managedButton=Menu_FindItemByName(pause,"saveNow");
+ managedButton->window.flags|=WINDOW_HASFOCUS|WINDOW_MOUSEOVER;
+ UI_JAR_Refresh();
+ assert(managedButton->window.flags&WINDOW_HASFOCUS);
+ assert(managedButton->window.flags&WINDOW_MOUSEOVER);
+ Run("jarSaveNow","");assert(!strcmp(command,"cmd jar_world_save_now\n"));
+ Run("jarSaveCopy","");assert(!strcmp(command,"cmd jar_world_save_copy\n"));
+ Set("ui_jarWorldAdmin","0");Set("ui_jarWorldOffer","2 gm_flatgrass");UI_JAR_Refresh();
+ assert(!(Menu_FindItemByName(pause,"saveNow")->window.flags&WINDOW_VISIBLE));
+ assert(!(Menu_FindItemByName(pause,"saveCopy")->window.flags&WINDOW_VISIBLE));
  Run("jarWorldStay","");assert(!strcmp(command,"jar_world_stay\n"));
  focused=pause;Run("jarWorldJoin","offer");assert(!strcmp(command,"jar_world_join 2\n"));
  Run("jarWorlds","");assert(!strcmp(focused->window.name,"jarMPWorlds"));

@@ -1,3 +1,8 @@
+# JA:R 1.402.0
+
+- Show Save now and Save copy when the active server allows saving, even if the host changed their local preferences.
+- Keep the save buttons focused while the pause menu refreshes.
+
 # JA:R 1.401.0
 
 - Return to a live map with your own creations, tool settings and Undo history intact. Another player using the same name or seat gets their own history.

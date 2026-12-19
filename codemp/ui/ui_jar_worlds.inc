@@ -49,8 +49,13 @@ static void WorldPause(menuDef_t*m){
  if(!here){worldQuerySent=qfalse;return;}
  WorldQuery();
  if(WorldNumber("ui_jarWorldAdmin")){
-  VisibleControl(m,"saveNow",qtrue);
-  VisibleControl(m,"saveCopy",qtrue);
+  const qboolean saving=WorldNumber("ui_jarWorldSaving")==1;
+  VisibleControl(m,"saveNow",saving);
+  VisibleControl(m,"saveCopy",saving);
+  if(!saving&&!offer&&!pending){
+   Q_strncpyz(hostWorld,"Saving is off for this world.",sizeof(hostWorld));
+   VisibleControl(m,"worldStatus",qtrue);
+  }
  }
 }
 

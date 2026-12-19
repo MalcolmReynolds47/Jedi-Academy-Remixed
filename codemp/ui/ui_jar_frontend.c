@@ -348,6 +348,9 @@ static void SessionInfo(menuDef_t*m){
   prompt->text=pauseTitle;
  }
  VisibleControl(m,"worldStatus",host);
+ // WorldPause owns these buttons for a managed host. Hiding and then
+ // showing them on every frame drops mouse focus before a click lands.
+ if(pause&&CurrentWorld()&&WorldNumber("ui_jarWorldAdmin"))return;
  char interval[16];Value("jar_worldAutoSave",interval,sizeof(interval));
  VisibleControl(m,"saveNow",host&&atoi(interval)>0);
  VisibleControl(m,"saveCopy",host&&atoi(interval)>0);
@@ -660,7 +663,7 @@ qboolean UI_JAR_Script(const char*name,char**args){
  if(!Q_stricmp(name,"jarHost")){managerWaiting=qfalse;Remember();jarStatus[0]=0;Open("jarMPHost");HostOptions(Menus_FindByName("jarMPHost"));return qtrue;}
  if(!Q_stricmp(name,"jarSaveCopy")||!Q_stricmp(name,"jarSaveNow")){
   if(LocalSandbox())trap->Cmd_ExecuteText(EXEC_APPEND,!Q_stricmp(name,"jarSaveCopy")?"jar_world_save_copy\n":"jar_world_save_now\n");
-  else if(CurrentWorld()&&WorldNumber("ui_jarWorldAdmin"))
+  else if(CurrentWorld()&&WorldNumber("ui_jarWorldAdmin")&&WorldNumber("ui_jarWorldSaving")==1)
    trap->Cmd_ExecuteText(EXEC_APPEND,!Q_stricmp(name,"jarSaveCopy")?"cmd jar_world_save_copy\n":"cmd jar_world_save_now\n");
   return qtrue;
  }

@@ -325,12 +325,16 @@ bool Command(client_t* client) {
 }
 
 void Roster(const Registry& state, client_t* client, Peer& peer) {
-    if (peer.refresh && peer.first == peer.count && Budget(*client, Slots+1)) {
+    if (peer.refresh && peer.first == peer.count && Budget(*client, Slots+2)) {
         int worlds = 0;
         for (const Worker& world : state.worlds)
             if (world.phase != Unused) ++worlds;
-        SV_SendServerCommand(client, "jar_world_list %i %i %i",
-            workerSlot+1, Controller(state, *client) ? 1 : 0, worlds);
+        const bool admin = Controller(state, *client);
+        SV_SendServerCommand(client, "jar_world_list %i %i %i", workerSlot+1, admin ? 1 : 0, worlds);
+        // A newly attached host can have different local preferences. Only
+        // the active worker knows whether its Save buttons apply.
+        if (admin) SV_SendServerCommand(client, "jar_world_saving %i %i", workerSlot+1,
+            JAR_MP_AutosaveSeconds(Cvar_VariableIntegerValue("jar_worldAutoSave")) > 0 ? 1 : 0);
         peer.refresh = false;
         peer.first = peer.count = 0;
         for (int i = 0; i < Slots; ++i) {

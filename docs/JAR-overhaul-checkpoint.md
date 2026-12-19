@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-The multiplayer source version is **1.401.0**. World travel preserves your builds, Undo history and tool settings when you return to a running map.
+The multiplayer source version is **1.402.0**. Managed Sandbox save controls follow the current server’s settings, including after a host reconnects.
 Six specialist families use distinct weapons and combat routines.
 Ground NPCs now have a
 [generated route network](#unified-jar-simultaneous-worlds-and-campaign-co-op)
@@ -888,6 +888,10 @@ the difference between travel and leaving the server.
 The Construct furniture check pauses movement for 400 ms after equipping
 the Physgun. It verifies the weapon in the player snapshot, then lifts
 and freezes the furniture in view of a second client.
+
+Run the round-trip test with `--save-policy on` and `--save-policy off`
+to exercise save buttons against the active managed server. The test
+sets the opposite preference locally and checks the resulting files.
 
 1. **Generate NPC navigation on stock and custom maps.** Keep authored routes.
    Generate and cache missing navigation data. Connect walkable rooms and

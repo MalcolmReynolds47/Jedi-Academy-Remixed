@@ -20,7 +20,11 @@ def worker(args):
     try:
         with laboratory(args) as lab:
             pick_world_ports(lab)
-            roundtrip(lab, report, args)
+            if args.save_policy:
+                from world_save_menu import check_menu
+                check_menu(lab, report, args)
+            else:
+                roundtrip(lab, report, args)
         # The completed client logs cover initialization through shutdown.
         drivers = {p.stem: re.findall(r'SDL audio driver is "([^"]+)"', p.read_text(errors='replace'))
                    for p in args.results.glob('*-console.log')}
@@ -37,6 +41,7 @@ def main():
         parser.add_argument('--' + key, type=Path, required=True)
     parser.add_argument('--cleanup', action='store_true', help='Enable cleanup on intentional disconnect')
     parser.add_argument('--rollback', action='store_true', help='Also test returning from a refused destination')
+    parser.add_argument('--save-policy', choices=['on', 'off'], help='Click managed host save controls')
     args = parser.parse_args()
     if not __debug__:
         parser.error('Assertions must be enabled')
