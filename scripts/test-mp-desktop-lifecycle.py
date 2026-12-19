@@ -159,11 +159,13 @@ def exercise(exe, folder, data, renderer):
             contents = text()
             drivers = re.findall(r'SDL audio driver is "([^"]+)"', contents)
             assert len(drivers) >= 2 and set(drivers) == {'dummy'}, drivers
+            gamma = re.findall(r'GAMMA: (\w+) w/', contents)
+            assert len(gamma) >= 2 and set(gamma) == {'software'}, gamma
             for r in (renderer, other):
                 assert r + '_x86_64.dll' in contents
             shutil.copy2(shot, folder / 'restart.png')
             return dict(pids=sorted(owned), initial=renderer, restarted=other, audio_drivers=drivers,
-                        private_desktop=name, noninteractive=not isolation.station_desktop()[2])
+                        gamma=gamma, private_desktop=name, noninteractive=not isolation.station_desktop()[2])
         finally:
             # On a failed test, release the private engine before removing its profile.
             # This desktop belongs exclusively to this one-client test.
