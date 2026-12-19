@@ -17,7 +17,7 @@ constexpr int SessionBytes = 33;
 constexpr int Names = 40;
 constexpr int ChatSlots = 128;
 constexpr int ChatBytes = 150;
-constexpr unsigned Schema = 3;
+constexpr unsigned Schema = 4;
 constexpr Tick SaveTimeout = 15000;
 constexpr Tick ReturnWindow = 75000;
 constexpr Tick BootTimeout = 120000;
@@ -40,11 +40,14 @@ struct Transfer {
     Tick expires;
     unsigned ip;
     int qport, id, ticket;
+    int builder;
+    bool blocked;
+    char receipt[SessionBytes];
 };
 
 struct Visitor {
     unsigned ip;
-    int qport;
+    int qport, builder;
 };
 
 struct Worker {
@@ -75,6 +78,7 @@ struct Registry {
     bool shutdown;
     Worker worlds[Slots];
     unsigned latestOffer;
+    int lastBuilder;
     Tick chatSequence;
     char chat[ChatSlots][ChatBytes];
 };
@@ -220,13 +224,32 @@ inline bool Reserve(Registry& state, int origin, int target, unsigned ip, int qp
     for (auto& trip : state.worlds[origin].departed) {
         if (trip.expires <= now) available = &trip;
         else if (trip.ip == ip && trip.qport == qport) {
+            if (trip.builder) return false;
             available = &trip;
             break;
         }
     }
     if (!available) return false;
-    *available = {now + ReturnWindow, ip, qport, target + 1, ticket};
+    *available = {now + ReturnWindow, ip, qport, target + 1, ticket, 0, false, {}};
     return true;
+}
+
+// A receipt is consumed only by the same pending transfer. Legacy
+// clients without a receipt can complete a move but cannot claim a builder.
+inline bool Receipt(const Transfer& trip, const char* value) {
+    return trip.builder && Session(value) && !std::strcmp(trip.receipt, value);
+}
+
+inline bool BuilderPresent(const Registry& state, int id, Tick now) {
+    if (id <= 0) return false;
+    for (const Worker& world : state.worlds) {
+        for (const auto& trip : world.departed)
+            if (trip.builder == id && trip.expires > now) return true;
+        if (world.phase != Ready) continue;
+        for (int i = 0; i < world.population && i < Players; ++i)
+            if (world.online[i].builder == id) return true;
+    }
+    return false;
 }
 
 inline Tick LastInbound(const Registry& state, int slot, Tick now) {

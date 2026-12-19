@@ -2,6 +2,7 @@
 #include "client/client.h"
 #include "client/cl_jar_travel.h"
 #include "server/jar_host_state.h"
+#include "sys/sys_public.h"
 #include "ui/jar_map_bsp.h"
 #include <cstdio>
 
@@ -17,6 +18,7 @@ struct Trip {
     bool refused;
     unsigned started;
     int originId, targetId, base, ticket;
+    char receipt[SessionBytes];
     char session[SessionBytes], oldMap[MapBytes], newMap[MapBytes];
     netadr_t origin, target;
 } trip;
@@ -116,6 +118,14 @@ void Change(Step step) {
 }
 } // namespace
 
+// Only an approved move out of the origin is a travel disconnect.
+// The one-use value never enters userinfo, a save, a cvar or the roster.
+const char* CL_JAR_DisconnectCommand() {
+    if (trip.step != Connecting || !Expected(trip.originId, trip.origin, trip.oldMap))
+        return "disconnect";
+    return va("disconnect %s", trip.receipt);
+}
+
 void CL_JAR_TravelInit() {
     DirectoryReset();
     Cvar_Get("ui_jarTravelStatus", "", CVAR_TEMP);
@@ -165,6 +175,13 @@ bool CL_JAR_TravelCommand(const char* command) {
         Decline("Install the destination map first. You are still here.");
         return true;
     }
+    byte bytes[16];
+    if (!Sys_RandomBytes(bytes, sizeof(bytes))) {
+        Decline("Could not prepare travel. You are still here.");
+        return true;
+    }
+    for (unsigned i = 0; i < sizeof(bytes); ++i)
+        std::snprintf(trip.receipt + 2*i, 3, "%02x", unsigned(bytes[i]));
     trip.target = trip.origin;
     trip.target.port = BigShort(static_cast<short>(port));
     Q_strncpyz(trip.newMap, map, sizeof(trip.newMap));
@@ -201,9 +218,9 @@ void CL_JAR_TravelFrame() {
     }
     if (cls.state == CA_ACTIVE && CL_JAR_TravelGameState()) {
         if (trip.step == Connecting)
-            CL_AddReliableCommand(va("jar_world_arrived %i %i", trip.originId, trip.ticket), qfalse);
+            CL_AddReliableCommand(va("jar_world_arrived %i %i %s", trip.originId, trip.ticket, trip.receipt), qfalse);
         else
-            CL_AddReliableCommand(va("jar_world_cancel %i", trip.ticket), qfalse);
+            CL_AddReliableCommand(va("jar_world_cancel %i %s", trip.ticket, trip.receipt), qfalse);
         Finish(trip.step == Connecting ? "Joined the new world." : "Returned to the previous world.");
         return;
     }

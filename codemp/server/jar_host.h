@@ -12,6 +12,7 @@ bool JAR_HostExactPort();
 bool JAR_HostSeatAvailable(const struct netadr_s* from, int qport);
 bool JAR_HostAdvertise();
 bool JAR_HostCommand(struct client_s* client);
+void JAR_HostDepart(struct client_s* client);
 bool JAR_HostRequest(const char* command);
 
 int NET_JAR_BoundPort();

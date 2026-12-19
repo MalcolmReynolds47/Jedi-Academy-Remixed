@@ -12,7 +12,8 @@ struct Member {
 
 struct Peer {
     int connected, challenge;
-    int requested, ticket, created;
+    int requested, ticket, created, approved, builder;
+    bool blocked;
     unsigned requestedRevision, createdRevision;
     Tick deadline, nextList, nextChange;
     bool refresh;
@@ -177,6 +178,7 @@ void Join(Registry& state, client_t* client, Peer& peer, Tick now) {
     }
     Worker& next = state.worlds[target-1];
     if ((next.phase == Failed || next.phase == Sleeping) && !next.process.id) Start(next, now);
+    peer.approved = 0;
     peer.requested = target;
     peer.ticket = ticket;
     peer.requestedRevision = next.revision;
@@ -201,35 +203,98 @@ void Travel(Registry& state, client_t* client, Peer& peer, Tick now) {
             client->netchan.qport, peer.ticket, now))
         Error(client, "That world is full or holding a place for another traveler.");
     else {
+        peer.approved = peer.requested;
         SV_SendServerCommand(client, "jar_world_travel %i %s %i %i",
             peer.requested, destination.map, destination.port, peer.ticket);
     }
     peer.requested = 0;
 }
 
-void Cancel(Registry& state, const client_t& client, Peer& peer, Tick now) {
-    const int ticket = Number(Cmd_Argv(1), 65535);
-    if (!ticket || Cmd_Argc() != 2) return;
-    if (peer.ticket == ticket) peer.requested = 0;
-    for (auto& reservation : state.worlds[workerSlot].departed)
-        if (Accepted(reservation, unsigned(client.netchan.remoteAddress.ipi),
-                client.netchan.qport, reservation.id, ticket, now)) reservation = {};
+// Only the worker issues these numeric events through the server-console
+// API. No client-provided text, builder number or object ID is forwarded.
+int away[Slots * Players];
+Tick nextReap;
+
+void BuilderEvent(const char* action, int slot, int builder, bool blocked) {
+    char line[96];
+    Com_sprintf(line, sizeof(line), "jar_world_builder %s %d %d %d", action, slot, builder, blocked ? 1 : 0);
+    Cmd_TokenizeString(line);
+    GVM_ConsoleCommand();
 }
 
-void Arrived(Registry& state, const client_t& client, Tick now) {
+void PublishPlayers(Worker& world);
+
+void Depart(client_t* client) {
+    if (Cmd_Argc() != 2 || !Session(Cmd_Argv(1)) || !Human(*client)) return;
+    Peer& peer = ClientState(client);
+    if (!peer.approved) return;
+    Lock guard(50);
+    if (!guard || guard->shutdown) return;
+    Registry& state = *channel.registry;
+    for (auto& trip : state.worlds[workerSlot].departed) {
+        if (!Accepted(trip, unsigned(client->netchan.remoteAddress.ipi), client->netchan.qport,
+                      peer.approved, peer.ticket, GetTickCount64()) || trip.builder) continue;
+        for (int& saved : away) {
+            if (saved) continue;
+            if (!peer.builder && state.lastBuilder == INT_MAX) return;
+            saved = trip.builder = peer.builder ? peer.builder : ++state.lastBuilder;
+            trip.blocked = peer.blocked;
+            Q_strncpyz(trip.receipt, Cmd_Argv(1), sizeof(trip.receipt));
+            peer.approved = 0;
+            BuilderEvent("leave", int(client - svs.clients), saved, trip.blocked);
+            return;
+        }
+    }
+}
+
+void Complete(Registry& state, client_t& client, Peer& peer, Transfer& trip, const char* receipt) {
+    if (trip.builder) {
+        if (peer.builder || !Receipt(trip, receipt)) return;
+        peer.builder = trip.builder;
+        peer.blocked = trip.blocked;
+        for (int& saved : away)
+            if (saved == trip.builder) saved = 0;
+        // Publish the new occupant before clearing the reservation. Other
+        // workers must never see this player as having left the server.
+        PublishPlayers(state.worlds[workerSlot]);
+        BuilderEvent("return", int(&client - svs.clients), trip.builder, trip.blocked);
+    }
+    trip = {};
+}
+
+void Cancel(Registry& state, client_t& client, Peer& peer, Tick now) {
+    const int ticket = Number(Cmd_Argv(1), 65535);
+    if (!ticket || (Cmd_Argc() != 2 && Cmd_Argc() != 3)) return;
+    if (peer.ticket == ticket) peer.requested = peer.approved = 0;
+    for (auto& reservation : state.worlds[workerSlot].departed)
+        if (Accepted(reservation, unsigned(client.netchan.remoteAddress.ipi),
+                client.netchan.qport, reservation.id, ticket, now)) {
+            Complete(state, client, peer, reservation, Cmd_Argv(2));
+            break;
+        }
+}
+
+void Arrived(Registry& state, client_t& client, Peer& peer, Tick now) {
     const int origin = Number(Cmd_Argv(1), Slots);
     const int ticket = Number(Cmd_Argv(2), 65535);
-    if (!origin || !ticket || Cmd_Argc() != 3) return;
+    if (!origin || !ticket || (Cmd_Argc() != 3 && Cmd_Argc() != 4)) return;
     for (auto& reservation : state.worlds[origin-1].departed)
         if (Accepted(reservation, unsigned(client.netchan.remoteAddress.ipi),
                 client.netchan.qport, workerSlot+1, ticket, now)) {
-            reservation = {};
+            Complete(state, client, peer, reservation, Cmd_Argv(3));
             break;
         }
 }
 
 bool Command(client_t* client) {
     const char* command = Cmd_Argv(0);
+    // Consent follows the player, unlike map-local tool settings. The
+    // game still applies the command and its own server policy normally.
+    if (!std::strcmp(command, "jar_allowTools") && Human(*client)) {
+        if (!std::strcmp(Cmd_Argv(1), "0")) ClientState(client).blocked = true;
+        if (!std::strcmp(Cmd_Argv(1), "1")) ClientState(client).blocked = false;
+        return false;
+    }
     const bool global = !Q_stricmp(command, "say");
     const bool local = !Q_stricmp(command, "say_team") || !Q_stricmp(command, "jar_world_local");
     if (!global && !local && !Request(command)) return false;
@@ -240,7 +305,7 @@ bool Command(client_t* client) {
     Tick now = GetTickCount64();
     Peer& peer = ClientState(client);
     if (global || local) Chat(state, *client, local);
-    else if (!Q_stricmp(command, "jar_world_arrived")) Arrived(state, *client, now);
+    else if (!Q_stricmp(command, "jar_world_arrived")) Arrived(state, *client, peer, now);
     else if (!Q_stricmp(command, "jar_world_cancel")) Cancel(state, *client, peer, now);
     else if (!Q_stricmp(command, "jar_world_list")) {
         if (now >= peer.nextList) {
@@ -291,10 +356,10 @@ void Roster(const Registry& state, client_t* client, Peer& peer) {
 void PublishPlayers(Worker& world) {
     world.population = world.occupants = 0;
     for (int i = 0; i < sv_maxclients->integer; ++i) {
-        const client_t& client = svs.clients[i];
+        client_t& client = svs.clients[i];
         if (client.state >= CS_CONNECTED) ++world.occupants;
         if (Human(client)) {
-            world.online[world.population] = { unsigned(client.netchan.remoteAddress.ipi), client.netchan.qport };
+            world.online[world.population] = { unsigned(client.netchan.remoteAddress.ipi), client.netchan.qport, ClientState(&client).builder };
             Clean(world.names[world.population++], client.name);
         }
     }
@@ -304,6 +369,16 @@ void Service(Registry& state, Tick now) {
     Worker& world = state.worlds[workerSlot];
     PublishPlayers(world);
     world.inbound = world.population ? 0 : LastInbound(state, workerSlot, now);
+    if (now >= nextReap) {
+        nextReap = now + 1000;
+        for (int& saved : away) {
+            if (!saved || BuilderPresent(state, saved, now)) continue;
+            // Intentional disconnect in another world or expired transfer.
+            // Run potentially expensive cleanup outside the registry lock.
+            Cbuf_AddText(va("jar_world_builder forget 0 %d 0\n", saved));
+            saved = 0;
+        }
+    }
 
     // Save-new-copy changes this world's active journal. Preserve its
     // suffix and restore policy through a later restart of this worker.

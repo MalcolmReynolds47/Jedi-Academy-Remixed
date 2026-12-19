@@ -2,7 +2,7 @@
 
 ## Current multiplayer status
 
-The multiplayer source version is **1.400.0**. Server Worlds runs independent Sandbox maps side by side. Its join prompt moves only the players who accept.
+The multiplayer source version is **1.401.0**. World travel preserves your builds, Undo history and tool settings when you return to a running map.
 Six specialist families use distinct weapons and combat routines.
 Ground NPCs now have a
 [generated route network](#unified-jar-simultaneous-worlds-and-campaign-co-op)
@@ -879,6 +879,15 @@ checks two instances of the same map, independent saves and chat, a
 failed transfer, a worker crash and sleep followed by a saved resume.
 The [menu test](../scripts/test-mp-world-menu.py) selects Stay here, then
 joins a different map from Pause. These are local network tests.
+
+The [round-trip test](../scripts/test-world-roundtrip.py) covers two live
+copies of one map. Two players use the same name and reuse a player slot.
+It checks who can Undo each creation, who may save, a refused trip and
+the difference between travel and leaving the server.
+
+The Construct furniture check pauses movement for 400 ms after equipping
+the Physgun. It verifies the weapon in the player snapshot, then lifts
+and freezes the furniture in view of a second client.
 
 1. **Generate NPC navigation on stock and custom maps.** Keep authored routes.
    Generate and cache missing navigation data. Connect walkable rooms and

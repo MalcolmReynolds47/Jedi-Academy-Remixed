@@ -813,7 +813,7 @@ void CL_Disconnect( qboolean showMainMenu ) {
 	// send a disconnect message to the server
 	// send it a few times in case one is dropped
 	if ( cls.state >= CA_CONNECTED ) {
-		CL_AddReliableCommand( "disconnect", qtrue );
+		CL_AddReliableCommand( CL_JAR_DisconnectCommand(), qtrue );
 		CL_WritePacket();
 		CL_WritePacket();
 		CL_WritePacket();

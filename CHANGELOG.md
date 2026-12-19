@@ -1,3 +1,9 @@
+# JA:R 1.401.0
+
+- Return to a live map with your own creations, tool settings and Undo history intact. Another player using the same name or seat gets their own history.
+- Keep your choice about whether others can use tools on you when changing maps. A refused trip returns you to your existing work.
+- Keep the weapon you just equipped when the server has to update an idle player. A delayed movement packet no longer causes the idle update to repeat an old Force action.
+
 # JA:R 1.400.0
 
 - Open Server Worlds from Pause to see current maps, player counts and a roster. Create worlds and invite friends without interrupting the current game.

@@ -524,6 +524,7 @@ void JAR_MP_Shutdown(void){
 #include "g_jar_actor_info.inc"
 #include "g_jar_vehicle_rig.inc"
 qboolean JAR_MP_ServerCommand(const char*command){
+ if(!Q_stricmp(command,"jar_world_builder")){BuilderEvent();return qtrue;}
  if(!Q_stricmp(command,"jar_world_hibernate")){
   trap->Cvar_Set("jar_worldHibernateStatus",WorldHibernate()?"1":"-1");
   return qtrue;

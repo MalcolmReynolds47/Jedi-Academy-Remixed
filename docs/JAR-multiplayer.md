@@ -1,5 +1,21 @@
 # JA:R multiplayer sandbox
 
+## Returning to a running world
+
+Map changes through **Server Worlds** leave your work where you built it.
+Return to a world and you can still use Undo on your own creations. Each
+map remembers your selected tool and its settings. Your choice to allow
+player tools follows you to the next map.
+
+The host's disconnect cleanup setting applies when you leave the server.
+A trip to another world does not count as leaving. A different player who
+joins in your place cannot claim your creations by using your name.
+
+## Equipping a weapon
+
+You can select a weapon and stand still. The server keeps it active
+while it waits for movement input. This also applies to the Physgun.
+
 ## Server Worlds
 
 In a managed Sandbox, open **Pause → Server Worlds**. The host can

@@ -49,7 +49,7 @@ int main() {
         CHECK(!CanSleep(copy, 2000, 0));
         copy.inbound = 4000;
         CHECK(!CanSleep(copy, 3000, 1));
-        copy.departed[0] = {5000, 1234, 10, 2, 11};
+        copy.departed[0] = {5000, 1234, 10, 2, 11, 0, false, {}};
         CHECK(Accepted(copy.departed[0], 1234, 10, 2, 11, 4000));
         CHECK(!Accepted(copy.departed[0], 1234, 10, 2, 12, 4000));
         CHECK(!Accepted(copy.departed[0], 7777, 10, 2, 11, 4000));
@@ -84,8 +84,8 @@ int main() {
         Worker& destination = busy.worlds[1];
         source.capacity = destination.capacity = 2;
         source.population = source.occupants = 2;
-        source.online[0] = {123, 888};
-        source.online[1] = {123, 777};
+        source.online[0] = {123, 888, 0};
+        source.online[1] = {123, 777, 0};
         destination.occupants = 1;
         CHECK(Reserve(busy, 0, 1, 123, 777, 42, 100));
         CHECK(!Reserve(busy, 0, 1, 123, 888, 43, 101));
@@ -98,5 +98,31 @@ int main() {
         CHECK(HasPlace(busy, 0, 432, 111, 100 + ReturnWindow));
         CHECK(HasPlace(busy, 1, 432, 111, 100 + ReturnWindow));
         CHECK(!LastInbound(busy, 1, 100 + ReturnWindow));
+
+        const Tick now = 200 + ReturnWindow;
+        const char proof[] = "00112233445566778899aabbccddeeff";
+        Transfer& trip = source.departed[0];
+        trip = {now + 50, 123, 777, 2, 11, 17, true, {}};
+        std::memcpy(trip.receipt, proof, sizeof(proof));
+        CHECK(!Accepted(trip, 123, 778, 2, 11, now));
+        CHECK(!Accepted(trip, 123, 777, 1, 11, now));
+        CHECK(Accepted(trip, 123, 777, 2, 11, now));
+        CHECK(!Reserve(busy, 0, 1, 123, 777, 19, now));
+        CHECK(!Receipt(trip, nullptr));
+        CHECK(!Receipt(trip, ""));
+        CHECK(!Receipt(trip, "00112233445566778899aabbccddeef0"));
+        CHECK(Receipt(trip, proof));
+        CHECK(!BuilderPresent(busy, 0, now));
+        CHECK(BuilderPresent(busy, 17, now));
+        CHECK(!BuilderPresent(busy, 17, now + 50));
+        destination.phase = Ready;
+        destination.population = 1;
+        destination.online[0] = {123, 777, 17};
+        trip = {};
+        CHECK(!Receipt(trip, proof));
+        CHECK(BuilderPresent(busy, 17, now + 50));
+        destination.online[0] = {123, 777, 0};
+        CHECK(!BuilderPresent(busy, 17, now + 50));
+        CHECK(Reserve(busy, 0, 1, 123, 777, 19, now + 50));
     });
 }

@@ -5,6 +5,9 @@
 #include <winsock2.h>
 #include <iphlpapi.h>
 #include "server/server.h"
+#ifdef DEDICATED
+#include "server/sv_gameapi.h"
+#endif
 #include "qcommon/jar_mp_host_policy.h"
 #include "qcommon/jar_release.h"
 #include "server/jar_host_state.h"
@@ -629,6 +632,9 @@ bool JAR_HostAdvertise() {
 bool JAR_HostRequest(const char* command) {
     return jar::host::workerSlot >= 0 && jar::host::Request(command);
 }
+void JAR_HostDepart(client_s* client) {
+    if (jar::host::workerSlot >= 0) jar::host::Depart(client);
+}
 bool JAR_HostCommand(client_s* client) {
     return jar::host::workerSlot >= 0 && jar::host::Command(client);
 }
@@ -637,5 +643,6 @@ bool JAR_HostExactPort() { return false; }
 bool JAR_HostSeatAvailable(const netadr_s*, int) { return true; }
 bool JAR_HostAdvertise() { return true; }
 bool JAR_HostRequest(const char*) { return false; }
+void JAR_HostDepart(client_s*) {}
 bool JAR_HostCommand(client_s*) { return false; }
 #endif

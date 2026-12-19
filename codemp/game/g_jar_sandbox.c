@@ -32,6 +32,7 @@
 
 enum { JAR_NPC_TEAM_FACTION = 1, JAR_NPC_TEAM_TARGET = 2 };
 typedef struct {int triggerHelper,triggerExtent,triggerActive,activationActor;unsigned activationActorEpoch;int itemConsumed,transientPickup;int laserHelper,laserActive;char controllerText[64];int mediaHelper,mediaActive;int output[2],distanceInput[2],activationClient;unsigned activationEpoch;int jointKind;vec4_t jointA,jointB;int owner,catalog,heldBy,frozen,first,second,thruster,thrustBy,noGravity,nextImpact,npcLoadout,npcFireMode,copyPending,copyHealth,copyFrozen,copyDeadline,thrustMounted,copyVehicleMotion;unsigned order,poseRevision,contextIdentity,propertyRevision;vec3_t velocity,angular,anchorA,anchorB,copyOrigin,copyAngles,thrustAnchor,thrustAxis,copyVehicleDrift;float length,mass,thrustForce,copyVehicleSpeed;jarRopePath_t ropePath;jarGalakShieldState_t copyShield;
+ int awayBuilder;
  unsigned npcArmorRevision;
  int npcManualAmmo;
  unsigned npcAmmoPools;
@@ -56,7 +57,7 @@ typedef struct {
 typedef struct {int firstTool,linkOutput;jarPropertyUndo_t propertyUndo;int contextEchoAt,contextOpen;vec4_t firstRotation;int poseUndoEntity,poseUndoFrame;unsigned poseUndoIdentity,poseUndoRevision;int held,nextRequest,nextBusyNotice,portalNotice,tool,first,beam,beamUntil,lastButtons,selected,freezeLatch,noTools,noGrabUntil;float distance,ropeSlack,thrustForce,rotationStep;qboolean settingsInitialized;vec3_t firstAnchor;jarMPGrip_t grip;jarGripMotion_t motion;qboolean turnInput,thrustReverse;float turnYaw,turnPitch;} jarPlayer_t;
 static jarObject_t objects[MAX_GENTITIES];
 // A mount has its own creation order, independent of the body it is on.
-static struct { unsigned order; int owner; } thrustCreation[MAX_GENTITIES];
+static struct { unsigned order; int owner,awayBuilder; } thrustCreation[MAX_GENTITIES];
 static int thrusterVisual[MAX_GENTITIES];
 static jarPlayer_t players[MAX_CLIENTS];
 static int portalGunSlots[MAX_CLIENTS][2], portalGunCount;
@@ -306,7 +307,12 @@ static void Tell(gentity_t*p,const char*s){
  trap->SendServerCommand(p->s.number,va("jarstatus \"%s\"",clean));trap->SendServerCommand(p->s.number,va("print \"JA:R: %s\n\"",clean));
 }
 static qboolean Alive(gentity_t*p){return p&&p->s.number>=0&&p->s.number<MAX_CLIENTS&&p->inuse&&p->client&&p->client->pers.connected==CON_CONNECTED&&p->health>0&&p->client->sess.sessionTeam!=TEAM_SPECTATOR&&!p->client->ps.m_iVehicleNum;}
-static qboolean Edit(gentity_t*p,int n){return n>=MAX_CLIENTS&&n<ENTITYNUM_WORLD&&g_entities[n].inuse&&(objects[n].owner==MAX_CLIENTS+1?worldEditing.integer:JAR_MP_CanEdit(p->s.number,objects[n].owner,sharedEditing.integer));}
+static qboolean Edit(gentity_t*p,int n){
+ if(n<MAX_CLIENTS||n>=ENTITYNUM_WORLD||!g_entities[n].inuse)return qfalse;
+ // An absent builder's creations still follow the shared editing setting.
+ if(objects[n].awayBuilder)return sharedEditing.integer!=0;
+ return objects[n].owner==MAX_CLIENTS+1?worldEditing.integer:JAR_MP_CanEdit(p->s.number,objects[n].owner,sharedEditing.integer);
+}
 static qboolean RoomExtra(int extra){
  return G_HasFreeEntitySlots(JAR_MP_ENTITY_RESERVE + 16 + extra);
 }
@@ -357,6 +363,7 @@ void JAR_MP_Forget(int entity){
  PortalGunForget(entity);
  if(JAR_MP_GelPatch(&g_entities[entity].s))--gelCount;
  thrustCreation[entity].order=0;
+ thrustCreation[entity].awayBuilder=0;
  if(JAR_MP_EmplacedState(&g_entities[entity].s))JAR_MP_NativeEmplacedDetach(&g_entities[entity]);
  int visual=thrusterVisual[entity]-1;thrusterVisual[entity]=0;
  if(visual>=MAX_CLIENTS&&visual<ENTITYNUM_WORLD&&g_entities[visual].inuse&&g_entities[visual].s.generic1==254)G_FreeEntity(&g_entities[visual]);
@@ -372,11 +379,20 @@ void JAR_MP_Forget(int entity){
  memset(&objects[entity],0,sizeof(objects[entity]));
  for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(g_entities[n].inuse&&objects[n].owner&&(objects[n].first==entity+1||objects[n].second==entity+1))G_FreeEntity(&g_entities[n]);
 }
+#include "g_jar_travel.inc"
 void JAR_MP_Disconnect(int client){
+ const int traveler=travelDeparture[client];
+ travelDeparture[client]=0;
  for(int i=0;i<MAX_CLIENTS;++i)if(players[i].firstTool==JAR_MP_ARC_SLING_MODE&&players[i].first==client)players[i].first=ENTITYNUM_NONE;
  memset(portalGunSlots[client],0,sizeof(portalGunSlots[client]));
  portalGunLastExit[client]=portalGunExitUntil[client]=0;
- for(int n=0;n<level.num_entities;++n)if(thrustCreation[n].owner==client+1)thrustCreation[n].order=0;
+ for(int n=0;n<level.num_entities;++n)if(thrustCreation[n].owner==client+1){
+  if(traveler&&n>=MAX_CLIENTS&&thrustCreation[n].order){
+   thrustCreation[n].owner=MAX_CLIENTS+1;
+   thrustCreation[n].awayBuilder=traveler;
+   if(objects[n].thrustBy==client+1)objects[n].thrustBy=MAX_CLIENTS+1;
+  }else thrustCreation[n].order=0;
+ }
  // An explicit Follow may belong to a different player's NPC. A new
  // connection in the same client slot must never inherit that command.
  for(int n=MAX_CLIENTS;n<level.num_entities;++n) {
@@ -392,12 +408,14 @@ void JAR_MP_Disconnect(int client){
  if(players[client].beam<ENTITYNUM_WORLD)G_FreeEntity(&g_entities[players[client].beam]);
  // Decide whole-group retention before changing ownership, including support
  // used by an actor who will remain in the world.
- for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].owner==client+1)retain[n]=!cleanupDisconnect.integer||CopyBusyExcept(client+1,objects[n].order,client);
- for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].owner==client+1&&g_entities[n].inuse){if(!retain[n])G_FreeEntity(&g_entities[n]);else {objects[n].owner=MAX_CLIENTS+1;spawnStatsDirty=qtrue;if(objects[n].thrustBy==client+1)objects[n].thrustBy=MAX_CLIENTS+1;}}
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].owner==client+1)retain[n]=traveler||!cleanupDisconnect.integer||CopyBusyExcept(client+1,objects[n].order,client);
+ for(int n=MAX_CLIENTS;n<level.num_entities;++n)if(objects[n].owner==client+1&&g_entities[n].inuse){if(!retain[n])G_FreeEntity(&g_entities[n]);else {objects[n].awayBuilder=traveler;objects[n].owner=MAX_CLIENTS+1;spawnStatsDirty=qtrue;if(objects[n].thrustBy==client+1)objects[n].thrustBy=MAX_CLIENTS+1;}}
  memset(&players[client],0,sizeof(players[client]));players[client].tool=JAR_MP_ARC_SLING_MODE;players[client].held=players[client].first=players[client].beam=players[client].selected=ENTITYNUM_NONE;
  GelRefreshPermissions();
 }
 void JAR_MP_Init(void){
+ memset(awayBuilders,0,sizeof(awayBuilders));
+ memset(travelDeparture,0,sizeof(travelDeparture));
  memset(portalGunSlots,0,sizeof(portalGunSlots));
  memset(portalGunLastExit,0,sizeof(portalGunLastExit));memset(portalGunExitUntil,0,sizeof(portalGunExitUntil));
  portalGunCount=0;
@@ -1174,7 +1192,7 @@ static void ToolTarget(gentity_t*p,qboolean alt,const trace_t*target){
    VectorNormalize(o->thrustAxis);
    if(cl->thrustReverse)VectorScale(o->thrustAxis,-1.f,o->thrustAxis);
    o->thrustMounted=1;o->thrustForce=cl->thrustForce;
-   thrustCreation[n].order=++order;thrustCreation[n].owner=p->s.number+1;
+   thrustCreation[n].order=++order;thrustCreation[n].owner=p->s.number+1;thrustCreation[n].awayBuilder=0;
   }
   objects[n].thruster=on;objects[n].thrustBy=(on||o->thrustMounted)?p->s.number+1:0;objects[n].frozen=0;
   ++o->propertyRevision;

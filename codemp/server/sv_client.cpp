@@ -901,6 +901,7 @@ The client is going to disconnect, so remove the connection immediately  FIXME: 
 */
 const char *SV_GetStringEdString(char *refSection, char *refName);
 static void SV_Disconnect_f( client_t *cl ) {
+	JAR_HostDepart(cl);
 //	SV_DropClient( cl, "disconnected" );
 	SV_DropClient( cl, SV_GetStringEdString("MP_SVGAME","DISCONNECTED") );
 }
@@ -1269,8 +1270,6 @@ static qboolean SV_ClientCommand( client_t *cl, msg_t *msg ) {
 		return qtrue;
 	}
 
-	Com_DPrintf( "clientCommand: %s : %i : %s\n", cl->name, seq, s );
-
 	// drop the connection if we have somehow lost commands
 	if ( seq > cl->lastClientCommand + 1 ) {
 		Com_Printf( "Client %s lost %i clientCommands\n", cl->name,
@@ -1289,6 +1288,10 @@ static qboolean SV_ClientCommand( client_t *cl, msg_t *msg ) {
 	// Sandbox requests have a bounded per-player game-module rate limiter. The
 	// chat flood window must not swallow wheel ticks or a selection/property pair.
 	Cmd_TokenizeString(s);
+	// Keep transient world transfer receipts out of developer logs.
+	const bool travel = !Q_stricmp(Cmd_Argv(0), "disconnect") ||
+		!Q_stricmp(Cmd_Argv(0), "jar_world_arrived") || !Q_stricmp(Cmd_Argv(0), "jar_world_cancel");
+	Com_DPrintf( "clientCommand: %s : %i : %s\n", cl->name, seq, travel ? Cmd_Argv(0) : s );
 	const bool jarRequest = JAR_MP_IsCommand(Cmd_Argv(0)) != 0 || JAR_HostRequest(Cmd_Argv(0));
 	if ( !jarRequest && !com_cl_running->integer &&
 		cl->state >= CS_ACTIVE &&
