@@ -8,7 +8,7 @@ import zipfile
 from mp_world_smoke import checksum, decode, spawn_points
 
 
-def check_rigid(root, mod, game_data, rcon):
+def check_rigid(root, mod, game_data, rcon, *, protocol):
     rcon('set jar_worldLoad ""')
     rcon('set jar_worldAutoSave 0')
     assert 'world cleared' in rcon('jar_world_clear')
@@ -98,7 +98,7 @@ def check_rigid(root, mod, game_data, rcon):
     assert 'Box3D active' in rcon('jar_physics_status')
     assert 'world cleared' in rcon('jar_world_clear')
     (mod.parent / 'rigid-result.json').write_text(json.dumps(dict(native_module=True,
-        map='mp/ffa3', triangles=int(match[1]), fixed_steps=int(match[2]), protocol=1045,
+        map='mp/ffa3', triangles=int(match[1]), fixed_steps=int(match[2]), protocol=protocol,
         real_map_floor=True, real_prop_stacking=True, saved_angular_motion=True,
         safe_disable_reenable=True, drop_start=start, drop_final=dropped[7:10],
         stack_height=stacked[1][9]-base[2], expected_stack_height=expected-base[2],

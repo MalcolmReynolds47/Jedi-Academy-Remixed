@@ -388,7 +388,7 @@ with (run / 'stdout.log').open('wb') as log:
             check_capacity(root, mod, Path(args.game_data), rcon)
         if args.rigid:
             from mp_rigid_smoke import check_rigid
-            check_rigid(root, mod, Path(args.game_data), rcon)
+            check_rigid(root, mod, Path(args.game_data), rcon, protocol=protocol)
         if args.attachments:
             from mp_attachment_smoke import check_attachments
             check_attachments(root, mod, Path(args.game_data), rcon)
