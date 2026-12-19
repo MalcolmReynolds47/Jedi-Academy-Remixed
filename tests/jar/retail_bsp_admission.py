@@ -3,6 +3,7 @@
 This deliberately does not treat an explained refusal as a spawnable menu entry.
 """
 import argparse
+import atexit
 from datetime import datetime
 import hashlib
 import json
@@ -11,6 +12,7 @@ import re
 import struct
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 import zipfile
 
 
@@ -24,6 +26,11 @@ parser.add_argument('--build', type=Path, required=True)
 args = parser.parse_args()
 output = args.build / ('retail-bsp-admission-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f'))
 output.mkdir()
+# Keep logs and JSON in the evidence directory. Only disposable BSPs go here.
+runtime = TemporaryDirectory(prefix='bsp-', dir=output)
+atexit.register(runtime.cleanup)  # Also remove fixtures after a failed assertion or loader.
+fixtures = Path(runtime.name)
+(fixtures / '.jar-test-runtime').touch()
 maps = {}
 for package in sorted((args.game_data / 'base').glob('assets*.pk3')):
     with zipfile.ZipFile(package) as archive:
@@ -36,7 +43,7 @@ profiles = {f'maps/{resource}.bsp': f'#{resource}' for resource in re.findall(
 assert profiles and profiles.keys() <= maps.keys() and 'maps/t1_inter.bsp' in maps
 evidence = []
 for i, (name, data) in enumerate(sorted(maps.items())):
-    path = output / f'map-{i}.bsp'
+    path = fixtures / f'map-{i}.bsp'
     path.write_bytes(data)
     section = name in profiles
     inspect = ['--section', str(path), profiles[name]] if section else ['--inspect', str(path)]
@@ -71,7 +78,7 @@ for name in ('maps/mp/duel2.bsp', 'maps/mp/duel3.bsp', 'maps/mp/duel5.bsp', 'map
     ):
         changed = bytearray(data)
         struct.pack_into('<f', changed, offset, value)
-        mutated = output / (Path(name).stem + '-' + field + '.bsp')
+        mutated = fixtures / (Path(name).stem + '-' + field + '.bsp')
         mutated.write_bytes(changed)
         native = subprocess.run([str(args.build / 'jar_subbsp_admission_tests.exe'), '--section', str(mutated), profiles[name]],
                                 capture_output=True, text=True, timeout=20, check=True)
@@ -95,7 +102,7 @@ for field, offset, fmt, value, why in (
 ):
     changed = bytearray(data)
     struct.pack_into(fmt, changed, offset, value)
-    mutated = output / f'duel3-{field}.bsp'
+    mutated = fixtures / f'duel3-{field}.bsp'
     mutated.write_bytes(changed)
     native = subprocess.run([str(args.build / 'jar_subbsp_admission_tests.exe'), '--section', str(mutated), profiles[name]],
                             capture_output=True, text=True, timeout=20, check=True)
@@ -119,7 +126,7 @@ for field, offset, fmt, value, why in (
 ):
     changed = bytearray(data)
     struct.pack_into(fmt, changed, offset, value)
-    mutated = output / f'ffa4-{field}.bsp'
+    mutated = fixtures / f'ffa4-{field}.bsp'
     mutated.write_bytes(changed)
     native = subprocess.run([str(args.build / 'jar_subbsp_admission_tests.exe'), '--section', str(mutated), profiles[name]],
                             capture_output=True, text=True, timeout=20, check=True)
@@ -179,7 +186,7 @@ for label, offset, replacement, reason in (
     ('changed-torch', entity_start + entity_text.index(b'"env/small_fire"') + 1,
      b'env/other_fire', 'stock torch effect'),
 ):
-    mutated = output / f'ffa2-{label}.bsp'
+    mutated = fixtures / f'ffa2-{label}.bsp'
     mutated.write_bytes(data[:offset] + replacement + data[offset + len(replacement):])
     native = subprocess.run([str(args.build / 'jar_subbsp_admission_tests.exe'), '--section', str(mutated), profiles[name]],
                             capture_output=True, text=True, timeout=20, check=True)
@@ -194,7 +201,7 @@ entity_start, entity_length = struct.unpack_from('<ii', data, 8)
 entity_text = data[entity_start:entity_start + entity_length]
 sky_camera = re.search(rb'\{[^{}]*"classname"\s+"misc_skyportal"[^{}]*\}', entity_text)
 assert sky_camera and b'"origin"' in sky_camera[0]
-mutated = output / 'duel9-invalid-sky-camera.bsp'
+mutated = fixtures / 'duel9-invalid-sky-camera.bsp'
 start, end = (entity_start + index for index in sky_camera.span())
 mutated.write_bytes(data[:start] + sky_camera[0].replace(b'"origin"', b'"target"') + data[end:])
 native = subprocess.run([str(args.build / 'jar_subbsp_admission_tests.exe'), '--section', str(mutated), profiles[name]],
@@ -258,7 +265,7 @@ for label, old, new, reason in (
     ('non-saber-breakable', b'"spawnflags" "2064"', b'"spawnflags" "2048"', 'saber-only breakable'),
 ):
     offset = entity_start + entity_text.index(old)
-    mutated = output / f'duel6-{label}.bsp'
+    mutated = fixtures / f'duel6-{label}.bsp'
     mutated.write_bytes(data[:offset] + new + data[offset + len(old):])
     native = subprocess.run([str(args.build / 'jar_subbsp_admission_tests.exe'), '--section', str(mutated), profiles[name]],
                             capture_output=True, text=True, timeout=20, check=True)
@@ -293,7 +300,7 @@ for field, offset, fmt, value, why in (
 ):
     changed = bytearray(data)
     struct.pack_into(fmt, changed, offset, value)
-    mutated = output / (Path(name).stem + '-' + field + '.bsp')
+    mutated = fixtures / (Path(name).stem + '-' + field + '.bsp')
     mutated.write_bytes(changed)
     native = subprocess.run([str(args.build / 'jar_subbsp_admission_tests.exe'), '--section', str(mutated), profiles[name]],
                             capture_output=True, text=True, timeout=20, check=True)
@@ -310,7 +317,7 @@ for label, source, replacement, reason in (
 ):
     assert len(source) == len(replacement)
     offset = data.index(source, entity_start, entity_start + entity_length)
-    mutated = output / f'ffa3-{label}.bsp'
+    mutated = fixtures / f'ffa3-{label}.bsp'
     mutated.write_bytes(data[:offset] + replacement + data[offset + len(replacement):])
     native = subprocess.run([str(args.build / 'jar_subbsp_admission_tests.exe'), '--section', str(mutated), profiles[name]],
                             capture_output=True, text=True, timeout=20, check=True)
@@ -328,7 +335,7 @@ for label, source, replacement, reason in (
 ):
     assert len(source) == len(replacement)
     offset = data.index(source, entity_start, entity_start + entity_length)
-    mutated = output / f'ffa5-{label}.bsp'
+    mutated = fixtures / f'ffa5-{label}.bsp'
     mutated.write_bytes(data[:offset] + replacement + data[offset + len(replacement):])
     native = subprocess.run([str(args.build / 'jar_subbsp_admission_tests.exe'), '--section', str(mutated), profiles[name]],
                             capture_output=True, text=True, timeout=20, check=True)
@@ -347,7 +354,7 @@ for label, offset, replacement, reason in (
     ('moved-flag', data.index(b'1548 2592 -320', entity_start), b'1549', 'invalid home'),
     ('changed-glass-vertex', lump_offset(data, 10) + first_glass_vertex * 80, struct.pack('<f', 5241.0), 'glass geometry differs'),
 ):
-    mutated = output / f'ctf5-{label}.bsp'
+    mutated = fixtures / f'ctf5-{label}.bsp'
     mutated.write_bytes(data[:offset] + replacement + data[offset + len(replacement):])
     native = subprocess.run([str(args.build / 'jar_subbsp_admission_tests.exe'), '--section', str(mutated), profiles[name]],
                             capture_output=True, text=True, timeout=20, check=True)
@@ -366,7 +373,7 @@ for label, offset, replacement, reason in (
     ('wrong-fog', lump_offset(data, 12), b'x', 'stock global fog record'),
     ('invalid-fall-plane', lump_offset(data, 9) + (fall_side + 6) * 12, struct.pack('<i', -1), 'invalid plane reference'),
 ):
-    mutated = output / f'ctf4-{label}.bsp'
+    mutated = fixtures / f'ctf4-{label}.bsp'
     mutated.write_bytes(data[:offset] + replacement + data[offset + len(replacement):])
     native = subprocess.run([str(args.build / 'jar_subbsp_admission_tests.exe'), '--section', str(mutated), profiles[name]],
                             capture_output=True, text=True, timeout=20, check=True)
@@ -386,7 +393,7 @@ for label, offset, replacement, reason in (
     ('invalid-third-lift-plane', lump_offset(data, 9) + third_side * 12, struct.pack('<i', -1), 'invalid plane reference'),
     ('changed-exterior-soundset', data.index(b'yavin_exterior', entity_start), b'badin_exterior', 'stock ambience'),
 ):
-    mutated = output / f'ctf3-{label}.bsp'
+    mutated = fixtures / f'ctf3-{label}.bsp'
     mutated.write_bytes(data[:offset] + replacement + data[offset + len(replacement):])
     native = subprocess.run([str(args.build / 'jar_subbsp_admission_tests.exe'), '--section', str(mutated), profiles[name]],
                             capture_output=True, text=True, timeout=20, check=True)
@@ -406,7 +413,7 @@ for label, offset, replacement, reason in (
      b'80', 'stock fields'),
     ('missing-fall-brush', fall_model + 36, struct.pack('<i', 0), 'expected trigger brushes'),
 ):
-    mutated = output / f'ctf1-{label}.bsp'
+    mutated = fixtures / f'ctf1-{label}.bsp'
     mutated.write_bytes(data[:offset] + replacement + data[offset + len(replacement):])
     native = subprocess.run([str(args.build / 'jar_subbsp_admission_tests.exe'), '--section', str(mutated), profiles[name]],
                             capture_output=True, text=True, timeout=20, check=True)
@@ -442,7 +449,7 @@ for label, offset, replacement, reason in (
     ('missing-second-fall-brush', lump_offset(data, 7) + 7 * 40 + 36, struct.pack('<i', 1), 'expected trigger brushes'),
     ('wrong-local-fog', lump_offset(data, 12), b'x', 'stock global fog record'),
 ):
-    mutated = output / f'ctf2-{label}.bsp'
+    mutated = fixtures / f'ctf2-{label}.bsp'
     mutated.write_bytes(data[:offset] + replacement + data[offset + len(replacement):])
     report = inspect_wasteland(mutated)
     assert not report['ContentAdmitted'] and reason in report['Reason'], report
@@ -563,7 +570,7 @@ for label, offset, replacement, reason in (
     ('missing-lava-plane', lump_offset(data, 9) + lava_side * 12, struct.pack('<i', -1),
      'plane reference is invalid'),
 ):
-    mutated = output / f'siege-korriban-{label}.bsp'
+    mutated = fixtures / f'siege-korriban-{label}.bsp'
     mutated.write_bytes(data[:offset] + replacement + data[offset + len(replacement):])
     report = inspect_siege_korriban(mutated)
     assert not report['ContentAdmitted'] and reason in report['Reason'], report
@@ -627,5 +634,8 @@ result = dict(Maps=evidence, ContentAdmitted=len(profiles), HazardRejections=haz
               BreakableRejections=breakable_rejections, GameLaunched=False, GPURendered=False,
               NativeSectionControllerPassed=True,
               Scope='Production content gate and section controller/parser callbacks on exact stock BSP bytes. Registration, native world collision, drawn rendering, full save relocation and gameplay remain separate.')
+runtime.cleanup()
+atexit.unregister(runtime.cleanup)
+result['TemporaryBSPsRemoved'] = True
 (output / 'result.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
 print(f'Retail portable BSP admission audit passed: {output}')
