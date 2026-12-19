@@ -51,14 +51,22 @@ class Scenario:
         self.send(f'rcon {self.password} {text}')
         self.last_command = time.monotonic()
         packets = []
-        while self.proc.poll() is None and time.monotonic() < self.last_command+15:
+        # A busy worker can receive the first packet late. Pace subsequent
+        # commands from its reply. Only a read-only sample may be repeated.
+        retry_sample = text == 'jar_squad'
+        deadline = self.last_command+15
+        while self.proc.poll() is None and time.monotonic() < deadline:
             try:
                 msg = self.sock.recv(65535)
                 if msg.startswith(OOB+b'print'):
                     packets.append(msg[9:])
+                    self.last_command = time.monotonic()
             except socket.timeout:
                 if packets:
                     break
+                if retry_sample and time.monotonic() >= self.last_command+1.1:
+                    self.send(f'rcon {self.password} {text}')
+                    retry_sample = False
         result = b''.join(packets).decode(errors='replace')
         with (self.results/'commands.log').open('a', encoding='utf8') as f:
             f.write(f'{text}\n{result}\n')
