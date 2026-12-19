@@ -1431,8 +1431,12 @@ def open_wire_client(stack, port, executable, run, protocol, name, rejection_che
         receive(sock, lambda packet: packet if packet.startswith(OOB) and b'Incorrect challenge' in packet else None)
 
     options = ' ' + ' '.join(appearance) if appearance else ''
-    sock.send(probe.packet(f'connect {protocol} {challenge} {qport} {name}{options}'))
-    response = receive(sock, lambda packet: packet if packet.startswith(OOB) else None)
+    # Mirror the client's three-second resend interval for a lost game
+    # connection request. Keep explicit server replies and their checks.
+    connection = probe.packet(f'connect {protocol} {challenge} {qport} {name}{options}')
+    sock.send(connection)
+    response = receive(sock, lambda packet: packet if packet.startswith(OOB) else None,
+                       timeout=12, retry=lambda: sock.send(connection), interval=3)
     assert response.rstrip(b'\x00') == OOB + b'connectResponse', response
     sock.send(probe.packet('prime'))
     _, mapname, gamedir, slot, baselines, initial_music, initial_section, *room_light = await_state(sock, probe, 'gamestate')
