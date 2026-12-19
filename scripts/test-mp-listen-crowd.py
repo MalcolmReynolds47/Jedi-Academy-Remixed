@@ -390,12 +390,14 @@ def interactions(mod, profile, run, stack):
         raise AssertionError((command, client.name, rows))
 
     def select(client, target, slot):
+        # Newer replies append capabilities beyond the armor field.
         return selection(client, 'select ' + target,
-                         lambda row: len(row) == 21 and row[0] == str(slot) and row[4] == '4')
+                         lambda row: len(row) >= 21 and row[0] == str(slot) and row[4] == '4')
 
     def armor(client, selected, amount):
         return selection(client, f'property armor_{amount} {selected[3]}',
-                         lambda row: len(row) == 21 and row[0] == selected[0] and row[20] == str(amount))
+                         lambda row: len(row) >= 21 and row[0] == selected[0] and
+                         row[3] == selected[3] and row[20] == str(amount))
 
     ray = 'ray_-420_-20_55_1_0_0'
     armor(late, select(late, 'self', 1), 32)

@@ -1,6 +1,7 @@
 """Exercise a real Physgun release from both sides of a graphical listen server."""
 import json
 import math
+import re
 import subprocess
 from statistics import linear_regression
 import time
@@ -50,14 +51,29 @@ def exercise_throws(mod, profile, run, stack, player, free_port):
         # A hard landing can kill a stock 30-HP trooper. Give it enough
         # health for the post-landing combat check with fall damage enabled.
         token = select_from_above(thrower, *released[7:10], released[0])
-        thrower.do('wait 15', 'cmd jar_property health_500 ' + token, 'developer 0')
+        # A paced guest may finish its local script before the server receives
+        # the command. Wait for this NPC's confirmed health before saving.
+        offset = len(thrower.text())
+        thrower.do('wait 15', 'cmd jar_property health_500 ' + token)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            replies = re.findall(r'serverCommand: \d+ : jarselection ([^\r\n]+)', thrower.text()[offset:])
+            if any(len(row) > 10 and row[3] == token and row[5] == str(released[0])
+                   and row[10] == '500' for row in map(str.split, replies)):
+                break
+            time.sleep(.05)
+        else:
+            raise AssertionError((name, 'no confirmed health edit', replies))
+        thrower.do('developer 0')
         combatant = trooper(name + 'ready')
         assert combatant[4] >= 490, (name, combatant[4])
         thrower.do('+attack')
         time.sleep(.7)
         pictures = []
+        # Compressing PNGs on the listen host can stall both clients'
+        # snapshots mid-flight. Capture lossless uncompressed frames.
         for i in range(24):
-            pictures.extend((f'screenshot_png {name}{i:02}', 'wait 6'))
+            pictures.extend((f'screenshot_tga {name}{i:02}', 'wait 6'))
         pending = observer.queue(*pictures)
         thrower.do('+lookup', '+left', 'wait 17', '-attack', '-lookup', '-left')
         observer.wait(pending)
@@ -175,7 +191,7 @@ def player_grip(tool, run, name, case):
 def rendered_arc(run, observer, name):
     from PIL import Image
     tops = []
-    for path in sorted(run.glob(f'{observer}-{name}[0-9][0-9].png')):
+    for path in sorted(run.glob(f'{observer}-{name}[0-9][0-9].tga')):
         with Image.open(path) as picture:
             width, height = picture.size
             # Only the stock trooper crosses the clear sky above the thrower.
