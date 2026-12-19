@@ -199,6 +199,9 @@ static int NetworkProbe(){
      VectorCopy(latestPlayer.origin,eye);eye[2]+=latestPlayer.viewheight;
      VectorSubtract(target,eye,direction);vectoangles(direction,angles);
      idle.weapon=action=="toolshot"?WP_TOOLGUN:slot;idle.serverTime=snapshotTime;
+     // A delayed snapshot must not turn a click into several automatic
+     // shots. The aim and release commands still catch up to server time.
+     if(action=="toolshot"&&trigger)idle.serverTime=std::min(snapshotTime,latestPlayer.commandTime+50);
      idle.buttons=action=="use"?BUTTON_USE:trigger==1?BUTTON_ATTACK:trigger==2?BUTTON_ALT_ATTACK:0;
      for(int a=0;a<3;++a)idle.angles[a]=ANGLE2SHORT(angles[a])-latestPlayer.delta_angles[a];
     }
