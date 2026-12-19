@@ -70,6 +70,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define G2TRFLAG_THICK			0x00000008 //assures that the trace radius will be significantly large regardless of the trace box size.
 #define JAR_TRACE_PHYS_GUN		0x00000010 // Point query for the Physgun's surface anchor.
 #define JAR_TRACE_SPAWN_OVERLAP	0x00000020 // Sandbox placement permits overlap with props and NPCs.
+#define JAR_TRACE_STATIC_WORLD	0x00000080 // BSP only for persistent navigation, without transient obstacles.
 #define JAR_TRACE_SINGLE_BRUSH	0x00000040 // Trace only the BSP entity supplied in passEntityNum.
 
 //===============================================================

@@ -1,3 +1,9 @@
+# JA:R 1.396.0
+
+- Multiplayer ground NPCs can find routes on stock and custom maps without an authored path network. They can use stairs, jump short gaps, board lifts and steer around props placed during play.
+- Servers cache walkable terrain by map checksum and recheck doors and player-built obstacles in the live world. The server console command `jar_nav` reports the generated routes and cache use.
+- Fixed a Windows dedicated server crash when output was redirected to a log file.
+
 # JA:R 1.395.0
 
 - Restored all 26 adapted characters to the multiplayer player picker, including the Rancor, Wampa and AT-ST. The menus now find packaged models even when their folders have no separate directory entries.

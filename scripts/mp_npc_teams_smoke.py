@@ -39,8 +39,19 @@ def watch(clients, rcon, actor, mode, quarry=None):
     position_wire_client(*observer[1:3], (890, -470, 24), 180, 6)
     first = int(snapshot(observer)[1])
     shots = {}
+    next_ack = first
 
     def collect(view):
+        nonlocal next_ack
+        now = int(view[1])
+        if now >= next_ack:
+            # Context subscribers must drain and acknowledge the server's
+            # reliable pose updates even while another client observes fire.
+            for peer in clients:
+                if peer is not observer:
+                    snapshot(peer, lambda received: int(received[1]) >= now - 100)
+                send(peer, 'prime')
+            next_ack = now + 500
         entries = frame(observer)[2]
         npcs = {int(e[1]): tuple(map(float, e[5:8])) for e in entries if e[0] == 'npc'}
         if actor not in npcs:

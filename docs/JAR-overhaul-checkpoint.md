@@ -2,7 +2,9 @@
 
 ## Current multiplayer status
 
-As of December 12, 2026, the multiplayer source version is **1.395.0**.
+The multiplayer source version is **1.396.0**. Ground NPCs now have a
+[generated route network](#unified-jar-simultaneous-worlds-and-campaign-co-op)
+for custom maps and gaps in authored navigation.
 The multiplayer player picker finds all 26 adapted bodies in the character
 package. Cards show the matching skin with a stock portrait or a fitted model
 preview. Search and team color changes preserve the selected character.
@@ -101,7 +103,7 @@ computer over the Internet. The requested Internet test includes late joining
 and comparing NPC combat and fall damage between players. Remaining spawnable
 map sections are [last in the backlog](#spawnable-map-sections-come-last).
 
-The [deferred roadmap](#unified-jar-simultaneous-worlds-and-campaign-co-op)
+The [unification roadmap](#unified-jar-simultaneous-worlds-and-campaign-co-op)
 starts with NPC navigation and covers simultaneous worlds and campaign co-op.
 
 ## Multiplayer checks for 1.395.0
@@ -849,9 +851,12 @@ work for multiplayer. The earlier single-player rope hold still applies.
 
 ### Unified JA:R, simultaneous worlds and campaign co-op
 
-**Deferred on December 14, 2026.** All ten steps are planned for later, in the
-order below. Existing multiplayer checks remain open. Spawnable map sections
-stay last.
+**Resumed December 19, 2026.** Keep this order. Existing multiplayer checks
+remain open. Spawnable map sections stay last.
+
+The [navigation test](../scripts/test-mp-navigation.py) for step 1 covers four
+custom maps, authored waypoints, cache reloads, obstacle avoidance and a
+192-unit lift. A second loopback client observes the NPC on both courses.
 
 1. **Generate NPC navigation on stock and custom maps.** Keep authored routes.
    Generate and cache missing navigation data. Connect walkable rooms and

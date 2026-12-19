@@ -136,6 +136,14 @@ if args.network_pure:
             target = copied_root / folder
             target.mkdir(parents=True)
             for pack in packs:
+                # These archives are read-only inputs. Share the disposable
+                # copy within the test. Never link to an installed file.
+                if copied_root == client_game_data:
+                    try:
+                        (target / pack.name).hardlink_to(server_copy / folder / pack.name)
+                        continue
+                    except (OSError, AttributeError):
+                        pass
                 shutil.copy2(pack, target)
     shutil.copy2(build / 'jampgamex86_64.dll', server_copy / build.name)
     server_game_data = server_copy
@@ -223,6 +231,18 @@ with (run / 'stdout.log').open('wb') as log:
                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     try:
         deadline = time.monotonic() + 45
+        # Pack checks and initial navigation can take several seconds. Wait
+        # for the local initialization marker before probing the UDP socket.
+        # An early burst of queued status probes can exhaust the shared
+        # per-address allowance before the clients even try to connect.
+        console = mod / 'qconsole.log'
+        while time.monotonic() < deadline - 15 and process.poll() is None:
+            try:
+                if b'InitGame:' in console.read_bytes():
+                    break
+            except (FileNotFoundError, PermissionError):
+                pass
+            time.sleep(.1)
         while time.monotonic() < deadline and process.poll() is None:
             send('getstatus jar-smoke')
             try:
@@ -231,7 +251,7 @@ with (run / 'stdout.log').open('wb') as log:
                     break
             except (socket.timeout, ConnectionResetError):
                 pass
-            time.sleep(.15)
+            time.sleep(1.05)
         assert map_response in response, 'Dedicated server did not answer with the loaded map'
         assert f'\\protocol\\{protocol}\\'.encode('ascii') in response, 'Wrong multiplayer protocol'
         assert b'\\jar_sandbox\\1' in response, 'Sandbox game module not active'

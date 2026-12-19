@@ -2,6 +2,7 @@
 extern void G_UcmdMoveForDir(gentity_t *self, usercmd_t *cmd, vec3_t direction);
 
 #include "jar_mp_npc_loadout.h"
+#include "g_jar_navigation.h"
 #include "jar_mp_context.h"
 
 static qboolean NPC_SafeTacticalStep(const vec3_t direction, trace_t *obstacle)
@@ -101,9 +102,9 @@ static qboolean NPC_FollowSandboxLeader(gentity_t *leader, float standoff, qbool
 	VectorSubtract(leader->r.currentOrigin, NPCS.NPC->r.currentOrigin, heading);
 	heading[2] = 0;
 	const float remaining = VectorNormalize(heading) - standoff;
-	if (remaining <= 0.0f)
+	if (remaining <= 0.0f && fabsf(leader->r.currentOrigin[2]-NPCS.NPC->r.currentOrigin[2]) <= 48)
 		return qfalse;
-	if (brake)
+	if (brake && remaining > 0.0f)
 	{
 		// Commands can be replayed until the next AI think. Coast through the
 		// final fraction of a stride and let native ground friction stop us.
@@ -115,6 +116,12 @@ static qboolean NPC_FollowSandboxLeader(gentity_t *leader, float standoff, qbool
 	}
 	if (NPCS.client->ps.groundEntityNum == ENTITYNUM_NONE)
 		return qtrue;
+	if (JAR_NavDirection(NPCS.NPC, leader->r.currentOrigin, heading, &NPCS.ucmd))
+	{
+		if (VectorLengthSquared(heading)) NPC_TacticalWalk(heading);
+		NPC_FaceEntity(leader, qfalse);
+		return qtrue;
+	}
 	if (NPC_TacticalMove(heading, qtrue) || !trap->Nav_GetNumNodes())
 	{
 		NPC_FaceEntity(leader, qfalse);
@@ -231,7 +238,11 @@ static qboolean NPC_SandboxTactics(qboolean holdPosition)
 	}
 	else if (clearShot && distance <= 448.0f)
 		return qtrue;
-	if (distance > 1.0f)
+	if ((!visible || distance > 448) && JAR_NavDirection(npc, visible ? npc->enemy->r.currentOrigin : aim, heading, &NPCS.ucmd))
+	{
+		if (VectorLengthSquared(heading)) NPC_TacticalWalk(heading);
+	}
+	else if (distance > 1.0f)
 		NPC_TacticalMove(heading, qfalse);
 	return qtrue;
 }

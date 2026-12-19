@@ -596,6 +596,10 @@ def check_space_volume(clients):
     point = (target - 32, y, 36)
     too_high = position_wire_client(sock, probe, point, 0, 20)
     assert int(too_high[1]) >= int(shrunk[1]) and int(too_high[34]) == default_gravity, too_high
+    # Leave the volume before re-entering. Otherwise an earlier snapshot
+    # of the same coordinates can satisfy position_wire_client before the
+    # second teleport and its gravity change have reached the server.
+    position_wire_client(sock, probe, (target - 256, y, 36), 0, 20)
     sock.send(probe.packet('space_height 81'))
     wait_for_request_window(await_state(sock, probe, 'snapshot'))
     position_wire_client(sock, probe, point, 0, 20)
@@ -1529,10 +1533,13 @@ def check_network_clients(port, executable, run, protocol, light_ids=None, music
                 client_proofs[name] = verification
                 sock.send(probe.packet('pure ' + proof))
             sock.send(probe.packet('enter'))
-            _, server_time, player, entities, health, _, _, following, *_ = await_state(sock, probe, 'snapshot')
+            # The synthetic section map and empty lawn have no starting
+            # entities. A transient teleport effect can expire before the
+            # first snapshot. Verify each actual spawn later in its scenario.
+            populated = map_name not in (SECTION_MAP, 'gm_flatgrass')
+            _, server_time, player, entities, health, _, _, following, *_ = await_state(
+                sock, probe, 'snapshot', lambda frame: not populated or int(frame[3]) > 0)
             assert state['slot'] == int(player) and int(health) > 0
-            if not section_ids and map_name != 'gm_flatgrass':
-                assert int(entities) > 0
             assert following == '0'
             state.update(snapshot_time=int(server_time), snapshot_entities=int(entities), health=int(health))
             clients.append((name, sock, probe, state))

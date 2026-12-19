@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 #include "g_local.h"
+#include "g_jar_navigation.h"
 #include "g_ICARUScb.h"
 #include "g_nav.h"
 #include "bg_saga.h"
@@ -327,6 +328,7 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 
 	// parse the key/value pairs and spawn gentities
 	G_SpawnEntitiesFromString(qfalse);
+	JAR_NavBegin(ckSum.integer);
 
 	// general initialization
 	G_FindTeams();
@@ -449,6 +451,7 @@ void G_ShutdownGame( int restart ) {
 
 //	trap->Print ("==== ShutdownGame ====\n");
 
+	JAR_NavEnd();
 	JAR_MP_Shutdown(); // Snapshot native actors before their client/model storage is freed.
 
 	G_CleanAllFakeClients(); //get rid of dynamically allocated fake client structs.
@@ -3025,6 +3028,7 @@ void G_RunFrame( int levelTime ) {
 	if (g_allowNPC.integer)
 	{
 		NAV_CheckCalcPaths();
+		JAR_NavFrame();
 	}
 
 	AI_UpdateGroups();

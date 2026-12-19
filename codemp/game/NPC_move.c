@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // NPC_move.cpp
 //
 #include "b_local.h"
+#include "g_jar_navigation.h"
 #include "g_nav.h"
 #include "anims.h"
 
@@ -428,7 +429,13 @@ qboolean NPC_MoveToGoal( qboolean tryStraight )
 #else
 	if ( NPC_GetMoveDirection( dir, &distance ) == qfalse )
 #endif
-		return qfalse;
+	{
+		gentity_t *goal = NPCS.NPCInfo->goalEntity;
+		if (!goal || FlyingCreature(NPCS.NPC) ||
+		    !JAR_NavDirection(NPCS.NPC, goal->r.currentOrigin, dir, &NPCS.ucmd)) return qfalse;
+		distance = Distance(NPCS.NPC->r.currentOrigin,goal->r.currentOrigin);
+		if (VectorLengthSquared(dir) == 0) return qtrue;
+	}
 
 	NPCS.NPCInfo->distToGoal		= distance;
 
