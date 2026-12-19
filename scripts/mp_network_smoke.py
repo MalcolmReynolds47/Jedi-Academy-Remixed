@@ -477,6 +477,11 @@ def check_construct_switch(owner, observer, join_late):
             late_sock.send(late_probe.packet(f'follow {owner[3]["slot"]}'))
             late = await_state(late_sock, late_probe, 'snapshot', lambda fields: fields[7] == '1')
             assert lights(late) == ['a'] * 3 and late[43] == '0', late
+            # Joining and following can leave a queue of earlier snapshots.
+            # Use the late observer's server clock before sending a fresh
+            # press. Commands for those queued frames can be too old to run.
+            frame = await_state(sock, probe, 'snapshot', lambda fields: int(fields[1]) >= int(late[1]))
+            assert lights(frame) == ['a'] * 3 and frame[43] == '1', frame
         else:
             late = await_state(late_sock, late_probe, 'snapshot', lambda fields:
                                lights(fields) == ['z'] * 3 and fields[43] == '1')
