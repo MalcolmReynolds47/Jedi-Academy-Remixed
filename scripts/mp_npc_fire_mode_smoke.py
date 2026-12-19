@@ -3,7 +3,7 @@ import math
 from collections import defaultdict
 from pathlib import Path
 
-from mp_arsenal_smoke import frame, menu_command
+from mp_arsenal_smoke import frame, menu_command, selected
 from mp_network_smoke import aim, await_state, position_wire_client, send, snapshot
 from mp_npc_loadout_smoke import clear_world, equip_shooter, npc_weapons, select, spawn_shooter
 from mp_world_smoke import decode
@@ -46,9 +46,23 @@ def refused(client, command, reason):
     snapshot(client, lambda _: log.read_text().count(reason) > before)
 
 
+def equip_observer(client):
+    menu_command(client, 'equip 74417838')
+    selected(client, 20)  # Toolgun, no automatic deflection
+
+
 def firing_positions(clients):
     for client, point in zip(clients, ((950, -370, 24), (950, 550, 24), (900, 0, 24))):
         position_wire_client(*client[1:3], point, 180, 6)
+
+
+def prepare_targets(clients):
+    firing_positions(clients)
+    # An active saber can kill the shooter with a reflected bolt between
+    # the two mode checks, even with player damage disabled.
+    for client in clients:
+        if frame(client)[0] != 20:
+            equip_observer(client)
 
 
 def observer_time(client):
@@ -116,7 +130,7 @@ def watch_stock(clients, rcon, gun):
         token = inspect(owner, actor, previous)
         assign(owner, token, gun, value)
         previous = value
-        firing_positions(clients)
+        prepare_targets(clients)
         started = observer_time(observer)
         seen = {}
 
@@ -199,7 +213,7 @@ def check_npc_fire_mode(clients, world, join_late):
     for n, gun in npc_weapons(owner).items():
         inspect(owner, n, expected[gun])
 
-    firing_positions(joined)
+    prepare_targets(joined)
     start = int(snapshot(guest)[1])
     rcon('set d_npcfreeze 0')
 
@@ -216,7 +230,7 @@ def check_npc_fire_mode(clients, world, join_late):
     for n, gun in npc_weapons(owner).items():
         token = inspect(owner, n, expected[gun])
         assign(owner, token, gun, reversed_modes[gun])
-    firing_positions(joined)
+    prepare_targets(joined)
     second = watch_portables(guest, rcon, reversed_modes)
     return dict(first=first, reversed=second, no_target_ms=1600, permission_denied=True,
                 stale_weapon_denied=True, stale_identity_denied=True, revert=True,

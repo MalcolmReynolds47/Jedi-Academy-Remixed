@@ -1,9 +1,9 @@
 """Verify finite NPC ammo with exclusive, weapon-specific projectile observations."""
 import math
 
-from mp_arsenal_smoke import frame, menu_command, selected
+from mp_arsenal_smoke import frame, menu_command
 from mp_network_smoke import aim, await_state, position_wire_client, send, snapshot
-from mp_npc_fire_mode_smoke import ALTERNATE, DISRUPTOR, EMPLACED, PRIMARY, actors, assign, firing_positions, inspect, observer_time, refused
+from mp_npc_fire_mode_smoke import ALTERNATE, DISRUPTOR, EMPLACED, PRIMARY, actors, assign, equip_observer, firing_positions, inspect, observer_time, refused
 from mp_npc_loadout_smoke import clear_world, equip_shooter, npc_weapons, spawn_shooter
 from mp_world_smoke import decode
 
@@ -11,11 +11,6 @@ from mp_world_smoke import decode
 def prepare_observer(client):
     send(client, 'god')
     equip_observer(client)
-
-
-def equip_observer(client):
-    menu_command(client, 'equip 74417838')
-    selected(client, 20)  # Toolgun, no automatic deflection
 
 
 def ammo_state(client):
