@@ -36,6 +36,12 @@ def watch(clients, rcon, actor, mode, quarry=None):
     # of fire so the next target stays in the trooper's field of view.
     player_points = ((660, -95, 24), (630, -220, 24), (660, -280, 24))
     for client, origin in zip(clients, player_points):
+        # Spawning uses the probe's aim command, which selects the saber.
+        # Equip after aiming so a reflected shot cannot kill the actor.
+        if frame(client)[0] != 5:
+            menu_command(client, 'equip 69736479')
+        selected(client, 5)
+        send(client, 'move 0 0 0')
         position_wire_client(*client[1:3], origin, 180, 6)
     # Advance the observer to a fresh acknowledged position before NPCs move.
     x, y, z = player_points[1]
@@ -87,10 +93,6 @@ def prepare(clients, rcon):
     for client in clients:
         send(client, 'god')
         frame(client)
-        # Watch the NPC shoot without automatically deflecting its bolts
-        # back into the actor we still need to inspect and give orders.
-        menu_command(client, 'equip 69736479')
-        selected(client, 5)
     actor, token, _ = spawn_shooter(clients[0], (0, 0, 24))
     equip_shooter(clients[0], actor, token, EMPLACED)
     assign(clients[0], token, EMPLACED, PRIMARY)
