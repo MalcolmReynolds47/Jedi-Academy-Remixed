@@ -554,12 +554,14 @@ int Briefing(int records, int target = JAR_CP_T1_INTER, bool menu = false, bool 
 int main(int argc, char **argv) {
     if (argc > 1) {
         try {
-            if (argc == 3 && !std::strcmp(argv[1],"--mission")) return Briefing(1,JAR_CP_MapId(argv[2]));
+            // Each concurrent graphical test needs its own party in both
+            // the slot header and the host profile. Keep the old CLI too.
+            if ((argc == 3 || argc == 4) && !std::strcmp(argv[1],"--mission"))
+                return Briefing(1,JAR_CP_MapId(argv[2]),false,false,JAR_CP_LIGHT,
+                                argc == 4 ? argv[3] : "test");
             if (argc == 3 && !std::strcmp(argv[1],"--mission-dark"))
                 return Briefing(1,JAR_CP_MapId(argv[2]),false,false,JAR_CP_DARK);
             if (argc != 2) return 1;
-            // Graphical mission arrivals own the "test" party while running.
-            // Keep equipment fixtures independent of that host's save lock.
             if (!std::strcmp(argv[1],"--briefing") || !std::strcmp(argv[1],"--full-party"))
                 return Briefing(!std::strcmp(argv[1],"--briefing") ? 1 : JAR_CS_RECORDS,
                                 JAR_CP_T1_INTER, false, false, JAR_CP_LIGHT, "equipment");
