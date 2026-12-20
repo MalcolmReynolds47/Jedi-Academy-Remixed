@@ -588,6 +588,7 @@ static int JAR_CW_PlayerFields(jarCWContext_t *c, gclient_t *client)
 		p->saberEntityState = 0;
 		p->eventSequence = p->entityEventSequence = p->externalEvent = 0;
 		client->buttons = client->oldbuttons = client->latched_buttons = 0;
+		ReleasePartyGrapple(client);
 		VectorCopy(p->origin, client->renderInfo.eyePoint);
 		client->renderInfo.eyePoint[2] += p->viewheight;
 	}

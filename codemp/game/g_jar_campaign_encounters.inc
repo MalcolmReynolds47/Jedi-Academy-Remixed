@@ -41,10 +41,19 @@ static void CampaignScaleBoss(gentity_t *actor, jarEncounter_t *fight, int playe
 	// The dark finale's Kyle uses an ally .npc definition. Apply the
 	// duel allegiance after the camera releases him, including old saves.
 	if (story.current == JAR_CP_KOR2 && client->NPC_class == CLASS_KYLE &&
-		!Q_stricmp(actor->targetname, "boss_kyle") && client->playerTeam == NPCTEAM_PLAYER) {
-		client->playerTeam = actor->s.teamowner = NPCTEAM_ENEMY;
-		client->enemyTeam = NPCTEAM_PLAYER;
-		actor->enemy = NULL;
+		!Q_stricmp(actor->targetname, "boss_kyle")) {
+		if (client->playerTeam == NPCTEAM_PLAYER) {
+			client->playerTeam = actor->s.teamowner = NPCTEAM_ENEMY;
+			client->enemyTeam = NPCTEAM_PLAYER;
+			actor->enemy = NULL;
+		}
+		// Old checkpoints can already have the right team but still
+		// inherit MP's cinematic-only default for the companion.
+		if (actor->NPC->defaultBehavior == BS_CINEMATIC && !(actor->spawnflags & SFB_CINEMATIC)) {
+			actor->NPC->defaultBehavior = BS_DEFAULT;
+			if (actor->NPC->behaviorState == BS_CINEMATIC)
+				actor->NPC->behaviorState = BS_DEFAULT;
+		}
 	}
 	if (maximum == previous)
 		return;

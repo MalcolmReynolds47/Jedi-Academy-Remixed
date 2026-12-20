@@ -1,3 +1,7 @@
+# JA:R 1.421.0
+
+- The dark-side final duel uses single-player grabs, dodges and Force Pull against either the leader or a guest. Loading during a throw frees both fighters.
+
 # JA:R 1.420.0
 
 - Patrols use the map's lighting to spot players. A lit saber gives away a hiding place in the dark.

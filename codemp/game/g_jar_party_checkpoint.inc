@@ -156,6 +156,8 @@ static qboolean SaveCheckpoint(int slot) {
     return ok;
 }
 
+#include "g_jar_party_grapple.inc"
+
 static void RejoinBody(gentity_t *e, const partyBody_t *p) {
     playerState_t *ps = &e->client->ps;
     trap->UnlinkEntity((sharedEntity_t *)e);
@@ -171,6 +173,7 @@ static void RejoinBody(gentity_t *e, const partyBody_t *p) {
     ps->legsAnim = p->legs;
     ps->torsoTimer = p->torsoTime;
     ps->legsTimer = p->legsTime;
+    ReleasePartyGrapple(e->client);
     e->count = p->count;
     e->flags |= p->flags & (FL_UNDYING|FL_NOTARGET|FL_DONT_SHOOT);
     trap->LinkEntity((sharedEntity_t *)e);

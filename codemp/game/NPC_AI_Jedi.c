@@ -6201,9 +6201,59 @@ qboolean Jedi_InSpecialMove( void )
 
 extern void NPC_BSST_Patrol( void );
 extern void NPC_BSSniper_Default( void );
+// The SP boss alternates two throws. Use MP's paired grapple state
+// and hand trace so a defender who sidesteps the reach can evade.
+extern qboolean TryGrapple(gentity_t *ent);
+
+static qboolean Jedi_DuelMove(void)
+{
+	gentity_t *self = NPCS.NPC, *enemy = self->enemy;
+	playerState_t *ps = &self->client->ps;
+	if (self->client->NPC_class != CLASS_KYLE || !VALIDSTRING(self->NPC_type) ||
+		Q_stricmp(self->NPC_type, "kyle_boss") || ps->weapon != WP_SABER)
+		return qfalse;
+	if (ps->torsoAnim == BOTH_KYLE_GRAB && ps->torsoTimer > 0)
+	{
+		NPCS.ucmd.forwardmove = TIMER_Done(self, "backThrow") ? 127 : -127;
+		NPC_UpdateAngles(qtrue, qtrue);
+		return qtrue;
+	}
+	if (!enemy || !enemy->client || !NPC_ValidEnemy(enemy) ||
+		(NPCS.NPCInfo->scriptFlags & (SCF_DONT_FIRE | SCF_FORCED_MARCH)) ||
+		self->painDebounceTime > level.time || ps->saberInFlight || ps->saberLockTime > level.time ||
+		ps->forceHandExtend != HANDEXTEND_NONE || ps->weaponTime > 0 || ps->groundEntityNum == ENTITYNUM_NONE ||
+		PM_InKnockDown(ps) || self->client->grappleState || enemy->client->grappleState ||
+		!InFront(enemy->r.currentOrigin, self->r.currentOrigin, ps->viewangles, 0.5f))
+		return qfalse;
+
+	const float d = DistanceSquared(self->r.currentOrigin, enemy->r.currentOrigin);
+	if (d > 200*200 && d < 768*768 &&
+		!enemy->client->ps.saberInFlight && TIMER_Done(self, "kyleTakesSaber") &&
+		!Q_irand(0, 20) && WP_ForcePowerUsable(self, FP_PULL) && NPC_ClearLOS4(enemy))
+	{
+		ForceThrow(self, qtrue);
+		TIMER_Set(self, "kyleTakesSaber", Q_irand(4000, 10000));
+		return qfalse;
+	}
+	if (d > 100*100 || !TIMER_Done(self, "grabEnemyDebounce") || Q_irand(0, 30) ||
+		enemy->client->ps.groundEntityNum == ENTITYNUM_NONE || PM_InKnockDown(&enemy->client->ps) ||
+		fabsf(self->r.currentOrigin[2] - enemy->r.currentOrigin[2]) > 8.0f ||
+		!NPC_ClearLOS4(enemy) || !TryGrapple(self))
+		return qfalse;
+
+	ps->saberMove = LS_READY;
+	VectorClear(ps->velocity);
+	VectorClear(ps->moveDir);
+	self->painDebounceTime = level.time + ps->torsoTimer;
+	TIMER_Set(self, "grabEnemyDebounce", ps->torsoTimer + Q_irand(4000, 20000));
+	TIMER_Set(self, "backThrow", Q_irand(0, 1) ? ps->torsoTimer : -1);
+	NPCS.ucmd.forwardmove = TIMER_Done(self, "backThrow") ? 127 : -127;
+	return qtrue;
+}
+
 void NPC_BSJedi_Default( void )
 {
-	if ( Jedi_InSpecialMove() )
+	if ( Jedi_InSpecialMove() || Jedi_DuelMove() )
 	{
 		return;
 	}

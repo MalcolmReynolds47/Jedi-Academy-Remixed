@@ -381,7 +381,11 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 				break;
 			}
 		}
-		if ( ent->client->NPC_class == CLASS_KYLE || ent->client->NPC_class == CLASS_VEHICLE || (ent->spawnflags & SFB_CINEMATIC) )
+		// MP used Kyle as its cinematic player double. Keep scripted
+		// doubles, but let a spawned ally or duelist use the Jedi AI.
+		if ( (ent->client->NPC_class == CLASS_KYLE && JAR_CampaignActor(ent) &&
+			Q_stricmp(ent->NPC_type, "kyle_boss")) || ent->client->NPC_class == CLASS_VEHICLE ||
+			(ent->spawnflags & SFB_CINEMATIC) )
 		{
 			ent->NPC->defaultBehavior = BS_CINEMATIC;
 		}

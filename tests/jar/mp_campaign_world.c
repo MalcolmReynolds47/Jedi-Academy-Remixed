@@ -256,6 +256,10 @@ static qboolean ScriptLoad(const void *data, int bytes, const int *map, int coun
 	return qtrue;
 }
 
+// The deterministic world fixture has no movement module.
+#include "game/anims.h"
+int BG_InGrappleMove(int anim) { return anim == BOTH_PLAYER_PA_1 ? 3 : 0; }
+#include "game/g_jar_party_grapple.inc"
 #include "game/g_jar_campaign_world.inc"
 #include "game/g_jar_campaign_balance.inc"
 
@@ -546,8 +550,26 @@ static void verifyWorld(int restoredTime)
 	CHECK(commandOrder == 2 && began == 2 && !JAR_CW_Recreating());
 }
 
+static void interruptedGrapple(void)
+{
+	gclient_t client = {0};
+	client.grappleState = 2;
+	client.grappleIndex = MAX_CLIENTS;
+	client.ps.stats[STAT_HEALTH] = 61;
+	client.ps.torsoAnim = BOTH_PLAYER_PA_1;
+	client.ps.torsoTimer = client.ps.weaponTime = 900;
+	ReleasePartyGrapple(&client);
+	CHECK(!client.grappleState && client.grappleIndex == ENTITYNUM_NONE);
+	CHECK(client.ps.torsoAnim == BOTH_STAND1 && client.ps.legsAnim == BOTH_STAND1);
+	CHECK(!client.ps.weaponTime && !client.ps.torsoTimer && client.ps.stats[STAT_HEALTH] == 61);
+	client.ps.weaponTime = 370;
+	ReleasePartyGrapple(&client);
+	CHECK(client.ps.weaponTime == 370);
+}
+
 int main(void)
 {
+	interruptedGrapple();
 	campaignDifficulty();
 	int n, map[] = {1, 0}, duplicate[] = {1, 1};
 	unsigned char *bytes;

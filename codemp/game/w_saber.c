@@ -8027,6 +8027,7 @@ static QINLINE qboolean G_PrettyCloseIGuess(float a, float b, float tolerance)
 	return qfalse;
 }
 
+extern qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *ent);
 static void G_GrabSomeMofos(gentity_t *self)
 {
 	renderInfo_t *ri = &self->client->renderInfo;
@@ -8060,6 +8061,8 @@ static void G_GrabSomeMofos(gentity_t *self)
 		if (grabbed->inuse && (grabbed->s.eType == ET_PLAYER || grabbed->s.eType == ET_NPC) &&
 			grabbed->client && grabbed->health > 0 &&
 			G_CanBeEnemy(self, grabbed) &&
+			(!self->NPC || JAR_MP_ActorControlled(self) ||
+			 (self->enemy == grabbed && NPC_ValidEnemyFor(self, grabbed))) &&
 			G_PrettyCloseIGuess(grabbed->client->ps.origin[2], self->client->ps.origin[2], 4.0f) &&
 			(!BG_InGrappleMove(grabbed->client->ps.torsoAnim) || grabbed->client->ps.torsoAnim == BOTH_KYLE_GRAB) &&
 			(!BG_InGrappleMove(grabbed->client->ps.legsAnim) || grabbed->client->ps.legsAnim == BOTH_KYLE_GRAB))
