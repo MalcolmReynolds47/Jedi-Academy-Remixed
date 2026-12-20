@@ -73,7 +73,7 @@ class Crew(Party):
             if area(*point):
                 yield int(row[1]), point
 
-    def battle(self, classes, area, goal, seconds=50):
+    def battle(self, classes, area, goal, seconds=50, *, hangar=False):
         end = time.monotonic() + seconds
         seen = set()
         attacks = [0] * len(self.clients)
@@ -91,7 +91,15 @@ class Crew(Party):
                 distance = math.dist(here, pos)
                 up = 127 if z - here[2] > 48 and distance < 200 else 0
                 step = 127 if distance > 49 else 0
-                if classes == {52} and distance > 130:
+                if hangar and distance > 100:
+                    # A straight saber charge can end under a balcony or
+                    # against a crate. Strafe for a firing angle and keep
+                    # some distance from the elevated squad.
+                    side = 100 if (attacks[n] // 12 + n) % 2 else -100
+                    gap = math.hypot(x-here[0], y-here[1])
+                    step = -80 if gap < 160 else 100 if gap > 360 else 0
+                    commands[n] = f'gunshot 6 1 {x} {y} {z+12} {step} {side} 0'
+                elif classes == {52} and distance > 130:
                     commands[n] = f'gunshot 6 1 {x} {y} {z+14}'
                 else:
                     commands[n] = f'gunshot 3 1 {x} {y} {z + 12} {step} 0 {up}'
@@ -403,12 +411,14 @@ def byss(p):
     p.place(0, 1056, -456, 324, 180)
     p.pump(5, 'Script scripts/t3_byss/no_invincible')
     p.pump(.75)
-    for n, spot in enumerate([(256, 256, 32, 180), (1280, 256, 32, 0),
+    # Start on the open side of the hangar so even a solo player can
+    # approach the officer from the aisle around the cargo.
+    for n, spot in enumerate([(1280, 256, 32, 0), (256, 256, 32, 180),
                               (660, 220, 42, 90), (308, -145, 32, 180)][:len(p.clients)]):
         p.place(n, *spot)
     p.pump(.45)
     defeated = p.battle({14, 44}, lambda x, y, z: -160 < x < 1620 and -330 < y < 550 and z < 400,
-                        'set( "SET_VIDEO_PLAY", "ja08"')
+                        'set( "SET_VIDEO_PLAY", "ja08"', hangar=True)
     kills = re.findall(r'Kill: .* killed \S+ \(((?:st|imp)_battle_\d+)\) by (\S+)', p.log())
     assert {name for name, _ in kills} == {'imp_battle_1', *(f'st_battle_{i}' for i in range(1, 7))}
     assert all(cause != 'MOD_TELEFRAG' for _, cause in kills)
