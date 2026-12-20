@@ -32,11 +32,14 @@ def factions(client):
 
 def watch(clients, rcon, actor, mode, quarry=None):
     owner, observer = clients[:2]
-    player_points = ((940, -580, 24), (880, -470, 24), (840, -670, 24))
+    # The new ally follows its owner. Keep that route below the line
+    # of fire so the next target stays in the trooper's field of view.
+    player_points = ((660, -95, 24), (630, -220, 24), (660, -280, 24))
     for client, origin in zip(clients, player_points):
         position_wire_client(*client[1:3], origin, 180, 6)
     # Advance the observer to a fresh acknowledged position before NPCs move.
-    position_wire_client(*observer[1:3], (890, -470, 24), 180, 6)
+    x, y, z = player_points[1]
+    position_wire_client(*observer[1:3], (x + 10, y, z), 180, 6)
     first = int(snapshot(observer)[1])
     shots = {}
     next_ack = first
