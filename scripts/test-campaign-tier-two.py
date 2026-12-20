@@ -455,7 +455,14 @@ def bombs(p):
     for i, (x, y, dx) in enumerate(ports):
         p.command(i, f'setviewpos {x+dx} {y} -100 {180 if dx > 0 else 0}')
     p.advance(.65)
+    # The initial shove from setviewpos can stop short. Walk the remaining
+    # distance before sending USE to every player on the same frame.
     for i, (x, y, dx) in enumerate(ports):
+        for _ in range(4):
+            px, py, pz = p.seat(i)[2]
+            if math.dist((px, py), (x, y)) <= 64:
+                break
+            p.steer(i, f'{x} {y} -102', .16, 90)
         px, py, pz = p.seat(i)[2]
         assert -115 <= pz <= -109 and 25 <= math.dist((px, py), (x, y)) <= 64, p.state()
     aim = {i: f'{x} {y} -102' for i, (x, y, _) in enumerate(ports)}
