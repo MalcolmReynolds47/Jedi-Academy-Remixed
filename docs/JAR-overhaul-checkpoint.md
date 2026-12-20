@@ -2,7 +2,9 @@
 
 ## Current multiplayer status
 
-The unified source version is **1.405.0**. The host can keep control
+The unified source version is **1.406.0**. At the Yavin river the party
+regroups to one side so Rosh can follow the lead player across the trees.
+The host can keep control
 of a full party and rejoin after someone leaves. The
 [round-trip test](../scripts/test-world-roundtrip.py) supports `--full-party`
 to check guest permissions and checkpoint access after rejoining.

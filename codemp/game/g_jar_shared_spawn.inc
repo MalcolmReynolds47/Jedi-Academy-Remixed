@@ -39,6 +39,18 @@ static qboolean JAR_StartSpace(const gentity_t *player, const vec3_t at)
 static qboolean JAR_SharedStart(gentity_t *player, vec3_t origin, float yaw)
 {
 	if (JAR_StartSpace(player,origin)) return qtrue;
+	// After the river puzzle the party faces the path out. A fourth
+	// player on Rosh's side can pen him in behind the group. Prefer the
+	// opposite side of the scripted mark, even when guests stay put.
+	vec3_t mark, companion, fallback;
+	qboolean deferred = qfalse;
+	const qboolean puzzle = JAR_CampaignActive() && !Q_stricmp(level.mapname,"maps/yavin1b.bsp") &&
+	    TAG_GetOrigin2(NULL,"player_pos_rosh_puz",mark) && DistanceSquared(origin,mark) < 16*16 &&
+	    TAG_GetOrigin2(NULL,"rosh_puzzle",companion);
+	if (puzzle) {
+		VectorSubtract(companion,mark,companion);
+		companion[2] = 0;
+	}
 	// Check a small ring next to the authored start first. Accept a floor
 	// only on this side of any solid wall, with room for a standing player.
 	// Some missions start in a sloped chute. If there is no standing
@@ -73,7 +85,21 @@ static qboolean JAR_SharedStart(gentity_t *player, vec3_t origin, float yaw)
 				continue;
 			}
 			if (!JAR_StartSpace(player,tr.endpos)) continue;
+			if (puzzle && ring <= 2) {
+				vec3_t offset;
+				VectorSubtract(tr.endpos,origin,offset);
+				if (DotProduct(offset,companion) > 0) {
+					if (!deferred) VectorCopy(tr.endpos,fallback);
+					deferred = qtrue;
+					continue;
+				}
+			}
 			VectorCopy(tr.endpos,origin);
+			return qtrue;
+		}
+		// If the preferred side is blocked, keep the nearest clear spot.
+		if (ring == 2 && deferred) {
+			VectorCopy(fallback,origin);
 			return qtrue;
 		}
 	}

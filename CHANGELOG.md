@@ -1,3 +1,7 @@
+# JA:R 1.406.0
+
+- Leave room for Rosh to follow the party across the Yavin river when three guests wait behind.
+
 # JA:R 1.405.0
 
 - Keep Server options available when a returning host finds the co-op party full. Rejoining after a guest leaves waits for their connection to close.
