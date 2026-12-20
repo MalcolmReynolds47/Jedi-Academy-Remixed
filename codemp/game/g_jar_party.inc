@@ -7,6 +7,30 @@ static qboolean Standing(int n) {
     return Playing(n) && g_entities[n].health > 0 && level.clients[n].ps.pm_type != PM_DEAD;
 }
 
+// Rosh releases the training droid against "player". After a regroup the
+// story lead can still be at the entrance while a different student has
+// reached the courtyard. Change only this opponent, preserving scene roles.
+gentity_t *JAR_CampaignScriptEnemy(gentity_t *actor, gentity_t *enemy) {
+    if (!story.active || story.current != JAR_CP_YAVIN2 || level.maxclients < 2 ||
+        !VALIDSTRING(actor->targetname) || Q_stricmp(actor->targetname,"npc_saberDroid") ||
+        enemy != JAR_CampaignLeader())
+        return enemy;
+
+    int opponent = -1;
+    float best = 0;
+    for (int i=0; i<level.maxclients; ++i) {
+        if (!Standing(i) || (g_entities[i].flags & FL_NOTARGET)) continue;
+        float distance = DistanceSquared(actor->r.currentOrigin,level.clients[i].ps.origin);
+        if (opponent < 0 || distance < best || (distance == best && i == story.lead)) {
+            opponent = i;
+            best = distance;
+        }
+    }
+    if (opponent < 0 || opponent == story.lead) return enemy;
+    trap->Print("Campaign training droid targets player %i, leader %i\n",opponent,story.lead);
+    return &g_entities[opponent];
+}
+
 // Keep this per connection. A protagonist handoff must not transfer the
 // outgoing player's collision state to the incoming protagonist.
 static void SceneBody(int n,qboolean scene) {

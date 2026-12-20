@@ -1,3 +1,7 @@
+# JA:R 1.408.0
+
+- The Yavin training droid challenges the nearest student even when the story leader is still back at the entrance.
+
 # JA:R 1.407.0
 
 - Explain when a downed player prevents a manual save. Revive them or wait for them to regroup, then confirm the slot again. Loading stays available.

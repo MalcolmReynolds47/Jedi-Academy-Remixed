@@ -2,7 +2,9 @@
 
 ## Current multiplayer status
 
-The unified source version is **1.407.0**. The save menu explains when a
+The unified source version is **1.408.0**. On Yavin the training droid
+challenges the closest student when the group splits up. The story leader
+still appears in the next scene. The save menu explains when a
 revive or regroup is needed. At the Yavin river the party
 regroups to one side so Rosh can follow the lead player across the trees.
 The host can keep control
