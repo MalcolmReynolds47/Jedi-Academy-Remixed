@@ -14,7 +14,10 @@ def challenge(args, mode, seat, wall):
     name = 'academy1' if mode == 'campaign' else SECTION_MAP
 
     def setup(mod):
-        arena(mod, name, [('spawner', '"NPC_type" "reborn_new"', 950, 0)], wall=wall)
+        # This measures one sentry. Keep a co-op reinforcement from
+        # noticing the second player before the sentry does.
+        actor = '"NPC_type" "reborn_new" "NPC_targetname" "patrol_sentry"'
+        arena(mod, name, [('spawner', actor, 950, 0)], wall=wall)
 
     if mode == 'campaign':
         match = mission(args, name, fixture=setup, d_npcfreeze=1)
