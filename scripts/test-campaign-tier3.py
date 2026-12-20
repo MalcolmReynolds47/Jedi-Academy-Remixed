@@ -73,12 +73,16 @@ class Crew(Party):
             if area(*point):
                 yield int(row[1]), point
 
-    def battle(self, classes, area, goal, seconds=50, *, hangar=False):
+    def battle(self, classes, area, goal, seconds=50, *, hangar=False, confirm=None):
+        def complete():
+            log = self.log()
+            return goal in log and (confirm is None or confirm(log))
+
         end = time.monotonic() + seconds
         seen = set()
         attacks = [0] * len(self.clients)
         last = 0
-        while time.monotonic() < end and goal not in self.log():
+        while time.monotonic() < end and not complete():
             commands = {}
             for n in range(len(self.clients)):
                 here = self.locate(n)[:3]
@@ -110,7 +114,7 @@ class Crew(Party):
                 last = time.monotonic()
             self.hold_all(commands, .14)
         self.note('combat', enemies=sorted(seen), attacks=attacks)
-        assert goal in self.log(), (goal, self.trace[-3:])
+        assert complete(), (goal, self.trace[-3:])
         assert seen and sum(attacks)
         return sorted(seen)
 
@@ -260,11 +264,15 @@ def rift(p):
         p.place(n, 2400 + n * 55, -352, -2150, 90)
     p.pump(8, SHOWN + 'T3_RIFT_OBJ2')
     p.pump(1)
+    # Only the staff wielder (b3) triggers the objective. If that guard
+    # falls first, let the players finish fighting the other two.
+    def guards_defeated(log):
+        kills = re.findall(r'Kill: .* killed reborn_\w+ \((b[123])\) by MOD_SABER', log)
+        return set(kills) == {'b1', 'b2', 'b3'}
+
     enemies = p.battle({37}, lambda x, y, z: 1750 < x < 3100 and -400 < y < 3000,
-                       DONE + 'T3_RIFT_OBJ2')
+                       DONE + 'T3_RIFT_OBJ2', confirm=guards_defeated)
     assert DONE + 'T3_RIFT_OBJ1' in p.log() and len(enemies) >= 3
-    assert set(re.findall(r'Kill: .* killed reborn_\w+ \((b[123])\) by MOD_SABER', p.log())) == {
-        'b1', 'b2', 'b3'}
     # Activate the plates from opposite sides, each through a different player.
     for i, (x, eye, plate) in enumerate(((2256, 2176, 2146), (2544, 2624, 2654))):
         n = i % len(p.clients)
