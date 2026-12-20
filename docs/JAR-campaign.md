@@ -27,6 +27,11 @@ owner disconnects. Use **Server options** to rejoin or stop it. When you
 rejoin, check the port matches the running party. Private solo sessions close
 when you leave.
 
+If another player takes your place while you are away, **Rejoin server**
+keeps you in Server options. Ask a guest to leave and choose **Rejoin server**
+again. The game waits for the departing connection to close. You can also
+stop the server from this menu while the party is full.
+
 ## Play together
 
 - **Current mission** on the pause menu shows the mission and objectives.

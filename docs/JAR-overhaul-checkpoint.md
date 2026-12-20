@@ -2,7 +2,11 @@
 
 ## Current multiplayer status
 
-The unified source version is **1.404.0**. Campaign, Sandbox and traditional
+The unified source version is **1.405.0**. The host can keep control
+of a full party and rejoin after someone leaves. The
+[round-trip test](../scripts/test-world-roundtrip.py) supports `--full-party`
+to check guest permissions and checkpoint access after rejoining.
+Campaign, Sandbox and traditional
 Multiplayer share the same player application. Automated sessions keep the desktop display mode and brightness unchanged.
 Six specialist families use distinct weapons and combat routines.
 Ground NPCs now have a

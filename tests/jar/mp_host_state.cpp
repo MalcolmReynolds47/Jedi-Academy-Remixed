@@ -18,6 +18,22 @@ int main() {
         CHECK(!Same({11, 22}, {11, 23}));
         CHECK(!Same({11, 22}, {10, 22}));
         CHECK(!Same({}, {}));
+        for (int capacity = 1; capacity <= 4; ++capacity) {
+            Worker party = {};
+            party.capacity = capacity;
+            CHECK(CampaignAdmission(party) == CampaignSeat::Open);
+            party.occupants = party.population = capacity;
+            CHECK(CampaignAdmission(party) == CampaignSeat::Full);
+            --party.population;
+            CHECK(CampaignAdmission(party) == CampaignSeat::Departing);
+            --party.occupants;
+            CHECK(CampaignAdmission(party) == CampaignSeat::Open);
+            ++party.population;
+            ++party.occupants;
+            CHECK(CampaignAdmission(party) == CampaignSeat::Full);
+            Start(party, 123);
+            CHECK(CampaignAdmission(party) == CampaignSeat::Open);
+        }
         Worker world = {};
         world.port = 29070;
         Start(world, 1000);

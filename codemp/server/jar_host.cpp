@@ -456,7 +456,7 @@ void Frame() {
 #else // graphical host controls
 
 Handle manager;
-bool waiting, stopping;
+bool waiting, stopping, waitingForSeat;
 
 void Status(const char* text) {
     Cvar_Set("ui_jarManagerStatus", text);
@@ -479,7 +479,7 @@ const char* Message(Problem error) {
 void Release() {
     channel.close();
     manager.reset();
-    waiting = stopping = false;
+    waiting = stopping = waitingForSeat = false;
     Cvar_Set("ui_jarManagerPort", "0");
 }
 
@@ -530,7 +530,7 @@ void RegisterController(Registry& state) {
     state.localPort = NET_JAR_BoundPort();
     state.qport = Cvar_VariableIntegerValue("net_qport");
     waiting = true;
-    stopping = false;
+    stopping = waitingForSeat = false;
     Cvar_SetValue("ui_jarManagerPort", state.settings.port);
     Status("Starting the independent server...");
 }
@@ -650,6 +650,21 @@ void Frame() {
         waiting = false;
         Status(Message(world.error));
     } else if (world.phase == Ready && channel.registry->manager.id) {
+        // Keep manager control even when a guest took the owner's place.
+        // Do not start the client's connection retry loop against a full party.
+        if (state->settings.campaign) {
+            const CampaignSeat seat = CampaignAdmission(world);
+            if (seat == CampaignSeat::Full) {
+                waiting = false;
+                Status("Campaign full. Rejoin when a player leaves, or stop the server.");
+                return;
+            }
+            if (seat == CampaignSeat::Departing) {
+                if (!waitingForSeat) Status("Waiting for a departing player's place...");
+                waitingForSeat = true;
+                return;
+            }
+        }
         waiting = false;
         if (!Available()) return;
         Status("Server ready. Connecting...");

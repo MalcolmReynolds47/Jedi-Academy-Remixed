@@ -1,3 +1,7 @@
+# JA:R 1.405.0
+
+- Keep Server options available when a returning host finds the co-op party full. Rejoining after a guest leaves waits for their connection to close.
+
 # JA:R 1.404.0
 
 - Start Campaign, Sandbox and traditional Multiplayer from one JA:R launcher.

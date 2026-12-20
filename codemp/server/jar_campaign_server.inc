@@ -22,10 +22,11 @@ bool PartyGate(const Settings& config, bool create) {
 
 void CampaignPlayers(Registry& state, Tick now) {
     Worker& world = state.worlds[0];
-    world.population = 0;
+    world.population = world.occupants = 0;
     bool found = false;
     for (int i = 0; i < sv_maxclients->integer; ++i) {
         client_t& client = svs.clients[i];
+        if (client.state != CS_FREE) ++world.occupants;
         if (!Human(client)) continue;
         ++world.population;
         if (now >= nextOwnerCheck && Controller(state, client)) {

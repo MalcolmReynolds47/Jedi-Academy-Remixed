@@ -9,6 +9,15 @@ namespace jar { namespace host {
 
 constexpr int PartyBytes = 17;
 
+enum class CampaignSeat { Open, Departing, Full };
+
+// A disconnect removes the player from the roster immediately. Their
+// network slot stays occupied until final packet delivery completes.
+inline CampaignSeat CampaignAdmission(const Worker& world) {
+    if (world.population >= world.capacity) return CampaignSeat::Full;
+    return world.occupants >= world.capacity ? CampaignSeat::Departing : CampaignSeat::Open;
+}
+
 // Keep in sync with docs/JAR-campaign-audit.csv. Campaign map commands
 // never accept paths, arbitrary custom BSPs or script-provided arguments.
 inline bool Mission(const char* token) {

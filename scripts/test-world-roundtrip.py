@@ -21,7 +21,10 @@ def worker(args):
     try:
         with laboratory(args) as lab:
             pick_world_ports(lab)
-            if args.sleep:
+            if args.full_party:
+                from campaign_full import full_party
+                full_party(lab, report)
+            elif args.sleep:
                 from world_sleep import sleep_return
                 sleep_return(lab, report, args)
             elif args.save_policy:
@@ -46,6 +49,7 @@ def main():
     parser.add_argument('--cleanup', action='store_true', help='Enable cleanup on intentional disconnect')
     parser.add_argument('--rollback', action='store_true', help='Also test returning from a refused destination')
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--full-party', action='store_true', help='Rejoin after a full co-op party frees a place')
     mode.add_argument('--sleep', action='store_true', help='Exercise repeated sleep, wake, quit and manager restart')
     mode.add_argument('--save-policy', choices=['on', 'off'], help='Click managed host save controls')
     parser.add_argument('--fallback', action='store_true', help='Check an older verified revision after sleep')
