@@ -46,7 +46,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifdef _GAME
 	extern void G_CheapWeaponFire(int entNum, int ev);
 	extern qboolean TryGrapple(gentity_t *ent); //g_cmds.c
-	extern qboolean JAR_CampaignScriptWalk(const playerState_t *ps);
+	extern qboolean NPC_UsesAuthoredSpeed(const playerState_t *ps);
 	extern qboolean JAR_CampaignActive(void);
 #endif // _GAME
 
@@ -3432,10 +3432,10 @@ static void PM_WalkMove( void ) {
 		accelerate = pm_accelerate;
 #ifdef _GAME
 		// Below stop friction each step consumes the actor's entire
-		// previous impulse. Preserve the 50 ms ICARUS walking pace on
+		// previous impulse. Preserve the 50 ms SP walking pace on
 		// shorter movement steps, including fixed pmove substeps.
 		if (wishspeed > 0 && wishspeed * accelerate <= pm_stopspeed * pm_friction &&
-			JAR_CampaignScriptWalk(pm->ps))
+			(pm->cmd.buttons & BUTTON_WALKING) && NPC_UsesAuthoredSpeed(pm->ps))
 		{
 			wishspeed *= accelerate * (FRAMETIME / 2) * 0.001f;
 			accelerate = 1.0f / pml.frametime;
@@ -10594,8 +10594,8 @@ void PmoveSingle (pmove_t *pmove) {
 	// proxy no-footsteps cheats
 	if ( abs( pm->cmd.forwardmove ) > 64 || abs( pm->cmd.rightmove ) > 64 ) {
 #ifdef _GAME
-		// Server-scripted walkers use a full direction vector at NPC walk speed.
-		if (!JAR_CampaignScriptWalk(pm->ps))
+		// The server already selected the walk speed of this NPC.
+		if (!NPC_UsesAuthoredSpeed(pm->ps))
 #endif
 			pm->cmd.buttons &= ~BUTTON_WALKING;
 	}

@@ -1438,20 +1438,15 @@ static int NPC_SampleTime(const gentity_t *ent)
 	return NPC_FrameMotion(ent) ? level.time : ent->client->ps.commandTime;
 }
 
-// ICARUS already selects the authored walk speed in ClientThink_real.
-// Scaling the command down again to player walking input can leave a slow
-// actor fighting stop friction and missing its mark during a camera move.
-qboolean JAR_CampaignScriptWalk(const playerState_t *ps)
+// The server has already selected the NPC's walk speed. Player
+// commands need the walking input limit, autonomous directions do not.
+qboolean NPC_UsesAuthoredSpeed(const playerState_t *ps)
 {
-	gentity_t *actor;
 	if (ps->clientNum < MAX_CLIENTS || ps->clientNum >= level.num_entities)
 		return qfalse;
-
-	actor = &g_entities[ps->clientNum];
-	return JAR_CampaignActor(actor) && actor->s.eType == ET_NPC && actor->s.NPC_class != CLASS_VEHICLE &&
-		actor->client && &actor->client->ps == ps && actor->NPC && actor->NPC->goalEntity &&
-		(actor->NPC->scriptFlags & (SCF_WALKING | SCF_RUNNING)) == SCF_WALKING &&
-		trap->ICARUS_TaskIDPending((sharedEntity_t *)actor, TID_MOVE_NAV);
+	gentity_t *actor = &g_entities[ps->clientNum];
+	return actor->client && &actor->client->ps == ps && actor->NPC && NPC_FrameMotion(actor) &&
+		actor->NPC->controlledTime <= level.time && !JAR_MP_ActorControlled(actor);
 }
 
 /*
@@ -1508,7 +1503,11 @@ static int NPC_GetRunSpeed( gentity_t *ent )
 		break;
 
 	default:
-		runSpeed = ent->NPC->stats.runSpeed*1.3f; //rww - seems to slow in MP for some reason.
+		// SP uses the .npc speed as written. Preserve the MP boost
+		// only when a player is driving this actor.
+		runSpeed = ent->NPC->stats.runSpeed;
+		if (!NPC_UsesAuthoredSpeed(&ent->client->ps))
+			runSpeed = (int)(runSpeed * 1.3f);
 		break;
 	}
 
@@ -2332,34 +2331,10 @@ void ClientThink_real( gentity_t *ent ) {
 			client->ps.speed = ent->NPC->desiredSpeed;
 		}
 
-		if ((ucmd->buttons & BUTTON_WALKING) && !JAR_CampaignScriptWalk(&client->ps))
-		{ //sort of a hack I guess since MP handles walking differently from SP (has some proxy cheat prevention methods)
-			/*
-			if (ent->client->ps.speed > 64)
-			{
-				ent->client->ps.speed = 64;
-			}
-			*/
-
-			if (ucmd->forwardmove > 64)
-			{
-				ucmd->forwardmove = 64;
-			}
-			else if (ucmd->forwardmove < -64)
-			{
-				ucmd->forwardmove = -64;
-			}
-
-			if (ucmd->rightmove > 64)
-			{
-				ucmd->rightmove = 64;
-			}
-			else if ( ucmd->rightmove < -64)
-			{
-				ucmd->rightmove = -64;
-			}
-
-			//ent->client->ps.speed = ent->client->ps.basespeed = NPC_GetRunSpeed( ent );
+		if ((ucmd->buttons & BUTTON_WALKING) && !NPC_UsesAuthoredSpeed(&client->ps))
+		{
+			ucmd->forwardmove = Com_Clampi(-64, 64, ucmd->forwardmove);
+			ucmd->rightmove = Com_Clampi(-64, 64, ucmd->rightmove);
 		}
 		client->ps.basespeed = client->ps.speed;
 	}

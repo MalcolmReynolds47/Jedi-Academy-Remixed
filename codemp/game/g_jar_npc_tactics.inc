@@ -114,7 +114,11 @@ static qboolean NPC_FollowSandboxLeader(gentity_t *leader, float standoff, qbool
 		const float stride = DotProduct(NPCS.client->ps.velocity, heading) * (FRAMETIME * 0.001f);
 		if (remaining <= fmaxf(stride, 2.0f))
 			return qfalse;
-		if (remaining < fmaxf(2.0f * stride, 32.0f))
+		// Keep the slowdown zone at least two full running strides
+		// deep. Measuring it from walking velocity alone can trigger
+		// a last sprint past the requested follow distance.
+		const float runStride = NPCS.NPCInfo->stats.runSpeed * (FRAMETIME * 0.001f);
+		if (remaining < fmaxf(2.0f * fmaxf(runStride, stride), 32.0f))
 			NPCS.ucmd.buttons |= BUTTON_WALKING;
 	}
 	if (NPCS.client->ps.groundEntityNum == ENTITYNUM_NONE)

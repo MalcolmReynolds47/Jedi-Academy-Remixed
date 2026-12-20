@@ -1,3 +1,8 @@
+# JA:R 1.416.0
+
+- NPCs follow their single-player walk and run speeds across server tick rates. Allies brake before reaching their follow distance.
+- Rocket troopers start a full strafing pass when their jets ignite.
+
 # JA:R 1.415.0
 
 - Howlers listen for nearby players, stalk prey, retreat when wounded and use their single-player tongue strikes, pounces and sonic attacks. Cover blocks the sonic attack.

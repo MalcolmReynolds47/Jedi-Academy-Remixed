@@ -198,13 +198,18 @@ static qboolean NPC_RocketFlight(qboolean visible, const vec3_t heading, float r
 		Jetpack_On(npc);
 		if (!NPCS.client->jetPackOn) return qfalse;
 		TIMER_Set(npc, "jetFlight", Q_irand(3500, 5800));
+		TIMER_Set(npc, "jetSweeps", 6000);
 	}
 	const float wanted = NPCS.NPCInfo->enemyLastSeenLocation[2] + 136;
 	if (room && npc->r.currentOrigin[2] + ps->velocity[2] * 0.25f < wanted)
 		NPCS.ucmd.upmove = 127;
 
 	// Alternate left/right sweeps, closing long distances or backing out of splash range.
-	float side = ((npc->s.number + level.time / 1500) & 1) ? 1.0f : -1.0f;
+	// Start with a full sweep. A global clock can reverse the first
+	// strafe immediately after ignition and cancel most of the flight.
+	const int elapsed = 6000 - (TIMER_Get(npc, "jetSweeps") - level.time);
+	const int pass = elapsed >= 0 && elapsed < 6000 ? elapsed / 1500 : 0;
+	float side = ((npc->s.number + pass) & 1) ? 1.0f : -1.0f;
 	float advance = range < 300 ? -1.0f : (range > 620 ? 1.0f : 0.0f);
 	for (int attempt = 0; attempt < 2; ++attempt, side = -side)
 	{
