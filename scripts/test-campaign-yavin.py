@@ -15,7 +15,7 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from jar_test_desktop import ensure_test_desktop
+from jar_test_desktop import ensure_test_desktop, require_private_desktop
 from mp_network_smoke import OOB, send
 from mp_scenario_server import PROTOCOL, scenario
 
@@ -328,7 +328,7 @@ class Party:
         self.map_ready('yavin2', 540)
 
 
-    def training(self):
+    def training(self, handoff):
         self.event(r'use\( "act_door1_trig"', 70)
         # Walk around the stone side of the steps. Approaching them
         # diagonally from a rear spawn can pin the guest against the wall.
@@ -352,6 +352,22 @@ class Party:
         self.event('Campaign event SET_OBJECTIVE_SHOW YAVIN2_OBJ1', 70)
         self.event(r'use\( "pit_door"')
         self.action(0, IDLE, 2)
+        # The host can fall during the exercise and regroup beside a
+        # teammate who is still on the other side of the entrance stairs.
+        if handoff:
+            if 'Campaign down player 0' not in self.training_log():
+                send(self.clients[0], 'kill')
+            self.event('Campaign down player 0', 6)
+            self.until(lambda: 'Campaign regrouped player 0' in self.training_log(),
+                       27, 'fallen host regrouping')
+            if self.training_leader() == 0:
+                raise AssertionError('No guest took over the story')
+            self.mark('host returned after handoff')
+        self.until(lambda: all(p.hp > 0 for p in self.pose), 27, 'students returning from the range')
+        if student and self.pose[0].pos[0] > 1600 and self.pose[student].pos[0] < 1200:
+            self.mark(f'Student{student} continues from the range')
+            return student
+
         # If the last deflection left the guest between the host and the
         # exit, step aside before the host starts the obstacle course.
         if student:
@@ -359,6 +375,7 @@ class Party:
             hx, hy, _ = self.pose[0].pos
             if -230 < x < hx + 32 and abs(y + 5440) < 64:
                 self.walk(student, (x, -5516 if y < hy else -5364, 16))
+        return 0
 
     def remotes(self):
         # Stagger throws between players. Let a returning saber
@@ -390,131 +407,147 @@ class Party:
             self.student_kill(rf'remote_sp \(remote{index}\) by MOD_(?:SABER|BRYAR_PISTOL)\b')
 
 
-    def course(self):
-        if self.pose[0].pos[0] > -230:
-            self.walk(0, (-192, -5440, 32))
-        self.walk(0, (-576, -5440, 28), (-738, -5440, 24), (-888, -5440, 30), (-1120, -5504, 34))
+    def course(self, runner):
+        if self.pose[runner].pos[0] > -230:
+            self.walk(runner, (-192, -5440, 32))
+        self.walk(runner, (-576, -5440, 28), (-738, -5440, 24), (-888, -5440, 30), (-1120, -5504, 34))
         self.event('Script scripts/yavin2/needForceJump')
-        self.walk(0, (-1144, -5790, 28), (-1380, -5780, 24), (-1376, -5408, 26),
+        self.walk(runner, (-1144, -5790, 28), (-1380, -5780, 24), (-1376, -5408, 26),
                   (-1339, -5240, 9), (-1339, -5136, 10), (-1328, -5060, 12))
-        self.action(0, 'look -1332 -4544 60', .15)
-        self.action(0, 'move 127 0 0', .27)
-        self.action(0, 'move 127 0 127', 1.15)
-        self.action(0, 'move 127 0 0', .35)
-        self.action(0, IDLE, .65)
-        self.walk(0, (-1368, -4536, 33), (-1384, -4352, 36), (-1408, -4032, 30),
+        self.action(runner, 'look -1332 -4544 60', .15)
+        self.action(runner, 'move 127 0 0', .27)
+        self.action(runner, 'move 127 0 127', 1.15)
+        self.action(runner, 'move 127 0 0', .35)
+        self.action(runner, IDLE, .65)
+        self.walk(runner, (-1368, -4536, 33), (-1384, -4352, 36), (-1408, -4032, 30),
                   (-1408, -3548, 27), (-1408, -3408, 28))
         self.event('Script scripts/yavin2/needForcePush')
-        self.walk(0, (-1408, -3232, 30))
-        self.action(0, 'forcepush -1416 -3044 60', .13)
+        self.walk(runner, (-1408, -3232, 30))
+        self.action(runner, 'forcepush -1416 -3044 60', .13)
         # The actor named 'player' can change after a death. Assert what
         # the push did, even if another student now holds the story role.
         self.event('Script scripts/tutorial/break_wall executed by target_scriptrunner breakable_wall_script')
         self.event(r'breakable_wall_script\(\d+\): kill\( "breakable_wall" \)')
-        self.action(0, IDLE, 1.4)
-        self.action(0, 'look -1408 -2944 64', .15)
-        self.action(0, 'move 127 0 0', 1.45)
+        self.action(runner, IDLE, 1.4)
+        self.action(runner, 'look -1408 -2944 64', .15)
+        self.action(runner, 'move 127 0 0', 1.45)
         self.event('Script scripts/yavin2/droid_attack')
         self.event(r'remove\(\s*"fdp"', 100)
-        self.until(lambda: self.enemies(0, SABER_DROID), 10, 'training droid')
-        self.fight(0, SABER_DROID)
+        self.until(lambda: self.enemies(runner, SABER_DROID), 10, 'training droid')
+        self.fight(runner, SABER_DROID)
         self.event(r'Kill: .* \(npc_saberDroid\) by MOD_SABER')
         self.event(r'use\( "afterdroid_door"')
-        self.action(0, IDLE, 1.6)
-        self.walk(0, (-1170, -2830, 42), (-1020, -2688, 43), (-945, -2450, 38),
+        self.action(runner, IDLE, 1.6)
+        self.walk(runner, (-1170, -2830, 42), (-1020, -2688, 43), (-945, -2450, 38),
                   (-970, -2120, 36), (-1140, -1944, 30), (-1170, -1760, 28),
                   (-1176, -1432, 34), (-978, -1344, 24))
-        self.action(0, 'look -992 -722 58', .15)
-        self.action(0, 'move 127 0 0', 2.1)
+        self.action(runner, 'look -992 -722 58', .15)
+        self.action(runner, 'move 127 0 0', 2.1)
         self.event('Script scripts/yavin2/kylePostDroid_cam')
         self.event(r'remove\(\s*"post_droid_jaden"', 90)
         self.regroup(-992, -720)
 
-    def lever(self):
-        self.walk(0, (-992, -672, 18))
-        self.action(0, 'forcepull -824 -672 48', .12)
+    def lever(self, runner):
+        # Step past the front row of students before aiming. At level
+        # one a teammate directly between the caster and the switch
+        # can intercept the pull.
+        self.walk(runner, (-992, -624, 12))
+        self.action(runner, 'look -824 -672 48', .2)
+        self.action(runner, 'forcepull -824 -672 48', .12)
         self.event('Script scripts/yavin2/open_door')
-        self.walk(0, (-992, -535, 18))
-        self.action(0, IDLE, 2.3)
-        self.walk(0, (-992, -338, 30), (-992, -64, 25), (-930, -64, 13))
-        self.action(0, IDLE, 1.3)
-        self.walk(0, (-776, -64, 21), (-440, -64, 27), (-334, -64, 20))
+        self.walk(runner, (-992, -535, 18))
+        self.action(runner, IDLE, 2.3)
+        self.walk(runner, (-992, -338, 30), (-992, -64, 25), (-930, -64, 13))
+        self.action(runner, IDLE, 1.3)
+        self.walk(runner, (-776, -64, 21), (-440, -64, 27), (-334, -64, 20))
         self.event('Script scripts/yavin2/needForceSense')
 
 
-    def platform(self, name, aim, jump, hold, minimum, runup=0):
-        self.action(0, 'look ' + aim, .14)
+    def platform(self, runner, name, aim, jump, hold, minimum, runup=0):
+        self.action(runner, 'look ' + aim, .14)
         if runup:
-            self.action(0, 'move 127 0 0', runup)
-        self.action(0, f'move {jump} 0 127', hold)
-        self.action(0, IDLE, .85)
+            self.action(runner, 'move 127 0 0', runup)
+        self.action(runner, f'move {jump} 0 127', hold)
+        self.action(runner, IDLE, .85)
         self.mark(name)
-        if self.pose[0].pos[2] < minimum:
-            raise AssertionError(('missed platform', name, self.pose[0]))
+        if self.pose[runner].pos[2] < minimum:
+            raise AssertionError(('missed platform', name, self.pose[runner]))
 
-    def sense(self):
-        self.action(0, 'forcesight -176 -64 -200', .12)
-        self.walk(0, (-148, -64, 18), (-138, -194, 23))
-        self.action(0, 'forcepull -330 -206 -184', .15)
-        self.action(0, IDLE, 1.75)
-        self.walk(0, (-116, 22, 26), (-130, 118, 22))
-        self.action(0, 'forcepull -326 126 -106', .15)
-        self.action(0, IDLE, 2.5)
-        self.walk(0, (-121, -59, 18), (-128, -204, 11))
-        self.platform('lower slab', '-274 -205 -140', 127, .82, -146, .18)
-        self.platform('center ledge', '-296 -60 -56', 127, .77, -110, .08)
-        self.walk(0, (-261, -12, 9))
-        self.platform('middle slab', '-286 122 -30', 127, .89, -80)
+    def sense(self, runner):
+        self.action(runner, 'forcesight -176 -64 -200', .12)
+        self.walk(runner, (-148, -64, 18), (-138, -194, 23))
+        self.action(runner, 'forcepull -330 -206 -184', .15)
+        self.action(runner, IDLE, 1.75)
+        self.walk(runner, (-116, 22, 26), (-130, 118, 22))
+        self.action(runner, 'forcepull -326 126 -106', .15)
+        self.action(runner, IDLE, 2.5)
+        self.walk(runner, (-121, -59, 18), (-128, -204, 11))
+        self.platform(runner, 'lower slab', '-274 -205 -140', 127, .82, -146, .18)
+        self.platform(runner, 'center ledge', '-296 -60 -56', 127, .77, -110, .08)
+        self.walk(runner, (-261, -12, 9))
+        self.platform(runner, 'middle slab', '-286 122 -30', 127, .89, -80)
 
         # The third slab is recessed. Look at the exposed face from the
         # forward corner of the middle slab, then climb to the exit.
-        self.walk(0, (-247, 120, 11), (-224, 172, 8))
-        self.action(0, IDLE, 2.0)
-        self.action(0, 'forcepull -289 236 -60', .16)
-        self.action(0, IDLE, 1.6)
-        self.platform('upper slab', '-253 236 12', 87, .47, -32)
-        self.walk(0, (-226, 236, 8))
-        self.platform('upper passage', '-193 420 38', 127, .68, 10, .09)
-        self.walk(0, (-204, 420, 24), (-266, 420, 30), (-645, 420, 34), (-865, 420, 20))
-        self.action(0, IDLE, 1.5)
-        self.walk(0, (-992, 420, 18), (-992, 568, 16))
-        self.action(0, IDLE, 1.7)
-        self.walk(0, (-992, 862, 28), (-992, 1224, 30), (-992, 1468, 28),
+        self.walk(runner, (-247, 120, 11), (-224, 172, 8))
+        self.action(runner, IDLE, 2.0)
+        self.action(runner, 'forcepull -289 236 -60', .16)
+        self.action(runner, IDLE, 1.6)
+        self.platform(runner, 'upper slab', '-253 236 12', 87, .47, -32)
+        self.walk(runner, (-226, 236, 8))
+        self.platform(runner, 'upper passage', '-193 420 38', 127, .68, 10, .09)
+        self.walk(runner, (-204, 420, 24), (-266, 420, 30), (-645, 420, 34), (-865, 420, 20))
+        self.action(runner, IDLE, 1.5)
+        self.walk(runner, (-992, 420, 18), (-992, 568, 16))
+        self.action(runner, IDLE, 1.7)
+        self.walk(runner, (-992, 862, 28), (-992, 1224, 30), (-992, 1468, 28),
                   (-992, 1824, 36), (-992, 2140, 24))
-        self.action(0, IDLE, 1.6)
-        self.walk(0, (-992, 2448, 31), (-992, 2700, 24), (-840, 2792, 31),
+        self.action(runner, IDLE, 1.6)
+        self.walk(runner, (-992, 2448, 31), (-992, 2700, 24), (-840, 2792, 31),
                   (-616, 2800, 26), (-608, 2908, 23))
-        self.action(0, IDLE, 1.4)
-        self.walk(0, (-608, 3078, 24))
+        self.action(runner, IDLE, 1.4)
+        self.walk(runner, (-608, 3078, 24))
         self.event('Script scripts/yavin2/needForceSpeed')
 
-    def speed(self):
-        self.walk(0, (-608, 3520, 32), (-608, 4070, 20))
-        self.action(0, IDLE, 1.7)
-        self.walk(0, (-608, 4336, 23), (-489, 4416, 14))
+    def speed(self, runner):
+        self.walk(runner, (-608, 3520, 32), (-608, 4070, 20))
+        self.action(runner, IDLE, 1.7)
+        self.walk(runner, (-608, 4336, 23), (-489, 4416, 14))
 
         # Sprint through the right-hand gate while it is sliding shut.
-        self.action(0, 'forcespeed -488 4780 62', .12)
-        self.command[0] = 'move 127 0 0'
-        self.until(lambda: self.pose[0].pos[1] >= 4508, 4, 'gate run-up')
-        self.action(0, f'gunshot {SABER} 0 -215 4864 65 127 0 0', 1.45)
-        self.action(0, IDLE, .22)
+        self.action(runner, 'forcespeed -488 4780 62', .12)
+        self.command[runner] = 'move 127 0 0'
+        self.until(lambda: self.pose[runner].pos[1] >= 4508, 4, 'gate run-up')
+        self.action(runner, f'gunshot {SABER} 0 -215 4864 65 127 0 0', 1.45)
+        self.action(runner, IDLE, .22)
         self.event('Script scripts/tutorial/rd_script')
-        if self.pose[0].pos[1] < 4840:
-            raise AssertionError(('missed timed gate', self.pose[0]))
-        self.walk(0, (-270, 5020, 38), (-348, 5180, 31), (-324, 5300, 22))
-        self.action(0, 'look -64 5340 64', .11)
-        self.action(0, 'move 127 0 0', 1.08)
+        if self.pose[runner].pos[1] < 4840:
+            raise AssertionError(('missed timed gate', self.pose[runner]))
+        self.walk(runner, (-270, 5020, 38), (-348, 5180, 31), (-324, 5300, 22))
+        self.action(runner, 'look -64 5340 64', .11)
+        self.action(runner, 'move 127 0 0', 1.08)
         self.event('Script scripts/yavin2/preOutro')
         self.event('Script scripts/yavin2/outro')
 
 
+    def training_log(self):
+        return self.read_log().rpartition('Campaign ready yavin2,')[2]
+
+    def training_leader(self):
+        lead = 0
+        for old, new in re.findall(r'Campaign protagonist handoff (\d+) to (\d+)', self.training_log()):
+            if int(old) != lead or not 0 <= int(new) < len(self.clients) or old == new:
+                raise AssertionError(('invalid story handoff', lead, old, new))
+            lead = int(new)
+        return lead
+
     def tier_menu(self):
         # The level-change target fires before Debrief() saves the result.
         # Every player must see one complete, matching selection.
-        # Each seat has four role bits. The host is present, leader and
-        # owner. All additional students should be present and standing.
-        expected_roles = 7 | sum(1 << (4 * slot) for slot in range(1, len(self.clients)))
+        # The owner keeps the menu controls. Compare the story leader
+        # against the server handoffs and check every student is standing.
+        lead = self.training_leader()
+        expected_roles = 4 | (2 << (4 * lead)) | sum(1 << (4 * i) for i in range(len(self.clients)))
 
         def ready():
             serials = []
@@ -540,16 +573,20 @@ class Party:
             raise AssertionError('Yavin completed but failed to save')
         self.mark('Everyone received the Tier 1 mission board')
 
-    def play(self):
+    def play(self, handoff=False):
         self.connect()
         self.arrival()
         self.climb()
         self.ambush()
-        self.training()
-        self.course()
-        self.lever()
-        self.sense()
-        self.speed()
+        runner = self.training(handoff)
+        self.course(runner)
+        runner = self.training_leader()
+        if math.dist(self.pose[runner].pos[:2], (-992, -720)) > 20:
+            raise AssertionError(('story leader missed the lever room mark', runner, self.pose[runner]))
+        self.mark(f'Student{runner} takes the lever')
+        self.lever(runner)
+        self.sense(runner)
+        self.speed(runner)
         self.event(r'Campaign exit \+ingameGotoTier', 360)
         self.tier_menu()
         expected = ['yavin1', 'yavin1b', 'academy1', 'yavin2']
@@ -565,7 +602,12 @@ def main():
     for name in ('game-data', 'package', 'build', 'results'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--players', type=int, choices=range(1, 5), default=2)
+    parser.add_argument('--range-handoff', action='store_true',
+                        help='Have the host fall at the practice range and finish training with a guest leading')
     args = parser.parse_args()
+    if args.range_handoff and args.players < 2:
+        parser.error('--range-handoff requires at least two players')
+    require_private_desktop()
     packs = sorted(args.package.glob('*.pk3'))
     if not packs:
         raise ValueError('--package must point to the staged JediAcademyRemixedMP folder')
@@ -585,10 +627,11 @@ def main():
         party = Party(server, args.players)
         passed = False
         try:
-            party.play()
+            party.play(args.range_handoff)
             passed = True
         finally:
             report = dict(passed=passed, protocol=PROTOCOL, maps=party.maps,
+                          range_handoff=args.range_handoff,
                           snapshots=party.frames, milestones=party.milestones)
             (args.results / 'report.json').write_text(json.dumps(report, indent=2) + '\n',
                                                        encoding='utf-8')

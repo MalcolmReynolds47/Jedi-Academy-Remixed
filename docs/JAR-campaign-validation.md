@@ -73,6 +73,7 @@ profiles, with results stored separately.
 | `test-campaign-checkpoints.py` | All 34 maps at each party size. Use `--maps` and `--players` to select cases |
 | `test-campaign-checkpoints.py --test-retry` | A failed write at the Yavin exit and a retry after storage becomes available |
 | `test-campaign-yavin.py --players 4` | Walk the opening missions without skips or cheats. Choose one to four players and verify that everyone receives the same mission board |
+| `test-campaign-yavin.py --players 4 --range-handoff` | Let the host fall at the practice range. Verify a guest leads the rest of training and the host still controls the shared mission board. Use two to four players |
 | `test-campaign-tier-one.py` | Repair parts, bombs, rescue, train and hangar |
 | `test-campaign-tier-two.py` | Weapon recovery, vehicles, force fields and shared disarms |
 | `test-campaign-tier3.py --retry-trap` | The five later assignments, including a missed attempt and a reset of the conveyor trap |
