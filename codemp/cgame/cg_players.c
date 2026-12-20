@@ -669,6 +669,7 @@ retryModel:
 
 	//We need a lower lumbar bolt for footsteps
 	ci->bolt_llumbar = trap->G2API_AddBolt(ci->ghoul2Model, 0, "lower_lumbar");
+	ci->bolt_eyes = trap->G2API_AddBolt(ci->ghoul2Model, 0, "*head_eyes");
 
 	if (ci->bolt_rhand == -1 || ci->bolt_lhand == -1 || ci->bolt_head == -1 || ci->bolt_motion == -1 || ci->bolt_llumbar == -1)
 	{
@@ -1316,6 +1317,7 @@ static void CG_CopyClientInfoModel( clientInfo_t *from, clientInfo_t *to )
 	to->bolt_rhand = from->bolt_rhand;
 	to->bolt_motion = from->bolt_motion;
 	to->bolt_llumbar = from->bolt_llumbar;
+	to->bolt_eyes = from->bolt_eyes;
 
 	to->siegeIndex = from->siegeIndex;
 
@@ -1388,6 +1390,7 @@ static qboolean CG_ScanForExistingClientInfo( clientInfo_t *ci, int clientNum ) 
 					ci->bolt_rhand = match->bolt_rhand;
 					ci->bolt_motion = match->bolt_motion;
 					ci->bolt_llumbar = match->bolt_llumbar;
+					ci->bolt_eyes = match->bolt_eyes;
 					ci->siegeIndex = match->siegeIndex;
 
 					memcpy( ci->sounds, match->sounds, sizeof( ci->sounds ) );
@@ -4063,8 +4066,9 @@ static void CG_G2SetHeadBlink( centity_t *cent, qboolean bStart )
 
 	if (bStart)
 	{
-		desiredAngles[YAW] = -50;
-		if ( Q_flrand(0.0f, 1.0f) > 0.95f )
+		const qboolean filming = CG_JARSceneFilming();
+		desiredAngles[YAW] = filming || cent->currentState.eType == ET_NPC ? -38 : -50;
+		if (!filming && Q_flrand(0.0f, 1.0f) > 0.95f)
 		{
 			bWink = qtrue;
 			blendTime /=3;
@@ -4328,14 +4332,11 @@ static void CG_G2PlayerAngles( centity_t *cent, matrix3_t legs, vec3_t legsAngle
 			cg_entities[target].currentValid && target != cent->currentState.number)
 		{
 			if (performer) {
-				vec3_t eyes, goal;
-				CG_JARLookPoint(cent, eyes);
-				CG_JARLookPoint(&cg_entities[target], goal);
-				VectorSubtract(goal, eyes, lookAngles);
+				CG_JARLookAt(cent, &cg_entities[target], lookAngles);
 			} else {
 				VectorSubtract(cg_entities[target].lerpOrigin, cent->lerpOrigin, lookAngles);
+				vectoangles(lookAngles, lookAngles);
 			}
-			vectoangles(lookAngles, lookAngles);
 			ci->lookTime = cg.time + 1000;
 		}
 		else
@@ -7724,6 +7725,7 @@ void CG_ForceFPLSPlayerModel(centity_t *cent, clientInfo_t *ci)
 
 		//We need a lower lumbar bolt for footsteps
 		ci->bolt_llumbar = trap->G2API_AddBolt(ci->ghoul2Model, 0, "lower_lumbar");
+		ci->bolt_eyes = trap->G2API_AddBolt(ci->ghoul2Model, 0, "*head_eyes");
 
 		CG_CopyG2WeaponInstance(cent, cent->currentState.weapon, ci->ghoul2Model);
 	}
@@ -8713,6 +8715,7 @@ void CG_Player( centity_t *cent ) {
 				}
 				cent->npcClient->bolt_motion = trap->G2API_AddBolt(cent->npcClient->ghoul2Model, 0, "Motion");
 				cent->npcClient->bolt_llumbar = trap->G2API_AddBolt(cent->npcClient->ghoul2Model, 0, "lower_lumbar");
+				cent->npcClient->bolt_eyes = trap->G2API_AddBolt(cent->npcClient->ghoul2Model, 0, "*head_eyes");
 			}
 			else
 			{
@@ -8721,6 +8724,7 @@ void CG_Player( centity_t *cent ) {
 				cent->npcClient->bolt_head = -1;
 				cent->npcClient->bolt_motion = -1;
 				cent->npcClient->bolt_llumbar = -1;
+				cent->npcClient->bolt_eyes = -1;
 			}
 			cent->npcClient->team = TEAM_FREE;
 			cent->npcClient->infoValid = qtrue;
@@ -9472,6 +9476,7 @@ void CG_Player( centity_t *cent ) {
 	// get the animation state (after rotation, to allow feet shuffle)
 	CG_PlayerAnimation( cent, &legs.oldframe, &legs.frame, &legs.backlerp,
 		 &torso.oldframe, &torso.frame, &torso.backlerp );
+	CG_JARSceneSample(cent);
 
 	// add the talk baloon or disconnect icon
 	CG_PlayerSprites( cent );

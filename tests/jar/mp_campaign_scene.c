@@ -254,7 +254,9 @@ static void Shot(void)
 	assert((cam->r.svFlags & (SVF_PORTAL | SVF_BROADCAST)) == (SVF_PORTAL | SVF_BROADCAST));
 	assert(fabsf(cam->s.origin2[0] - 50.0f) < 0.001f && fabsf(cam->s.origin2[2] - 166.0f) < 0.001f);
 	assert(fabsf(AngleNormalize180(cam->s.angles2[YAW])) < 0.02f);
-	assert(fabsf(cam->s.speed - 60.0f) < 0.001f);
+	// Halfway from the single-player camera's initial 90 degrees to 40.
+	assert(cam->s.time == level.time - 500);
+	assert(fabsf(cam->s.speed - 65.0f) < 0.001f);
 	assert(fabsf(JAR_PanDelta(300, 40, -1) + 260.0f) < 0.02f);
 	assert(fabsf(JAR_PanDelta(40, 300, 1) - 260.0f) < 0.02f);
 	JAR_SceneJoin(2);

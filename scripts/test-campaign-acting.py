@@ -59,7 +59,23 @@ def measure(text, actor, animation):
         samples[bone] += 1
     assert samples['model_root'] >= 5 and samples['lower_lumbar'] >= 5, samples
     assert max(errors) < 0.1, max(errors)
+    # During the ramp close-up the speaker stays in the visible strip
+    # between the letterbox bars. Check the animated eyes, not the feet.
+    heights = []
+    watching = set()
+    for row in re.findall(r'JA:R eyes ([\d. -]+)', text):
+        t, slot, attached, target, x, y, z, pitch, yaw, fov, height = map(float, row.split())
+        if not 1600 <= t - start <= 6500:
+            continue
+        if slot == actor:
+            assert attached and 29 < fov < 32 and abs(height) < .60, row
+            assert abs(pitch) < 20 and abs(yaw - 90) < 22, row
+            heights.append(height)
+        elif target == actor and attached:
+            watching.add(slot)
+    assert len(heights) >= 4 and len(watching) >= 6, (heights, watching)
     return dict(start=start, length=length, offset=offset, faces=faces, samples=samples,
+                eye_height=[min(heights), max(heights)], watching=len(watching),
                 max_frame_error=round(max(errors), 4))
 
 
@@ -96,7 +112,8 @@ def run(args):
     following = re.search(rf'\({actor}\): sound\("CHAN_VOICE", "\S+/01luk014\.mp3".*?\[(\d+)\]', after, re.I)
     walk = int(stop[1]) - start
     gap = int(following[1]) - start
-    assert 8500 <= walk <= 9350 and 10000 <= gap <= 11400, (walk, gap)
+    # The reference reaches BOTH_STAND4 after roughly 6.25 seconds.
+    assert 5950 <= walk <= 6940 and 10000 <= gap <= 11400, (walk, gap)
     results = [measure(log, actor, animation) for log in logs]
     assert results[0]['start'] == results[1]['start']
     assert '01LUK011' not in re.findall(r' : jar_speech \d+ \d+ (\w+)', logs[1])

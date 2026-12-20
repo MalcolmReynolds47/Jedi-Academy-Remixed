@@ -37,6 +37,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 	#include "g_local.h"
 #elif _CGAME
 	#include "cgame/cg_local.h"
+	#include "cgame/cg_jar_scenes.h"
 #elif UI_BUILD
 	#include "ui/ui_local.h"
 #endif
@@ -1104,7 +1105,9 @@ static void PM_Accelerate( vec3_t wishdir, float wishspeed, float accel )
 
 		currentspeed = DotProduct (pm->ps->velocity, wishdir);
 		addspeed = wishspeed - currentspeed;
-		if (addspeed <= 0 && pm->ps->clientNum < MAX_CLIENTS) {
+		// A scripted walk uses SP acceleration. Only friction bleeds
+		// off excess speed after the actor steps down onto a slope.
+		if (addspeed <= 0 && (pm->ps->clientNum < MAX_CLIENTS || pm->jarSceneWalk)) {
 			return;
 		}
 
@@ -3244,9 +3247,24 @@ static void PM_AirMove( void ) {
 
 	VectorCopy (wishvel, wishdir);
 	wishspeed = VectorNormalize(wishdir);
-	wishspeed *= scale;
-
 	accelerate = pm_airaccelerate;
+#ifdef _GAME
+	if (pm->jarSceneWalk && pm->ps->pm_type == PM_NORMAL && !(pm->ps->pm_flags & PMF_TIME_KNOCKBACK))
+	{
+		// SP uses the movement command directly while stepping off a ledge.
+		accelerate = 4.0f;
+		// Horizontal motion uses the velocity at the end of the step.
+		// On takeoff compensate for the half-step lost when subdividing
+		// the original 50 ms frame. Gravity already uses the midpoint.
+		if (pm->ps->lastOnGround == pm->cmd.serverTime - pml.msec &&
+			pml.frametime > 0 && pml.frametime < 0.05f)
+			accelerate *= (0.05f + pml.frametime) / (2 * pml.frametime);
+		if (DotProduct(pm->ps->velocity, wishdir) < 0)
+			wishspeed *= 1.35f;
+	}
+	else
+#endif
+		wishspeed *= scale;
 	if ( pVeh && pVeh->m_pVehicleInfo->type == VH_SPEEDER )
 	{//speeders have more control in air
 		//in mid-air
@@ -3350,7 +3368,13 @@ static void PM_WalkMove( void ) {
 	{//NPC
 		bgEntity_t *pEnt = pm_entSelf;
 
-		if (pEnt && pEnt->s.NPC_class == CLASS_VEHICLE)
+		if (pm->jarSceneWalk)
+		{
+			VectorCopy(pm->ps->moveDir, wishdir);
+			wishspeed = pm->ps->speed;
+			npcMovement = qtrue;
+		}
+		else if (pEnt && pEnt->s.NPC_class == CLASS_VEHICLE)
 		{
 			// If The UCmds Were Set, But Never Converted Into A MoveDir, Then Make The WishDir From UCmds
 			//--------------------------------------------------------------------------------------------
@@ -3431,14 +3455,20 @@ static void PM_WalkMove( void ) {
 	{
 		accelerate = pm_accelerate;
 #ifdef _GAME
-		// Below stop friction each step consumes the actor's entire
-		// previous impulse. Preserve the 50 ms SP walking pace on
-		// shorter movement steps, including fixed pmove substeps.
-		if (wishspeed > 0 && wishspeed * accelerate <= pm_stopspeed * pm_friction &&
-			(pm->cmd.buttons & BUTTON_WALKING) && NPC_UsesAuthoredSpeed(pm->ps))
+		const qboolean npc = NPC_UsesAuthoredSpeed(pm->ps);
+		if (npc)
+			accelerate = 12.0f;
+		// At walking pace the 50 ms SP frame can consume the entire
+		// previous impulse, especially on a slope. Keep the same minimum
+		// step when the server or fixed movement subdivides that frame.
+		if (npc && wishspeed > 0 && (pm->cmd.buttons & BUTTON_WALKING) &&
+			pml.frametime > 0 && pml.frametime < 0.05f)
 		{
-			wishspeed *= accelerate * (FRAMETIME / 2) * 0.001f;
-			accelerate = 1.0f / pml.frametime;
+			const float stop = pm_stopspeed * pm_friction / fmaxf(MIN_WALK_NORMAL, pml.groundTrace.plane.normal[2]);
+			const float first = (pm->jarSceneWalk ? wishspeed * accelerate :
+				fminf(wishspeed * accelerate, stop)) * 0.05f;
+			const float need = first - VectorLength(pm->ps->velocity);
+			accelerate = fmaxf(accelerate, need / (wishspeed * pml.frametime));
 		}
 #endif
 	}
@@ -3998,8 +4028,11 @@ static void PM_CrashLand( void ) {
 		}
 	}
 
-	// make sure velocity resets so we don't bounce back up again in case we miss the clear elsewhere
-	pm->ps->velocity[2] = 0;
+	// A moving actor retains downhill momentum on landing in single-player.
+	// Keep the multiplayer bounce guard for players and uphill impacts.
+	if (!pm->jarSceneWalk || pm->ps->velocity[2] > 0 ||
+		(!pm->cmd.forwardmove && !pm->cmd.rightmove))
+		pm->ps->velocity[2] = 0;
 
 	// start footstep cycle over
 	pm->ps->bobCycle = 0;
@@ -9271,7 +9304,7 @@ void BG_G2PlayerAngles(void *ghoul2, int motionBolt, entityState_t *cent, int ti
 	static float		dif;
 	static float		dest;
 	static float		speed; //, speed_dif, speed_desired;
-	static const float	lookSpeed = 1.5f;
+	float lookSpeed = 1.5f;
 #ifdef BONE_BASED_LEG_ANGLES
 	static float		legBoneYaw;
 #endif
@@ -9610,7 +9643,12 @@ void BG_G2PlayerAngles(void *ghoul2, int motionBolt, entityState_t *cent, int ti
 		eyeAngles[i] = AngleNormalize180( eyeAngles[i] );
 	}
 	AnglesSubtract( lookAngles, eyeAngles, lookAngles );
-
+#ifdef _CGAME
+	// Single-player blends a scripted look by 0.15 * snapshot
+	// interpolation. BG_UpdateLookAngles includes the 0.1 factor.
+	if (cent->eType == ET_NPC && CG_JARSceneFilming())
+		lookSpeed *= Com_Clamp(0.0f, 1.0f, cg.frameInterpolation);
+#endif
 	BG_UpdateLookAngles(lookTime, lastHeadAngles, time, lookAngles, lookSpeed, -50.0f, 50.0f, -70.0f, 70.0f, -30.0f, 30.0f);
 
 	BG_G2ClientNeckAngles(ghoul2, time, lookAngles, headAngles, neckAngles, thoracicAngles, headClampMinAngles, headClampMaxAngles);

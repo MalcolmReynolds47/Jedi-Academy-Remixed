@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "g_local.h"
+#include "g_nav.h"
 #include "g_jar_campaign.h"
 #include "g_jar_campaign_actors.h"
 #include "g_jar_script_jump.h"
@@ -1449,6 +1450,38 @@ qboolean NPC_UsesAuthoredSpeed(const playerState_t *ps)
 		actor->NPC->controlledTime <= level.time && !JAR_MP_ActorControlled(actor);
 }
 
+// SP's scripted Seek moves in three dimensions and brakes over four
+// goal radii. Keep the route chosen by navigation when going around a
+// corner or when a jump, ladder or moving platform is in control.
+static qboolean NPC_SceneWalk(gentity_t *ent, usercmd_t *cmd)
+{
+	gNPC_t *npc = ent->NPC;
+	playerState_t *ps = &ent->client->ps;
+	if (!(cmd->buttons & BUTTON_WALKING) || !cmd->forwardmove || cmd->upmove ||
+		!(npc->scriptFlags & SCF_WALKING) || (npc->scriptFlags & SCF_RUNNING) ||
+		!npc->goalEntity || npc->goalEntity != npc->tempGoal || !npc->goalEntity->inuse ||
+		!JAR_SceneActive() || !NPC_UsesAuthoredSpeed(ps) || !JAR_CampaignActor(ent) ||
+		(ps->eFlags2 & EF2_FLYING) || (ent->watertype & CONTENTS_LADDER))
+		return qfalse;
+	vec3_t dir, forward, right;
+	VectorSubtract(npc->goalEntity->r.currentOrigin, ps->origin, dir);
+	if (fabsf(dir[2]) < 10.0f)
+		dir[2] = 0;
+	const float distance = VectorNormalize(dir);
+	if (!distance || fabsf(AngleDelta(vectoyaw(dir), npc->desiredYaw)) > 5)
+		return qfalse;
+	VectorCopy(dir, ps->moveDir);
+	AngleVectors(ent->r.currentAngles, forward, right, NULL);
+	cmd->forwardmove = floorf(Com_Clamp(-127, 127, DotProduct(forward, dir) * 127));
+	cmd->rightmove = floorf(Com_Clamp(-127, 127, DotProduct(right, dir) * 127));
+	float speed = npc->stats.walkSpeed;
+	const float brake = 4.0f * (npc->goalRadius & ~NAVGOAL_USE_RADIUS);
+	if (distance < brake)
+		speed *= distance / brake;
+	ps->speed = (int)speed;
+	return qtrue;
+}
+
 /*
 -------------------------
 NPC_GetWalkSpeed
@@ -1880,6 +1913,7 @@ void ClientThink_real( gentity_t *ent ) {
 	usercmd_t	*ucmd;
 	qboolean	isNPC = qfalse;
 	qboolean	controlledByPlayer = qfalse;
+	qboolean sceneWalk = qfalse;
 	qboolean	killJetFlags = qtrue;
 	qboolean	isFollowing;
 
@@ -2331,6 +2365,7 @@ void ClientThink_real( gentity_t *ent ) {
 			client->ps.speed = ent->NPC->desiredSpeed;
 		}
 
+		sceneWalk = NPC_SceneWalk(ent, ucmd);
 		if ((ucmd->buttons & BUTTON_WALKING) && !NPC_UsesAuthoredSpeed(&client->ps))
 		{
 			ucmd->forwardmove = Com_Clampi(-64, 64, ucmd->forwardmove);
@@ -2836,9 +2871,12 @@ void ClientThink_real( gentity_t *ent ) {
 	pmove.debugLevel = g_debugMove.integer;
 	pmove.noFootsteps = (dmflags.integer & DF_NO_FOOTSTEPS) > 0;
 
-	pmove.pmove_fixed = pmove_fixed.integer | client->pers.pmoveFixed;
+	// A scripted walk has no client prediction. Keep its server step
+	// independent of the player's movement subdivision setting.
+	pmove.pmove_fixed = !sceneWalk && (pmove_fixed.integer || client->pers.pmoveFixed);
 	pmove.pmove_msec = pmove_msec.integer;
-	pmove.pmove_float = pmove_float.integer;
+	pmove.jarSceneWalk = sceneWalk;
+	pmove.pmove_float = pmove_float.integer || NPC_UsesAuthoredSpeed(&client->ps);
 
 	pmove.animations = bgAllAnims[ent->localAnimIndex].anims;//NULL;
 

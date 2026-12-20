@@ -15,8 +15,60 @@ cvar_t*s_lip_threshold_1=&thresholds[0],*s_lip_threshold_2=&thresholds[1],*s_lip
 int s_UseOpenAL=0;
 #endif
 #include "../../codemp/client/snd_jar_voice.inc"
+
+// Compare both production samplers at identical positions. Use complete
+// windows for the SP reference. MP's truncated windows are tested below.
+namespace reference {
+ // The SP channel uses a signed start sample.
+ struct channel_t {
+  int startSample, entnum;
+  sfx_t *thesfx;
+  int iMP3SlidingDecodeWindowPos;
+  byte *MP3SlidingDecodeBuffer;
+ };
+#include "../../code/client/jar_audio_amplitude.inc"
+}
+
+static void CheckSpeechPoses() {
+ const int levels[] = {0, 7, 23, 28, 33, 4, 45, 14};
+ std::vector<short> pcm(16384);
+ for (size_t i = 0; i < pcm.size(); ++i) {
+  int amplitude = levels[i / 2048] * 256;
+  pcm[i] = short(i % 11 < 5 ? -amplitude : amplitude);
+ }
+ sfx_t sound{};
+ sound.pSoundData = pcm.data();
+ sound.iSoundLengthInSamples = int(pcm.size());
+ sound.fVolRange = 128;
+ channel_t voice{};
+ voice.thesfx = &sound;
+ voice.entnum = 24;
+ voice.iMP3SlidingDecodeWritePos = int(pcm.size() * sizeof(short));
+ assert(voice.iMP3SlidingDecodeWritePos <= sizeof(voice.MP3SlidingDecodeBuffer));
+ std::memcpy(voice.MP3SlidingDecodeBuffer, pcm.data(), voice.iMP3SlidingDecodeWritePos);
+ reference::channel_t original{0, 24, &sound, 0, reinterpret_cast<byte *>(pcm.data())};
+ for (auto codec : {ct_16, ct_MP3}) {
+  sound.eSoundCompressionMethod = codec;
+  unsigned poses = 0;
+  for (int offset = 0; offset + 1000 <= int(pcm.size()); offset += 13) {
+   int expected = reference::S_CheckAmplitude(&original, offset);
+   float energy = jarVoiceEnergy[voice.entnum];
+   assert(expected == -1 || (expected >= 1 && expected <= 4));
+   poses |= 1u << (expected == -1 ? 0 : expected);
+   for (int seek : {0, offset / 2, offset}) {
+    voice.sceneSamples = seek;
+    assert(S_CheckAmplitude(&voice, offset - seek) == expected);
+    assert(jarVoiceEnergy[voice.entnum] == energy);
+   }
+   voice.sceneSamples = 0;
+  }
+  assert(poses == 31);
+ }
+}
+
 int main(){
  thresholds[0].value=.3f;thresholds[1].value=4;thresholds[2].value=6;thresholds[3].value=8;
+ CheckSpeechPoses();
  std::vector<short> pcm(1200);sfx_t sound{};sound.pSoundData=pcm.data();sound.iSoundLengthInSamples=(int)pcm.size();sound.fVolRange=128;sound.eSoundCompressionMethod=ct_16;
  channel_t channel{};channel.thesfx=&sound;channel.entnum=23;
  const int amplitudes[]={0,2048,4096,8192,16384},levels[]={-1,1,1,4,4};float previous=0;

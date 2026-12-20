@@ -1,3 +1,9 @@
+# JA:R 1.419.0
+
+- Campaign cameras use the single-player field of view and fade the letterbox bars as each scene starts and ends.
+- Actors follow the speaker with their eyes, gesture with dialogue and walk at the original pace on slopes.
+- Speech uses the same mouth movement thresholds as single-player.
+
 # JA:R 1.418.1
 
 - Nearby Disruptor shots stay visible when the beam ends beyond the map’s draw distance.

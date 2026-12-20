@@ -17,6 +17,7 @@ static snapshot_t current, next;
 static int argc, captions, rectangles, started, drawn, stopped, seek, cues;
 static char words[32][MAX_QPATH], subs[4] = "1";
 static vec4_t lastRect;
+static float lastHeight;
 static e_status film = FMV_PLAY;
 static int rendered, cleaned, applied, light, modelToken;
 
@@ -95,6 +96,7 @@ int CG_PointContents(const vec3_t point, int pass)
 void CG_FillRect(float x, float y, float w, float h, const float *color)
 {
 	assert(w > 0 && h > 0);
+	lastHeight = h;
 	VectorCopy4(color, lastRect);
 	++rectangles;
 }
@@ -295,12 +297,20 @@ int main(void)
 	a->eType = ET_INVISIBLE;
 	a->time2 = JAR_SCENE_CAMERA_TAG;
 	a->speed = 70.0f;
+	a->time = 50;
 	a->angles2[YAW] = 350;
 	camera->nextState = *a;
 	camera->nextState.origin2[0] = 10;
 	camera->nextState.angles2[YAW] = 10;
 	camera->nextState.speed = 90;
-	assert(CG_JARSceneView() && jarClientScene.cameraFound);
+	assert(CG_JARSceneView() && jarClientScene.cameraFound && CG_JARSceneFilming());
+	// The first snapshot can arrive well into a shot on a joining client.
+	CG_JARLetterbox(qtrue);
+	assert(fabsf(lastHeight - SCREEN_HEIGHT * .01f) < .001f && fabsf(lastRect[3] - .10f) < .001f);
+	cg.time = 1550;
+	CG_JARLetterbox(qtrue);
+	assert(fabsf(lastHeight - SCREEN_HEIGHT * .10f) < .001f && lastRect[3] == 1);
+	cg.time = 150;
 	assert(cg.refdef.vieworg[0] == 5.0f && cg.refdef.viewContents == CONTENTS_WATER);
 	assert(fabsf(cg.refdef.fov_x - 80.0f) < .001f);
 	assert(fabsf(AngleNormalize180(cg.refdef.viewangles[YAW])) < .01f);
@@ -318,6 +328,15 @@ int main(void)
 	assert(CG_JARSceneDraw() && captions == 2); // Opaque fade.
 	assert(Command("jar_scene 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"));
 	assert(!CG_JARSceneDraw() && captions == 3);
+	assert(!CG_JARSceneFilming() && jarClientScene.cameraStop == cg.time);
+	cg.time += 500;
+	CG_JARLetterbox(qfalse);
+	assert(fabsf(lastHeight - SCREEN_HEIGHT * .05f) < .001f && lastRect[3] == .5f);
+	cg.time += 500;
+	const int before = rectangles;
+	CG_JARLetterbox(qfalse);
+	assert(rectangles == before);
+	cg.time -= 1000;
 	subs[0] = '2';
 	assert(!CG_JARSceneDraw() && captions == 3);
 	assert(Command("jar_cue CUE") && cues == 1);

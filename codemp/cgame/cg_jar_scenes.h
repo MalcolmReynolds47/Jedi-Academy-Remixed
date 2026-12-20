@@ -9,6 +9,7 @@ void CG_JARMissionDraw(void);
 qboolean CG_JARMissionCommand(const char *cmd);
 qboolean CG_JARSceneCommand(const char *cmd);
 qboolean CG_JARSceneView(void);
+qboolean CG_JARSceneFilming(void);
 qboolean CG_JARSceneDraw(void);
 void CG_JARSceneVisuals(void);
 void CG_JARSceneInput(usercmd_t *cmd, const playerState_t *ps);

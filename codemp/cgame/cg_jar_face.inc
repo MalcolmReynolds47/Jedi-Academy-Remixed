@@ -35,12 +35,9 @@ static void CG_JARVoiceMotion(const centity_t *cent, clientInfo_t *ci, vec3_t lo
 			if (VectorLengthSquared(ci->headBobAngles) < 1.0f)
 				VectorClear(ci->headBobAngles);
 		} else if (change > 2) {
-			// Derive the gesture locally without consuming gameplay RNG.
-			unsigned seed = (unsigned)(cg.time / 50) ^ ((unsigned)cent->currentState.number << 16);
 			for (axis = 0; axis < 3; ++axis) {
-				seed = seed * 1664525u + 1013904223u;
 				ci->targetHeadBob[axis] = Com_Clamp(-7, 7, ci->targetHeadBob[axis] +
-					((seed >> 16) / 32767.5f - 1.0f) * change);
+					Q_flrand(-(float)change, (float)change));
 			}
 		}
 		for (axis = 0; axis < 3; ++axis)
@@ -54,22 +51,67 @@ static void CG_JARVoiceMotion(const centity_t *cent, clientInfo_t *ci, vec3_t lo
 
 // A seated actor's feet and eyes can be on different sides of a step.
 // Use the animated head on each end when available, including in closeups.
-static void CG_JARLookPoint(centity_t *cent, vec3_t out)
+static qboolean CG_JARLookPoint(centity_t *cent, vec3_t out, vec3_t facing)
 {
 	const entityState_t *state = &cent->currentState;
 	clientInfo_t *ci = state->eType == ET_NPC ? cent->npcClient :
 		(state->eType == ET_PLAYER && state->number < MAX_CLIENTS ? &cgs.clientinfo[state->number] : NULL);
 	mdxaBone_t head;
 	vec3_t angles = {0, cent->lerpAngles[YAW], 0};
-	if (ci && ci->bolt_head >= 0 && cent->ghoul2 && cent->localAnimIndex <= 1 &&
-		trap->G2API_GetBoltMatrix(cent->ghoul2, 0, ci->bolt_head, &head, angles, cent->lerpOrigin,
+	const int bolt = !ci ? -1 : (ci->bolt_eyes > 0 ? ci->bolt_eyes : ci->bolt_head);
+	if (bolt >= 0 && cent->ghoul2 && cent->localAnimIndex <= 1 &&
+		trap->G2API_GetBoltMatrix(cent->ghoul2, 0, bolt, &head, angles, cent->lerpOrigin,
 			cg.time, cgs.gameModels, cent->modelScale)) {
 		BG_GiveMeVectorFromMatrix(&head, ORIGIN, out);
-		return;
+		if (facing && ci->bolt_eyes > 0) {
+			vec3_t forward;
+			// Both MP renderers rotate a normal bolt matrix after
+			// reconstruction. SP's negative Y is MP's positive X.
+			BG_GiveMeVectorFromMatrix(&head, POSITIVE_X, forward);
+			vectoangles(forward, facing);
+		}
+		return ci->bolt_eyes > 0;
 	}
 	VectorCopy(cent->lerpOrigin, out);
 	if (ci)
 		out[2] += DEFAULT_VIEWHEIGHT;
+	return qfalse;
+}
+
+static void CG_JARLookAt(centity_t *cent, centity_t *target, vec3_t look)
+{
+	vec3_t eyes, goal, facing;
+	qboolean source = CG_JARLookPoint(cent, eyes, facing);
+	CG_JARLookPoint(target, goal, NULL);
+	VectorSubtract(goal, eyes, look);
+	vectoangles(look, look);
+	if (source && CG_JARSceneFilming()) {
+		// A scripted pose may already turn the head. Single-player
+		// measures the remaining turn from the eyes. The shared MP
+		// neck solver will subtract body angles from this input.
+		AnglesSubtract(look, facing, look);
+		VectorAdd(look, cent->lerpAngles, look);
+	}
+}
+
+// Match the debug playback cadence. The projected vertical position is
+// relative to the center, with the screen edges at -1 and 1.
+static void CG_JARSceneSample(centity_t *cent)
+{
+	const entityState_t *actor = &cent->currentState;
+	if (cg_debugAnim.integer != -2 || actor->eType != ET_NPC || !CG_JARSceneFilming() ||
+		cg.time / 250 == (cg.time - cg.frametime) / 250 || cg.refdef.fov_y <= 0)
+		return;
+	vec3_t eyes, delta, facing = {0};
+	const qboolean attached = CG_JARLookPoint(cent, eyes, facing);
+	VectorSubtract(eyes, cg.refdef.vieworg, delta);
+	const float depth = DotProduct(delta, cg.refdef.viewaxis[0]);
+	const float top = depth * tanf(cg.refdef.fov_y * M_PI / 360.0f);
+	const float height = top > 0 ? DotProduct(delta, cg.refdef.viewaxis[2]) / top : -2;
+	trap->Print("JA:R eyes %d %d %d %d %.2f %.2f %.2f %.2f %.2f %.2f %.3f\n",
+		cg.time, actor->number, attached, actor->hasLookTarget ? actor->lookTarget : -1,
+		eyes[0], eyes[1], eyes[2], AngleNormalize180(facing[PITCH]), AngleNormalize180(facing[YAW]),
+		cg.refdef.fov_y, height);
 }
 
 static void CG_JAR_ApplyFace(centity_t*cent){

@@ -329,6 +329,7 @@ static void JAR_CameraEnable(void)
 		return;
 	camera->classname = "jar_scene_camera";
 	camera->s.eType = ET_INVISIBLE;
+	camera->s.time = level.time;
 	camera->s.time2 = JAR_SCENE_CAMERA_TAG;
 	camera->r.svFlags = SVF_BROADCAST | SVF_PORTAL;
 	camera->r.contents = 0;
@@ -347,7 +348,7 @@ static void JAR_CameraEnable(void)
 		JAR_TrackSet(&jarScene.pos[i], p, p, level.time, 0);
 		JAR_TrackSet(&jarScene.angles[i], a, a, level.time, 0);
 	}
-	JAR_TrackSet(&jarScene.fov, 80.0f, 80.0f, level.time, 0);
+	JAR_TrackSet(&jarScene.fov, 90.0f, 90.0f, level.time, 0);
 	jarScene.dirty = qtrue;
 }
 

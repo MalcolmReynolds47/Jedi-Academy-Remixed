@@ -6,6 +6,7 @@
 
 typedef struct {
 	int flags, cameraNum, movie, movieStart, movieLength;
+	int cameraStart, cameraStop;
 	int fadeStart, fadeDuration, shakeStart, shakeDuration;
 	vec4_t fadeFrom, fadeTo;
 	float shake;
@@ -164,10 +165,13 @@ qboolean CG_JARSceneCommand(const char *cmd)
 	}
 	if (!strcmp(cmd, "jar_scene")) {
 		int i, movie, start;
+		const int previous = jarClientScene.flags;
 		if (argc != 19)
 			return qtrue;
 		jarClientScene.received = qtrue;
 		jarClientScene.flags = CG_JARSceneInt(1, JAR_SCENE_MASK);
+		if ((previous & JAR_SCENE_VIEW) && !(jarClientScene.flags & JAR_SCENE_VIEW))
+			jarClientScene.cameraStop = cg.time;
 		jarClientScene.cameraNum = CG_JARSceneInt(2, ENTITYNUM_NONE);
 		movie = CG_JARSceneInt(3, JAR_SCENE_MOVIES - 1);
 		start = CG_JARSceneInt(4, 0x7fffffff);
@@ -230,6 +234,11 @@ static void CG_JARSceneFov(float fov)
 	cg.refdef.fov_y = (float)(atan(scale * height / width) * 360.0 / M_PI);
 }
 
+qboolean CG_JARSceneFilming(void)
+{
+	return (jarClientScene.flags & JAR_SCENE_VIEW) ? qtrue : qfalse;
+}
+
 qboolean CG_JARSceneView(void)
 {
 	const int n = jarClientScene.cameraNum;
@@ -260,6 +269,7 @@ qboolean CG_JARSceneView(void)
 			cg.refdef.viewContents = CG_PointContents(cg.refdef.vieworg, -1);
 			cg.renderingThirdPerson = qtrue;
 			jarClientScene.cameraFound = qtrue;
+			jarClientScene.cameraStart = a->time;
 		}
 	}
 	if (dt >= 0 && dt < jarClientScene.shakeDuration) {
@@ -371,6 +381,21 @@ static void CG_JARSceneVote(void)
 		0, 0, ITEM_TEXTSTYLE_SHADOWED, FONT_MEDIUM);
 }
 
+// CGCam grows and fades both bars over a second. Use the camera's
+// original start so late joiners see the same framing during a shot.
+static void CG_JARLetterbox(qboolean view)
+{
+	const int start = view ? jarClientScene.cameraStart : jarClientScene.cameraStop;
+	const float elapsed = start ? Com_Clamp(0, 1, (cg.time - start) / 1000.0f) : 1;
+	const float opacity = view ? elapsed : 1.0f - elapsed;
+	const vec4_t bars = {0, 0, 0, opacity};
+	const float height = SCREEN_HEIGHT * 0.1f * opacity;
+	if (height > 0) {
+		CG_FillRect(0, 0, SCREEN_WIDTH, height, bars);
+		CG_FillRect(0, SCREEN_HEIGHT - height, SCREEN_WIDTH, height, bars);
+	}
+}
+
 qboolean CG_JARSceneDraw(void)
 {
 	qboolean view = (jarClientScene.flags & JAR_SCENE_VIEW) ? qtrue : qfalse;
@@ -388,14 +413,10 @@ qboolean CG_JARSceneDraw(void)
 		CG_JARSceneVote();
 		return qtrue;
 	}
-	if (view) {
-		if (!jarClientScene.cameraFound)
-			CG_FillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, black);
-		else {
-			CG_FillRect(0, 0, SCREEN_WIDTH, 45.0f, black);
-			CG_FillRect(0, SCREEN_HEIGHT - 45.0f, SCREEN_WIDTH, 45.0f, black);
-		}
-	}
+	if (view && !jarClientScene.cameraFound)
+		CG_FillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, black);
+	else
+		CG_JARLetterbox(view);
 	t = jarClientScene.fadeDuration ?
 		Com_Clamp(0.0f, 1.0f, (float)dt / jarClientScene.fadeDuration) : 1.0f;
 	for (i = 0; i < 4; ++i)
