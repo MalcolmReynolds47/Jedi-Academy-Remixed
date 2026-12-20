@@ -1,3 +1,7 @@
+# JA:R 1.419.2
+
+- NPCs finish saber windups, strikes and recoveries even when the AI makes another decision mid-swing.
+
 # JA:R 1.419.1
 
 - The first Rancor and its replacements in the prisoner rescue now scale with the current party.

@@ -902,6 +902,11 @@ void NPC_ApplyWeaponFireDelay(void)
 
 	switch(NPCS.client->ps.weapon)
 	{
+	case WP_SABER:
+		// SP's fire delay is separate from the time left in a swing.
+		// Pmove owns the windup, strike and recovery. A new AI decision
+		// must not cut them short or renew the active damage window.
+		break;
 		/*
 	case WP_BOT_LASER:
 		NPCInfo->burstCount = 0;
