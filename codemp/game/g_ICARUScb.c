@@ -2405,7 +2405,7 @@ static void JAR_ScriptAnimation(gentity_t *ent, int id, qboolean legs)
 	const animation_t *clips = bgAllAnims[ent->localAnimIndex].anims;
 	G_SetAnim(ent, NULL, legs ? SETANIM_LEGS : SETANIM_TORSO, id,
 		SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD | SETANIM_FLAG_OVERRIDE, 0);
-	if (!JAR_ScenePerformer(ent) || (legs ? ent->client->ps.legsAnim : ent->client->ps.torsoAnim) != id)
+	if (!JAR_SceneAnimatedPart(ent, legs) || (legs ? ent->client->ps.legsAnim : ent->client->ps.torsoAnim) != id)
 		return;
 	if (!clips)
 		clips = bgAllAnims[0].anims;

@@ -6,12 +6,24 @@ static qboolean JAR_ScenePerformer(const gentity_t *ent)
 		JAR_CampaignActor(ent) ? qtrue : qfalse;
 }
 
+static qboolean JAR_SceneAnimatedPart(const gentity_t *ent, qboolean legs)
+{
+	if (JAR_ScenePerformer(ent))
+		return qtrue;
+	// Zonju's opening and ending each use a separate, animated vehicle
+	// model. Its root runs in parallel with the rider's motion. Leave
+	// driveable vehicles, their steering and their riders alone.
+	return legs && ent->NPC && ent->client && ent->client->NPC_class == CLASS_VEHICLE &&
+		VALIDSTRING(ent->NPC_type) && !Q_stricmp(ent->NPC_type, "swoop_cin") &&
+		JAR_CampaignActor(ent) ? qtrue : qfalse;
+}
+
 static void JAR_SceneAnimate(gentity_t *ent, qboolean legs, int anim, int duration)
 {
 	jarSceneActor_t *actor;
 	jarScenePose_t *pose;
 	const playerState_t *ps;
-	if (!JAR_ScenePerformer(ent))
+	if (!JAR_SceneAnimatedPart(ent, legs))
 		return;
 	actor = &jarActor[ent->s.number];
 	pose = legs ? &actor->legs : &actor->torso;

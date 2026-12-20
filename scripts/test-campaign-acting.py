@@ -1,4 +1,4 @@
-"""Compare two independent renderers to an authored mission clip and voice."""
+"""Compare two independent renderers to authored dialogue and synchronized motion."""
 import collections
 import json
 import re
@@ -10,8 +10,8 @@ from mp_campaign_play import mission
 from mp_local_lab import arguments, laboratory
 
 
-def clip(game_data):
-    path = 'models/players/_humanoid_academy1/animation.cfg'
+def clip(game_data, rig, name, looped):
+    path = f'models/players/{rig}/animation.cfg'
     for archive in sorted((game_data / 'base').glob('assets*.pk3'), reverse=True):
         with zipfile.ZipFile(archive) as data:
             for member in data.namelist():
@@ -19,11 +19,11 @@ def clip(game_data):
                     continue
                 for row in data.read(member).decode('latin1').splitlines():
                     fields = row.split()
-                    if fields and fields[0] == 'BOTH_CIN_1':
+                    if fields and fields[0] == name:
                         first, frames, loop, fps = map(int, fields[1:5])
-                        assert loop == 0 and fps > 0
-                        return 32768 + first, frames, fps
-    raise AssertionError('Missing local Academy clip')
+                        assert (loop >= 0) == looped and frames > 1 and fps > 0
+                        return (32768 if rig.startswith('_humanoid_') else 0) + first, frames, fps
+    raise AssertionError((rig, name))
 
 
 def measure(text, actor, animation):
@@ -65,7 +65,7 @@ def measure(text, actor, animation):
 
 def run(args):
     args.players = 4
-    animation = clip(args.game_data)
+    animation = clip(args.game_data, '_humanoid_academy1', 'BOTH_CIN_1', True)
     with laboratory(args) as lab, mission(args, 'academy1') as server:
         options = ('set developer 1', 'set con_notifytime 0', 'set cg_drawGun 0',
                    'set cg_debugAnim -2', 'set s_show 3')
@@ -95,6 +95,53 @@ def run(args):
     print('Verified both speaking faces, root and torso playback', results)
 
 
+def ride(args):
+    """Zonju's rider and vehicle use matching clips in different skeletons."""
+    clips = {
+        'introswoop': clip(args.game_data, 'swoop', 'BOTH_CIN_1', False),
+        'introjaden': clip(args.game_data, '_humanoid_t2_trip', 'BOTH_CIN_5', False),
+    }
+    with laboratory(args) as lab, mission(args, 't2_trip') as server:
+        options = ('set developer 1', 'set con_notifytime 0', 'set cg_debugAnim -2')
+        address = f'connect 127.0.0.1:{server.port}'
+        host = lab.client('Rider', address, settings=options)
+        host.wait('SDL audio driver is "dummy".')
+        host.wait('JA:R pose ', 30)
+        guest = lab.client('Observer', address, settings=options)
+        guest.wait('SDL audio driver is "dummy".')
+        guest.wait('JA:R playback ', 30)
+        time.sleep(1.25)
+        logs = [client.text() for client in (host, guest)]
+        for client in (guest, host):
+            lab.close(client)
+    events = (server.results / 'qconsole.log').read_text(errors='replace')
+    actors = {int(n): role.lower() for role, n in re.findall(
+        r'(introswoop|introjaden)\((\d+)\): set\( "SET_ANIM_BOTH"', events, re.I)}
+    assert set(actors.values()) == set(clips)
+    report = []
+    for index, log in enumerate(logs):
+        roots = collections.defaultdict(dict)
+        for t, n, frame, elapsed in re.findall(
+                r'JA:R playback (\d+) (\d+) model_root \d+ ([\d.]+) (\d+)', log):
+            if int(n) in actors:
+                role = actors[int(n)]
+                first, frames, fps = clips[role]
+                expected = first + min(frames - 1, int(elapsed) * fps / 1000)
+                assert abs(float(frame) - expected) < .1, (index, role, frame, expected)
+                roots[role][int(t)] = int(elapsed)
+        rider, bike = roots['introjaden'], roots['introswoop']
+        common = sorted(bike.keys() & rider.keys())
+        assert len(common) >= 3, (index, len(rider), len(bike))
+        assert all(bike[t] == rider[t] for t in common)
+        report.append(dict(samples=len(common), first_ms=bike[common[0]]))
+    assert report[1]['first_ms'] > report[0]['first_ms'] + 500, report
+    (args.results / 'ride.json').write_text(json.dumps(report, indent=2) + '\n')
+    print('Verified simultaneous vehicle and rider playback', report)
+
+
 if __name__ == '__main__':
     ensure_test_desktop()
-    run(arguments())
+    args = arguments()
+    run(args)
+    args.results = args.results / 'vehicle'
+    ride(args)

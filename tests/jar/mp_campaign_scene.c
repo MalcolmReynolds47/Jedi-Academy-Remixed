@@ -587,6 +587,17 @@ static void Poses(void)
 	ent->health = 0;
 	JAR_ScenePoseFrame(ent, actor);
 	assert(!actor->legs.clip && !ent->s.apos.trTime);
+	ent->health = 100;
+	client.NPC_class = CLASS_VEHICLE;
+	ent->NPC_type = "swoop";
+	JAR_SceneAnimate(ent, qtrue, BOTH_CIN_1, -1);
+	assert(!actor->legs.clip);
+	ent->NPC_type = "swoop_cin";
+	JAR_SceneAnimate(ent, qfalse, BOTH_CIN_8, -1);
+	JAR_SceneAnimate(ent, qtrue, BOTH_CIN_8, -1);
+	JAR_ScenePoseFrame(ent, actor);
+	assert(!actor->torso.clip && !ent->s.apos.trDuration);
+	assert(ent->s.legsAnim == BOTH_CIN_8 && ent->s.apos.trTime == JAR_POSE_TIME(level.time));
 	G_FreeEntity(ent);
 }
 

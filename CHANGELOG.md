@@ -1,3 +1,7 @@
+# JA:R 1.410.1
+
+- Joining during a Zonju cutscene keeps the moving swoop aligned with its rider.
+
 # JA:R 1.410.0
 
 - Campaign actors keep their scripted poses and look at the intended speaker. A player joining or loading during a scene picks up the animation and dialogue in progress.
