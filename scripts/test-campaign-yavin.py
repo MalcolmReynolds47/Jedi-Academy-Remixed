@@ -220,6 +220,17 @@ class Party:
             self.action(0, IDLE, .2)
         self.event('target_scriptrunner ' + runner + ' used by player', 4)
 
+    def nearest_guest(self, point):
+        # Let the student at the front leave first. A fixed slot can start
+        # behind two teammates and walk into them on the way to the trail.
+        return min(range(1, len(self.clients)), default=0,
+                   key=lambda n: math.dist(self.pose[n].pos[:2], point[:2]))
+
+    def student_kill(self, target):
+        # A reflected bolt can give any student credit. Match the name to
+        # the actual client slot, including guests in the third and fourth seats.
+        self.event(rf'Kill: ([0-{len(self.clients) - 1}]) \d+ \d+: Student\1 killed ' + target)
+
     def arrival(self):
         self.map_ready('yavin1', 45)
         self.map_ready('yavin1b', 360)
@@ -242,7 +253,7 @@ class Party:
 
         # The guest can do the fighting, and those kills must advance the
         # same three-part gate as the leader's saber cut.
-        fighter = 1 if len(self.clients) > 1 else 0
+        fighter = self.nearest_guest(jungle[0])
         if fighter:
             self.walk(0, (112, -2660, 30))
             self.walk(fighter, *jungle, (931, -3710, 28), *river)
@@ -307,7 +318,7 @@ class Party:
         self.fight(0, TROOPER)
         # A bolt returned with the saber keeps the shooter's weapon type.
         for actor in ('mid_trooper01', 'mid_trooper02'):
-            self.event(rf'Kill: [01] \d+ \d+: Student[01] killed \S+ \({actor}\) by MOD_(?:SABER|BLASTER)\b')
+            self.student_kill(rf'\S+ \({actor}\) by MOD_(?:SABER|BLASTER)\b')
         self.event('Script scripts/yavin1/spawn_evil_jedi')
         self.until(lambda: self.enemies(0, CULTIST), 10, 'saber cultist')
         self.fight(0, CULTIST)
@@ -319,18 +330,21 @@ class Party:
 
     def training(self):
         self.event(r'use\( "act_door1_trig"', 70)
-        approach = ((2250, -5430, 32), (2010, -5310, 27), (1910, -5248, 21))
+        # Walk around the stone side of the steps. Approaching them
+        # diagonally from a rear spawn can pin the guest against the wall.
+        approach = ((2410, -5360, 24), (2250, -5336, 30), (2010, -5310, 27), (1910, -5248, 21))
         self.walk(0, *approach)
         self.action(0, IDLE, 1.7)
         self.walk(0, (1730, -5248, 26), (1468, -5376, 36))
         self.event('Script scripts/yavin2/kyleIntro2_cam')
         self.event(r'use\( "Putz_door"', 100)
-        if len(self.clients) == 2:
+        student = self.nearest_guest(approach[0])
+        if student:
             # A teammate trailing the introduction should still be able to
             # get through both doors and participate in the remote exercise.
-            self.walk(1, *approach)
-            self.action(1, IDLE, 1.7)
-            self.walk(1, (1730, -5248, 26), (1500, -5480, 32), (1164, -5440, 28),
+            self.walk(student, *approach)
+            self.action(student, IDLE, 1.7)
+            self.walk(student, (1730, -5248, 26), (1500, -5480, 32), (1164, -5440, 28),
                       (888, -5440, 25), (854, -5510, 12))
         self.walk(0, (1164, -5440, 34), (871, -5440, 28), (718, -5440, 20))
         self.event(r'use\( "remote1"')
@@ -338,9 +352,16 @@ class Party:
         self.event('Campaign event SET_OBJECTIVE_SHOW YAVIN2_OBJ1', 70)
         self.event(r'use\( "pit_door"')
         self.action(0, IDLE, 2)
+        # If the last deflection left the guest between the host and the
+        # exit, step aside before the host starts the obstacle course.
+        if student:
+            x, y, _ = self.pose[student].pos
+            hx, hy, _ = self.pose[0].pos
+            if -230 < x < hx + 32 and abs(y + 5440) < 64:
+                self.walk(student, (x, -5516 if y < hy else -5364, 16))
 
     def remotes(self):
-        # Use the two blades at different times. Let a returning saber
+        # Stagger throws between players. Let a returning saber
         # settle before aiming the next throw.
         started = self.pose[0].time
         while self.pose[0].time - started < 260000:
@@ -366,8 +387,7 @@ class Party:
         self.event('Script scripts/yavin2/afterremotes')
         for index in range(1, 6):
             self.event(rf'remote{index}\(\d+\): set\( "SET_ENEMY", "player"')
-            self.event(rf'Kill: [01] \d+ \d+: Student[01] killed remote_sp \(remote{index}\) '
-                       r'by MOD_(?:SABER|BRYAR_PISTOL)\b')
+            self.student_kill(rf'remote_sp \(remote{index}\) by MOD_(?:SABER|BRYAR_PISTOL)\b')
 
 
     def course(self):
@@ -488,7 +508,11 @@ class Party:
 
     def tier_menu(self):
         # The level-change target fires before Debrief() saves the result.
-        # Wait for both clients to receive one complete, matching selection.
+        # Every player must see one complete, matching selection.
+        # Each seat has four role bits. The host is present, leader and
+        # owner. All additional students should be present and standing.
+        expected_roles = 7 | sum(1 << (4 * slot) for slot in range(1, len(self.clients)))
+
         def ready():
             serials = []
             for n, client in enumerate(self.clients):
@@ -502,16 +526,16 @@ class Party:
                     return False
                 completed = low | (high << 32)
                 expected = sum(1 << i for i in (31, 32, 0, 33))
-                if ((current, completed, tier, side, end, host, pending) != (33, expected, 1, 0, 0, 1 - n, -1)
-                        or int(roles) != 0x17):
-                    raise AssertionError(('unexpected mission board', n, message, roles))
+                if ((current, completed, tier, side, end, host, pending) != (33, expected, 1, 0, 0, int(n == 0), -1)
+                        or int(roles) != expected_roles):
+                    raise AssertionError(('unexpected mission board', n, message, roles, expected_roles))
                 serials.append(serial)
             return len(set(serials)) == 1
 
-        self.until(ready, 20, 'both students choosing the first mission')
+        self.until(ready, 20, 'all students choosing the first mission')
         if 'The mission result could not be saved.' in self.read_log():
             raise AssertionError('Yavin completed but failed to save')
-        self.mark('Both players received the Tier 1 mission board')
+        self.mark('Everyone received the Tier 1 mission board')
 
     def play(self):
         self.connect()
@@ -537,6 +561,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('game-data', 'package', 'build', 'results'):
         parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--players', type=int, choices=range(1, 5), default=2)
     args = parser.parse_args()
     packs = sorted(args.package.glob('*.pk3'))
     if not packs:
@@ -553,8 +578,8 @@ def main():
 
     with scenario(args.game_data, args.build, args.results, 'yavin1', prepare=prepare,
                   cheats=False, jar_sandbox=0, jar_campaign=1, jar_campaignParty='intro',
-                  jar_campaignHost=0, developer=1, sv_maxclients=2) as server:
-        party = Party(server, 2)
+                  jar_campaignHost=0, developer=1, sv_maxclients=args.players) as server:
+        party = Party(server, args.players)
         passed = False
         try:
             party.play()
