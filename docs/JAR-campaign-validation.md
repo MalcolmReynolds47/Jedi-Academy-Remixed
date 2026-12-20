@@ -1,4 +1,40 @@
-# Multiplayer campaign verification
+# Solo and co-op campaign verification
+
+## JA:R 1.408.0
+
+The Windows release passed the following checks on one computer. See
+[Playing the campaign](JAR-campaign.md) for the controls.
+
+- **Switching modes.** A private player hosted their solo checkpoint,
+  saved with a guest, then loaded the shared slot alone in a fresh client.
+  The saved files stayed unchanged. A returning host could still manage
+  a full server and rejoin when a guest left.
+- **Training.** One to four players reached the first assignment board
+  from a new game without skipping scenes or using developer commands.
+  Separate co-op tests brought down the host at the practice range. The
+  nearest student fought the saber droid, another player could lead the
+  scene, and the host kept the mission controls.
+- **Recovery.** Players revived teammates, waited for automatic regrouping
+  and reloaded with the expected health. A downed guest interrupted a save
+  overwrite. Both renderers required fresh confirmation after recovery.
+  On Corellia a guest stopped the train while the host was down. The host
+  chose the next assignment and both entered Tatooine at full health.
+- **Saves.** The release game restored all 34 maps at each party size,
+  covering 136 restores and 340 player returns. Classic and Rend2 clients
+  entered all 34 maps together. The host saved and confirmed an overwrite
+  on each of the 26 playable maps. The other eight are briefings.
+- **Endings.** After using positioning commands to reach the final
+  encounter, each party size won both versions of the fight using player
+  controls. Some fights took several attempts. A pair also loaded 1.407.0
+  saves at the start of the last mission and played through both endings
+  with cheats disabled.
+
+Eight full routes covered all 34 maps and both endings at each party
+size. A two-player route finished after four assignments per tier, for
+31 maps. These runs used the assisted server described below. A complete
+unassisted human playthrough and separate-computer sessions remain open.
+
+## Earlier development audit
 
 The figures below come from the development runs before 1.404.0 was
 packaged. They describe the campaign implementation at that point.
@@ -9,7 +45,7 @@ game, local server processes and one to four clients. Game tests ran on
 isolated desktops with sound disabled. They do not measure Internet
 latency or represent playtests by people on separate computers.
 
-## Story progression
+### Story progression
 
 Each party size went from the jungle to the credits twice, once for
 each ending. The group completed all five assignments in each tier.
@@ -36,7 +72,7 @@ party normally receives more snapshots.
 | 3 | 246,572 | 249,462 | 27,344 |
 | 4 | 331,682 | 328,985 | 37,959 |
 
-## Recovery and player changes
+### Recovery and player changes
 
 - The checkpoint column comes from a separate run on the ordinary game
   module. The host saved and restored each mission at each party size.
