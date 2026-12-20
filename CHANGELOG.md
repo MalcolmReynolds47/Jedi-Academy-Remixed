@@ -1,3 +1,7 @@
+# JA:R 1.419.1
+
+- The first Rancor and its replacements in the prisoner rescue now scale with the current party.
+
 # JA:R 1.419.0
 
 - Campaign cameras use the single-player field of view and fade the letterbox bars as each scene starts and ends.

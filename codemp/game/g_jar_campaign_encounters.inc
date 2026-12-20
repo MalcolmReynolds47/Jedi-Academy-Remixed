@@ -6,7 +6,9 @@ static qboolean CampaignBoss(const gentity_t *actor)
 	static const struct { int mission; const char *role; } roles[] = {
 		{JAR_CP_HOTH3, "npc_alora"},
 		{JAR_CP_T2_DPRED, "rax1"}, {JAR_CP_T2_DPRED, "rax2"}, {JAR_CP_T2_DPRED, "npc_rax"},
-		{JAR_CP_T2_RANCOR, "the_rancor"},
+		// The first creature comes off the lift. Its replacement spawner
+		// gives later creatures a different target name.
+		{JAR_CP_T2_RANCOR, "npc_rancor1"}, {JAR_CP_T2_RANCOR, "the_rancor"},
 		{JAR_CP_VJUN3, "rosh"}, {JAR_CP_VJUN3, "vil_kothos"}, {JAR_CP_VJUN3, "dasariah_kothos"},
 		{JAR_CP_T3_BOUNTY, "bobafett"}, {JAR_CP_T3_STAMP, "beast"},
 		{JAR_CP_TASPIR2, "npc_alorals3"}, {JAR_CP_TASPIR2, "npc_alorachoice1"},

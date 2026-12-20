@@ -193,6 +193,32 @@ def duel(args):
         print('Boss retained its wound through all party sizes and a reload', wounded)
 
 
+def rescue(args):
+    actors = [('Monster_Rancor', '"NPC_targetname" "npc_rancor1" "spawnflags" "48"', 900, -450),
+              ('spawner', '"NPC_type" "rancor" "NPC_targetname" "the_rancor"', 900, 0),
+              ('Monster_Rancor', '"NPC_targetname" "other"', 900, 450)]
+    with mission(args, 't2_rancor', fixture=lambda mod: arena(mod, 't2_rancor', actors),
+                 sv_zombietime=1, d_npcfreeze=1) as server:
+        party = LiveParty(server)
+
+        def check(label):
+            first, replacement, ordinary = sorted(party.sample(label).values(), key=lambda row: row[3])
+            expected = 2000 + 700 * (len(party.clients) - 1)
+            assert first[:2] == replacement[:2] == (expected, expected), (label, first, replacement)
+            assert ordinary[:2] == (2000, 2000), (label, ordinary)
+
+        check('start')
+        for _ in range(3):
+            party.join()
+            check('join')
+        party.reload()
+        check('restored')
+        for _ in range(3):
+            party.leave()
+            check('leave')
+        print('Both rescue Rancors followed the party size. The unrelated creature stayed at 2000.')
+
+
 if __name__ == '__main__':
     ensure_test_desktop()
     options = arguments()
@@ -200,3 +226,4 @@ if __name__ == '__main__':
     arrivals(options)
     soldiers(options)
     duel(options)
+    rescue(options)
