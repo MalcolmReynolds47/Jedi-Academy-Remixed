@@ -370,6 +370,34 @@ def sandbox_rejoin(lab,report):
     recovery(lab,report,False)
 
 
+def close_campaign_client(lab,c,label):
+    # A fresh client should see the server's party saves without the last
+    # client's configuration. Only move a disposable test profile.
+    c.close()
+    profile=c.p.profile.resolve()
+    target=(lab.host/('client-'+label)).resolve()
+    assert (lab.game/'.jar-test-runtime').is_file()
+    assert profile==(lab.game/'controller'/lab.mod.name).resolve()
+    assert profile.is_relative_to(lab.game.resolve()) and target.is_relative_to(lab.game.resolve())
+    assert not target.exists()
+    profile.rename(target)
+
+
+def leave_private_campaign(lab,c,saves,action):
+    c.p.do('wait 40')
+    c.capture('movie')
+    c.esc('pause')
+    c.click('disconnect',106,457)
+    c.final_click('leave',463,241,entry=False)
+    c.p.wait('JA:R host: Server stopped.',25)
+    assert server_status(lab.port)==({},[])
+    end=time.monotonic()+4
+    while time.monotonic()<end and not (saves/'slot-0.txt').is_file():
+        time.sleep(.1)
+    print('Saved summaries',[(p.name,p.read_text().strip()) for p in saves.glob('slot-*.txt')],flush=True)
+    close_campaign_client(lab,c,action)
+
+
 def campaign(lab,report):
     saves=lab.host/'campaign'/('party-'+report['party'])/lab.mod.name/'campaign'
     for n,action in enumerate(('new','continue','load')):
@@ -400,21 +428,7 @@ def campaign(lab,report):
         fields=wait_status(lab,[c.name],jar_campaign=1,jar_sandbox=0,sv_maxclients=1)
         assert fields['mapname']==(summary.split()[0] if n else 'yavin1'),fields
         c.log[-1]['map']=fields['mapname']
-        c.p.do('wait 40')
-        c.capture('movie')
-        c.esc('pause')
-        c.click('disconnect',106,457)
-        c.final_click('leave',463,241,entry=False)
-        c.p.wait('JA:R host: Server stopped.',25)
-        assert server_status(lab.port)==({},[])
-        end=time.monotonic()+4
-        while time.monotonic()<end and not (saves/'slot-0.txt').is_file():
-            time.sleep(.1)
-        print('Saved summaries',[(p.name,p.read_text().strip()) for p in saves.glob('slot-*.txt')],flush=True)
-        c.close()
-        # Preserve the campaign directory and start the next application with a fresh client.
-        assert c.p.profile.resolve() == (lab.game/'controller'/lab.mod.name).resolve()
-        c.p.profile.rename(lab.host/('client-'+action))
+        leave_private_campaign(lab,c,saves,action)
 
 
 def multiplayer(lab,report):
@@ -496,13 +510,18 @@ def direct_join(lab,report,name,kind):
     return guest
 
 
-def coop(lab,report):
+def coop(lab,report,*,resume=False):
     c=Control(lab,report,network=True,home=lab.host)
     c.click('campaign',129,174)
+    if resume:
+        c.check(ui_jarCampaignSlot0=report['privateEntry'])
     c.click('hostcoop',442,214)
     c.click('two-players',135,218)
     c.check(ui_jarCampaignPlayers=2)
-    c.final_click('start',135,309)
+    if resume:
+        c.final_click('continue-from-private',305,309)
+    else:
+        c.final_click('start',135,309)
     wait_status(lab,[c.name],jar_campaign=1,jar_sandbox=0,sv_maxclients=2)
     guest=direct_join(lab,report,'Guest','campaign')
     wait_status(lab,[c.name,guest.name],jar_campaign=1,jar_sandbox=0,sv_maxclients=2)
@@ -547,6 +566,50 @@ def coop(lab,report):
     c.p.wait('JA:R host: Server stopped.',25)
     assert server_status(lab.port)==({},[])
     assert (saves/'slot-1.txt').is_file(),'No manual save summary'
+    if resume:
+        close_campaign_client(lab,c,'host')
+
+
+def campaign_switch(lab,report):
+    """Continue a solo party with a guest, then load their shared slot alone."""
+    saves=lab.host/'campaign'/('party-'+report['party'])/lab.mod.name/'campaign'
+    c=Control(lab,report,'Private',network=True,home=lab.host)
+    c.click('campaign',129,174)
+    c.final_click('new',134,220)
+    wait_status(lab,[c.name],jar_campaign=1,jar_sandbox=0,sv_maxclients=1,mapname='yavin1')
+    leave_private_campaign(lab,c,saves,'new')
+    report['privateEntry']=(saves/'slot-0.txt').read_text().strip()
+    assert report['privateEntry']=='yavin1 0 1'
+
+    coop(lab,report,resume=True)
+    report['withGuest']=(saves/'slot-1.txt').read_text().strip()
+    assert report['withGuest']=='yavin1 0 2'
+
+    def manual_slot():
+        return {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in saves.glob('slot-1*')}
+
+    before=manual_slot()
+    assert any(name.endswith('-commit.dat') for name in before)
+    c=Control(lab,report,'PrivateAgain',network=True,home=lab.host)
+    c.click('campaign',129,174)
+    c.check(ui_jarCampaignSlot1=report['withGuest'])
+    c.click('saves',113,310)
+    c.click('saved-with-guest',121,155)
+    c.final_click('load',491,452)
+    wait_status(lab,[c.name],jar_campaign=1,jar_sandbox=0,sv_maxclients=1,mapname='yavin1')
+    log=saves.parent/'qconsole.log'
+    deadline=time.monotonic()+20
+    while time.monotonic()<deadline:
+        data=log.read_text(errors='replace')
+        restored=re.search(r'Campaign checkpoint restored 1, 1 returning, 1 players, leader 0\b',data)
+        if restored:
+            report['backToSolo']=restored.group()
+            break
+        time.sleep(.25)
+    assert 'backToSolo' in report,'The solo server did not restore the two-player world'
+    leave_private_campaign(lab,c,saves,'load')
+    assert manual_slot()==before,'Loading privately changed the shared manual checkpoint'
+    report['preserved']=True
 
 
 def solo(lab,report):
@@ -637,7 +700,7 @@ def picker(lab,report):
             assert server_status(port)==({},[])
 
 CASES={case.__name__:case for case in (pages,configuration,solo,hosted,practice,multiplayer,classic_join,campaign,coop,picker,
-                                        campaign_rejoin,sandbox_rejoin,duplicate_host)}
+                                        campaign_rejoin,campaign_switch,sandbox_rejoin,duplicate_host)}
 
 
 def private_run(args):
