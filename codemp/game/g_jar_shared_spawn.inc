@@ -36,7 +36,7 @@ static qboolean JAR_StartSpace(const gentity_t *player, const vec3_t at)
 	return !(trap->PointContents(at,player->s.number) & (CONTENTS_LAVA|CONTENTS_SLIME|CONTENTS_SOLID));
 }
 
-static qboolean JAR_SharedStart(gentity_t *player, vec3_t origin, float yaw)
+static qboolean JAR_SharedStart(gentity_t *player, vec3_t origin, float yaw, qboolean regroup)
 {
 	if (JAR_StartSpace(player,origin)) return qtrue;
 	// After the river puzzle the party faces the path out. A fourth
@@ -51,6 +51,9 @@ static qboolean JAR_SharedStart(gentity_t *player, vec3_t origin, float yaw)
 		VectorSubtract(companion,mark,companion);
 		companion[2] = 0;
 	}
+	// Keep the leader's line of travel clear on join, rescue and catch-up.
+	// Authored starts and scripted marks keep their original search order.
+	const qboolean behind = regroup && !puzzle;
 	// Check a small ring next to the authored start first. Accept a floor
 	// only on this side of any solid wall, with room for a standing player.
 	// Some missions start in a sloped chute. If there is no standing
@@ -59,7 +62,9 @@ static qboolean JAR_SharedStart(gentity_t *player, vec3_t origin, float yaw)
 	qboolean slide = qfalse;
 	for (int ring=1; ring<=8; ++ring) {
 		for (int i=0; i<8*ring; ++i) {
-			float angle = DEG2RAD(yaw+90+i*45.0f/ring);
+			// Search from directly behind, alternating left and right.
+			const int step = (i & 1) ? -(i+1)/2 : i/2;
+			float angle = behind ? DEG2RAD(yaw+180+step*45.0f/ring) : DEG2RAD(yaw+90+i*45.0f/ring);
 			vec3_t top, bottom;
 			trace_t tr;
 			VectorCopy(origin,top);
@@ -85,6 +90,12 @@ static qboolean JAR_SharedStart(gentity_t *player, vec3_t origin, float yaw)
 				continue;
 			}
 			if (!JAR_StartSpace(player,tr.endpos)) continue;
+			if (behind && ring <= 2 && i > 2*ring) {
+				// Try the next ring's rear 90 degrees before using a side gap.
+				if (!deferred) VectorCopy(tr.endpos,fallback);
+				deferred = qtrue;
+				continue;
+			}
 			if (puzzle && ring <= 2) {
 				vec3_t offset;
 				VectorSubtract(tr.endpos,origin,offset);
@@ -116,7 +127,7 @@ qboolean JAR_CampaignRestoreBody(gentity_t *player)
 	playerState_t *ps = &player->client->ps;
 	if (player->client->solidHack > level.time || ps->m_iVehicleNum) return qfalse;
 	VectorCopy(ps->origin,at);
-	if (!JAR_SharedStart(player,at,ps->viewangles[YAW])) return qfalse;
+	if (!JAR_SharedStart(player,at,ps->viewangles[YAW],qfalse)) return qfalse;
 	player->r.contents |= CONTENTS_BODY;
 	if (!VectorCompare(at,ps->origin)) JAR_CampaignPlace(player,at,ps->viewangles);
 	else trap->LinkEntity((sharedEntity_t *)player);

@@ -1,3 +1,7 @@
+# JA:R 1.411.1
+
+- Guests joining or catching up prefer open ground behind the leader so they leave doorways clear.
+
 # JA:R 1.411.0
 
 - Host co-op leaves room for four players. Friends can drop in and out without a player-count setting.

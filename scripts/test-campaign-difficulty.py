@@ -1,6 +1,7 @@
 """Observe live campaign scaling on an isolated server with changing connections."""
 import collections
 import json
+import math
 import re
 
 from jar_test_desktop import ensure_test_desktop
@@ -73,6 +74,45 @@ class LiveParty(Party):
         self.steps.append(dict(label=label, players=len(self.clients), actors=actors))
         (self.server.results / 'encounters.json').write_text(json.dumps(self.steps, indent=2) + '\n')
         return actors
+
+
+def arrivals(args):
+    # A party regrouping at a wall switch must leave the leader room to
+    # turn back into the doorway. Check late joins and manual catch-up.
+    class WalkParty(LiveParty):
+        action = Party.action
+
+    with mission(args, 'kor1', fixture=lambda mod: arena(mod, 'kor1', [])) as server:
+        party = WalkParty(server)
+
+        def check():
+            x, y, _ = party.position()
+            yaw = math.radians(float(party.latest[0][8]))
+            points = [(x, y)]
+            for n in range(1, len(party.clients)):
+                u, v = map(float, party.latest[n][19].split(',')[:2])
+                forward = (u-x)*math.cos(yaw) + (v-y)*math.sin(yaw)
+                assert forward < -30 and math.hypot(u-x, v-y) <= 97, (yaw, points, u, v)
+                assert all(max(abs(u-a), abs(v-b)) >= 31 for a, b in points)
+                points.append((u, v))
+
+        send(party.lead, 'setviewpos 320 0 25 0')
+        party.pump(.85)
+        for _ in range(3):
+            party.join()
+            check()
+        send(party.lead, 'setviewpos -450 20 25 117')
+        party.pump(.85)
+        for guest in party.clients[1:]:
+            send(guest, 'campaign jar_campaign_catchup')
+            party.pump(.25)
+        check()
+        x, y, z = party.position()
+        party.hold(f'look {x-320} {y} {z+36}', .15)
+        party.hold('move 127 0 0', .8)
+        assert party.position()[0] < x - 100, (x, party.position())
+        assert 'MOD_TELEFRAG' not in party.log()
+        print('Three guests arrived behind the leader and left the exit clear.')
 
 
 def soldiers(args):
@@ -161,5 +201,6 @@ if __name__ == '__main__':
     ensure_test_desktop()
     options = arguments()
     options.players = 4
+    arrivals(options)
     soldiers(options)
     duel(options)
