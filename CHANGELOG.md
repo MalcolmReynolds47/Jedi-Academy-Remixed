@@ -1,3 +1,7 @@
+# JA:R 1.418.1
+
+- Nearby Disruptor shots stay visible when the beam ends beyond the map’s draw distance.
+
 # JA:R 1.418.0
 
 - Soldiers and officers use single-player patrol, awareness, squad and combat decisions in all multiplayer modes.

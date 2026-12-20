@@ -428,8 +428,14 @@ static void SV_AddEntitiesVisibleFromPoint( vec3_t origin, clientSnapshot_t *fra
 			VectorSubtract(ent->r.absmax, ent->r.absmin, difference);
 			radius = VectorLength(difference);
 			if (length-radius >= g_svCullDist)
-			{ //then don't add it
-				continue;
+			{
+				// A Disruptor beam is linked at its far end. A miss can
+				// land beyond the map's draw distance even when the rifle
+				// is beside us. Keep the area and PVS checks above.
+				const bool beam = ent->s.eType == ET_EVENTS + EV_DISRUPTOR_MAIN_SHOT ||
+					ent->s.eType == ET_EVENTS + EV_DISRUPTOR_SNIPER_SHOT;
+				if (!beam || DistanceSquared(origin, ent->s.origin2) >= g_svCullDist * g_svCullDist)
+					continue;
 			}
 		}
 
