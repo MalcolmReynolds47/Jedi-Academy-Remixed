@@ -462,6 +462,7 @@ void G_ShutdownGame( int restart ) {
 
 	JAR_CampaignReleaseCheckpoint();
 	JAR_SceneShutdown();
+	NPC_ClearLightGrid();
 	JAR_NavEnd();
 	JAR_MP_Shutdown(); // Snapshot native actors before their client/model storage is freed.
 

@@ -9,6 +9,9 @@ level_locals_t level;
 int eventClearTime;
 static gameImport_t imports;
 gameImport_t *trap = &imports;
+// Map loading is exercised by the live light-grid fixture.
+qboolean G_SpawnVector(const char *key, const char *fallback, float *out) { abort(); }
+
 // Unrelated search, map-script and fleeing entry points in NPC_senses.c.
 npcStatic_t NPCS;
 void (*Com_Printf)(const char *, ...);

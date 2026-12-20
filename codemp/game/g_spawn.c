@@ -1600,6 +1600,7 @@ void G_SpawnEntitiesFromString( qboolean inSubBSP ) {
 	if (!inSubBSP)
 	{
 		SP_worldspawn();
+		NPC_LoadLightGrid();
 	}
 	else
 	{

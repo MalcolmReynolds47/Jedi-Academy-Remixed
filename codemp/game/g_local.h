@@ -1030,6 +1030,9 @@ qboolean	G_SpawnInt( const char *key, const char *defaultString, int *out );
 qboolean	G_SpawnVector( const char *key, const char *defaultString, float *out );
 qboolean	G_SpawnBoolean( const char *key, const char *defaultString, qboolean *out );
 void		G_SpawnEntitiesFromString( qboolean inSubBSP );
+void NPC_LoadLightGrid(void);
+void NPC_ClearLightGrid(void);
+float NPC_ActorLight(const gentity_t *target);
 char *G_NewString( const char *string );
 
 //

@@ -407,21 +407,8 @@ static int G_CheckSoundEvents( gentity_t *self, float maxHearDist, int ignoreAle
 	return bestEvent;
 }
 
-float G_GetLightLevel( vec3_t pos, vec3_t fromDir )
-{
-	/*
-	vec3_t	ambient={0}, directed, lightDir;
+#include "g_jar_npc_light.inc"
 
-	cgi_R_GetLighting( pos, ambient, directed, lightDir );
-	lightLevel = VectorLength( ambient ) + (VectorLength( directed )*DotProduct( lightDir, fromDir ));
-	*/
-	float	lightLevel;
-	//rwwFIXMEFIXME: ...this is evil. We can possibly read from the server BSP data, or load the lightmap along
-	//with collision data and whatnot, but is it worth it?
-	lightLevel = 255;
-
-	return lightLevel;
-}
 /*
 -------------------------
 NPC_CheckSightEvents

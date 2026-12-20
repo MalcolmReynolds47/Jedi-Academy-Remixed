@@ -511,7 +511,7 @@ static stSight_t NPC_ST_Notice(gentity_t *target, float distance2, float range)
 	if (close || client->NPC_class == CLASS_ATST)
 		return ST_IDENTIFIED;
 
-	const float light = 1.0f;
+	const float light = NPC_ActorLight(target) / MAX_LIGHT_INTENSITY;
 	if (light < MIN_LIGHT_THRESHOLD)
 		return ST_UNSEEN;
 	const float distance = sqrtf(distance2) / range;

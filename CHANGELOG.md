@@ -1,3 +1,7 @@
+# JA:R 1.420.0
+
+- Patrols use the map's lighting to spot players. A lit saber gives away a hiding place in the dark.
+
 # JA:R 1.419.4
 
 - Cutscene dialogue uses single-player audio samples for mouth movement, including when a guest joins mid-sentence. The sound still starts at the correct point in the line.
