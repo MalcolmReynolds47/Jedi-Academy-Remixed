@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import runpy
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -43,14 +44,14 @@ def until(query, message, seconds=15):
     raise AssertionError(message)
 
 
-def fixture(lab, generator, level):
+def fixture(lab, generator, level, party):
     # Use only the native test writer. Its records are restricted to a fresh
     # synthetic slot zero in this disposable controller's home directory.
     guard.require_private_desktop()
-    profile = lab.host / 'campaign/party-test' / lab.mod.name
+    profile = lab.host / f'campaign/party-{party}' / lab.mod.name
     (profile/'campaign').mkdir(parents=True)
     with tempfile.TemporaryFile(dir=lab.game) as output:
-        proc = guard.game_popen([generator, '--mission', level], stdin=subprocess.DEVNULL,
+        proc = guard.game_popen([generator, '--mission', level, party], stdin=subprocess.DEVNULL,
                                 stdout=output, cwd=generator.parent)
         try:
             assert proc.wait(15) == 0, 'Native checkpoint writer failed'
@@ -71,13 +72,13 @@ def fixture(lab, generator, level):
     return profile, int(complete)
 
 
-def start(lab, level, role, renderer, audit):
+def start(lab, level, role, renderer, audit, party):
     guard.require_private_desktop()
     owner = role == ROLE[0]
     port = lab.port if owner else lab.suite['free_port']()
     while not owner and lab.port <= port < lab.port + 8:
         port = lab.suite['free_port']()
-    command = (f'jar_manager_campaign {level} {lab.port} 2 test 1' if owner
+    command = (f'jar_manager_campaign {level} {lab.port} 2 {party} 1' if owner
                else f'connect 127.0.0.1:{lab.port}')
     # Player.ready() intentionally hides the HUD for prop tests. Keep the
     # actual campaign UI here and check active snapshots and HUD ourselves.
@@ -323,16 +324,19 @@ def worker(args):
     level = args.maps[0]
     map_id = catalog().index(level)
     engines = ENGINES[::-1] if args.swap else ENGINES
+    # Hosts reserve names across private desktops. The save header,
+    # profile directory and manager must agree on the same party.
+    party = 'qa' + secrets.token_hex(6)
     audit = {}
-    report = dict(map=level, map_id=map_id, briefing=level in BRIEFINGS, private=True,
+    report = dict(map=level, map_id=map_id, party=party, briefing=level in BRIEFINGS, private=True,
                   clients=audit, passed=False)
     try:
         with laboratory(args) as lab:
-            profile, completed = fixture(lab, args.fixture, level)
+            profile, completed = fixture(lab, args.fixture, level, party)
             report['completed'] = completed
-            control = start(lab, level, ROLE[0], engines[0], audit)
+            control = start(lab, level, ROLE[0], engines[0], audit, party)
             try:
-                guest = start(lab, level, ROLE[1], engines[1], audit)
+                guest = start(lab, level, ROLE[1], engines[1], audit, party)
                 players = control, guest
                 windows = MONITOR['window_pids']()
                 assert windows == {p.process.pid for p in players}, 'Unexpected private SDL window ownership'
