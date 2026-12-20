@@ -39,6 +39,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "client.h"
 #include "cl_uiapi.h"
+#include "qcommon/jar_cinematics.h"
 #include "snd_local.h"
 #ifndef _WIN32
 #include <cmath>
@@ -134,12 +135,15 @@ typedef struct cin_cache_s {
 	int					playonwalls;
 	byte*				buf;
 	long				drawX, drawY;
+	qboolean			scene, sceneCatchup;
+	unsigned int		sceneTime, sceneSeekMs;
 } cin_cache_t;
 
 static cinematics_t		cin;
 static cin_cache_t		cinTable[MAX_VIDEO_HANDLES];
 static int				currentHandle = -1;
 static int				CL_handle = -1;
+static int				sceneHandle = -1;
 
 extern int				s_soundtime;		// sample PAIRS
 extern int   			s_paintedtime; 		// sample PAIRS
@@ -1297,11 +1301,18 @@ static void RoQ_init( void )
 static void RoQShutdown( void ) {
 	const char *s;
 
-	if (!cinTable[currentHandle].buf) {
+	if (currentHandle < 0 || currentHandle >= MAX_VIDEO_HANDLES)
+		return;
+	const bool wasScene = currentHandle == sceneHandle;
+	if (wasScene) {
+		// A server skip can arrive before the first frame was drawn.
+		sceneHandle = -1;
+		cinTable[currentHandle].scene = qfalse;
+	} else if (!cinTable[currentHandle].buf) {
 		return;
 	}
 
-	if ( cinTable[currentHandle].status == FMV_IDLE ) {
+	if ( !wasScene && cinTable[currentHandle].status == FMV_IDLE ) {
 		return;
 	}
 	Com_DPrintf("finished cinematic\n");
@@ -1341,7 +1352,7 @@ e_status CIN_StopCinematic(int handle) {
 
 	Com_DPrintf("trFMV::stop(), closing %s\n", cinTable[currentHandle].fileName);
 
-	if (!cinTable[currentHandle].buf) {
+	if (!cinTable[currentHandle].buf && currentHandle != sceneHandle) {
 		return FMV_EOF;
 	}
 
@@ -1372,6 +1383,11 @@ e_status CIN_RunCinematic (int handle)
 
 	if (handle < 0 || handle>= MAX_VIDEO_HANDLES || cinTable[handle].status == FMV_EOF) return FMV_EOF;
 
+	// RoQ has a single shared decode buffer. A wall shader must not reset
+	// the shared movie while a campaign cutscene owns it.
+	if (sceneHandle >= 0 && handle != sceneHandle)
+		return cinTable[handle].status;
+
 	if (cin.currentHandle != handle) {
 		currentHandle = handle;
 		cin.currentHandle = currentHandle;
@@ -1394,6 +1410,31 @@ e_status CIN_RunCinematic (int handle)
 
 	if (cinTable[currentHandle].status == FMV_IDLE) {
 		return cinTable[currentHandle].status;
+	}
+
+	if (cinTable[handle].scene) {
+		// A joining player may be hundreds of delta frames behind. Decode
+		// discarded frames silently in bounded batches so network updates
+		// and user input keep running. Never switch the connection state.
+		cin_cache_t &movie = cinTable[handle];
+		const unsigned int now = Sys_Milliseconds();
+		const unsigned int elapsed = now - movie.sceneTime + movie.sceneSeekMs;
+		const int fps = Com_Clampi(1, 240, movie.roqFPS);
+		const int target = 1 + Com_Clampi(0, JAR_ROQ_MAX_MS, (int)elapsed) * fps / 1000;
+		const qboolean silent = movie.silent;
+		for (int chunks = 0; movie.status == FMV_PLAY && movie.numQuads < target && chunks < 192; ++chunks) {
+			movie.silent = (silent || movie.numQuads + 2 < target) ? qtrue : qfalse;
+			RoQInterrupt();
+			if ((unsigned int)Sys_Milliseconds() - now >= 5)
+				break;
+		}
+		movie.silent = silent;
+		movie.sceneCatchup = (movie.numQuads + 1 < target) ? qtrue : qfalse;
+		if (movie.status == FMV_EOF) {
+			RoQShutdown();
+			return FMV_EOF;
+		}
+		return movie.status;
 	}
 
 	thisTime = Sys_Milliseconds()*com_timescale->value;
@@ -1448,7 +1489,20 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 	}
 	COM_DefaultExtension(name,sizeof(name),".roq");
 
-	if (!(systemBits & CIN_system)) {
+	const bool scene = (systemBits & CIN_JAR_SCENE) != 0 && !(systemBits & CIN_system);
+	if (sceneHandle >= 0) {
+		if (!(systemBits & CIN_system) && !scene)
+			return -1;
+		CIN_StopCinematic(sceneHandle);
+	}
+	if (scene) {
+		// A full wall-video pool should only skip local presentation,
+		// never drop this player from the cooperative match.
+		for (i = 0; i < MAX_VIDEO_HANDLES && cinTable[i].fileName[0]; ++i) {}
+		if (i == MAX_VIDEO_HANDLES)
+			return -1;
+	}
+	if (!scene && !(systemBits & CIN_system)) {
 		for ( i = 0 ; i < MAX_VIDEO_HANDLES ; i++ ) {
 			if (!strcmp(cinTable[i].fileName, name) ) {
 				return i;
@@ -1484,6 +1538,15 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 	cinTable[currentHandle].playonwalls = 1;
 	cinTable[currentHandle].silent = (qboolean)((systemBits & CIN_silent) != 0);
 	cinTable[currentHandle].shader = (qboolean)((systemBits & CIN_shader) != 0);
+	cinTable[currentHandle].scene = scene ? qtrue : qfalse;
+	cinTable[currentHandle].sceneCatchup = qfalse;
+	if (scene) {
+		cinTable[currentHandle].buf = nullptr;
+		cinTable[currentHandle].sceneTime = Sys_Milliseconds();
+		cinTable[currentHandle].sceneSeekMs = Com_Clampi(0, JAR_ROQ_MAX_MS,
+			(unsigned int)systemBits >> JAR_ROQ_OFFSET_SHIFT);
+		sceneHandle = currentHandle;
+	}
 
 	if (cinTable[currentHandle].alterGameState) {
 		// close the menu
@@ -1511,7 +1574,8 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 			cls.state = CA_CINEMATIC;
 		}
 
-		Con_Close();
+		if (!scene)
+			Con_Close();
 
 		if ( !cinTable[currentHandle].silent )
 			s_rawend = s_soundtime;
@@ -1609,7 +1673,7 @@ void CIN_DrawCinematic (int handle) {
 
 	if (handle < 0 || handle>= MAX_VIDEO_HANDLES || cinTable[handle].status == FMV_EOF) return;
 
-	if (!cinTable[handle].buf) {
+	if ((sceneHandle >= 0 && sceneHandle != handle) || !cinTable[handle].buf || cinTable[handle].sceneCatchup) {
 		return;
 	}
 
@@ -1690,6 +1754,8 @@ void SCR_StopCinematic(void) {
 }
 
 void CIN_UploadCinematic(int handle) {
+	if (sceneHandle >= 0 && sceneHandle != handle)
+		return;
 	if (handle >= 0 && handle < MAX_VIDEO_HANDLES) {
 		if (!cinTable[handle].buf) {
 			return;

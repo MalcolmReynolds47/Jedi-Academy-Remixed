@@ -2452,6 +2452,10 @@ int BG_ParseAnimationFile(const char *filename, animation_t *animset, qboolean i
 	return usedIndex;
 }
 
+#if defined(_GAME) || defined(_CGAME)
+#include "bg_jar_clips.inc"
+#endif
+
 /*
 ===================
 LEGS Animations
@@ -2901,4 +2905,3 @@ void PM_SetAnim(int setAnimParts,int anim,int setAnimFlags)
 {
 	BG_SetAnim(pm->ps, pm->animations, setAnimParts, anim, setAnimFlags);
 }
-

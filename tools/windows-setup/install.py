@@ -343,7 +343,7 @@ def main():
         if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
             raise RuntimeError("Another JA:R setup is already running.")
         install(game, None, args.gmod, args.map_pack)
-        print(f"Ready to play. Open {game} and run jar_mp.x86_64.exe for multiplayer or jar_sp.x86_64.exe for single-player.")
+        print(f"Ready to play. Open {game} and run jar_mp.x86_64.exe to open Jedi Academy Remixed.")
     finally:
         kernel.CloseHandle(handle)
 

@@ -593,3 +593,9 @@ void NPC_BSSentry_Default( void )
 		Sentry_Idle();
 	}
 }
+
+#include "g_jar_campaign_world_private.h"
+const jarCWCallback_t JAR_CW_Callbacks_NPC_AI_Sentry[] = {
+	JAR_CW_BIND(1401, use, sentry_use),
+	{0}
+};

@@ -17,13 +17,13 @@ constexpr int SessionBytes = 33;
 constexpr int Names = 40;
 constexpr int ChatSlots = 128;
 constexpr int ChatBytes = 150;
-constexpr unsigned Schema = 5;
+constexpr unsigned Schema = 6;
 constexpr Tick SaveTimeout = 15000;
 constexpr Tick ReturnWindow = 75000;
 constexpr Tick BootTimeout = 120000;
 
 enum Phase : unsigned { Unused, Starting, Ready, Failed, Stopping, Saving, Sleeping };
-enum Problem : unsigned { None, Launch, Port, Map, TimedOut, Exited, Profile, Restore };
+enum Problem : unsigned { None, Launch, Port, Map, TimedOut, Exited, Profile, Restore, PartyBusy };
 
 struct Process {
     std::uint32_t id;
@@ -34,6 +34,9 @@ struct Settings {
     char base[PathBytes], home[PathBytes], game[MapBytes], hostname[64], suffix[10];
     int port, capacity, autosave, idleSeconds;
     bool cheats, shared, cleanup, tools, actors, editing, restore;
+    bool campaign, load;
+    int slot;
+    char party[17];
 };
 
 struct Transfer {

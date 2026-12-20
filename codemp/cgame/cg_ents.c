@@ -863,6 +863,7 @@ extern qboolean BG_GetRootSurfNameWithVariant( void *ghoul2, const char *rootSur
 #include "cg_jar_emplaced.inc"
 #include "cg_jar_animated.inc"
 #include "cg_jar_door_camera.inc"
+#include "cg_jar_campaign_puzzles.inc"
 
 static void CG_General( centity_t *cent ) {
 	refEntity_t			ent;
@@ -1476,7 +1477,11 @@ Ghoul2 Insert End
 		AnglesToAxis(angles, ent.axis);
 	}
 
-	if (CG_JAR_DoorCameraScale(cent, &ent))
+	if (s1->userInt2) {
+		CG_JARMapScale(s1, &ent);
+		VectorCopy(ent.modelScale, cent->modelScale);
+	}
+	else if (CG_JAR_DoorCameraScale(cent, &ent))
 	{
 		VectorClear(cent->modelScale);
 		ScaleModelAxis(&ent);
@@ -1492,6 +1497,7 @@ Ghoul2 Insert End
 		VectorClear(cent->modelScale);
 	}
 
+	CG_JARMapSight(s1, &ent);
 	if (cent->currentState.time > cg.time && (portableEmplaced || cent->currentState.weapon == WP_EMPLACED_GUN))
 	{
 		// make the gun pulse red to warn about it exploding
@@ -2975,14 +2981,20 @@ Ghoul2 Insert End
 	{
 		ent.skinNum = 0;
 		ent.hModel = cgs.gameModels[s1->modelindex2];
-		if (s1->iModelScale)
+		if (s1->userInt3) {
+			vec3_t angles;
+			VectorAdd(cent->lerpAngles, s1->angles2, angles);
+			AnglesToAxis(angles, ent.axis);
+		}
+		if (s1->userInt2) CG_JARMapScale(s1, &ent);
+		else if (s1->iModelScale)
 		{ //custom model2 scale
 			ent.modelScale[0] = ent.modelScale[1] = ent.modelScale[2] = s1->iModelScale/100.0f;
 			ScaleModelAxis(&ent);
 		}
 		trap->R_AddRefEntityToScene(&ent);
 	}
-
+	CG_JARMapSight(s1, &ent);
 }
 
 /*
@@ -3562,8 +3574,12 @@ void CG_AddPacketEntities( qboolean isPortal ) {
 		if (cg.snap->entities[ num ].number != cg.snap->ps.clientNum)
 		{
 			cent = &cg_entities[ cg.snap->entities[ num ].number ];
-			if (cent->currentState.eType == ET_PLAYER &&
-				cent->currentState.m_iVehicleNum)
+			// NPC pilot slots can sort before or after their vehicle in the
+			// snapshot. Only pull a later mount forward to update its seat bolt.
+			if (cent->currentState.m_iVehicleNum &&
+				(cent->currentState.eType == ET_PLAYER ||
+				(cent->currentState.eType == ET_NPC && cent->currentState.NPC_class != CLASS_VEHICLE &&
+				cent->currentState.number < cent->currentState.m_iVehicleNum)))
 			{ //add his veh first
 				int j = 0;
 
@@ -3572,6 +3588,8 @@ void CG_AddPacketEntities( qboolean isPortal ) {
 					if (cg.snap->entities[j].number == cent->currentState.m_iVehicleNum)
 					{
 						centity_t *veh = &cg_entities[cg.snap->entities[j].number];
+						if (cent->currentState.eType == ET_NPC &&
+							veh->currentState.owner != cent->currentState.number) break;
 
 						CG_AddCEntity(veh);
 						veh->bodyHeight = cg.time; //indicate we have already been added

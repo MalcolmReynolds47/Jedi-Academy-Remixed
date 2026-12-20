@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "bg_local.h"
 #include "w_saber.h"
+#include "g_jar_campaign.h"
 #include "ai_main.h"
 #include "ghoul2/G2.h"
 
@@ -3860,6 +3861,12 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 	{
 		return qfalse;
 	}
+
+	// Story maps put player clip around exposed saber targets, including
+	// Korriban's door supports. Match the story blade trace while keeping
+	// the normal movement hull and every solid hit in the damage sweep.
+	if ((trMask & CONTENTS_PLAYERCLIP) && self->s.number < level.maxclients && JAR_CampaignActive())
+		trMask &= ~CONTENTS_PLAYERCLIP;
 
 	selfSaberLevel = G_SaberAttackPower(self, SaberAttacking(self));
 

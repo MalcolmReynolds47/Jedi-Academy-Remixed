@@ -1723,6 +1723,41 @@ typedef enum {
 	EWEB_SEAT_FLOOR_BLOCKED
 } ewebSeatResult_t;
 
+// Only the assigned campaign NPC can enter a persistent seat outside
+// the normal player slots. Holdable E-Web placement is unchanged.
+static qboolean EWebNPCOperator(const gentity_t *user)
+{
+	return user->s.number >= MAX_CLIENTS && user->NPC;
+}
+
+// Several retail navigation goals are in front of the E-Web. Check a
+// short two-leg route around the stand, never through a wall or a body.
+static qboolean EWebScriptedApproach(gentity_t *owner, gentity_t *gun, const vec3_t destination)
+{
+	trace_t tr;
+	int i;
+	for (i = 0; i < 4; ++i)
+	{
+		vec3_t turn, floor;
+		VectorCopy(gun->r.currentOrigin, turn);
+		turn[0] += (i & 1) ? 42 : -42;
+		turn[1] += (i & 2) ? 42 : -42;
+		turn[2] = destination[2];
+		trap->Trace(&tr, owner->client->ps.origin, owner->r.mins, owner->r.maxs, turn,
+			owner->s.number, MASK_PLAYERSOLID, qfalse, 0, 0);
+		if (tr.startsolid || tr.allsolid || tr.fraction != 1.0f) continue;
+		VectorCopy(turn, floor);
+		floor[2] -= STEPSIZE + 4.0f;
+		trap->Trace(&tr, turn, owner->r.mins, owner->r.maxs, floor,
+			owner->s.number, MASK_PLAYERSOLID, qfalse, 0, 0);
+		if (tr.startsolid || tr.allsolid || tr.fraction == 1.0f || tr.plane.normal[2] < 0.7f) continue;
+		trap->Trace(&tr, turn, owner->r.mins, owner->r.maxs, destination,
+			owner->s.number, MASK_PLAYERSOLID, qfalse, 0, 0);
+		if (!tr.startsolid && !tr.allsolid && tr.fraction == 1.0f) return qtrue;
+	}
+	return qfalse;
+}
+
 static ewebSeatResult_t EWebTraceSeat(gentity_t *owner, gentity_t *eweb, qboolean persistent, vec3_t destination)
 {
 	vec3_t p, d, pDown;
@@ -1731,15 +1766,20 @@ static ewebSeatResult_t EWebTraceSeat(gentity_t *owner, gentity_t *eweb, qboolea
 		return EWEB_SEAT_PATH_BLOCKED;
 	const float offset = persistent ? EWebSeatDistance(owner, eweb, p, d) : 32.0f;
 	VectorMA(p, offset, d, p);
-	p[2] = eweb->r.currentOrigin[2] + 4.0f;
+	// One Hoth emplacement is recessed under its walkable floor.
+	const qboolean scripted = persistent && EWebNPCOperator(owner);
+	p[2] = eweb->r.currentOrigin[2] + (scripted ? STEPSIZE : 4.0f);
 	trap->Trace(&tr, owner->client->ps.origin, owner->r.mins, owner->r.maxs, p,
 		owner->s.number, MASK_PLAYERSOLID, qfalse, 0, 0);
-	if (tr.startsolid || tr.allsolid || tr.fraction != 1.0f)
+	if (tr.startsolid || tr.allsolid || (tr.fraction != 1.0f &&
+		(!scripted || eweb->activator || tr.entityNum != eweb->s.number ||
+			!EWebScriptedApproach(owner, eweb, p))))
 		return EWEB_SEAT_PATH_BLOCKED;
 	VectorCopy(p, pDown);
-	pDown[2] -= 7.0f;
+	pDown[2] -= scripted ? STEPSIZE + 3.0f : 7.0f;
 	trap->Trace(&tr, p, owner->r.mins, owner->r.maxs, pDown, owner->s.number, MASK_PLAYERSOLID, qfalse, 0, 0);
-	if (tr.startsolid || tr.allsolid)
+	if (tr.startsolid || tr.allsolid || (scripted &&
+		(tr.fraction == 1.0f || tr.plane.normal[2] < 0.7f)))
 		return EWEB_SEAT_FLOOR_BLOCKED;
 	VectorCopy(tr.endpos, destination);
 	return EWEB_SEAT_CLEAR;
@@ -2825,3 +2865,17 @@ void G_RunItem( gentity_t *ent ) {
 	G_BounceItem( ent, &tr );
 }
 
+
+#include "g_jar_campaign_world_private.h"
+const jarCWCallback_t JAR_CW_Callbacks_g_items[] = {
+	JAR_CW_BIND(701, think, EWebPersistentThink),
+	JAR_CW_BIND(702, think, EWebThink),
+	JAR_CW_BIND(703, think, FinishSpawningItem),
+	JAR_CW_BIND(704, think, RespawnItem),
+	JAR_CW_BIND(705, use, Use_Item),
+	JAR_CW_BIND(706, pain, EWebPain),
+	JAR_CW_BIND(707, pain, EWebPersistentPain),
+	JAR_CW_BIND(708, die, EWebDie),
+	JAR_CW_BIND(709, die, EWebPersistentDie),
+	{0}
+};

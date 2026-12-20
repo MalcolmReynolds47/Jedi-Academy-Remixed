@@ -935,14 +935,24 @@ void UI_SetActiveMenu( uiMenuCommand_t menu ) {
 			Menus_CloseAll();
 			Menus_ActivateByName("endofgame");
 			return;
+		case UIMENU_JAR_LOADOUT:
 		case UIMENU_INGAME:
 			trap->Cvar_Set( "cl_paused", "0" );
 			trap->Key_SetCatcher( KEYCATCH_UI );
 			UI_BuildPlayerList();
 			Menus_CloseAll();
-			Menus_ActivateByName("jarMPPause");
+			Menus_ActivateByName(menu == UIMENU_JAR_LOADOUT ? "jarMPLoadout" : "jarMPPause");
 			return;
 		case UIMENU_PLAYERCONFIG:
+			// Retail rank updates request this popup at the first snapshot.
+			// Campaign has its own equipment page and an opening cinematic.
+			// The pause menu still opens the player page explicitly.
+			{
+				char info[MAX_INFO_STRING];
+				if (trap->GetConfigString(CS_SERVERINFO, info, sizeof(info)) &&
+				    !Q_stricmp(Info_ValueForKey(info, "jar_campaign"), "1"))
+					return;
+			}
 			// trap->Cvar_Set( "cl_paused", "1" );
 			trap->Key_SetCatcher( KEYCATCH_UI );
 			UI_BuildPlayerList();
@@ -3739,38 +3749,25 @@ static qboolean UI_NetGameType_HandleKey(int flags, float *special, int key)
 {
 	if (key == A_MOUSE1 || key == A_MOUSE2 || key == A_ENTER || key == A_KP_ENTER)
 	{
+		const qboolean practice = UI_InSoloMenu();
+		const int count = uiInfo.numGameTypes;
+		const int step = key == A_MOUSE2 ? -1 : 1;
 		int value = ui_netGametype.integer;
-
-		if (key == A_MOUSE2)
-		{
-			value--;
-			if (UI_InSoloMenu())
-			{
-				if (uiInfo.gameTypes[value].gtEnum == GT_SIEGE)
-				{
-					value--;
-				}
+		if ( count <= 0 || count > MAX_GAMETYPES ) {
+			return qfalse;
+		}
+		if ( value < 0 || value >= count ) {
+			value = step > 0 ? count - 1 : 0;
+		}
+		// Wrap before inspecting the next mode. Solo practice excludes Siege.
+		for ( int n = 0; n < count; ++n ) {
+			value = ( value + count + step ) % count;
+			if ( !practice || uiInfo.gameTypes[value].gtEnum != GT_SIEGE ) {
+				break;
 			}
-		}
-		else
-		{
-			value++;
-			if (UI_InSoloMenu())
-			{
-				if (uiInfo.gameTypes[value].gtEnum == GT_SIEGE)
-				{
-					value++;
-				}
+			if ( n == count - 1 ) {
+				return qfalse;
 			}
-		}
-
-		if (value < 0)
-		{
-			value = uiInfo.numGameTypes - 1;
-		}
-		else if (value >= uiInfo.numGameTypes)
-		{
-			value = 0;
 		}
 
 		trap->Cvar_Set( "ui_netGametype", va("%d", value));

@@ -1,5 +1,6 @@
 // Native NPC hostility must also be queryable outside an NPC AI think.
 #include "jar_mp_player_faction.h"
+#include "g_jar_campaign_actors.h"
 extern void AI_DeleteSelfFromGroup(gentity_t *self);
 extern void NPC_Begin(gentity_t *ent);
 
@@ -15,6 +16,12 @@ qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *ent)
 	int other = ent->client->playerTeam;
 	if (!ent->NPC) {
 		other = JAR_MP_PlayerFaction(level.gametype, side);
+		// A scripted Jedi can turn on the party without changing faction.
+		// G_SetEnemy marks this by directing its own team at the player.
+		if (other == NPCTEAM_PLAYER && faction == other && target == other &&
+		    ent->s.number >= 0 && ent->s.number < level.maxclients &&
+		    ent->client->pers.connected == CON_CONNECTED && JAR_CampaignActor(self))
+			return qtrue;
 	}
 	if (other == faction) return qfalse;
 	if (other == target || (target == NPCTEAM_FREE && ent->client->NPC_class != self->client->NPC_class))

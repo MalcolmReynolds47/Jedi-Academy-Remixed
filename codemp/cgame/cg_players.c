@@ -6139,6 +6139,9 @@ void CG_AddSaberBlade( centity_t *cent, centity_t *scent, refEntity_t *saber, in
 
 	VectorAdd( end, axis_[0], end );
 
+	if (client->customSaberRGB[saberNum])
+		customRGB = client->saberRGB[saberNum];
+
 	if (cent->currentState.eType == ET_NPC)
 	{
 		if (cent->currentState.boltToPlayer)
@@ -6159,8 +6162,6 @@ void CG_AddSaberBlade( centity_t *cent, centity_t *scent, refEntity_t *saber, in
 	}
 	else
 	{
-		if (client->customSaberRGB[saberNum])
-			customRGB = client->saberRGB[saberNum];
 		if (saberNum == 0)
 		{
 			scolor = client->icolor1;
@@ -7080,6 +7081,29 @@ extern void G_CreateWalkerNPC( Vehicle_t **pVeh, const char *strAnimalType );
 extern void G_CreateFighterNPC( Vehicle_t **pVeh, const char *strType );
 
 extern playerState_t *cgSendPS[MAX_GENTITIES];
+// Campaign doubles can carry an RGB override alongside the NPC hilt.
+// Split a local copy to leave the shared model configstring intact.
+static void CG_LoadNPCSaber(centity_t *cent, int slot, int model)
+{
+	clientInfo_t *ci = cent->npcClient;
+	const char *key;
+	char name[MAX_QPATH], *rgb;
+
+	ci->customSaberRGB[slot] = qfalse;
+	if (model <= 0 || model >= MAX_MODELS)
+		return;
+	key = CG_ConfigString(CS_MODELS + model);
+	if (!key || key[0] != '@' || !key[1])
+		return;
+	Q_strncpyz(name, key + 1, sizeof(name));
+	rgb = strrchr(name, '|');
+	if (rgb && JAR_ParseSaberRGB(rgb + 1, ci->saberRGB[slot])) {
+		*rgb = '\0';
+		ci->customSaberRGB[slot] = qtrue;
+	}
+	WP_SetSaber(cent->currentState.number, ci->saber, slot, name);
+}
+
 void CG_G2AnimEntModelLoad(centity_t *cent)
 {
 	const char *cModelName = CG_ConfigString( CS_MODELS+cent->currentState.modelindex );
@@ -7166,7 +7190,6 @@ void CG_G2AnimEntModelLoad(centity_t *cent)
 		{
 			char GLAName[MAX_QPATH];
 			char originalModelName[MAX_QPATH];
-			char *saber;
 			int j = 0;
 
 			if (cent->currentState.NPC_class == CLASS_VEHICLE &&
@@ -7214,30 +7237,8 @@ void CG_G2AnimEntModelLoad(centity_t *cent)
 				}
 			}
 
-			if (cent->currentState.npcSaber1)
-			{
-				saber = (char *)CG_ConfigString(CS_MODELS+cent->currentState.npcSaber1);
-				assert(!saber || !saber[0] || saber[0] == '@');
-				//valid saber names should always start with '@' for NPCs
-
-				if (saber && saber[0])
-				{
-					saber++; //skip over the @
-					WP_SetSaber(cent->currentState.number, cent->npcClient->saber, 0, saber);
-				}
-			}
-			if (cent->currentState.npcSaber2)
-			{
-				saber = (char *)CG_ConfigString(CS_MODELS+cent->currentState.npcSaber2);
-				assert(!saber || !saber[0] || saber[0] == '@');
-				//valid saber names should always start with '@' for NPCs
-
-				if (saber && saber[0])
-				{
-					saber++; //skip over the @
-					WP_SetSaber(cent->currentState.number, cent->npcClient->saber, 1, saber);
-				}
-			}
+			CG_LoadNPCSaber(cent, 0, cent->currentState.npcSaber1);
+			CG_LoadNPCSaber(cent, 1, cent->currentState.npcSaber2);
 
 			// If this is a not vehicle, give it saber stuff...
 			if ( cent->currentState.NPC_class != CLASS_VEHICLE )
@@ -8496,6 +8497,9 @@ void CG_Player( centity_t *cent ) {
 	qboolean		g2HasWeapon = qfalse;
 	qboolean		drawPlayerSaber = qfalse;
 	qboolean		checkDroidShields = qfalse;
+
+	extern qboolean CG_JARMissionOccluded(const centity_t *actor);
+	if (CG_JARMissionOccluded(cent)) return;
 
 	//first if we are not an npc and we are using an emplaced gun then make sure our
 	//angles are visually capped to the constraints (otherwise it's possible to lerp
@@ -11338,4 +11342,3 @@ void CG_ResetPlayerEntity( centity_t *cent )
 		trap->Print("%i ResetPlayerEntity yaw=%i\n", cent->currentState.number, cent->pe.torso.yawAngle );
 	}
 }
-

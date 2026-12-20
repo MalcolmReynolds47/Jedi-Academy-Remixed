@@ -215,9 +215,9 @@ PROTOCOL
 ==============================================================
 */
 
-// 1053 uses a 29-bit inventory mask. The connect handshake and demo suffix
-// select the matching codec before decoding player snapshots.
-#define	PROTOCOL_VERSION	1053
+// 1054 transmits the full NPC hilt and voice indices. The connect
+// handshake and demo suffix select a matching snapshot codec.
+#define	PROTOCOL_VERSION	1054
 
 #define	UPDATE_SERVER_NAME			"updatejk3.ravensoft.com"
 #define MASTER_SERVER_NAME			"masterjk3.ravensoft.com"

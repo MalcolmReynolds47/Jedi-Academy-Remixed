@@ -17,7 +17,7 @@ BEGIN
   BLOCK "040904b0"
   BEGIN
 #ifdef JAR_MP_LAUNCHER
-   VALUE "FileDescription", "Jedi Academy Remixed Multiplayer Launcher"
+   VALUE "FileDescription", "Jedi Academy Remixed Launcher"
    VALUE "JARTestIsolation", "mp-launcher-v1"
 #else
    VALUE "FileDescription", "Jedi Academy Remixed Singleplayer Launcher"

@@ -45,8 +45,12 @@ int UI_JAR_CopySummary(const char*s){Q_strncpyz(supportCopy,s,sizeof(supportCopy
 int UI_JAR_OpenLogFolder(const char*home,const char*game){return 0;}
 static int lanPorts,lanQueries,lanPort=31238;
 static int binds;
+static void TestCampaignIndex(const char *s);
+static char campaignSaved[80];
 static void Execute(int when,const char*s){
+ if(!strncmp(s,"cmd jar_campaign_save ",22))Q_strncpyz(campaignSaved,s,sizeof(campaignSaved));
  if(when==EXEC_NOW){
+  if(!strncmp(s,"jar_campaign_index ",19)){TestCampaignIndex(s+19);return;}
   if(!strncmp(s,"jar_host_port ",14)){
    ++binds;
    assert(JAR_HostPort(s+14));
@@ -65,7 +69,9 @@ static void Execute(int when,const char*s){
   else if(!strcmp(s,"jar_display_revert\n")){Set("ui_jarDisplayState","3");++commands;Q_strncpyz(command,"vid_restart\n",sizeof(command));}
   else assert(0);return;
  }
- assert(when==EXEC_APPEND||(when==EXEC_INSERT&&(!strncmp(s,"cmd jar_world_",14)||!strncmp(s,"jar_world_",10))));++commands;Q_strncpyz(command,s,sizeof(command));
+ if(!strncmp(s,"cmd jar_campaign_",17)||!strncmp(s,"cmd jar_loadout ",16))assert(when==EXEC_INSERT);
+ else assert(when==EXEC_APPEND||(when==EXEC_INSERT&&(!strncmp(s,"cmd jar_world_",14)||!strncmp(s,"jar_world_",10))));
+ ++commands;Q_strncpyz(command,s,sizeof(command));
 }
 static void State(uiClientState_t*s){memset(s,0,sizeof(*s));s->connState=connection;}
 static char hostBsp[4096],blockedBsp[4096];
@@ -224,6 +230,9 @@ static void ProfileSearch(void){
  strcpy(profileQuery,"human merc");assert(UI_JAR_ProfileMatch("human_merc/default"));
  profileQuery[0]=0;
 }
+#include "mp_campaign_missions.inc"
+#include "mp_campaign_front.inc"
+#include "mp_application_front.inc"
 int main(void){
  ProfileSearch();
  HostFixture();
@@ -247,11 +256,13 @@ int main(void){
  itemDef_t *maps=Add(proposal,"maplist",NULL,120,55,230,108," ");
  maps->type=ITEM_TYPE_LISTBOX;maps->special=51;
  const char *yesAction=yes->action,*openAction=tab->action;
+ AppRetailFixture();
  Set("cg_fov","110");Set("jar_sharedEditing","1");UI_JAR_LoadMenus();assert(!strcmp(V("cg_fov"),"110")&&!strcmp(V("jar_sharedEditing"),"1")&&UI_JAR_Font()==JAR_MenuFontHandle(42)&&!art->window.background);
  assert(list->action==action&&list->special==123&&!memcmp(&rect,&list->window.rectClient,sizeof(rect))&&!strcmp(list->cvarTest,"native_visibility")&&list->iMenuFont==5);
  assert(icon->window.background==77&&icon->window.style==WINDOW_STYLE_SHADER&&preview->window.background==78&&preview->window.style==WINDOW_STYLE_SHADER&&!frame->window.background&&frame->window.style==WINDOW_STYLE_FILLED);
- assert(!strcmp(Menu_FindItemByName(m,"jarSettings")->action,"uiScript jarOpen ;")&&Menu_FindItemByName(m,"jarHost")->window.rectClient.x==32&&Menu_FindItemByName(m,"jarSettings")->window.rectClient.x==336);
+ assert(!strcmp(Menu_FindItemByName(m,"jarSettings")->action,"uiScript jarOpen ;")&&Menu_FindItemByName(m,"jarSandbox")->window.rectClient.x==32&&Menu_FindItemByName(m,"jarSettings")->window.rectClient.x==336);
  assert(!strcmp(Menu_FindItemByName(m,"controlsbutton")->action,"uiScript jarNative controls ;"));
+ TestApplication(m);
  focused=m;Run("jarNative","controls");assert(focused->fullScreen&&!strcmp(focused->window.name,"controlsMenu"));Run("jarControlsBack","");assert(focused==m);
  uiInfo.uiDC.xscale=3;uiInfo.uiDC.yscale=2;UI_JAR_DrawCursor();
  const int menus=count,items=m->itemCount;UI_JAR_LoadMenus();assert(count==menus&&m->itemCount==items);
@@ -487,6 +498,8 @@ int main(void){
  Set("ui_jarWorldMap","mp/ffa3;quit");Run("jarWorldStart","");assert(commands==beforeCreate);
  Set("ui_jarWorldMap","gm_flatgrass");Run("jarWorldStart","");assert(commands==beforeCreate+2);
  Set("testWorld","");imports.GetConfigString=NULL;connection=CA_DISCONNECTED;
+ TestCampaignMissions(pause);
+ TestCampaignFront(pause);
  // Preset selection is a pending transaction, just like SP. Reject invalid
  // edits atomically, preserve untouched custom values and cancel on Back.
  focused=m;Set("jar_cameraPreset","0");Set("cg_thirdPersonRange","900");Run("jarOpen","");

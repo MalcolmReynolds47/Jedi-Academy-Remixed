@@ -1,0 +1,208 @@
+"""Exercise multiplayer campaign wipes, reconnection and deliberate restarts.
+
+An isolated dedicated server loads a synthetic mission entry. Developer
+commands stage a fall, a train hazard and four prisoner deaths. Map triggers, scripts,
+movement, USE input, autosave and automatic recovery run unmodified.
+"""
+import argparse
+import json
+from pathlib import Path
+import time
+
+from jar_test_desktop import ensure_test_desktop
+from mp_campaign_play import Party, mission
+from mp_local_lab import server_status
+from mp_network_smoke import send
+
+
+def equipment(p):
+    return [tuple(map(int, client[2].request('arsenal').split()[1:3])) for client in p.clients]
+
+
+def manual_files(p):
+    return {f.name: f.read_bytes() for f in (p.server.mod / 'campaign').glob('slot-2*')}
+
+
+def join(p, name):
+    client = p.server.join(name)
+    client[2].request('watchlife')
+    client[2].request('arsenal')
+    p.clients.append(client)
+    p.lead = p.clients[0]
+    p.pump(.4)
+
+
+def restart(p, name, cue, count, initial):
+    p.offset += len(p.log())
+    if len(p.clients) > 1:
+        send(p.clients[-1], 'campaign jar_campaign_restart')
+        p.pump(.6)
+        assert 'Campaign restarting' not in p.log()
+    send(p.lead, 'campaign jar_campaign_restart')
+    p.pump(8, f'Campaign restarting {name} from mission entry')
+    p.pump(25, f'Campaign ready {name}, {len(p.clients)} places, {count} complete')
+    p.skip_to(cue)
+    assert p.log().count('Campaign restarting') == 1
+    assert 'Campaign checkpoint restored' not in p.log()
+    assert equipment(p) == initial and all(int(row[4]) > 0 for row in p.latest.values())
+
+
+def fall(args):
+    with mission(args, 'taspir2') as server:
+        p = Party(server, args.players, allow_down=True)
+        p.skip_to('TASPIR2_OBJ1')
+        initial = equipment(p)
+        send(p.lead, 'campaign jar_campaign_save 2')
+        p.pump(12, 'Campaign checkpoint saved 2')
+        p.pump(1.2)
+        # Leave both banks valid but put the newest world in free fall over
+        # the map's death volume. An ordinary load can read it successfully.
+        for n, client in enumerate(p.clients):
+            send(client, f'setviewpos {-8530 - 110*n} -2088 1984 0')
+        p.pump(.65)
+        p.offset += len(p.log())
+        send(p.lead, 'campaign jar_campaign_save 2')
+        p.pump(8, 'Campaign checkpoint saved 2')
+        saved = manual_files(p)
+        assert len(saved) == 7
+        p.pump(10, 'Campaign failed MISSIONFAILED')
+        p.pump(25, f'Campaign checkpoint restored 2, {args.players} returning')
+        assert 'Trying the previous' not in p.log()
+        p.offset += len(p.log())
+        p.pump(10, 'Campaign failed MISSIONFAILED')
+        p.pump(.2)
+        assert all(int(row[4]) <= 0 for row in p.latest.values())
+        if args.reconnect:
+            while p.clients:
+                send(p.clients.pop(), 'disconnect')
+            time.sleep(5)
+            join(p, 'Return')
+        p.pump(15, 'Trying the previous checkpoint generation')
+        p.pump(25, 'Campaign checkpoint restored 2')
+        while len(p.clients) < args.players:
+            join(p, f'Return{len(p.clients)}')
+        p.pump(4.4)
+        assert p.log().count('Campaign failed') == 1
+        assert all(int(row[4]) > 0 for row in p.latest.values())
+        assert abs(p.position()[0] - 112) < 70
+        assert manual_files(p) == saved
+        restart(p, 'taspir2', 'TASPIR2_OBJ1', 31, initial)
+        assert manual_files(p) == saved
+        return dict(snapshots=p.frames, wipes=2, previous=True, manualPreserved=True,
+                    reconnected=args.reconnect, entryEquipment=initial)
+
+
+def walk(p, target):
+    end = time.monotonic() + 15
+    p.hold(f'look {target + 100} -4 94', .16)
+    while p.position()[0] < target - 13:
+        assert time.monotonic() < end, (target, p.position())
+        x, y, z = p.position()
+        forward = min(116, int(max(34, (target - x) * 1.9)))
+        right = int(max(-64, min(64, (y + 5) * 1.61)))
+        p.hold(f'gunshot 3 0 {x+100} -5 {z+20} {forward} {right} 0', .08)
+    p.pump(.35)
+
+
+def train(args):
+    with mission(args, 't1_rail') as server:
+        p = Party(server, args.players)
+        p.skip_to('T1_RAIL_OBJ1')
+        # The initial client UI and campaign animation set use serverinfo.
+        assert server_status(server.port)[0].get('jar_campaign') == '1'
+        for client in p.clients:
+            send(client, 'notarget')
+        p.pump(.3)
+        initial = equipment(p)
+        send(p.lead, 'setviewpos 16578 0 162 0')
+        p.pump(10, 'Campaign checkpoint saved 0')
+        p.pump(.9)
+        p.offset += len(p.log())
+        send(p.clients[-1], 'setviewpos 18114 0 153 0')
+        p.pump(8, 'Campaign failed MISSIONFAILED')
+        assert 't1_rail/death_fade executed' in p.log()
+        if len(p.clients) > 1:
+            send(p.clients.pop(), 'disconnect')
+        p.pump(25, 'Campaign checkpoint restored 0')
+        p.pump(.5)
+        p.offset += len(p.log())
+        # From here the host must physically negotiate the carriage, disarm
+        # the bomb with USE, then cross the same trigger without failing.
+        walk(p, 17540)
+        p.hold('look 17535 47 87', .2)
+        p.hold('use 17535 47 87', .54)
+        p.pump(25, 'SET_OBJECTIVE_SHOW T1_RAIL_OBJ3')
+        assert p.log().count('use( "bomb_off" )') == 1
+        assert 'SET_OBJECTIVE_SUCCEEDED T1_RAIL_OBJ2' in p.log()
+        walk(p, 18242)
+        p.pump(1.6)
+        assert p.position()[0] > 18160 and 'Campaign failed' not in p.log()
+        # A fresh guest has no notarget flag. Bring them in beyond the
+        # armed cultist so an idle test client cannot die in the aisle.
+        if args.players > 1:
+            join(p, 'Relief')
+        restart(p, 't1_rail', 'T1_RAIL_OBJ1', 9, initial)
+        assert p.position()[0] < 0
+        return dict(snapshots=p.frames, disarmed=True, lateJoin=args.players > 1,
+                    entryEquipment=initial)
+
+
+def prisoners(args):
+    with mission(args, 't2_rancor') as server:
+        p = Party(server, args.players)
+        p.skip_to('T2_RANCOR_OBJ1')
+        for client in p.clients:
+            send(client, 'notarget')
+        p.pump(.3)
+        initial = equipment(p)
+        send(p.lead, 'setviewpos -2340 4192 1608 90')
+        p.pump(.45)
+        p.hold('look -2340 4236 1630', .18)
+        p.hold('use -2340 4236 1630', .57)
+        p.pump(10, 't2_rancor/specator_area_1 executed')
+        p.pump(1.5)
+        send(p.lead, 'campaign jar_campaign_save 2')
+        p.pump(10, 'Campaign checkpoint saved 2')
+        p.pump(1.3)
+        saved = manual_files(p)
+        assert saved
+        p.offset += len(p.log())
+        # Deliberate telefrags activate each prisoner's own death script.
+        # The objective fails before the delayed mission-ending callback.
+        for x, y in [(-732, 4260), (-404, 4264), (-396, 4008), (-728, 4012)]:
+            send(p.lead, f'setviewpos {x} {y} 1498 0')
+            p.pump(.28)
+        p.pump(8, 'SET_OBJECTIVE_FAILED T2_RANCOR_OBJ2')
+        send(p.lead, 'campaign jar_campaign_save 3')
+        p.pump(10, 'Campaign checkpoint blocked during mission failure')
+        p.pump(10, 'Campaign failed MISSIONFAILED_PRISONERS')
+        p.pump(25, f'Campaign checkpoint restored 2, {args.players} returning')
+        p.pump(6)
+        assert p.log().count('Campaign failed') == 1
+        assert not list((server.mod / 'campaign').glob('slot-3*'))
+        restart(p, 't2_rancor', 'T2_RANCOR_OBJ1', 14, initial)
+        assert manual_files(p) == saved
+        return dict(snapshots=p.frames, delayedFailure=True, terminalSaveBlocked=True,
+                    manualPreserved=True, entryEquipment=initial)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('game-data', 'build', 'package', 'results'):
+        parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--players', type=int, choices=range(1, 5), default=2)
+    parser.add_argument('--reconnect', action='store_true', help='Empty the server during the repeated wipe')
+    cases = {'fall': fall, 'train': train, 'prisoners': prisoners}
+    parser.add_argument('--case', choices=tuple(cases), nargs='+', default=list(cases))
+    args = parser.parse_args()
+    args.results.mkdir(parents=True, exist_ok=False)
+    summary = {}
+    for case in args.case:
+        summary[case] = cases[case](args)
+        (args.results / 'result.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf8')
+        print(case, summary[case], flush=True)
+
+
+if __name__ == '__main__':
+    ensure_test_desktop()
+    main()

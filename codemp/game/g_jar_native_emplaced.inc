@@ -1,6 +1,7 @@
 // Native emplaced chair and Sandbox backend. GPL-2.0-only.
 #include "jar_mp_emplaced.h"
 #include "g_jar_native_eweb.h"
+#include "g_jar_campaign.h"
 
 #define EMPLACED_CANRESPAWN 1
 #define EMPLACED_GUN_HEALTH 800
@@ -8,13 +9,15 @@
 static gentity_t *PortableEmplacedOwner(const gentity_t *gun)
 {
 	const int client = gun->s.emplacedOwner;
-	if (client < 0 || client >= MAX_CLIENTS ||
+	if (client < 0 || client >= ENTITYNUM_WORLD ||
 		gun->s.activeForcePass != NUM_FORCE_POWERS+1 || gun->activator != &g_entities[client])
 		return NULL;
 
 	gentity_t *user = &g_entities[client];
 	if (!user->inuse || !user->client || user->s.number != client ||
-		user->client->ps.clientNum != client || user->client->pers.connected != CON_CONNECTED ||
+		user->client->ps.clientNum != client ||
+		(client < MAX_CLIENTS ? user->client->pers.connected != CON_CONNECTED :
+			!user->NPC || !JAR_MP_EWebState(&gun->s) || !JAR_CampaignActor(user)) ||
 		user->r.ownerNum != gun->s.number)
 		return NULL;
 	return user;
@@ -248,6 +251,11 @@ void emplaced_gun_use( gentity_t *self, gentity_t *other, trace_t *trace )
 
 	VectorSubtract(self->r.currentOrigin, activator->client->ps.origin, anglesToOwner);
 	vectoangles(anglesToOwner, anglesToOwner);
+
+	// The authored chair runs its use script after a successful mount.
+	// In Vjun 1 this brings Kyle back after the control-room scene.
+	if (JAR_CampaignActive() && (!(self->spawnflags & 8) || activator->s.number < level.maxclients))
+		G_ActivateBehavior(self, BSET_USE);
 	return;
 
 tryHeal: //well, not in the right dir, try healing it instead...
@@ -262,9 +270,11 @@ void emplaced_gun_realuse( gentity_t *self, gentity_t *other, gentity_t *activat
 qboolean JAR_MP_NativeEmplacedUse(gentity_t *gun, gentity_t *user)
 {
 	if (!gun || !gun->inuse || !JAR_MP_EmplacedState(&gun->s) || !user || !user->inuse ||
-		!user->client || user->s.number < 0 || user->s.number >= MAX_CLIENTS ||
+		!user->client || user->s.number < 0 || user->s.number >= ENTITYNUM_WORLD ||
 		user != &g_entities[user->s.number] || user->client->ps.clientNum != user->s.number ||
-		user->client->pers.connected != CON_CONNECTED || user->client->ps.emplacedIndex ||
+		(user->s.number < MAX_CLIENTS ? user->client->pers.connected != CON_CONNECTED :
+			!JAR_MP_EWebState(&gun->s) || !JAR_CampaignEmplacedSeat(gun, user)) ||
+		user->client->ps.emplacedIndex ||
 		user->client->ps.pm_type != PM_NORMAL || user->client->ps.trueJedi ||
 		user->client->ewebIndex || user->client->ps.weapon == WP_EMPLACED_GUN ||
 		!JAR_MP_EmplacedAllowsSeat(gun, user))

@@ -21,6 +21,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "b_local.h"
+#include "g_jar_campaign_loadout.h"
+#include "g_jar_campaign_puzzles.h"
 #include "w_saber.h"
 #include "ai_main.h"
 #include "ghoul2/G2.h"
@@ -2184,7 +2186,7 @@ void ForceJumpCharge( gentity_t *self, usercmd_t *ucmd )
 
 	if (self->client->ps.fd.forcePower < forcePowerNeeded[self->client->ps.fd.forcePowerLevel[FP_LEVITATION]][FP_LEVITATION])
 	{
-		G_MuteSound(self->client->ps.fd.killSoundEntIndex[TRACK_CHANNEL_1-50], CHAN_VOICE);
+		G_MuteTrackedSound(self, TRACK_CHANNEL_1);
 		return;
 	}
 
@@ -2215,13 +2217,13 @@ void ForceJumpCharge( gentity_t *self, usercmd_t *ucmd )
 	if ( self->client->ps.fd.forceJumpCharge > forceJumpStrength[self->client->ps.fd.forcePowerLevel[FP_LEVITATION]] )
 	{
 		self->client->ps.fd.forceJumpCharge = forceJumpStrength[self->client->ps.fd.forcePowerLevel[FP_LEVITATION]];
-		G_MuteSound(self->client->ps.fd.killSoundEntIndex[TRACK_CHANNEL_1-50], CHAN_VOICE);
+		G_MuteTrackedSound(self, TRACK_CHANNEL_1);
 	}
 
 	//clamp to max available force power
 	if ( self->client->ps.fd.forceJumpCharge/forceJumpChargeInterval/(FORCE_JUMP_CHARGE_TIME/FRAMETIME)*forcePowerNeeded[self->client->ps.fd.forcePowerLevel[FP_LEVITATION]][FP_LEVITATION] > self->client->ps.fd.forcePower )
 	{//can't use more than you have
-		G_MuteSound(self->client->ps.fd.killSoundEntIndex[TRACK_CHANNEL_1-50], CHAN_VOICE);
+		G_MuteTrackedSound(self, TRACK_CHANNEL_1);
 		self->client->ps.fd.forceJumpCharge = self->client->ps.fd.forcePower*forceJumpChargeInterval/(FORCE_JUMP_CHARGE_TIME/FRAMETIME);
 	}
 
@@ -2274,7 +2276,7 @@ int WP_GetVelocityForForceJump( gentity_t *self, vec3_t jumpVel, usercmd_t *ucmd
 		}
 	}
 
-	G_MuteSound(self->client->ps.fd.killSoundEntIndex[TRACK_CHANNEL_1-50], CHAN_VOICE);
+	G_MuteTrackedSound(self, TRACK_CHANNEL_1);
 
 	G_PreDefSound(self->client->ps.origin, PDSOUND_FORCEJUMP);
 
@@ -3067,7 +3069,14 @@ void ForceThrow( gentity_t *self, qboolean pull )
 		visionArc = 180;
 	}
 
-	if (powerLevel == FORCE_LEVEL_1)
+	gentity_t *solitary = JAR_CampaignForceAim(self, pull, powerLevel == FORCE_LEVEL_1 ? radius * 0.5f : radius);
+	if (solitary) {
+		// Directly aimed Korriban controls consume the whole cast.
+		if (!ForcePowerUsableOn(self, solitary, pull ? FP_PULL : FP_PUSH)) return;
+		push_list[ent_count++] = solitary;
+		numListedEntities = 0;
+	}
+	else if (powerLevel == FORCE_LEVEL_1)
 	{ //can only push/pull targeted things at level 1
 		VectorCopy(self->client->ps.origin, tfrom);
 		tfrom[2] += self->client->ps.viewheight;
@@ -3203,6 +3212,7 @@ void ForceThrow( gentity_t *self, qboolean pull )
 		}
 		if ( !(ent->inuse) )
 			continue;
+		if (JAR_CampaignSolitary(ent)) continue;
 		if (!pull && JAR_MP_RackParent(ent) != ENTITYNUM_NONE)
 			continue;
 		if ( ent->s.eType != ET_MISSILE )
@@ -3703,7 +3713,7 @@ void WP_ForcePowerStop( gentity_t *self, forcePowers_t forcePower )
 	case FP_SPEED:
 		if (wasActive & (1 << FP_SPEED))
 		{
-			G_MuteSound(self->client->ps.fd.killSoundEntIndex[TRACK_CHANNEL_2-50], CHAN_VOICE);
+			G_MuteTrackedSound(self, TRACK_CHANNEL_2);
 		}
 		break;
 	case FP_PUSH:
@@ -3723,7 +3733,7 @@ void WP_ForcePowerStop( gentity_t *self, forcePowers_t forcePower )
 	case FP_SEE:
 		if (wasActive & (1 << FP_SEE))
 		{
-			G_MuteSound(self->client->ps.fd.killSoundEntIndex[TRACK_CHANNEL_5-50], CHAN_VOICE);
+			G_MuteTrackedSound(self, TRACK_CHANNEL_5);
 		}
 		break;
 	case FP_GRIP:
@@ -3776,19 +3786,19 @@ void WP_ForcePowerStop( gentity_t *self, forcePowers_t forcePower )
 		self->client->ps.fd.forceRageRecoveryTime = level.time + 10000;
 		if (wasActive & (1 << FP_RAGE))
 		{
-			G_MuteSound(self->client->ps.fd.killSoundEntIndex[TRACK_CHANNEL_3-50], CHAN_VOICE);
+			G_MuteTrackedSound(self, TRACK_CHANNEL_3);
 		}
 		break;
 	case FP_ABSORB:
 		if (wasActive & (1 << FP_ABSORB))
 		{
-			G_MuteSound(self->client->ps.fd.killSoundEntIndex[TRACK_CHANNEL_3-50], CHAN_VOICE);
+			G_MuteTrackedSound(self, TRACK_CHANNEL_3);
 		}
 		break;
 	case FP_PROTECT:
 		if (wasActive & (1 << FP_PROTECT))
 		{
-			G_MuteSound(self->client->ps.fd.killSoundEntIndex[TRACK_CHANNEL_3-50], CHAN_VOICE);
+			G_MuteTrackedSound(self, TRACK_CHANNEL_3);
 		}
 		break;
 	case FP_DRAIN:
@@ -4405,7 +4415,7 @@ int WP_DoSpecificPower( gentity_t *self, usercmd_t *ucmd, forcePowers_t forcepow
 		if ( self->client->ps.groundEntityNum == ENTITYNUM_NONE )
 		{
 			self->client->ps.fd.forceJumpCharge = 0;
-			G_MuteSound( self->client->ps.fd.killSoundEntIndex[TRACK_CHANNEL_1-50], CHAN_VOICE );
+			G_MuteTrackedSound(self, TRACK_CHANNEL_1);
 			//This only happens if the groundEntityNum == ENTITYNUM_NONE when the button is actually released
 		}
 		else
@@ -5016,7 +5026,7 @@ void WP_ForcePowersUpdate( gentity_t *self, usercmd_t *ucmd )
 		self->client->ps.fd.saberAnimLevel = FORCE_LEVEL_1;
 	}
 
-	if (level.gametype != GT_SIEGE)
+	if (level.gametype != GT_SIEGE && !JAR_LoadoutManaged(self->s.number))
 	{
 		if (!(self->client->ps.fd.forcePowersKnown & (1 << FP_LEVITATION)))
 		{
@@ -5181,7 +5191,7 @@ void WP_ForcePowersUpdate( gentity_t *self, usercmd_t *ucmd )
 
 		if (self->client->ps.fd.forceJumpCharge)
 		{
-			G_MuteSound(self->client->ps.fd.killSoundEntIndex[TRACK_CHANNEL_1-50], CHAN_VOICE);
+			G_MuteTrackedSound(self, TRACK_CHANNEL_1);
 			self->client->ps.fd.forceJumpCharge = 0;
 		}
 	}
@@ -5320,7 +5330,7 @@ void WP_ForcePowersUpdate( gentity_t *self, usercmd_t *ucmd )
 	{ //this was for the "charge" jump method... I guess
 		if (ucmd->upmove < 10 && (!(ucmd->buttons & BUTTON_FORCEPOWER) || self->client->ps.fd.forcePowerSelected != FP_LEVITATION))
 		{
-			G_MuteSound(self->client->ps.fd.killSoundEntIndex[TRACK_CHANNEL_1-50], CHAN_VOICE);
+			G_MuteTrackedSound(self, TRACK_CHANNEL_1);
 			self->client->ps.fd.forceJumpCharge = 0;
 		}
 	}

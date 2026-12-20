@@ -34,6 +34,7 @@ set(MPGameDefines ${MPSharedDefines} "_GAME" )
 set(MPGameGameFiles
 	"${MPDir}/game/g_jar_sandbox.c"
 	"${MPDir}/game/g_jar_navigation.c"
+	"${MPDir}/game/g_jar_campaign.c"
 	"${MPDir}/game/jar_mp_section_admission.cpp"
 	"${MPDir}/game/jar_mp_section_admission.h"
 	"${MPDir}/game/ai_main.c"

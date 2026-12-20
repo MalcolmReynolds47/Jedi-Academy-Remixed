@@ -1,6 +1,7 @@
 // Headless wire adapter for scripts/mp_network_smoke.py; no platform or renderer initialization.
 #include "../../codemp/client/cl_net_chan.cpp"
 #include "../../codemp/game/anims.h"
+#include "../../codemp/game/jar_campaign_view.h"
 #include "../../codemp/game/jar_mp_prop.h"
 #include "../../codemp/game/jar_mp_searchlight.h"
 #include "../../codemp/game/jar_mp_portal.h"
@@ -56,7 +57,8 @@ static int NetworkProbe(){
  int serverId=0;
  int snapshotTime=0;
  playerState_t latestPlayer{};
- std::string arsenalFrame;
+ std::string arsenalFrame, mountFrame;
+ bool inspectMounts = false;
  bool inspectArsenal = false, includeDeaths = false;
  std::string gameDir,music,pakNames,pakSums;
  std::array<std::string,MAX_SUB_BSP> bspModels;
@@ -96,21 +98,30 @@ static int NetworkProbe(){
  std::string line;
  while(std::getline(std::cin,line)){
   std::istringstream request(line);std::string action;request>>action;
+  const bool aimedCommand=action=="forcepull"||action=="forcepush"||action=="forcespeed"||action=="forcesight"||action=="holster"||action=="stance";
   if(action=="connect"){
    int protocol,challenge,port;std::string name;
    if(!(request>>protocol>>challenge>>port>>name)||port<1||port>65535||name.size()>24||name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")!=std::string::npos)return 2;
    std::string model="kyle/default",saber="single_1",color="4";
-   std::string selection;
+   std::string selection,fixture;
    if(request>>selection){
     if(!(request>>saber>>color)||selection.size()>=MAX_QPATH||saber.size()>=MAX_QPATH||color.size()>7||
        selection.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-/")!=std::string::npos||
        saber.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-")!=std::string::npos||
        color.find_first_not_of("#0123456789abcdefABCDEF")!=std::string::npos)return 2;
     model=selection;
+    // Four synthetic local characters can share a visible name. The
+    // harness still uses distinct file names for each member's wire log.
+    int profile;
+    if(request>>profile){
+     if(profile<1||profile>4)return 2;
+     name="Pilot";
+     fixture="\\ja_guid\\"+std::string(31,'a')+std::to_string(profile);
+    }
    }
    clc.challenge=challenge;qport->integer=port;
    Netchan_Setup(NS_CLIENT,&clc.netchan,&address,port);
-   std::string command="connect \"\\protocol\\"+std::to_string(protocol)+"\\qport\\"+std::to_string(port)+"\\challenge\\"+std::to_string(challenge)+"\\name\\"+name+
+   std::string command="connect \"\\protocol\\"+std::to_string(protocol)+"\\qport\\"+std::to_string(port)+"\\challenge\\"+std::to_string(challenge)+"\\name\\"+name+fixture+
     "\\rate\\25000\\snaps\\20\\model\\"+model+"\\forcepowers\\7-1-032330000000001333\\color1\\"+color+"\\color2\\4\\handicap\\100"
     "\\cg_predictItems\\1\\saber1\\"+saber+"\\saber2\\none\\char_color_red\\255\\char_color_green\\255\\char_color_blue\\255\"";
    NET_OutOfBandData(NS_CLIENT,&address,reinterpret_cast<byte*>(&command[0]),static_cast<int>(command.size()));ProbePacket();
@@ -124,6 +135,9 @@ static int NetworkProbe(){
    if(!serverId)return 2;
    std::cout<<"pureinfo "<<pureServer<<' '<<static_cast<uint32_t>(clc.checksumFeed)<<' '
     <<ProbeValue(pakNames)<<' '<<ProbeValue(pakSums)<<std::endl;
+  }else if(action=="mounts"){
+   inspectMounts=true;
+   std::cout<<"mounts "<<latestPlayer.m_iVehicleNum<<' '<<(mountFrame.empty()?"-":mountFrame)<<std::endl;
   }else if(action=="order"){
    std::cout<<"order "<<orderIdentity<<' '<<orderRevision<<' '<<orderMode<<' '<<orderDistance<<' '<<orderLeader<<std::endl;
   }else if(action=="armor"){
@@ -136,9 +150,21 @@ static int NetworkProbe(){
    std::cout<<"loadoutmode "<<loadoutIdentity<<' '<<loadoutWeapon<<' '<<loadoutMode<<std::endl;
   }else if(action=="loadout"){
    std::cout<<"loadout "<<loadoutIdentity<<' '<<loadoutWeapon<<std::endl;
+  }else if(action=="campaignpack"){
+   std::cout<<"campaignpack "<<latestPlayer.ammo[AMMO_BLASTER]<<' '<<latestPlayer.ammo[AMMO_POWERCELL]<<' '
+            <<latestPlayer.ammo[AMMO_THERMAL]<<' '<<latestPlayer.stats[STAT_HEALTH]<<' '<<latestPlayer.stats[STAT_ARMOR]<<' '
+            <<latestPlayer.stats[STAT_WEAPONS]<<' '<<latestPlayer.stats[STAT_HOLDABLE_ITEMS]<<std::endl;
+  }else if(action=="campaignstats"){
+   std::cout<<"campaignstats "<<latestPlayer.weapon<<' '<<latestPlayer.saberHolstered<<' '<<latestPlayer.fd.saberAnimLevel<<' '
+            <<latestPlayer.fd.forcePower<<' '<<latestPlayer.persistant[PERS_SCORE]<<' '<<latestPlayer.fd.forcePowerSelected<<' '
+            <<latestPlayer.stats[STAT_HOLDABLE_ITEM]<<std::endl;
   }else if(action=="watchlife"){
    includeDeaths = true;
    std::cout<<"watchlife"<<std::endl;
+  }else if(action=="seat"){
+   std::cout<<"seat "<<latestPlayer.m_iVehicleNum<<' '<<latestPlayer.emplacedIndex;
+   for(float coord:latestPlayer.origin)std::cout<<' '<<coord;
+   std::cout<<std::endl;
   }else if(action=="arsenal"){
    inspectArsenal = true;
    std::cout << "arsenal " << latestPlayer.weapon << ' ' << latestPlayer.stats[STAT_WEAPONS] << ' ' << (arsenalFrame.empty()?"-":arsenalFrame) << std::endl;
@@ -147,7 +173,7 @@ static int NetworkProbe(){
    if(hex.empty()||hex.size()%8||hex.size()>MAX_MSGLEN*2||hex.find_first_not_of("0123456789abcdef")!=std::string::npos)return 2;
    for(size_t i=0;i<hex.size();i+=2)output[i/2]=static_cast<byte>(std::stoi(hex.substr(i,2),nullptr,16));
    std::cout<<"blockchecksum "<<Com_BlockChecksum(output.data(),static_cast<int>(hex.size()/2))<<std::endl;
-  }else if(action=="prime"||action=="enter"||action=="aim"||action=="disconnect"||action=="spawn"||action=="undo"||action=="follow"||action=="select"||action=="activate"||action=="pure"||action=="setviewpos"||action=="equip"||action=="physgun"||action=="move"||action=="use"||action=="npcspawn"||action=="cleanup"||action=="space_height"||action=="notarget"||action=="toolmode"||action=="toolshot"||action=="gunshot"||action=="npcweapon"||action=="npcfire"||action=="npcammo"||action=="npcsupply"||action=="npcteam"||action=="npctarget"||action=="npchealth"||action=="npcarmor"||action=="npcorder"||action=="npcdistance"||action=="revert"||action=="god"||action=="copy"||action=="paste"){
+  }else if(action=="prime"||action=="enter"||action=="aim"||action=="disconnect"||action=="spawn"||action=="undo"||action=="follow"||action=="select"||action=="activate"||action=="pure"||action=="campaign"||action=="setviewpos"||action=="equip"||action=="physgun"||action=="move"||action=="use"||action=="look"||aimedCommand||action=="npcspawn"||action=="cleanup"||action=="space_height"||action=="notarget"||action=="toolmode"||action=="toolshot"||action=="gunshot"||action=="npcweapon"||action=="npcfire"||action=="npcammo"||action=="npcsupply"||action=="npcteam"||action=="npctarget"||action=="npchealth"||action=="npcarmor"||action=="npcorder"||action=="npcdistance"||action=="revert"||action=="god"||action=="kill"||action=="copy"||action=="paste"){
    byte data[MAX_PACKETLEN]{};msg_t message;MSG_Init(&message,data,sizeof data);
    MSG_WriteLong(&message,serverId);MSG_WriteLong(&message,clc.netchan.incomingSequence);MSG_WriteLong(&message,clc.serverCommandSequence);
    // As in CL_WritePacket, a missing datagram must not strand a selection
@@ -156,7 +182,7 @@ static int NetworkProbe(){
     MSG_WriteByte(&message,clc_clientCommand);MSG_WriteLong(&message,seq);
     MSG_WriteString(&message,clc.reliableCommands[seq&(MAX_RELIABLE_COMMANDS-1)]);
    }
-   if(action=="enter"||action=="aim"||action=="physgun"||action=="move"||action=="use"||action=="toolshot"||action=="gunshot"){
+   if(action=="enter"||action=="aim"||action=="physgun"||action=="move"||action=="use"||action=="look"||aimedCommand||action=="toolshot"||action=="gunshot"){
     if(!serverId)return 2;
     usercmd_t zero{},idle{};idle.weapon=WP_SABER;
     if(action=="aim"){
@@ -188,12 +214,12 @@ static int NetworkProbe(){
      angles[PITCH]-=lift;
      for(int a=0;a<3;++a)idle.angles[a]=ANGLE2SHORT(angles[a])-latestPlayer.delta_angles[a];
     }
-    if(action=="use"||action=="toolshot"||action=="gunshot"){
+    if(action=="use"||action=="look"||aimedCommand||action=="toolshot"||action=="gunshot"){
      vec3_t target,eye,direction,angles;
      int trigger=0;
      int slot = latestPlayer.weapon;
      if(action=="gunshot" && (!(request>>slot) || slot<=WP_NONE || slot>=WP_NUM_WEAPONS))return 2;
-     if(action!="use"&&(!(request>>trigger)||trigger<0||trigger>2))return 2;
+     if(action!="use"&&action!="look"&&!aimedCommand&&(!(request>>trigger)||trigger<0||trigger>2))return 2;
      if(!snapshotTime||!(request>>target[0]>>target[1]>>target[2])||
         !std::all_of(target,target+3,[](float value){return std::isfinite(value);}))return 2;
      VectorCopy(latestPlayer.origin,eye);eye[2]+=latestPlayer.viewheight;
@@ -203,18 +229,29 @@ static int NetworkProbe(){
      // shots. The aim and release commands still catch up to server time.
      if(action=="toolshot"&&trigger)idle.serverTime=std::min(snapshotTime,latestPlayer.commandTime+50);
      idle.buttons=action=="use"?BUTTON_USE:trigger==1?BUTTON_ATTACK:trigger==2?BUTTON_ALT_ATTACK:0;
+     if(action=="forcepull") idle.generic_cmd=GENCMD_FORCE_PULL;
+     if(action=="forcepush") idle.generic_cmd=GENCMD_FORCE_THROW;
+     if(action=="forcespeed") idle.generic_cmd=GENCMD_FORCE_SPEED;
+     if(action=="forcesight") idle.generic_cmd=GENCMD_FORCE_SEEING;
+     if(action=="holster") idle.generic_cmd=GENCMD_SABERSWITCH;
+     if(action=="stance") idle.generic_cmd=GENCMD_SABERATTACKCYCLE;
      for(int a=0;a<3;++a)idle.angles[a]=ANGLE2SHORT(angles[a])-latestPlayer.delta_angles[a];
     }
-    if(action=="move"){
+    // A real usercmd can move and aim or attack on the same frame.
+    // Keep the old stationary shot syntax for existing scenarios.
+    if(action=="gunshot")request>>std::ws;
+    if(action=="move"||(action=="gunshot"&&!request.eof())){
      int forward,right,up,maxStep=0;
      if(!snapshotTime||!(request>>forward>>right>>up)||
         forward< -127||forward>127||right< -127||right>127||up< -127||up>127)return 2;
      request>>std::ws;
      if(!request.eof()&&(!(request>>maxStep)||maxStep<1||maxStep>200))return 2;
-     idle.weapon=latestPlayer.weapon;idle.serverTime=snapshotTime;
+     if(action=="move"){
+      idle.weapon=latestPlayer.weapon;idle.serverTime=snapshotTime;
+      for(int a=0;a<3;++a)idle.angles[a]=ANGLE2SHORT(latestPlayer.viewangles[a])-latestPlayer.delta_angles[a];
+     }
      if(maxStep)idle.serverTime=std::min(idle.serverTime,latestPlayer.commandTime+maxStep);
      idle.forwardmove=forward;idle.rightmove=right;idle.upmove=up;
-     for(int a=0;a<3;++a)idle.angles[a]=ANGLE2SHORT(latestPlayer.viewangles[a])-latestPlayer.delta_angles[a];
     }
     MSG_WriteByte(&message,clc_moveNoDelta);MSG_WriteByte(&message,1);
     const auto*latest=clc.serverCommands[clc.serverCommandSequence&(MAX_RELIABLE_COMMANDS-1)];
@@ -227,7 +264,7 @@ static int NetworkProbe(){
      text="jar_tool "+std::to_string(mode);
     }
     if(action=="npcspawn")text="npc spawn stormtrooper2";
-    if(action=="notarget"||action=="god")text=action;
+    if(action=="notarget"||action=="god"||action=="kill")text=action;
     if(action=="spawn"){
      unsigned id;if(!(request>>id)||!id)return 2;
      text="jar_spawn "+std::to_string(id);
@@ -312,6 +349,14 @@ static int NetworkProbe(){
      unsigned height;if(!(request>>height)||height<8||height>8192||!selectedIdentity)return 2;
      text="jar_property controller_space_height_"+std::to_string(height)+' '+std::to_string(selectedIdentity);
     }
+    if(action=="campaign"){
+     std::string command;std::getline(request,command);
+     const bool equipment=command==" jar_loadout show"||
+      (command.rfind(" jar_loadout ",0)==0&&command.find_first_not_of("0123456789 ",13)==std::string::npos);
+     if(command.size()>140||(!equipment&&command.rfind(" jar_campaign_",0)!=0)||
+        command.find_first_not_of("abcdefghijklmnopqrstuvwxyz_0123456789 ")!=std::string::npos)return 2;
+     text=command.substr(1);
+    }
     if(action=="pure"){
      std::string proof;std::getline(request,proof);
      if(!pureServer||proof.empty()||proof.size()>MAX_INFO_VALUE-4||proof.find_first_not_of("0123456789-@ ")!=std::string::npos)return 2;
@@ -345,6 +390,7 @@ static int NetworkProbe(){
      if(sequence>clc.serverCommandSequence){
       clc.serverCommandSequence=sequence;Q_strncpyz(clc.serverCommands[sequence&(MAX_RELIABLE_COMMANDS-1)],text,MAX_STRING_CHARS);
       if(!strncmp(text,"jarstatus ",10))std::cerr<<text<<std::endl;
+      if(!strncmp(text,"jar_mission \"",13)||!strncmp(text,"jar_loadout \"",13))std::cerr<<text<<std::endl;
       if(!strcmp(text,"cp \"Forward crossing\""))++forwardCrossings;
       if(!strcmp(text,"cp \"Reverse crossing\""))++reverseCrossings;
       if(!strcmp(text,"cp \"Searchlight detected you\""))++searchlightNotices;
@@ -356,6 +402,7 @@ static int NetworkProbe(){
        std::istringstream fields(text+3);int index;
        if(fields>>index&&(index==CS_MUSIC||(index>=CS_SOUNDS&&index<CS_SOUNDS+MAX_SOUNDS)
                          ||(index>=CS_EFFECTS&&index<CS_EFFECTS+MAX_FX)
+                         ||(index>=CS_PLAYERS&&index<CS_PLAYERS+MAX_CLIENTS)
                          ||(index>=CS_MODELS&&index<CS_MODELS+MAX_MODELS)
                          ||(index>=CS_BSP_MODELS&&index<CS_BSP_MODELS+MAX_SUB_BSP)
                          ||(index>=constructStyle&&index<constructStyle+3))){
@@ -392,6 +439,25 @@ static int NetworkProbe(){
     }
     if(command==svc_gamestate){
      clc.serverCommandSequence=MSG_ReadLong(&message);
+     // The old map's clock, actor numbers and delta baselines no
+     // longer describe this gamestate. Enter without a movement time.
+     serverId = snapshotTime = 0;
+     latestPlayer = {};
+     latestProps.clear();
+     arsenalFrame.clear();
+     mountFrame.clear();
+     std::fill(baselines.begin(), baselines.end(), entityState_t{});
+     equippedWeapon = selectedHealth = 0;
+     activeTool = selectedEntity = selectedArmor = -1;
+     selectedIdentity = selectedCatalog = teamIdentity = loadoutIdentity = 0;
+     selectedMass = 0;
+     faction = targetTeam = orderMode = orderLeader = -1;
+     orderIdentity = orderRevision = 0;
+     orderDistance = 0;
+     loadoutWeapon = loadoutAmmo = 0;
+     loadoutMode = loadoutManual = -1;
+     forwardCrossings = reverseCrossings = searchlightNotices = 0;
+     sandboxOwned = -1;
      std::string map;int protocol=0,count=0;music.clear();bspModels.fill({});sounds.fill({});effects.fill({});models.fill({});playerInfo.fill({});
      constructLight.fill({});switchClicks=previousSwitchEvent=0;
      for(;;){
@@ -434,21 +500,34 @@ static int NetworkProbe(){
      std::string constructMirror,portablePortals,angularMovers,sandboxActors,gunEndpoints,gelPatches;
      std::vector<PropTarget> propTargets;
      if(inspectArsenal)arsenalFrame.clear();
+     if(inspectMounts)mountFrame.clear();
      for(;;){
       const int index=MSG_ReadBits(&message,GENTITYNUM_BITS);
       if(index==ENTITYNUM_NONE)break;
       if(index<=last||index>=ENTITYNUM_WORLD)return 3;
       entityState_t current{};MSG_ReadDeltaEntity(&message,&baselines[index],&current,index);++count;last=index;
       const bool active=serverId&&!(flags&SNAPFLAG_NOT_ACTIVE);
+      if(inspectMounts && active && current.eType==ET_NPC && current.m_iVehicleNum) {
+       if(!mountFrame.empty())mountFrame+=';';
+       mountFrame+=std::to_string(index)+','+std::to_string(current.m_iVehicleNum)+','+std::to_string(current.owner);
+      }
       if(inspectArsenal && active) {
-       const char *kind = current.eType==ET_PLAYER?"player":current.eType==ET_NPC?"npc":current.eType==ET_MISSILE?"missile":
+       const bool panel=current.eType==ET_INVISIBLE && current.time2==JAR_CAMPAIGN_VIEW_TAG && (current.frame&JAR_VIEW_TURRET);
+       const bool tie=current.modelindex>0 && current.modelindex<MAX_MODELS &&
+        models[current.modelindex]=="models/map_objects/ships/tie_fighter.md3" && !(current.eFlags&EF_NODRAW);
+       const char *kind = panel?"panel":tie?"tie":current.eType==ET_PLAYER?"player":current.eType==ET_NPC?"npc":current.eType==ET_MISSILE?"missile":
         current.eType==ET_ITEM?"item":current.eType==ET_EVENTS+EV_DISRUPTOR_MAIN_SHOT?"beam":
         current.eType==ET_EVENTS+EV_DISRUPTOR_SNIPER_SHOT?"sniper":NULL;
        if(kind) {
         if(!arsenalFrame.empty())arsenalFrame+=';';
         arsenalFrame+=std::string(kind)+','+std::to_string(index)+','+std::to_string(current.weapon)+','+std::to_string(current.pos.trType)+','+std::to_string(current.modelindex);
         for(float coord:current.pos.trBase)arsenalFrame+=','+std::to_string(coord);
-        if(current.eType==ET_NPC){
+        if(panel) {
+         // Match the operator's actual view, independent of player body angles.
+         for(float coord:current.origin2)arsenalFrame+=','+std::to_string(coord);
+         for(float angle:current.apos.trBase)arsenalFrame+=','+std::to_string(angle);
+         arsenalFrame+=','+std::to_string(current.otherEntityNum)+','+std::to_string(current.health)+','+std::to_string(current.owner);
+        }else if(current.eType==ET_NPC){
          arsenalFrame+=','+std::to_string(current.teamowner)+','+std::to_string(current.NPC_class);
          arsenalFrame+=','+std::to_string(current.surfacesOn)+','+std::to_string(current.surfacesOff);
          arsenalFrame+=','+std::to_string(current.legsAnim)+','+std::to_string(current.torsoAnim);

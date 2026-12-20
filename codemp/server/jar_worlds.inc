@@ -61,11 +61,10 @@ bool Playable(const char* name) {
 
 // Authority comes from the attached local GUI process and its actual UDP
 // endpoint. Never trust a display name, slot number or user-supplied flag.
-bool Controller(const Registry& state, const client_t& client) {
-    const netadr_t& endpoint = client.netchan.remoteAddress;
+bool ControllerEndpoint(const Registry& state, const netadr_t& endpoint, int clientPort) {
     const byte loopback[4] = {127, 0, 0, 1};
     if (endpoint.type != NA_IP || std::memcmp(endpoint.ip, loopback, 4) ||
-            state.qport != client.netchan.qport || state.localPort != int(ntohs(endpoint.port))) return false;
+            state.qport != clientPort || state.localPort != int(ntohs(endpoint.port))) return false;
     Handle owner;
     if (!Observe(state.controller, owner)) return false;
     DWORD bytes = 0;
@@ -81,6 +80,10 @@ bool Controller(const Registry& state, const client_t& client) {
                 (!row.dwLocalAddr || row.dwLocalAddr == unsigned(endpoint.ipi))) return true;
     }
     return false;
+}
+
+bool Controller(const Registry& state, const client_t& client) {
+    return ControllerEndpoint(state, client.netchan.remoteAddress, client.netchan.qport);
 }
 
 // These requests have their own bounded control and roster queues. Chat
@@ -297,6 +300,13 @@ bool Command(client_t* client) {
     }
     const bool global = !Q_stricmp(command, "say");
     const bool local = !Q_stricmp(command, "say_team") || !Q_stricmp(command, "jar_world_local");
+    if (settings.campaign) {
+        // Campaign has one continuous world. Keep its native chat and
+        // campaign commands, with no Sandbox travel, editing or saves.
+        if (!Request(command)) return false;
+        Error(client, "Server Worlds is available in Sandbox.");
+        return true;
+    }
     if (!global && !local && !Request(command)) return false;
     if (!accepting || !Human(*client) || client->state != CS_ACTIVE) return true;
     Lock guard(10);

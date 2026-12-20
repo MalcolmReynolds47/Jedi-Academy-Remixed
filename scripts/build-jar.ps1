@@ -76,6 +76,7 @@ Invoke-JarTool 'cmake' @('-S', $jarRoot, '-B', $jarBuild, '-G', 'Visual Studio 1
 Invoke-JarTool 'cmake' @('--build', $jarBuild, '--config', $Configuration, '--parallel', "$Parallel")
 Invoke-JarTool 'ctest' @('--test-dir', $jarBuild, '-C', $Configuration, '--output-on-failure')
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_resources.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
+Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_campaign.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_bsp_lighting.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_bsp_fogs.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_bsp_admission.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
@@ -144,6 +145,7 @@ foreach ($name in @('Play-JA-R-Multiplayer.cmd','Play-JA-R-Multiplayer-Rend2.cmd
     Copy-Item -LiteralPath (Join-Path $jarRoot ('assets\mp\' + $name)) -Destination $jarRuntime
 }
 Copy-Item -LiteralPath (Join-Path $jarRoot 'docs\JAR-multiplayer.md') -Destination $jarMPPrivate
+Copy-Item -LiteralPath (Join-Path $jarRoot 'docs\JAR-campaign.md') -Destination $jarMPPrivate
 Copy-Item -LiteralPath (Join-Path $jarPrivate 'SDL2.dll') -Destination $jarMPPrivate
 Copy-Item -LiteralPath (Join-Path $jarRoot 'lib\box3d\LICENSE') -Destination (Join-Path $jarMPPrivate 'Box3D-LICENSE.txt')
 Copy-Item -LiteralPath (Join-Path $jarRoot 'lib\box3d\SOURCE.json') -Destination (Join-Path $jarMPPrivate 'Box3D-SOURCE.json')
@@ -303,6 +305,7 @@ $jarSourceHashes = foreach ($relative in ($jarSources | Sort-Object -Unique)) {
 }
 $jarSourceHashes | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $jarSymbols 'source-sha256.json') -Encoding UTF8
 [pscustomobject]@{Schema=1;Version=$jarReleaseVersion;BuildId=$jarBuildId;Configuration=$Configuration;
+    PlayerLauncher='jar_mp.x86_64.exe';
     BuiltUtc=[DateTime]::UtcNow.ToString('o');GitHead="$jarHead";SourceState='working tree snapshot included in symbol archive';
     SymbolArchive=($jarBuildId+'.zip');RefApi=$jarRefApi;GameApi=$jarGameApi} |
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path $jarPrivate 'build-info.json') -Encoding UTF8

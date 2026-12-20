@@ -314,3 +314,5 @@ qboolean TIMER_Start( gentity_t *self, const char *identifier, int duration )
 	}
 	return qfalse;
 }
+
+#include "g_jar_campaign_world_timer.inc"

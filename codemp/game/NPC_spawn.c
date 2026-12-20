@@ -29,6 +29,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "bg_vehicles.h"
 #include "g_nav.h"
 #include "g_jar_sandbox.h"
+#include "g_jar_campaign_world.h"
+#include "g_jar_campaign.h"
 
 extern void G_DebugPrint( int level, const char *format, ... );
 
@@ -226,6 +228,9 @@ NPC_SetMiscDefaultData
 */
 
 extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel, int boltNum, int weaponNum );
+#include "g_jar_campaign_bosses.h"
+#include "g_jar_campaign_actors.inc"
+
 void NPC_SetMiscDefaultData( gentity_t *ent )
 {
 	if ( ent->spawnflags & SFB_CINEMATIC )
@@ -881,7 +886,10 @@ void NPC_Begin (gentity_t *ent)
 	gclient_t	*client;
 	usercmd_t	ucmd;
 	gentity_t	*spawnPoint = NULL;
-	const qboolean allowOverlap = JAR_MP_AllowNPCOverlap(ent);
+	// Authored cutscenes pack non-solid actors into adjacent seats. Never
+	// clear them with a telefrag as each new cast member enters.
+	const qboolean allowOverlap = JAR_CW_Recreating() || JAR_MP_AllowNPCOverlap(ent) ||
+		(JAR_CampaignActor(ent) && (ent->spawnflags & (SFB_CINEMATIC|SFB_NOTSOLID)));
 
 	memset( &ucmd, 0, sizeof( ucmd ) );
 
@@ -909,7 +917,7 @@ void NPC_Begin (gentity_t *ent)
 		}
 	}
 	//Spawn effect
-	NPC_SpawnEffect( ent );
+	if (!JAR_CW_Recreating()) NPC_SpawnEffect( ent );
 
 	VectorCopy( ent->client->ps.origin, spawn_origin);
 	VectorCopy( ent->s.angles, spawn_angles);
@@ -1059,7 +1067,7 @@ void NPC_Begin (gentity_t *ent)
 	//rwwFIXMEFIXME: per ent friction?
 
 	// Burrowing predators have no held weapon. Do not generate a fallback loadout.
-	if ( ent->client->ps.weapon == WP_NONE && ent->client->NPC_class != CLASS_SAND_CREATURE )
+	if ( !JAR_CastWeapon(ent) && ent->client->ps.weapon == WP_NONE && ent->client->NPC_class != CLASS_SAND_CREATURE )
 	{//not set by the NPCs.cfg
 		NPC_SetWeapons(ent);
 	}
@@ -1086,7 +1094,7 @@ void NPC_Begin (gentity_t *ent)
 
 	if(!(ent->spawnflags & 64))
 	{
-		if (!allowOverlap) G_KillBox( ent );
+		if (!allowOverlap && !JAR_CampaignActor(ent)) G_KillBox( ent );
 		trap->LinkEntity ((sharedEntity_t *)ent);
 	}
 
@@ -1115,7 +1123,7 @@ void NPC_Begin (gentity_t *ent)
 		NPC_SetAnim( ent, SETANIM_BOTH, BOTH_STAND1, SETANIM_FLAG_NORMAL );
 	}
 
-	if( spawnPoint )
+	if( spawnPoint && !JAR_CW_Recreating() )
 	{
 		// fire the targets of the spawn point
 		G_UseTargets( spawnPoint, ent );
@@ -1152,6 +1160,8 @@ void NPC_Begin (gentity_t *ent)
 	ent->nextthink = level.time + FRAMETIME + Q_irand(0, 100);
 
 	NPC_SetMiscDefaultData( ent );
+	JAR_CastReady(ent);
+	JAR_CampaignBossInit(ent);
 	if ( ent->health <= 0 )
 	{
 		//ORIGINAL ID: health will count down towards max_health
@@ -1170,14 +1180,14 @@ void NPC_Begin (gentity_t *ent)
 
 	ChangeWeapon( ent, ent->client->ps.weapon );//yes, again... sigh
 
-	if ( !(ent->spawnflags & SFB_STARTINSOLID) )
+	if ( !JAR_CW_Recreating() && !(ent->spawnflags & SFB_STARTINSOLID) )
 	{//Not okay to start in solid
 		G_CheckInSolid( ent, qtrue );
 	}
 	VectorClear( ent->NPC->lastClearOrigin );
 
 	//Run a script if you have one assigned to you
-	if ( G_ActivateBehavior( ent, BSET_SPAWN ) )
+	if ( !JAR_CW_Recreating() && !JAR_CampaignRestoring() && G_ActivateBehavior( ent, BSET_SPAWN ) )
 	{
 		trap->ICARUS_MaintainTaskManager(ent->s.number);
 	}
@@ -1198,7 +1208,7 @@ void NPC_Begin (gentity_t *ent)
 		//rwwFIXMEFIXME: Use this? Probably doesn't really matter for MP.
 	}
 
-	ClientThink( ent->s.number, &ucmd );
+	if (!JAR_CW_Recreating()) ClientThink( ent->s.number, &ucmd );
 
 	trap->LinkEntity( (sharedEntity_t *)ent );
 
@@ -1219,7 +1229,7 @@ void NPC_Begin (gentity_t *ent)
 	if ( ent->m_pVehicle )
 	{//a vehicle
 		//check for droidunit
-		if ( ent->m_pVehicle->m_iDroidUnitTag != -1 )
+		if ( !JAR_CW_Recreating() && ent->m_pVehicle->m_iDroidUnitTag != -1 )
 		{
 			char	*droidNPCType = NULL;
 			gentity_t *droidEnt = NULL;
@@ -1368,6 +1378,8 @@ gentity_t *NPC_Spawn_Do( gentity_t *ent )
 			return;
 	}
 */
+
+	if (JAR_CastAwaitPlayer(ent)) return NULL;
 
 	//Test for drop to floor
 	if ( ent->spawnflags & NSF_DROP_TO_FLOOR )
@@ -1572,6 +1584,8 @@ gentity_t *NPC_Spawn_Do( gentity_t *ent )
 	VectorCopy(ent->s.origin, newent->r.currentOrigin);
 	G_SetOrigin(newent, ent->s.origin);//just to be sure!
 	//NOTE: on vehicles, anything in the .npc file will STOMP data on the NPC that's set by the vehicle
+	JAR_CW_ActorSpawn(ent, newent);
+	JAR_CastTransfer(ent, newent);
 	if ( !NPC_ParseParms( ent->NPC_type, newent ) )
 	{
 		Com_Printf ( S_COLOR_RED "ERROR: Couldn't spawn NPC %s\n", ent->NPC_type );
@@ -1583,8 +1597,8 @@ gentity_t *NPC_Spawn_Do( gentity_t *ent )
 
 	if ( ent->NPC_type )
 	{
-		if ( !Q_stricmp( ent->NPC_type, "kyle" ) )
-		{//FIXME: "player", not Kyle?  Or check NPC_type against player's NPC_type?
+		if ( !JAR_CampaignActor(newent) && !Q_stricmp( ent->NPC_type, "kyle" ) )
+		{
 			newent->NPC->aiFlags |= NPCAI_MATCHPLAYERWEAPON;
 		}
 		else if ( !Q_stricmp( ent->NPC_type, "test" ) )
@@ -1716,6 +1730,7 @@ gentity_t *NPC_Spawn_Do( gentity_t *ent )
 		newent->client->sess.sessionTeam = TEAM_FREE;
 	}
 	newent->client->ps.persistant[PERS_TEAM] = newent->client->sess.sessionTeam;
+	JAR_CastBind(ent, newent);
 
 	trap->LinkEntity ((sharedEntity_t *)newent);
 
@@ -1792,23 +1807,44 @@ NPC_ShySpawn
 #define SHY_SPAWN_DISTANCE		128
 #define SHY_SPAWN_DISTANCE_SQR	( SHY_SPAWN_DISTANCE * SHY_SPAWN_DISTANCE )
 
+extern void G_VehicleSpawn( gentity_t *self );
+
+static qboolean JAR_AmbushSpawner(const gentity_t *ent) {
+	return (ent->spawnflags & 2048) && JAR_CampaignActor(ent) && !Q_stricmp(level.mapname,"maps/t2_trip.bsp") &&
+		VALIDSTRING(ent->targetname) && VALIDSTRING(ent->NPC_targetname) &&
+		(!Q_stricmp(ent->NPC_targetname,"swoops") || !Q_stricmp(ent->NPC_targetname,"swoop_rider"));
+}
+
 void NPC_ShySpawn( gentity_t *ent )
 {
 	ent->nextthink = level.time + SHY_THINK_TIME;
 	ent->think = NPC_ShySpawn;
 
-	//rwwFIXMEFIXME: Care about other clients not just 0?
-	if ( DistanceSquared( g_entities[0].r.currentOrigin, ent->r.currentOrigin ) <= SHY_SPAWN_DISTANCE_SQR )
+	// Both halves of a Zonju ambush should appear together, out of sight
+	// of all party members, including guests who are ahead of the leader.
+	if (JAR_AmbushSpawner(ent)) {
+		gentity_t *spawn = NULL;
+		while ((spawn = G_Find(spawn, FOFS(targetname), ent->targetname)) != NULL) {
+			int n;
+			if (!JAR_CampaignActor(spawn)) continue;
+			for (n = 0; n < level.maxclients; n++) {
+				gentity_t *p = &g_entities[n];
+				if (!p->inuse || !p->client || p->client->pers.connected != CON_CONNECTED ||
+					p->client->sess.sessionTeam == TEAM_SPECTATOR || p->health <= 0) continue;
+				if (DistanceSquared(p->r.currentOrigin,spawn->r.currentOrigin) <= SHY_SPAWN_DISTANCE_SQR ||
+					(InFOV(spawn,p,80,64) && NPC_ClearLOS2(p,spawn->r.currentOrigin))) return;
+			}
+		}
+	} else if (DistanceSquared(g_entities[0].r.currentOrigin, ent->r.currentOrigin) <= SHY_SPAWN_DISTANCE_SQR ||
+		(InFOV(ent, &g_entities[0], 80, 64) && NPC_ClearLOS2(&g_entities[0],ent->r.currentOrigin))) {
 		return;
-
-	if ( (InFOV( ent, &g_entities[0], 80, 64 )) ) // FIXME: hardcoded fov
-		if ( (NPC_ClearLOS2( &g_entities[0], ent->r.currentOrigin )) )
-			return;
+	}
 
 	ent->think = 0;
 	ent->nextthink = 0;
 
-	NPC_Spawn_Go( ent );
+	if (JAR_AmbushSpawner(ent) && !Q_stricmp(ent->classname,"NPC_Vehicle")) G_VehicleSpawn(ent);
+	else NPC_Spawn_Go( ent );
 }
 
 /*
@@ -2047,7 +2083,6 @@ void SP_NPC_spawner( gentity_t *self)
 	//Or just don't include NPC_spawners in cameraGroupings
 }
 
-extern void G_VehicleSpawn( gentity_t *self );
 /*QUAKED NPC_Vehicle (1 0 0) (-16 -16 -24) (16 16 32) NO_PILOT_DIE SUSPENDED x x DROPTOFLOOR CINEMATIC NOTSOLID STARTINSOLID SHY
 NO_PILOT_DIE - die after certain amount of time of not having a pilot
 SUSPENDED - Fighters: Don't drop until someone gets in it (this only works as long as no-nw has *ever* ridden the vehicle, to simulate ships that are suspended-docked) - note: ships inside trigger_spaces do not drop when unoccupied
@@ -2154,6 +2189,11 @@ qboolean NPC_VehiclePrecache( gentity_t *spawner )
 
 void NPC_VehicleSpawnUse( gentity_t *self, gentity_t *other, gentity_t *activator )
 {
+	if (JAR_AmbushSpawner(self))
+	{
+		NPC_Spawn(self, other, activator);
+		return;
+	}
 	if ( self->delay )
 	{
 		self->think = G_VehicleSpawn;
@@ -4324,3 +4364,36 @@ void Cmd_NPC_f( gentity_t *ent )
 		}
 	}
 }
+
+#include "g_jar_campaign_world_private.h"
+const jarCWCallback_t JAR_CW_Callbacks_NPC_spawn[] = {
+	JAR_CW_BIND(1201, think, G_VehicleSpawn),
+	JAR_CW_BIND(1202, think, NPC_Begin),
+	JAR_CW_BIND(1203, think, NPC_ShySpawn),
+	JAR_CW_BIND(1204, think, NPC_Spawn_Go),
+	JAR_CW_BIND(1205, think, NPC_Think),
+	JAR_CW_BIND(1206, touch, NPC_Touch),
+	JAR_CW_BIND(1207, use, NPC_Spawn),
+	JAR_CW_BIND(1208, use, NPC_Use),
+	JAR_CW_BIND(1209, use, NPC_VehicleSpawnUse),
+	JAR_CW_BIND(1210, pain, NPC_ATST_Pain),
+	JAR_CW_BIND(1211, pain, NPC_Droid_Pain),
+	JAR_CW_BIND(1212, pain, NPC_GM_Pain),
+	JAR_CW_BIND(1213, pain, NPC_Howler_Pain),
+	JAR_CW_BIND(1214, pain, NPC_Jedi_Pain),
+	JAR_CW_BIND(1215, pain, NPC_Mark1_Pain),
+	JAR_CW_BIND(1216, pain, NPC_Mark2_Pain),
+	JAR_CW_BIND(1217, pain, NPC_MineMonster_Pain),
+	JAR_CW_BIND(1218, pain, NPC_Pain),
+	JAR_CW_BIND(1219, pain, NPC_Probe_Pain),
+	JAR_CW_BIND(1220, pain, NPC_Rancor_Pain),
+	JAR_CW_BIND(1221, pain, NPC_Remote_Pain),
+	JAR_CW_BIND(1222, pain, NPC_ST_Pain),
+	JAR_CW_BIND(1223, pain, NPC_Seeker_Pain),
+	JAR_CW_BIND(1224, pain, NPC_Sentry_Pain),
+	JAR_CW_BIND(1225, pain, NPC_Wampa_Pain),
+	JAR_CW_BIND(1226, die, player_die),
+	{0}
+};
+
+#include "g_jar_campaign_world_actor.inc"

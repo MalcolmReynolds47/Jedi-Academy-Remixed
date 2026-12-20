@@ -889,3 +889,14 @@ qboolean turret_base_spawn_top( gentity_t *base )
 	trap->LinkEntity( (sharedEntity_t *)top );
 	return qtrue;
 }
+
+#include "g_jar_campaign_world_private.h"
+const jarCWCallback_t JAR_CW_Callbacks_g_turret[] = {
+	JAR_CW_BIND(1001, think, turret_base_think),
+	JAR_CW_BIND(1002, use, turret_base_use),
+	JAR_CW_BIND(1003, pain, TurretBasePain),
+	JAR_CW_BIND(1004, pain, TurretPain),
+	JAR_CW_BIND(1005, die, auto_turret_die),
+	JAR_CW_BIND(1006, die, bottom_die),
+	{0}
+};

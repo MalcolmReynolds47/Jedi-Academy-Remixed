@@ -3,6 +3,7 @@
 // GPL-2.0-only.
 #include "g_local.h"
 #include "g_jar_navigation.h"
+#include "g_jar_campaign.h"
 
 extern qboolean G_EntIsUnlockedDoor(int entityNum);
 
@@ -497,10 +498,27 @@ static qboolean Straight(const vec3_t a, const vec3_t b, int ignore)
     return qtrue;
 }
 
+// A diagonal past a tight corner can be clear from the waypoint but
+// blocked a few units earlier. Skipping that waypoint would make a
+// scripted walker plan the same blocked leg on every frame.
+static qboolean ReachedStep(gentity_t *npc, const route_t *r, int index, const vec3_t at)
+{
+    const float *target = cells[r->cells[index]].p;
+    if (DistanceSquared(at,target) >= 22*22) return qfalse;
+    if (index+1 >= r->count || r->actions[index] != NAV_WALK || r->actions[index+1] != NAV_WALK ||
+        !JAR_CampaignActor(npc) || !npc->NPC->goalEntity || !(npc->NPC->goalEntity->flags & FL_NAVGOAL) ||
+        !trap->ICARUS_TaskIDPending((sharedEntity_t *)npc,TID_MOVE_NAV)) return qtrue;
+    // Below eight horizontal units steering already returns zero.
+    float x = at[0]-target[0], y = at[1]-target[1];
+    if (x*x+y*y < 8*8) return qtrue;
+    return Passable(at,cells[r->cells[index+1]].p,qfalse,npc->s.number);
+}
+
 qboolean JAR_NavDirection(gentity_t *npc, const vec3_t goal, vec3_t heading, usercmd_t *cmd)
 {
     if (!npc->client || !npc->NPC || !WithinMap(goal) || npc->r.maxs[0] > 20 ||
         npc->client->ps.groundEntityNum == ENTITYNUM_NONE || npc->waterlevel > 1) return qfalse;
+    const float maxStepSquared = 160*160;
     int n = npc->s.number;
     route_t *r = &routes[n % NAV_AGENTS];
     vec3_t a, b;
@@ -508,6 +526,24 @@ qboolean JAR_NavDirection(gentity_t *npc, const vec3_t goal, vec3_t heading, use
     VectorCopy(goal,b);
     a[2] += npc->r.mins[2]+.25f;
     b[2] += DEFAULT_MINS_2+.25f;
+    // Approach a cinematic mark through its linked waypoint if the native
+    // navigator failed and a narrow passage blocks the direct route.
+    // ICARUS still completes the task at the original destination.
+    if (JAR_SceneActive() && JAR_CampaignActor(npc) && npc->NPC->behaviorState == BS_CINEMATIC &&
+        npc->NPC->goalEntity && (npc->NPC->goalEntity->flags & FL_NAVGOAL) &&
+        VectorCompare(npc->NPC->goalEntity->r.currentOrigin,goal) &&
+        trap->ICARUS_TaskIDPending((sharedEntity_t *)npc,TID_MOVE_NAV)) {
+        vec3_t via;
+        if (JAR_CampaignApproach(goal,via)) {
+            via[2] += DEFAULT_MINS_2+.25f;
+            float lengthSquared = DistanceSquared(a,via);
+            if (lengthSquared > 16*16 && lengthSquared <= 512*512 && Straight(a,via,n) && !Straight(a,b,n)) {
+                VectorSubtract(via,a,heading);
+                heading[2] = 0;
+                if (VectorNormalize(heading) > 0) return qtrue;
+            }
+        }
+    }
     unsigned epoch = JAR_MP_EntityEpoch(n);
     if (r->entity != n || r->epoch != epoch || r->expires <= level.time ||
         DistanceSquared(r->goal,b) > 128*128) {
@@ -522,7 +558,11 @@ qboolean JAR_NavDirection(gentity_t *npc, const vec3_t goal, vec3_t heading, use
         int start = Anchor(a,qtrue), dest = Anchor(b,qtrue);
         if (!Plan(r,start,dest,1600,n)) return qfalse;
         r->expires = level.time + 2200;
-        if (r->count > 1 && r->actions[1] == NAV_WALK && Passable(a,cells[r->cells[1]].p,qfalse,n))
+        // Skipping the first anchor must leave a step we can actually
+        // take. A longer shortcut would immediately expire this plan.
+        if (r->count > 1 && r->actions[1] == NAV_WALK &&
+            DistanceSquared(a,cells[r->cells[1]].p) <= maxStepSquared &&
+            Passable(a,cells[r->cells[1]].p,qfalse,n))
             r->cursor = 1;
     }
     while (r->cursor < r->count) {
@@ -531,11 +571,11 @@ qboolean JAR_NavDirection(gentity_t *npc, const vec3_t goal, vec3_t heading, use
         VectorCopy(cells[r->cells[index]].p,target);
         if (r->actions[index] > NAV_RIDE) {
             if (!RideDirection(r,npc,target)) { r->expires = 0; return qfalse; }
-        } else if (DistanceSquared(a,target) < 22*22) {
+        } else if (ReachedStep(npc,r,index,a)) {
             ++r->cursor;
             r->stopAt = 0;
             continue;
-        } else if (DistanceSquared(a,target) > 160*160 ||
+        } else if (DistanceSquared(a,target) > maxStepSquared ||
                    !Passable(a,target,r->actions[index] == NAV_JUMP,n)) {
             r->expires = 0;
             ++replans;

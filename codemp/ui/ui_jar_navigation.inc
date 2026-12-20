@@ -51,9 +51,9 @@ static void NavigationRefresh(menuDef_t*m){
   char driver[64];Value("ui_jarRendererActive",driver,sizeof(driver));
   Com_sprintf(displayInfo,sizeof(displayInfo),"%s   /   %d x %d",strstr(driver,"rend2")?"Rend2":"Classic",uiInfo.uiDC.glconfig.vidWidth,uiInfo.uiDC.glconfig.vidHeight);
  }
- if(!Q_stricmp(name,"main")){
+ if(!Q_stricmp(name,"main")||!Q_stricmp(name,"jarMPSandbox")){
   char map[MAX_QPATH];Value("ui_jarLastMap",map,sizeof(map));
-  Com_sprintf(recentMap,sizeof(recentMap),"%s",map[0]?va("Host again    /    %s",map):"Browse maps to host");
+  Com_sprintf(recentMap,sizeof(recentMap),"%s",map[0]?va("Host again  /  %.14s%s",map,strlen(map)>14?"...":""):"Browse maps to host");
  }
  if(!Q_stricmp(name,"ingame_player")||!Q_stricmp(name,"playerMenu")){
   char query[sizeof(profileQuery)];Value("ui_jarModelSearch",query,sizeof(query));

@@ -1,0 +1,85 @@
+# Multiplayer campaign verification
+
+The figures below come from the development runs before 1.404.0 was
+packaged. They describe the campaign implementation at that point.
+
+The [mission audit](JAR-campaign-audit.csv) records separate results for
+each of the 34 retail maps. These checks used the Windows multiplayer
+game, local server processes and one to four clients. Game tests ran on
+isolated desktops with sound disabled. They do not measure Internet
+latency or represent playtests by people on separate computers.
+
+## Story progression
+
+Each party size went from the jungle to the credits twice, once for
+each ending. The group completed all five assignments in each tier.
+A run had to receive the next map on every connected client, retain
+the selected branch through Taspir and Korriban and reach the matching
+ending and credits. The participants changed maps together in a single
+hosted session per route.
+
+These were assisted routes. A private test module could move characters,
+resolve combat and activate encounters or script targets. The routes
+check the order of scenes, objectives, mission selection, transitions
+and endings. They cannot prove that a person can solve every puzzle,
+win every fight or travel every path unaided. The module and its
+commands are absent from the release.
+
+The numbers below count network snapshots received across the party.
+They include each client separately. When comparing rows, a larger
+party normally receives more snapshots.
+
+| Players | Light route | Dark route | Checkpoint reloads |
+|---:|---:|---:|---:|
+| 1 | 83,229 | 82,826 | 7,896 |
+| 2 | 163,869 | 164,499 | 17,491 |
+| 3 | 246,572 | 249,462 | 27,344 |
+| 4 | 331,682 | 328,985 | 37,959 |
+
+## Recovery and player changes
+
+- The checkpoint column comes from a separate run on the ordinary game
+  module. The host saved and restored each mission at each party size.
+  Each client had to receive its new game state and keep receiving
+  live snapshots. The 136 tests covered 340 player returns. Guests could
+  not write to the host's slots.
+- In 37 assisted handoff tests across all maps, the lead character died
+  17 times and left the server 20 times. A remaining player took over
+  and the group reached the expected exit or mission menu. The audit
+  lists which case ran on each map.
+- Further checks exercised a party wipe, a checkpoint saved during a
+  lethal fall, a missing checkpoint and starting a mission again. A
+  restart from the mission entrance requires a record of that entrance.
+  Older saves without the record can still load.
+- The arrival test starts at each mission using a prepared party save.
+  It compares a host and a guest using different renderers. Both need a
+  visible scene and working status displays when play resumes. The
+  briefing maps have their own checks.
+
+## Repeating specific tests
+
+Use a Release build with matching game libraries and native tests,
+a staged multiplayer folder, and a local copy of the retail game.
+Choose a new results directory for every test. The Windows scripts
+isolate game processes from the active desktop. They use temporary
+profiles, with results stored separately.
+
+| Script in `scripts` | Coverage |
+|---|---|
+| `test-campaign-arrivals.py --all --swap --overwrite` | Both renderers, scene entry, controls and the confirmation before overwriting a manual save |
+| `test-campaign-checkpoints.py` | All 34 maps at each party size. Use `--maps` and `--players` to select cases |
+| `test-campaign-checkpoints.py --test-retry` | A failed write at the Yavin exit and a retry after storage becomes available |
+| `test-campaign-yavin.py` | Two players, ordinary controls and the uninterrupted opening missions |
+| `test-campaign-tier-one.py` | Repair parts, bombs, rescue, train and hangar |
+| `test-campaign-tier-two.py` | Weapon recovery, vehicles, force fields and shared disarms |
+| `test-campaign-tier3.py` | The five later assignments, including the conveyor trap |
+| `test-campaign-riders.py` | Bike ambushes, enemy fire and pursuit after a reload |
+| `test-campaign-sabers.py` | Vjun, Taspir and Korriban encounters |
+| `test-campaign-kit-return.py --play` | Equipment, Academy promotions, player departure and return |
+| `test-campaign-restart.py --players 4 --reconnect` | Failure recovery and mission restarts with four players |
+| `test-mp-managed-campaign.py` | Party selection, saved games and an independent server |
+
+Some mission tests use developer commands for travel or protection
+before exercising the actual controls. The graphical tests use the
+real UI. The remaining automated clients send network commands and
+read the game state without drawing a screen.

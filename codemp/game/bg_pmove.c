@@ -46,6 +46,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifdef _GAME
 	extern void G_CheapWeaponFire(int entNum, int ev);
 	extern qboolean TryGrapple(gentity_t *ent); //g_cmds.c
+	extern qboolean JAR_CampaignScriptWalk(const playerState_t *ps);
+	extern qboolean JAR_CampaignActive(void);
 #endif // _GAME
 
 extern qboolean BG_FullBodyTauntAnim( int anim );
@@ -693,6 +695,23 @@ void BG_VehicleTurnRateForSpeed( Vehicle_t *pVeh, float speed, float *mPitchOver
 
 
 static void PM_GroundTraceMissed( void );
+// The Zonju track has two ankle-deep pools over solid ground. Treating
+// a waterproof swoop like a swimmer there kills its hover and throttle.
+// Both prediction and the server still report water contact after moving.
+static qboolean PM_ZonjuSwoop(const vehicleInfo_t *info)
+{
+	if (!info->waterProof || info->type != VH_SPEEDER || !info->name ||
+		Q_stricmp(info->name, "swoop")) return qfalse;
+#ifdef _GAME
+	return JAR_CampaignActive() && !Q_stricmp(level.mapname, "maps/t2_trip.bsp");
+#elif defined(_CGAME)
+	return !Q_stricmp(cgs.mapname, "maps/t2_trip.bsp") &&
+		atoi(Info_ValueForKey(CG_ConfigString(CS_SERVERINFO), "jar_campaign"));
+#else
+	return qfalse;
+#endif
+}
+
 void PM_HoverTrace( void )
 {
 	Vehicle_t *pVeh;
@@ -712,6 +731,9 @@ void PM_HoverTrace( void )
 	trace = &pml.groundTrace;
 
 	pml.groundPlane = qfalse;
+
+	if (pm->waterlevel && (pm->watertype & CONTENTS_WATER) && PM_ZonjuSwoop(pVeh->m_pVehicleInfo))
+		pm->waterlevel = 0;
 
 	//relativeWaterLevel = (pm->ps->waterheight - (pm->ps->origin[2]+pm->mins[2]));
 	relativeWaterLevel = pm->waterlevel; //I.. guess this works
@@ -7874,7 +7896,9 @@ void PM_UpdateViewAngles( playerState_t *ps, const usercmd_t *cmd ) {
 			&& pm_entVeh->m_pVehicle
 			&& pm_entVeh->m_pVehicle->m_pVehicleInfo
 			&& pm_entVeh->m_pVehicle->m_pVehicleInfo->type == VH_FIGHTER
-			&& (cmd->serverTime-pm_entVeh->playerState->hyperSpaceTime) >= HYPERSPACE_TIME )
+			&& pm_entVeh->playerState
+			&& (!pm_entVeh->playerState->hyperSpaceTime ||
+				(cmd->serverTime-pm_entVeh->playerState->hyperSpaceTime) >= HYPERSPACE_TIME) )
 		{//in a vehicle and not hyperspacing
 			if ( i == PITCH )
 			{
@@ -10156,12 +10180,12 @@ void PmoveSingle (pmove_t *pmove) {
 	pm_entSelf = PM_BGEntForNum(pm->ps->clientNum);
 	if (pm->ps->m_iVehicleNum)
 	{
-		if (pm->ps->clientNum < MAX_CLIENTS)
-		{ //player riding vehicle
+		if (pm->ps->clientNum < MAX_CLIENTS || pm_entSelf->s.NPC_class != CLASS_VEHICLE)
+		{ //player or NPC riding a vehicle
 			pm_entVeh = PM_BGEntForNum(pm->ps->m_iVehicleNum);
 		}
 		else
-		{ //vehicle with player pilot
+		{ //vehicle with a player or NPC pilot
 			pm_entVeh = PM_BGEntForNum(pm->ps->m_iVehicleNum-1);
 		}
 	}
@@ -10450,7 +10474,11 @@ void PmoveSingle (pmove_t *pmove) {
 	// make sure walking button is clear if they are running, to avoid
 	// proxy no-footsteps cheats
 	if ( abs( pm->cmd.forwardmove ) > 64 || abs( pm->cmd.rightmove ) > 64 ) {
-		pm->cmd.buttons &= ~BUTTON_WALKING;
+#ifdef _GAME
+		// Server-scripted walkers use a full direction vector at NPC walk speed.
+		if (!JAR_CampaignScriptWalk(pm->ps))
+#endif
+			pm->cmd.buttons &= ~BUTTON_WALKING;
 	}
 
 	// set the talk balloon flag
@@ -10541,7 +10569,9 @@ void PmoveSingle (pmove_t *pmove) {
 	{
 		bgEntity_t *veh = pm_entVeh;
 
-		if (veh && veh->playerState &&
+		// Zero means no hyperspace trigger. A freshly loaded checkpoint can
+		// already have a rider while the server clock is under four seconds.
+		if (veh && veh->playerState && veh->playerState->hyperSpaceTime &&
 			(pm->cmd.serverTime-veh->playerState->hyperSpaceTime) < HYPERSPACE_TIME)
 		{ //going into hyperspace, turn to face the right angles
             PM_VehFaceHyperspacePoint(veh);
@@ -10895,7 +10925,7 @@ void PmoveSingle (pmove_t *pmove) {
 			int i = 0;
 #endif
 
-			assert(self && self->playerState && self->s.number < MAX_CLIENTS);
+			assert(self && self->playerState && (self->s.number < MAX_CLIENTS || self->s.eType == ET_NPC));
 
 			if (pm->ps->pm_type == PM_DEAD &&
 				(veh->m_pVehicle->m_ulFlags & VEH_CRASHING))
@@ -11199,4 +11229,3 @@ void Pmove (pmove_t *pmove) {
 		}
 	}
 }
-

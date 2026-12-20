@@ -118,6 +118,7 @@ public:
 
 class CTaskManager
 {
+	friend struct JARScriptArchive;
 
 	typedef	std::map < int, CTask * >			taskID_m;
 	typedef std::map < std::string, CTaskGroup * >	taskGroupName_m;

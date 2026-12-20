@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "g_local.h"
+#include "g_jar_campaign.h"
 #include "jar_mp_number.h"
 #include "g_jar_native_targets.inc"
 #include "g_jar_native_actions.inc"
@@ -392,12 +393,12 @@ void scriptrunner_run (gentity_t *self)
 			}
 
 			//if ( !self->activator->sequencer || !self->activator->taskManager )
-			if (!trap->ICARUS_IsInitialized(self->s.number))
+			if (!trap->ICARUS_IsInitialized(self->activator->s.number))
 			{//Need to be initialized through ICARUS
 				if ( !self->activator->script_targetname || !self->activator->script_targetname[0] )
 				{
 					//We don't have a script_targetname, so create a new one
-					self->activator->script_targetname = va( "newICARUSEnt%d", numNewICARUSEnts++ );
+					self->activator->script_targetname = G_NewString(va("newICARUSEnt%d", numNewICARUSEnts++));
 				}
 
 				if ( trap->ICARUS_ValidEnt( (sharedEntity_t *)self->activator ) )
@@ -436,14 +437,123 @@ void scriptrunner_run (gentity_t *self)
 	}
 }
 
+// Rancor's hallway trigger admits every NPC. The script uses PARM3 to
+// count each prisoner once, but multiple touches can queue before the
+// first assignment runs. Store admission on this runner across saves.
+static qboolean JAR_AcceptFleeCounter(gentity_t *self, gentity_t *activator)
+{
+	static const char *const prisoners[] = {
+		"jail1_cell1_prisoner1", "jail1_cell2_prisoner1",
+		"jail1_cell3_prisoner1", "jail1_cell4_prisoner1"
+	};
+	int i;
+	if (!(self->spawnflags & 1) || !JAR_CampaignActive() ||
+		Q_stricmp(level.mapname, "maps/t2_rancor.bsp") ||
+		!VALIDSTRING(self->targetname) || Q_stricmp(self->targetname, "t1111118290") ||
+		!VALIDSTRING(self->behaviorSet[BSET_USE]) ||
+		Q_stricmp(self->behaviorSet[BSET_USE], "t2_rancor/fleeCounter1")) return qtrue;
+	if (!activator || !activator->NPC || activator->health <= 0 ||
+		!VALIDSTRING(activator->targetname)) return qfalse;
+	for (i = 0; i < ARRAY_LEN(prisoners); ++i) {
+		if (Q_stricmp(activator->targetname, prisoners[i])) continue;
+		if (self->genericValue1 & (1 << i)) return qfalse;
+		self->genericValue1 |= 1 << i;
+		return qtrue;
+	}
+	return qfalse;
+}
+
+// A second device has already consumed itself when it reaches the shared
+// runner. Keep the pending count and timer together across checkpoints.
+static void JAR_NextDisarm(gentity_t *self)
+{
+	// Bakura has an authored four-second cooldown. Wedge has none and
+	// needs the previous ICARUS task to finish before the next can begin.
+	if (!self->wait && trap->ICARUS_IsRunning(self->s.number)) {
+		self->nextthink = level.time + FRAMETIME;
+		return;
+	}
+	if (--self->genericValue1 <= 0)
+		self->think = NULL;
+	else if (!self->wait)
+		self->nextthink = level.time + FRAMETIME;
+	scriptrunner_run(self);
+}
+
+// A burst of Wedge disarms replaces the same task queue before even the
+// first increment runs. The four one-use devices all run on t584 itself.
+static qboolean JAR_QueueWedgeDisarm(gentity_t *self, gentity_t *device)
+{
+	if (self->delay || self->wait || (self->spawnflags & 1) || !JAR_CampaignActive() ||
+		Q_stricmp(level.mapname, "maps/t2_wedge.bsp") ||
+		!VALIDSTRING(self->targetname) || Q_stricmp(self->targetname, "t584") ||
+		!VALIDSTRING(self->behaviorSet[BSET_USE]) ||
+		Q_stricmp(self->behaviorSet[BSET_USE], "t2_wedge/bombdisarmed") ||
+		!device || !VALIDSTRING(device->classname) ||
+		Q_stricmp(device->classname, "misc_model_bomb_planted")) return qfalse;
+
+	if (self->genericValue1 < self->count && ++self->genericValue1 == 1) {
+		self->think = JAR_NextDisarm;
+		self->nextthink = level.time + FRAMETIME;
+	}
+	return qtrue;
+}
+
+static qboolean JAR_DeferDisarm(gentity_t *self, gentity_t *bomb)
+{
+	if (self->delay || self->wait <= 0 || !JAR_CampaignActive() ||
+		Q_stricmp(level.mapname, "maps/t1_fatal.bsp") ||
+		!VALIDSTRING(self->targetname) || Q_stricmp(self->targetname, "bomb_runner") ||
+		!VALIDSTRING(self->behaviorSet[BSET_USE]) ||
+		Q_stricmp(self->behaviorSet[BSET_USE], "t1_fatal/disarmBomb") ||
+		!bomb || !VALIDSTRING(bomb->model) ||
+		Q_stricmp(bomb->model, "models/map_objects/factory/bomb_new_deact.md3"))
+		return qfalse;
+
+	// A double press against the same switch must count only once.
+	if (bomb->genericValue1) return qtrue;
+	bomb->genericValue1 = 1;
+	if (self->nextthink <= level.time && self->think != JAR_NextDisarm)
+		return qfalse;
+
+	++self->genericValue1;
+	self->think = JAR_NextDisarm;
+	return qtrue;
+}
+
+// The Blenjeel party carries one ship part at a time. Its pickup script
+// waits a second before locking the other three trigger_once volumes.
+// Reserve the slot synchronously so co-op touches cannot consume two parts.
+static gentity_t *JAR_ShipPartActivator(gentity_t *self, gentity_t *activator)
+{
+	const char *script = self->behaviorSet[BSET_USE];
+	if (!JAR_CampaignActive() || !VALIDSTRING(script) ||
+		Q_stricmp(level.mapname, "maps/t1_danger.bsp") ||
+		!activator || activator->s.number >= level.maxclients)
+		return activator;
+
+	if (!Q_stricmp(script, "t1_danger/piece_pickup")) {
+		for (int i = 1; i <= 4; ++i)
+			G_UseTargets2(self, activator, va("piece%d_deactivate", i));
+	} else if ((self->spawnflags & 1) && !Q_stricmp(script, "t1_danger/piece_returned")) {
+		// The pickup writes SET_COUNT on 'player'. Read it there even
+		// when another party member is the one returning to the ship.
+		gentity_t *leader = JAR_CampaignLeader();
+		if (leader) return leader;
+	}
+	return activator;
+}
+
 void target_scriptrunner_use(gentity_t *self, gentity_t *other, gentity_t *activator)
 {
-	if ( self->nextthink > level.time )
+	if (JAR_QueueWedgeDisarm(self, other) || JAR_DeferDisarm(self, activator) ||
+		self->nextthink > level.time ||
+		!JAR_AcceptFleeCounter(self, activator))
 	{
 		return;
 	}
 
-	self->activator = activator;
+	self->activator = JAR_ShipPartActivator(self, activator);
 	self->enemy = other;
 	if ( self->delay )
 	{//delay before firing scriptrunner
@@ -491,6 +601,16 @@ void SP_target_scriptrunner( gentity_t *self )
 	v = 0.0f;
 	G_SpawnFloat( "delay", "0", &v );
 	self->delay = v * 1000;//sec to ms
+	// Both runners share their trigger with NPC spawners. Their first
+	// affect() needs the names registered by NPC_Begin on the next tick.
+	if ( !self->delay && level.spawning && !level.mBSPInstanceDepth &&
+		JAR_CampaignActive() && !Q_stricmp(level.mapname, "maps/t2_rancor.bsp") &&
+		VALIDSTRING(self->behaviorSet[BSET_USE]) &&
+		(!Q_stricmp(self->behaviorSet[BSET_USE], "t2_rancor/specator_area_1") ||
+		 !Q_stricmp(self->behaviorSet[BSET_USE], "t2_rancor/lower_thugs_ambushed")) )
+	{
+		self->delay = 2 * FRAMETIME;
+	}
 	self->wait *= 1000;//sec to ms
 
 	G_SetOrigin( self, self->s.origin );
@@ -503,7 +623,8 @@ void target_level_change_use(gentity_t *self, gentity_t *other, gentity_t *activ
 {
 	G_ActivateBehavior(self,BSET_USE);
 
-	trap->SendConsoleCommand(EXEC_NOW, va("map %s", self->message));
+	if (JAR_CampaignActive()) JAR_CampaignExit(self->message);
+	else trap->SendConsoleCommand(EXEC_NOW, va("map %s", self->message));
 }
 
 /*QUAKED target_level_change (1 0 0) (-4 -4 -4) (4 4 4)
@@ -557,3 +678,29 @@ void SP_target_play_music( gentity_t *self )
 
 	self->use = target_play_music_use;
 }
+
+#include "g_jar_campaign_world_private.h"
+const jarCWCallback_t JAR_CW_Callbacks_g_target[] = {
+	JAR_CW_BIND(301, think, Think_Target_Delay),
+	JAR_CW_BIND(302, think, target_laser_start),
+	JAR_CW_BIND(303, think, target_laser_think),
+	JAR_CW_BIND(304, use, Use_Target_Delay),
+	JAR_CW_BIND(305, use, Use_Target_Give),
+	JAR_CW_BIND(306, use, Use_Target_Print),
+	JAR_CW_BIND(307, use, Use_Target_Score),
+	JAR_CW_BIND(308, use, Use_Target_Speaker),
+	JAR_CW_BIND(309, use, Use_target_remove_powerups),
+	JAR_CW_BIND(310, use, target_activate_use),
+	JAR_CW_BIND(311, use, target_counter_use),
+	JAR_CW_BIND(312, use, target_deactivate_use),
+	JAR_CW_BIND(313, use, target_kill_use),
+	JAR_CW_BIND(314, use, target_laser_use),
+	JAR_CW_BIND(315, use, target_level_change_use),
+	JAR_CW_BIND(316, use, target_play_music_use),
+	JAR_CW_BIND(317, use, target_random_use),
+	JAR_CW_BIND(318, use, target_relay_use),
+	JAR_CW_BIND(319, use, target_scriptrunner_use),
+	JAR_CW_BIND(320, use, target_teleporter_use),
+	JAR_CW_BIND(321, think, JAR_NextDisarm),
+	{0}
+};

@@ -115,6 +115,69 @@ static void BenchmarkAllocation(int count, qboolean (*admit)(int) = nullptr) {
     if (admit) printf("%s admission + ", admit == ScanForRoom ? "scan" : "indexed");
     printf("%d allocations: %.3f ms median (7 runs)\n", count, samples[samples.size() / 2]);
 }
+#include "../../codemp/game/g_jar_sound_tracker.inc"
+
+static int retired, muted;
+void G_FreeEntity(gentity_t *ent) {
+    assert(ent->inuse && (ent->s.eFlags & EF_SOUNDTRACKER));
+    G_UnlinkSoundTracker(ent);
+    ent->inuse = qfalse;
+    retired++;
+}
+void G_MuteSound(int slot, int channel) {
+    assert(slot >= MAX_CLIENTS && slot < level.num_entities && channel == CHAN_VOICE);
+    G_FreeEntity(&g_entities[slot]);
+    muted++;
+}
+
+static void TrackedSounds() {
+    // A retired sound slot may hold a prop, an actor or a new sound
+    // belonging to a different actor by the time the Force effect ends.
+    level.num_entities = ENTITYNUM_WORLD;
+    const int slot = ENTITYNUM_WORLD - 2;
+    auto &tracker = g_entities[slot];
+    for (int id : {0, MAX_CLIENTS - 1, MAX_CLIENTS, ENTITYNUM_WORLD - 1}) {
+        auto &owner = g_entities[id];
+        owner.s.number = id;
+        owner.client = &client;
+        owner.inuse = qtrue;
+        for (int c = TRACK_CHANNEL_1; c < NUM_TRACK_CHANNELS; ++c) {
+            int &link = client.ps.fd.killSoundEntIndex[c - TRACK_CHANNEL_NONE];
+            for (int value : {-1, 0, MAX_CLIENTS - 1, id, slot, int(ENTITYNUM_WORLD), int(ENTITYNUM_NONE)}) {
+                for (int flags = 0; flags < 16; ++flags) {
+                    link = value;
+                    tracker.s.number = slot;
+                    tracker.inuse = (flags & 1) ? qtrue : qfalse;
+                    tracker.s.eFlags = (flags & 2) ? EF_SOUNDTRACKER : 0;
+                    tracker.s.trickedentindex = (flags & 4) ? id : id + 1;
+                    tracker.s.saberEntityNum = (flags & 8) ? c : c + 1;
+                    retired = muted = 0;
+                    G_MuteTrackedSound(&owner, c);
+                    const bool owned = value == slot && flags == 15;
+                    assert(link == 0 && retired == owned && muted == owned);
+                    assert(!!tracker.inuse == (!!(flags & 1) && !owned));
+                    assert(owner.inuse);
+                }
+            }
+            tracker.inuse = qtrue;
+            link = slot - 1;
+            G_UnlinkSoundTracker(&tracker);
+            assert(link == slot - 1);
+            link = slot;
+            G_UnlinkSoundTracker(&tracker);
+            assert(link == 0);
+            link = slot;
+            retired = muted = 0;
+            G_FreeOwnedSounds(&owner);
+            assert(!link && !tracker.inuse && retired == 1 && muted == 0);
+        }
+        memset(&owner, 0, sizeof(owner));
+    }
+    memset(&tracker, 0, sizeof(tracker));
+    level.num_entities = 0;
+}
+
+
 int main(int argc, char **argv){
  if (argc == 2 && !strcmp(argv[1], "--benchmark-admission")) {
     imports.LocateGameData = Locate;
@@ -148,5 +211,6 @@ int main(int argc, char **argv){
  for(int i=MAX_CLIENTS;i<ENTITYNUM_WORLD;++i){gclient_t*cl=nullptr;G_CreateFakeClient(i,&cl);assert(cl->ps.clientNum==i&&gNPCPtrs[i]->shotTime==i);assert(New_NPC_t(i)->shotTime==0);}
  for(int i:{-1,ENTITYNUM_WORLD,ENTITYNUM_NONE,MAX_GENTITIES}){gclient_t*cl=&client;G_CreateFakeClient(i,&cl);assert(!cl&&!New_NPC_t(i));}
  MixedAllocation();
+ TrackedSounds();
  puts("MP native allocation: 16384 slots, optional reserve, critical exhaustion and high-water reuse passed.");
 }

@@ -11,6 +11,66 @@ else()
 endif()
 
 add_test(NAME jar_mp_sandbox_tests COMMAND jar_mp_sandbox_tests)
+
+add_executable(jar_mp_campaign_puzzle_tests mp_campaign_puzzles.c ${SharedDir}/qcommon/q_math.c)
+target_include_directories(jar_mp_campaign_puzzle_tests PRIVATE ${MPDir} ${SharedDir}
+    ${CMAKE_BINARY_DIR}/shared ${GSLIncludeDirectory})
+target_compile_definitions(jar_mp_campaign_puzzle_tests PRIVATE JAR_MP _GAME FINAL_BUILD)
+add_test(NAME jar_mp_campaign_puzzle_tests COMMAND jar_mp_campaign_puzzle_tests)
+
+
+add_executable(jar_mp_campaign_clips_tests mp_campaign_clips.cpp ${SharedDir}/qcommon/q_string.c)
+target_include_directories(jar_mp_campaign_clips_tests PRIVATE ${MPDir} ${SharedDir} ${CMAKE_BINARY_DIR}/shared ${GSLIncludeDirectory})
+target_compile_definitions(jar_mp_campaign_clips_tests PRIVATE JAR_MP FINAL_BUILD)
+target_compile_features(jar_mp_campaign_clips_tests PRIVATE cxx_std_14)
+add_test(NAME jar_mp_campaign_clips_tests COMMAND jar_mp_campaign_clips_tests)
+
+add_executable(jar_mp_campaign_scripts_tests mp_campaign_scripts.cpp
+    ${MPDir}/icarus/Instance.cpp ${MPDir}/icarus/Sequence.cpp
+    ${MPDir}/icarus/Sequencer.cpp ${MPDir}/icarus/TaskManager.cpp
+    ${MPDir}/icarus/BlockStream.cpp ${MPDir}/icarus/Q3_Registers.cpp
+    ${SharedDir}/qcommon/q_math.c ${SharedDir}/qcommon/q_string.c)
+target_include_directories(jar_mp_campaign_scripts_tests PRIVATE ${MPDir} ${SharedDir}
+    ${CMAKE_BINARY_DIR}/shared ${GSLIncludeDirectory} ${OpenJKLibDir})
+target_compile_definitions(jar_mp_campaign_scripts_tests PRIVATE ${SharedDefines} JAR_MP FINAL_BUILD)
+target_compile_features(jar_mp_campaign_scripts_tests PRIVATE cxx_std_14)
+set_property(TARGET jar_mp_campaign_scripts_tests PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+add_test(NAME jar_mp_campaign_scripts_tests COMMAND jar_mp_campaign_scripts_tests)
+
+foreach(component scene view)
+    set(target jar_mp_campaign_${component}_tests)
+    add_executable(${target} mp_campaign_${component}.c
+        ${SharedDir}/qcommon/q_math.c ${SharedDir}/qcommon/q_string.c)
+    set_property(TARGET ${target} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+    target_include_directories(${target} PRIVATE ${MPDir} ${SharedDir} ${CMAKE_BINARY_DIR}/shared ${GSLIncludeDirectory})
+    target_compile_definitions(${target} PRIVATE JAR_MP FINAL_BUILD)
+    if(component STREQUAL "view")
+        target_compile_definitions(${target} PRIVATE _CGAME)
+    else()
+        target_compile_definitions(${target} PRIVATE _GAME)
+    endif()
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /UNDEBUG)
+    else()
+        target_compile_options(${target} PRIVATE -UNDEBUG)
+    endif()
+    add_test(NAME ${target} COMMAND ${target})
+endforeach()
+
+add_executable(jar_mp_campaign_loading_tests mp_campaign_loading.c
+    ${MPDir}/cgame/cg_info.c ${SharedDir}/qcommon/q_string.c)
+target_include_directories(jar_mp_campaign_loading_tests PRIVATE ${MPDir} ${SharedDir}
+    ${CMAKE_BINARY_DIR}/shared ${GSLIncludeDirectory})
+target_compile_definitions(jar_mp_campaign_loading_tests PRIVATE JAR_MP _CGAME FINAL_BUILD)
+add_test(NAME jar_mp_campaign_loading_tests COMMAND jar_mp_campaign_loading_tests)
+
+add_executable(jar_mp_campaign_world_tests mp_campaign_world.c
+    ${MPDir}/game/g_timer.c ${SharedDir}/qcommon/q_math.c ${SharedDir}/qcommon/q_string.c)
+set_property(TARGET jar_mp_campaign_world_tests PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+target_include_directories(jar_mp_campaign_world_tests PRIVATE ${MPDir} ${SharedDir} ${CMAKE_BINARY_DIR}/shared ${GSLIncludeDirectory})
+target_compile_definitions(jar_mp_campaign_world_tests PRIVATE JAR_MP _GAME FINAL_BUILD)
+add_test(NAME jar_mp_campaign_world_tests COMMAND jar_mp_campaign_world_tests)
+
 add_executable(jar_mp_model_hull_tests mp_model_hull.cpp
     ${MPDir}/qcommon/jar_mp_model_hull.cpp ${MPDir}/qcommon/q_shared.cpp
     ${SPDir}/game/jar_physics.cpp ${SharedDir}/qcommon/q_math.c ${SharedDir}/qcommon/q_string.c)
@@ -193,6 +253,14 @@ endif()
 add_test(NAME jar_mp_rope_path_native_tests COMMAND jar_mp_rope_path_native_tests)
 jar_test(jar_mp_policy_tests mp_policy.cpp)
 jar_test(jar_mp_host_state_tests mp_host_state.cpp)
+jar_test(jar_mp_campaign_save_tests mp_campaign_save.cpp)
+jar_test(jar_mp_campaign_progression_tests mp_campaign_progression.cpp)
+add_executable(jar_mp_campaign_loadout_tests mp_campaign_loadout.c
+    ${MPDir}/game/bg_weapons.c)
+target_include_directories(jar_mp_campaign_loadout_tests PRIVATE ${MPDir} ${SharedDir}
+    ${CMAKE_BINARY_DIR}/shared ${GSLIncludeDirectory})
+target_compile_definitions(jar_mp_campaign_loadout_tests PRIVATE JAR_MP _GAME FINAL_BUILD)
+add_test(NAME jar_mp_campaign_loadout_tests COMMAND jar_mp_campaign_loadout_tests)
 jar_test(jar_workshop_binding_tests workshop_binding.cpp)
 jar_test(jar_workshop_policy_tests workshop_policy.cpp)
 jar_test(jar_workshop_native_tests workshop_native.cpp ${SPDir}/game/jar_physics.cpp ${SharedDir}/qcommon/q_math.c)
@@ -289,7 +357,11 @@ if(WIN32 AND MSVC AND BuildSPEngine)
             -File ${CMAKE_CURRENT_SOURCE_DIR}/launcher.ps1
             -Launcher $<TARGET_FILE:jar_mp_launcher> -Child $<TARGET_FILE:jar_launcher_test_child>
             -BuildRoot ${CMAKE_BINARY_DIR} -Multiplayer)
-        set_tests_properties(jar_mp_launcher_tests PROPERTIES TIMEOUT 20)
+        add_test(NAME jar_legacy_launcher_tests COMMAND ${JAR_POWERSHELL} -NoProfile -ExecutionPolicy Bypass
+            -File ${CMAKE_CURRENT_SOURCE_DIR}/launcher.ps1
+            -Launcher $<TARGET_FILE:jar_mp_launcher> -Child $<TARGET_FILE:jar_launcher_test_child>
+            -BuildRoot ${CMAKE_BINARY_DIR} -Multiplayer -Legacy)
+        set_tests_properties(jar_mp_launcher_tests jar_legacy_launcher_tests PROPERTIES TIMEOUT 20)
     endif()
     add_executable(jar_install_path_probe install_path.cpp)
     set_target_properties(jar_install_path_probe PROPERTIES

@@ -198,14 +198,14 @@ internal sealed class SetupWindow : Form
                 if (dialog.ShowDialog(this) == DialogResult.OK) folder.Text = dialog.SelectedPath;
         };
         info.SetBounds(20, 122, 510, 44);
-        info.Text = "Close the game before installing. Setup prepares single-player and multiplayer from your game files.";
+        info.Text = "Close the game before installing. Setup prepares Jedi Academy Remixed from your game files.";
         progress.SetBounds(20, 171, 510, 8);
         progress.Visible = false;
         action.SetBounds(340, 193, 190, 34);
         action.Text = "Install";
         action.Click += InstallClicked;
         play.SetBounds(140, 193, 190, 34);
-        play.Text = "Play multiplayer";
+        play.Text = "Play Jedi Academy Remixed";
         play.Visible = false;
         play.Click += delegate
         {
@@ -243,7 +243,7 @@ internal sealed class SetupWindow : Form
                 BeginInvoke(new Action(() => { info.Text = message; }))));
             done = true;
             Text = "Installation complete";
-            info.Text = "Ready to play. For single-player, open the game folder and run jar_sp.x86_64.exe.";
+            info.Text = "Ready to play. You can start Jedi Academy Remixed from the game folder with jar_mp.x86_64.exe.";
             action.Text = "Open game folder";
             play.Visible = true;
         }

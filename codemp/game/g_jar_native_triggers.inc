@@ -1,4 +1,6 @@
 // Native triggers, with portable initialization and activator-lifetime hooks. GPL-2.0-only.
+#include "g_jar_campaign_actors.h"
+
 void InitTrigger( gentity_t *self ) {
 	if(JAR_MP_PortableTrigger(self))return;
 	if (!VectorCompare (self->s.angles, vec3_origin))
@@ -539,6 +541,25 @@ void Touch_Multi( gentity_t *self, gentity_t *other, trace_t *trace )
 		return;
 	}
 
+	if ((self->spawnflags & 32) && self->genericValue15 > 0 &&
+		self->nextthink <= level.time && !Q_stricmp(level.mapname,"maps/t2_trip.bsp"))
+	{
+		int n, riders = 0;
+		// Reserve the seat as soon as the authored pair is queued. A
+		// second player can arrive before the first pilot finishes boarding.
+		for (n = MAX_CLIENTS; n < level.num_entities; ++n) {
+			const gentity_t *e = &g_entities[n];
+			if (!e->inuse) continue;
+			if ((e->NPC && e->client && e->health > 0 && e->targetname &&
+				(!Q_stricmp(e->targetname,"swoop_rider") || !Q_stricmp(e->targetname,"first_riders")) &&
+				(e->client->ps.m_iVehicleNum || !e->client->respawnTime ||
+				level.time - e->client->respawnTime < 1000)) ||
+				(!e->client && e->nextthink > level.time && e->NPC_targetname &&
+				!Q_stricmp(e->NPC_targetname,"swoop_rider"))) {
+				if (JAR_CampaignActor(e) && ++riders >= self->genericValue15) return;
+			}
+		}
+	}
 	multi_trigger( self, other );
 }
 

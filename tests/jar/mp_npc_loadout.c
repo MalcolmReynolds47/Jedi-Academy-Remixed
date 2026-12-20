@@ -14,6 +14,8 @@ static qboolean pendingTask(sharedEntity_t *ent, int type) { return type == orde
 static gameImport_t imports = { .ICARUS_TaskIDPending = pendingTask, .ICARUS_IsRunning = runningScript };
 gameImport_t *trap = &imports;
 static int explicitTarget;
+static const gentity_t *campaignActor;
+qboolean JAR_CampaignActor(const gentity_t *actor) { return actor && actor == campaignActor; }
 qboolean JAR_MP_NPCTargetTeamAssigned(const gentity_t *ent) { return explicitTarget; }
 void G_ClearEnemy(gentity_t *actor) { actor->enemy = NULL; }
 void AI_DeleteSelfFromGroup(gentity_t *actor) { actor->NPC->group = NULL; }
@@ -97,6 +99,32 @@ static void checkTeams(gentity_t *actor)
     assert(JAR_MP_NPCSetTeams(actor, NPCTEAM_ENEMY, NPCTEAM_PLAYER));
     assert(watcher->enemy == actor && NPC_ValidEnemyFor(actor, player));
     assert(JAR_MP_NPCSetTeams(actor, NPCTEAM_PLAYER, NPCTEAM_ENEMY) && !watcher->enemy);
+    // A scripted dark-side encounter can redirect an allied Jedi
+    // at any connected party member without making allied Jedi hostile
+    // to one another or changing ordinary multiplayer.
+    gentity_t *guest = &g_entities[1];
+    *guest = *player;
+    guest->s.number = 1;
+    level.maxclients = 2;
+    actor->client->enemyTeam = NPCTEAM_PLAYER;
+    human.pers.connected = CON_CONNECTED;
+    assert(!NPC_ValidEnemyFor(actor, guest));
+    campaignActor = actor;
+    assert(NPC_ValidEnemyFor(actor, player) && NPC_ValidEnemyFor(actor, guest));
+    assert(!NPC_ValidEnemyFor(actor, watcher));
+    guest->health = 0;
+    assert(!NPC_ValidEnemyFor(actor, guest));
+    guest->health = 100;
+    human.pers.connected = CON_DISCONNECTED;
+    assert(!NPC_ValidEnemyFor(actor, guest));
+    human.pers.connected = CON_CONNECTED;
+    human.sess.sessionTeam = TEAM_SPECTATOR;
+    assert(!NPC_ValidEnemyFor(actor, guest));
+    human.sess.sessionTeam = TEAM_FREE;
+    actor->client->enemyTeam = NPCTEAM_ENEMY;
+    assert(!NPC_ValidEnemyFor(actor, guest));
+    guest->inuse = qfalse;
+    campaignActor = NULL;
     level.gametype = GT_TEAM;
     human.sess.sessionTeam = TEAM_RED;
     assert(NPC_ValidEnemyFor(actor, player));

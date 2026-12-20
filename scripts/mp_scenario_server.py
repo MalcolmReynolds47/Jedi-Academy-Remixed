@@ -34,6 +34,15 @@ class Scenario:
 
     def wait_map(self, name):
         until = time.monotonic()+45
+        # The dedicated server drains queued requests together after a
+        # slow map load. Leave room for the party's initial connections.
+        while self.proc.poll() is None and time.monotonic() < until - 15:
+            try:
+                if b'InitGame:' in (self.mod / 'qconsole.log').read_bytes():
+                    break
+            except (FileNotFoundError, PermissionError):
+                pass
+            time.sleep(.1)
         while self.proc.poll() is None and time.monotonic() < until:
             self.send('getstatus scenario')
             try:
@@ -73,9 +82,10 @@ class Scenario:
         assert packets, (text, self.proc.poll())
         return result
 
-    def join(self, name):
+    def join(self, name, appearance=None):
         client = (name, *open_wire_client(self.stack, self.port, self.build/'jar_mp_transport_tests.exe',
-                                          self.results, PROTOCOL, name, map_name=self.map_name))
+                                          self.results, PROTOCOL, name, map_name=self.map_name,
+                                          appearance=appearance))
         send(client, 'enter')
         data = snapshot(client)
         assert int(data[2]) == client[3]['slot'] and int(data[4]) > 0
@@ -84,7 +94,7 @@ class Scenario:
 
 
 @contextmanager
-def scenario(game_data, build, results, name, prepare=None, **extra):
+def scenario(game_data, build, results, name, prepare=None, *, cheats=True, **extra):
     require_private_desktop()
     build = Path(build).resolve()
     results = Path(results).resolve()
@@ -107,7 +117,7 @@ def scenario(game_data, build, results, name, prepare=None, **extra):
         command = [str(build/'jar_server.x86_64.exe')]
         for key, val in settings.items():
             command.extend(['+set', key, str(val)])
-        command.extend(['+devmap', name])
+        command.extend(['+devmap' if cheats else '+map', name])
         with (home/'server.log').open('wb') as stream:
             server.proc = game_popen(command, cwd=home, stdout=stream, stderr=subprocess.STDOUT)
             try:

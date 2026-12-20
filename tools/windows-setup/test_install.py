@@ -69,6 +69,16 @@ class DeploymentTest(unittest.TestCase):
 
 
 class PackageTest(unittest.TestCase):
+    def test_one_launcher_and_private_engines(self):
+        files = build.native_files(Path("stage"))
+        self.assertEqual({name for name in files if "/" not in name and name.endswith(".exe")},
+                         {"jar_mp.x86_64.exe"})
+        self.assertIn("JediAcademyRemixed/jar_sp.x86_64.exe", files)
+        self.assertIn("JediAcademyRemixedMP/jar_mp.x86_64.exe", files)
+        self.assertIn("OpenJK/jar_gamex86_64.dll", files)
+        for alias in ("Play-JA-R-Multiplayer.cmd", "Play-JA-R-Multiplayer-Rend2.cmd"):
+            self.assertIn("jar_mp.x86_64.exe", files[alias].read_text())
+
     def test_incomplete_map_package_preserves_previous_zip(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)

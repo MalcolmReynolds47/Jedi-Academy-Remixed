@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "qcommon/cm_public.h"
 #include "game/jar_mp_portal.h"
 #include "game/jar_mp_portalgun.h"
+#include "qcommon/jar_cinematics.h"
 
 /*
 =============================================================================
@@ -386,6 +387,14 @@ static void SV_AddEntitiesVisibleFromPoint( vec3_t origin, clientSnapshot_t *fra
 			|| (ent->r.broadcastClients[frame->ps.clientNum/32] & (1 << (frame->ps.clientNum % 32))) )
 		{
 			SV_AddEntToSnapshot( svEnt, ent, eNums );
+			// A campaign camera can see a different room from the party.
+			// Add that PVS once. Ordinary broadcast entities stay unchanged.
+			if (!portal && (ent->r.svFlags & SVF_PORTAL) &&
+				ent->s.time2 == JAR_SCENE_CAMERA_TAG && ent->classname &&
+				!Q_stricmp(ent->classname, "jar_scene_camera") &&
+				Cvar_VariableIntegerValue("jar_campaign")) {
+				SV_AddEntitiesVisibleFromPoint(ent->s.origin2, frame, eNums, qtrue);
+			}
 			continue;
 		}
 
@@ -890,4 +899,3 @@ void SV_SendClientMessages( void ) {
 			SV_SendLocalFragments(c, MAX_FRAGMENTS_PER_FRAME - 1);
 	}
 }
-

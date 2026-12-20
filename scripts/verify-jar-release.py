@@ -52,6 +52,18 @@ def verify(path, version, build_id):
         info = json.loads(archive.read(entries[prefix+'JediAcademyRemixed/build-info.json']).decode('utf-8-sig'))
         if (info['Version'], info['BuildId']) != (version, build_id):
             raise ValueError('Build identity mismatch')
+        player = 'jar_mp.x86_64.exe'
+        roots = {key[len(prefix):] for key in entries
+                 if '/' not in key[len(prefix):] and key.casefold().endswith('.exe')}
+        if 'PlayerLauncher' in info:
+            if info['PlayerLauncher'] != player or roots != {player}:
+                raise ValueError('Invalid JA:R player launcher layout')
+            for private in ('JediAcademyRemixedMP/' + player, 'JediAcademyRemixed/jar_sp.x86_64.exe',
+                            'OpenJK/jar_gamex86_64.dll'):
+                if prefix + private not in entries:
+                    raise ValueError('Missing private runtime ' + private)
+        elif player in roots and 'jar_sp.x86_64.exe' not in roots:
+            raise ValueError('Missing player launcher declaration or legacy root launcher')
         checksums = archive.read(entries[manifest_name]).decode('ascii').splitlines()
         if len(checksums) != len(entries)-1:
             raise ValueError('Incorrect number of package checksums')

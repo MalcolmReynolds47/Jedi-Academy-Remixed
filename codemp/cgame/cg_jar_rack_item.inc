@@ -18,7 +18,8 @@ static qboolean CG_JAR_IsRackItem(const entityState_t *state, const gitem_t *ite
 		return qfalse;
 	return (item->giType == IT_WEAPON && (item->giTag == WP_BLASTER || item->giTag == WP_REPEATER ||
 		item->giTag == WP_ROCKET_LAUNCHER)) || (item->giType == IT_AMMO &&
-		(item->giTag == AMMO_BLASTER || item->giTag == AMMO_METAL_BOLTS || item->giTag == AMMO_POWERCELL));
+		(item->giTag == AMMO_BLASTER || item->giTag == AMMO_METAL_BOLTS || item->giTag == AMMO_POWERCELL ||
+		 item->giTag == AMMO_ROCKETS));
 }
 
 static void CG_JAR_DrawRackItem(const centity_t *cent, const gitem_t *item, const itemInfo_t *media)

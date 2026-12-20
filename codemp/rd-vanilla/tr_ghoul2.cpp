@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "client/client.h"	//FIXME!! EVIL - just include the definitions needed
 #include "tr_local.h"
+#include "rd-common/jar_clip_frames.h"
 #include "qcommon/matcomp.h"
 #include "qcommon/qcommon.h"
 #include "ghoul2/G2.h"
@@ -1055,6 +1056,8 @@ void Multiply_3x4Matrix(mdxaBone_t *out, mdxaBone_t *in2, mdxaBone_t *in)
 }
 
 
+#include "rd-common/jar_clip_frames.inc"
+
 static int G2_GetBonePoolIndex(const mdxaHeader_t *pMDXAHeader, int iFrame, int iBone)
 {
 	const int iOffsetToIndex	= (iFrame * pMDXAHeader->numBones * 3) + (iBone * 3);
@@ -1066,6 +1069,13 @@ static int G2_GetBonePoolIndex(const mdxaHeader_t *pMDXAHeader, int iFrame, int 
 
 /*static inline*/ void UnCompressBone(float mat[3][4], int iBoneIndex, const mdxaHeader_t *pMDXAHeader, int iFrame)
 {
+	if (iFrame >= pMDXAHeader->numFrames || iFrame < 0) {
+		if (auto *pose = JAR_G2ClipPose(pMDXAHeader,iFrame,iBoneIndex)) {
+			MC_UnCompressQuat(mat,pose->Comp);
+			return;
+		}
+		iFrame = 0;
+	}
 	mdxaCompQuatBone_t *pCompBonePool = (mdxaCompQuatBone_t *) ((byte *)pMDXAHeader + pMDXAHeader->ofsCompBonePool);
 	MC_UnCompressQuat(mat, pCompBonePool[ G2_GetBonePoolIndex( pMDXAHeader, iFrame, iBoneIndex ) ].Comp);
 }
@@ -1449,6 +1459,7 @@ void G2_RagGetAnimMatrix(CGhoul2Info &ghoul2, const int boneNum, mdxaBone_t &mat
 
 void G2_TransformBone (int child,CBoneCache &BC)
 {
+	const int frameLimit = JAR_G2FrameLimit(BC.header);
 	SBoneCalc &TB=BC.mBones[child];
 	static mdxaBone_t		tbone[6];
 // 	mdxaFrame_t		*aFrame=0;
@@ -1502,7 +1513,7 @@ void G2_TransformBone (int child,CBoneCache &BC)
 		// should this animation be overridden by an animation in the bone list?
 		if ((boneList[boneListIndex].flags) & (BONE_ANIM_OVERRIDE_LOOP | BONE_ANIM_OVERRIDE))
 		{
-			G2_TimingModel(boneList[boneListIndex],BC.incomingTime,BC.header->numFrames,TB.currentFrame,TB.newFrame,TB.backlerp);
+			G2_TimingModel(boneList[boneListIndex],BC.incomingTime,frameLimit,TB.currentFrame,TB.newFrame,TB.backlerp);
 		}
 #if DEBUG_G2_TIMING
 		printTiming=true;
@@ -1516,28 +1527,28 @@ void G2_TransformBone (int child,CBoneCache &BC)
 		//rwwFIXMEFIXME: Use?
 	}
 	// figure out where the location of the bone animation data is
-	assert(TB.newFrame>=0&&TB.newFrame<BC.header->numFrames);
-	if (!(TB.newFrame>=0&&TB.newFrame<BC.header->numFrames))
+	assert(TB.newFrame>=0&&TB.newFrame<frameLimit);
+	if (!(TB.newFrame>=0&&TB.newFrame<frameLimit))
 	{
 		TB.newFrame=0;
 	}
 //	aFrame = (mdxaFrame_t *)((byte *)BC.header + BC.header->ofsFrames + TB.newFrame * BC.frameSize );
-	assert(TB.currentFrame>=0&&TB.currentFrame<BC.header->numFrames);
-	if (!(TB.currentFrame>=0&&TB.currentFrame<BC.header->numFrames))
+	assert(TB.currentFrame>=0&&TB.currentFrame<frameLimit);
+	if (!(TB.currentFrame>=0&&TB.currentFrame<frameLimit))
 	{
 		TB.currentFrame=0;
 	}
 //	aoldFrame = (mdxaFrame_t *)((byte *)BC.header + BC.header->ofsFrames + TB.currentFrame * BC.frameSize );
 
 	// figure out where the location of the blended animation data is
-	assert(!(TB.blendFrame < 0.0 || TB.blendFrame >= (BC.header->numFrames+1)));
-	if (TB.blendFrame < 0.0 || TB.blendFrame >= (BC.header->numFrames+1) )
+	assert(!(TB.blendFrame < 0.0 || TB.blendFrame >= (frameLimit+1)));
+	if (TB.blendFrame < 0.0 || TB.blendFrame >= (frameLimit+1) )
 	{
 		TB.blendFrame=0.0;
 	}
 //	bFrame = (mdxaFrame_t *)((byte *)BC.header + BC.header->ofsFrames + (int)TB.blendFrame * BC.frameSize );
-	assert(TB.blendOldFrame>=0&&TB.blendOldFrame<BC.header->numFrames);
-	if (!(TB.blendOldFrame>=0&&TB.blendOldFrame<BC.header->numFrames))
+	assert(TB.blendOldFrame>=0&&TB.blendOldFrame<frameLimit);
+	if (!(TB.blendOldFrame>=0&&TB.blendOldFrame<frameLimit))
 	{
 		TB.blendOldFrame=0;
 	}
@@ -4759,10 +4770,3 @@ qboolean R_LoadMDXA( model_t *mod, void *buffer, const char *mod_name, qboolean 
 #endif
 	return qtrue;
 }
-
-
-
-
-
-
-

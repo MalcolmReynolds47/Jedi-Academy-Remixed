@@ -2438,6 +2438,15 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 
 	case EV_DISRUPTOR_MAIN_SHOT:
 		DEBUGNAME("EV_DISRUPTOR_MAIN_SHOT");
+		if (es->weapon == WP_SABER) {
+			// Use the scepter beam's own shader. Its fixed-length effect
+			// would project through walls, so draw to the server's impact.
+			vec3_t glow = {1.0f, 0.94f, 0.50f};
+			trap->FX_AddLine(es->origin2, cent->lerpOrigin, 10.0f, 4.0f, 0.0f,
+				0.9f, 0.0f, 0.0f, glow, glow, 0.0f, 150,
+				trap->R_RegisterShader("gfx/effects/sabers/orange_line"), FX_SIZE_LINEAR | FX_ALPHA_LINEAR);
+			break;
+		}
 		if (es->weapon == WP_ARC_RELAY) {
 			CG_AddLightningBeam(es->origin2, cent->lerpOrigin);
 			break;

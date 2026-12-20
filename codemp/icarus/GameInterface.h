@@ -47,6 +47,12 @@ extern entlist_t		ICARUS_EntList;
 //
 //	g_ICARUS.cpp
 //
+extern unsigned int jarScriptTimeOffset;
+qboolean JAR_ICARUSActive(void);
+void JAR_ICARUSHandoff(int from, int to);
+int JAR_ICARUSSave(void *out, int capacity);
+qboolean JAR_ICARUSLoad(const void *src, int bytes, const int *slotMap, int numSlots, qboolean validateOnly);
+
 void ICARUS_Init( void );
 bool ICARUS_ValidEnt( sharedEntity_t *ent );
 void ICARUS_InitEnt( sharedEntity_t *ent );

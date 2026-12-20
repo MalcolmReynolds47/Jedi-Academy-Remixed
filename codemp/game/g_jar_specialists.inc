@@ -2,6 +2,8 @@
 // Included by NPC.c after g_jar_npc_tactics.inc. Keep authoritative actions
 // on the server, with weapon fire, saber traces and flight handled by MP.
 extern qboolean NPC_FindEnemy(qboolean checkAlerts);
+#include "g_jar_campaign_actors.h"
+
 enum { JAR_SHIELD_ON = 0, JAR_SHIELD_OFF = 0x100 };
 extern void WP_ActivateSaber(gentity_t *self);
 extern void WP_DeactivateSaber(gentity_t *self, qboolean clearLength);
@@ -360,7 +362,8 @@ static void NPC_SandSignal(void)
 		if (index >= 0)
 		{
 			const alertEvent_t *sound = &level.alertEvents[index];
-			if (NPC_SpecialistHostile(sound->owner) && level.time - sound->timestamp <= 500)
+			if (NPC_SpecialistHostile(sound->owner) && level.time - sound->timestamp <= 500 &&
+			    JAR_CampaignActorInTurf(npc, sound->position))
 			{
 				best = sound->owner;
 				VectorCopy(sound->position, position);
@@ -382,7 +385,7 @@ static void NPC_SandSignal(void)
 				continue;
 			const float speed = VectorLength(other->client->ps.velocity);
 			const float distance = Distance(npc->r.currentOrigin, other->r.currentOrigin);
-			if (speed < 32 || distance > radius) continue;
+			if (speed < 32 || distance > radius || !JAR_CampaignActorInTurf(npc, other->r.currentOrigin)) continue;
 			const float weight = speed / (96 + distance);
 			if (weight <= score) continue;
 			best = other;
@@ -422,7 +425,7 @@ static void NPC_SandSurface(qboolean breach)
 	trap->LinkEntity((sharedEntity_t *)npc);
 }
 
-static void NPC_SandHunter(void)
+static void NPC_SandHunter(qboolean locked)
 {
 	gentity_t *npc = NPCS.NPC;
 	playerState_t *ps = &NPCS.client->ps;
@@ -442,9 +445,19 @@ static void NPC_SandHunter(void)
 		return;
 	}
 	NPC_SandSurface(qfalse);
-	if (info->scriptFlags & SCF_LOOK_FOR_ENEMIES)
+	// An authored sand trap follows its assigned victim even at rest.
+	// Do not replace the target with a louder bystander or drop the lock.
+	if (locked)
+	{
+		if (!NPC_SpecialistHostile(npc->enemy) || !JAR_CampaignActorInTurf(npc, npc->enemy->r.currentOrigin))
+			return;
+		info->enemyLastSeenTime = level.time;
+		VectorCopy(npc->enemy->r.currentOrigin, info->enemyLastSeenLocation);
+	}
+	else if (info->scriptFlags & SCF_LOOK_FOR_ENEMIES)
 		NPC_SandSignal();
 	if (!NPC_SpecialistHostile(npc->enemy) || !info->enemyLastSeenTime ||
+	    !JAR_CampaignActorInTurf(npc, info->enemyLastSeenLocation) ||
 	    level.time - info->enemyLastSeenTime > 4500)
 	{
 		if (npc->enemy) G_ClearEnemy(npc);
@@ -496,13 +509,14 @@ static qboolean NPC_RunJARSpecialist(void)
 	if (kind < CLASS_ASSASSIN_DROID || kind > CLASS_TUSKEN || !JAR_MP_AutonomousNPC(npc))
 		return qfalse;
 
-	// The caller handles explicit orders before autonomous behavior. Yield
-	// other owned actions to the native controller, including ICARUS combat.
+	// A locked target alone should not disable the campaign burrow and bite.
+	const qboolean sandTrap = kind == CLASS_SAND_CREATURE && JAR_CampaignActor(npc) && NPC_KeepsScriptEnemy(npc);
 	if (NPCS.client->leader || npc->next_roff_time > level.time || ps->m_iVehicleNum ||
 	    ps->emplacedIndex || info->controlledTime > level.time || info->charmedTime > level.time ||
 	    info->surrenderTime > level.time || npc->waterlevel > 1 ||
 	    (info->scriptFlags & (SCF_FORCED_MARCH | SCF_FIRE_WEAPON | SCF_ALT_FIRE |
-	                          SCF_LOCKED_ENEMY | SCF_LEAN_LEFT | SCF_LEAN_RIGHT)) ||
+	                          SCF_LEAN_LEFT | SCF_LEAN_RIGHT)) ||
+	    ((info->scriptFlags & SCF_LOCKED_ENEMY) && !sandTrap) ||
 	    (NPCS.client->playerTeam == NPCTEAM_NEUTRAL && !JAR_MP_NPCTargetTeamAssigned(npc)) ||
 	    (ps->pm_type != PM_NORMAL && !(kind == CLASS_ROCKETTROOPER && ps->pm_type == PM_JETPACK)) ||
 	    (ps->eFlags2 & EF2_HELD_BY_MONSTER) || ps->fd.forceGripBeingGripped > level.time ||
@@ -534,7 +548,7 @@ static qboolean NPC_RunJARSpecialist(void)
 
 	if (kind == CLASS_SAND_CREATURE)
 	{
-		NPC_SandHunter();
+		NPC_SandHunter(sandTrap);
 		return qtrue;
 	}
 	if ((kind == CLASS_SABER_DROID && ps->weapon != WP_SABER) ||

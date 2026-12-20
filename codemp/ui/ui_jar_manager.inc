@@ -2,6 +2,15 @@
 static char managerLine[128], managerStatus[160];
 static unsigned managerConfirm;
 static qboolean managerWaiting;
+static const char *managerOrigin;
+
+static qboolean CampaignManager(void){
+ return managerOrigin&&(!Q_stricmp(managerOrigin,"jarMPCampaign")||!Q_stricmp(managerOrigin,"jarMPCampaignHost"));
+}
+
+static const char *ManagerPortName(void){
+ return CampaignManager()?"ui_jarCampaignPort":"ui_jarHostPort";
+}
 
 static int ManagerPort(void){
  char raw[16];Value("ui_jarManagerPort",raw,sizeof(raw));
@@ -16,12 +25,15 @@ static void ManagerRefresh(menuDef_t *m){
  Value("ui_jarManagerStatus",managerStatus,sizeof(managerStatus));
  if(attached)Com_sprintf(managerLine,sizeof(managerLine),"Independent server   /   UDP %d",port);
  else Q_strncpyz(managerLine,"Return to a server you started on this computer.",sizeof(managerLine));
+ // Rejoin uses the same editable port as the originating host page.
+ itemDef_t *field=Menu_FindItemByName(m,"port");
+ if(field)field->cvar=ManagerPortName();
  VisibleControl(m,"port",!active&&!attached);
- VisibleControl(m,"sleep",!active&&!attached);
- VisibleControl(m,"sleepHint",!active&&!attached);
+ VisibleControl(m,"sleep",!active&&!attached&&!CampaignManager());
+ VisibleControl(m,"sleepHint",!active&&!attached&&!CampaignManager());
  VisibleControl(m,"rejoin",!active);
- VisibleControl(m,"listen",!active&&!attached);
- VisibleControl(m,"localHint",!active&&!attached);
+ VisibleControl(m,"listen",!active&&!attached&&!managerOrigin);
+ VisibleControl(m,"localHint",!active&&!attached&&!managerOrigin);
  VisibleControl(m,"stop",attached);
  itemDef_t *stop=Menu_FindItemByName(m,"stop");
  if(stop)stop->text=managerConfirm && (unsigned)trap->Milliseconds()-managerConfirm<5000?
@@ -52,20 +64,27 @@ static void ManagerPage(void){
 
 static qboolean ManagerAction(const char *name){
  if(!Q_stricmp(name,"jarManager")){
+  menuDef_t *parent=Menu_GetFocused();
+  const char *page=parent&&parent->window.name?parent->window.name:"";
+  managerOrigin=!Q_stricmp(page,"jarMPSandbox")?"jarMPSandbox":
+                !Q_stricmp(page,"jarMPCampaign")?"jarMPCampaign":
+                !Q_stricmp(page,"jarMPCampaignHost")?"jarMPCampaignHost":NULL;
   managerConfirm=0;
   Open("jarMPManager");
   ManagerRefresh(Menu_GetFocused());
   return qtrue;
  }
  if(!Q_stricmp(name,"jarManagerBack")){
-  Open(Active()?"jarMPPause":"jarMPHost");
+  Open(Active()?"jarMPPause":managerOrigin?managerOrigin:"jarMPHost");
+  managerOrigin=NULL;
   return qtrue;
  }
+ if(!Q_stricmp(name,"jarListen")&&managerOrigin&&Menu_GetFocused()==Menus_FindByName("jarMPManager"))return qtrue;
  if(!Q_stricmp(name,"jarManagerAttach")){
   if(!Active()){
    int port=ManagerPort();
    if(!port){
-    char raw[16];Value("ui_jarHostPort",raw,sizeof(raw));port=JAR_HostPort(raw);
+    char raw[16];Value(ManagerPortName(),raw,sizeof(raw));port=JAR_HostPort(raw);
    }
    if(!port)trap->Cvar_Set("ui_jarManagerStatus","Enter a UDP port from 1 to 65535.");
    else trap->Cmd_ExecuteText(EXEC_APPEND,va("jar_manager_attach %d\n",port));

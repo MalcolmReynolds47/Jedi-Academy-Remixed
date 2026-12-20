@@ -23,6 +23,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "g_local.h"
+#include "g_jar_campaign.h"
+#include "g_jar_campaign_actors.h"
+#include "g_jar_script_jump.h"
+#include "g_jar_scenes.h"
 #include "g_jar_sandbox.h"
 #include "bg_saga.h"
 
@@ -541,6 +545,7 @@ void	G_TouchTriggers( gentity_t *ent ) {
 		return;
 	}
 
+	if (JAR_CampaignWaiting()) return;
 	// dead clients don't activate triggers!
 	if ( ent->client->ps.stats[STAT_HEALTH] <= 0 ) {
 		return;
@@ -964,7 +969,7 @@ void ClientEvents( gentity_t *ent, int oldEventSequence ) {
 					break;		// not in the player model
 				}
 
-				if ( dmflags.integer & DF_NO_FALLING )
+				if ( (dmflags.integer & DF_NO_FALLING) || JAR_SafeScriptLanding(ent) )
 				{
 					break;
 				}
@@ -1456,6 +1461,22 @@ void NPC_Accelerate( gentity_t *ent, qboolean fullWalkAcc, qboolean fullRunAcc )
 	}
 }
 
+// ICARUS already selects the authored walk speed in ClientThink_real.
+// Scaling the command down again to player walking input can leave a slow
+// actor fighting stop friction and missing its mark during a camera move.
+qboolean JAR_CampaignScriptWalk(const playerState_t *ps)
+{
+	gentity_t *actor;
+	if (ps->clientNum < MAX_CLIENTS || ps->clientNum >= level.num_entities)
+		return qfalse;
+
+	actor = &g_entities[ps->clientNum];
+	return JAR_CampaignActor(actor) && actor->s.eType == ET_NPC && actor->s.NPC_class != CLASS_VEHICLE &&
+		actor->client && &actor->client->ps == ps && actor->NPC && actor->NPC->goalEntity &&
+		(actor->NPC->scriptFlags & (SCF_WALKING | SCF_RUNNING)) == SCF_WALKING &&
+		trap->ICARUS_TaskIDPending((sharedEntity_t *)actor, TID_MOVE_NAV);
+}
+
 /*
 -------------------------
 NPC_GetWalkSpeed
@@ -1898,6 +1919,7 @@ void ClientThink_real( gentity_t *ent ) {
 		return;
 	}
 
+	JAR_SceneInput(ent, &client->pers.cmd);
 	if (JAR_MP_ActorThink(ent, &client->pers.cmd)) return;
 
 	// This code was moved here from clientThink to fix a problem with g_synchronousClients
@@ -2331,7 +2353,7 @@ void ClientThink_real( gentity_t *ent ) {
 			client->ps.speed = ent->NPC->desiredSpeed;
 		}
 
-		if (ucmd->buttons & BUTTON_WALKING)
+		if ((ucmd->buttons & BUTTON_WALKING) && !JAR_CampaignScriptWalk(&client->ps))
 		{ //sort of a hack I guess since MP handles walking differently from SP (has some proxy cheat prevention methods)
 			/*
 			if (ent->client->ps.speed > 64)
@@ -2837,7 +2859,17 @@ void ClientThink_real( gentity_t *ent ) {
 	if ( pmove.ps->pm_type == PM_DEAD ) {
 		pmove.tracemask = MASK_PLAYERSOLID & ~CONTENTS_BODY;
 	}
-	else if ( ent->r.svFlags & SVF_BOT ) {
+	else if (JAR_ScriptJump(ent)) {
+		// Authored jumps can leave a ledge sealed to players. Use the
+		// campaign NPC hull mask, including the map's monster clips.
+		pmove.tracemask = MASK_NPCSOLID;
+	}
+	// After Kyle opens the vent, the script raises two NPC-only
+	// barriers to keep him upstairs while the party climbs through.
+	else if ((ent->r.svFlags & SVF_BOT) ||
+		(ent->s.eType == ET_NPC && ent->NPC && ent->NPC->behaviorState == BS_FOLLOW_LEADER &&
+		 VALIDSTRING(ent->targetname) && !Q_stricmp(ent->targetname, "npc_tempKyle") &&
+		 !Q_stricmp(level.mapname, "maps/vjun2.bsp") && JAR_CampaignActor(ent))) {
 		pmove.tracemask = MASK_PLAYERSOLID | CONTENTS_MONSTERCLIP;
 	}
 	else {
@@ -3401,6 +3433,7 @@ void ClientThink_real( gentity_t *ent ) {
 
 	// execute client events
 	ClientEvents( ent, oldEventSequence );
+	JAR_FinishScriptJump(ent);
 
 	if ( pmove.useEvent )
 	{
@@ -3497,6 +3530,7 @@ void ClientThink_real( gentity_t *ent ) {
 	if ( client->ps.stats[STAT_HEALTH] <= 0
 		&& !(client->ps.eFlags2&EF2_HELD_BY_MONSTER)//can't respawn while being eaten
 		&& ent->s.eType != ET_NPC ) {
+		if (JAR_CampaignActive()) return; // A revive or checkpoint controls this life.
 		// wait for the attack button to be pressed
 		if ( level.time > client->respawnTime && !gDoSlowMoDuel ) {
 			// forcerespawn is to prevent users from waiting out powerups
@@ -3607,6 +3641,9 @@ void ClientThink( int clientNum, usercmd_t *ucmd ) {
 	{
 		ent->client->pers.cmd = *ucmd;
 	}
+	JAR_SceneInput(ent, &ent->client->pers.cmd);
+	JAR_CampaignReviveInput(ent, &ent->client->pers.cmd);
+	JAR_CampaignCameraCommand(ent, &ent->client->pers.cmd);
 	JAR_MP_ReceivePhysgunInput(ent,&ent->client->pers.cmd,qtrue);
 
 /* 	This was moved to clientthink_real, but since its sort of a risky change i left it here for
@@ -3669,6 +3706,7 @@ void G_RunClient( gentity_t *ent ) {
 	// force client updates if they're not sending packets at roughly 4hz
 	if ( !(ent->r.svFlags & SVF_BOT) && g_forceClientUpdateRate.integer && ent->client->lastCmdTime < level.time - g_forceClientUpdateRate.integer ) {
 		trap->GetUsercmd( ent-g_entities, &ent->client->pers.cmd );
+		JAR_SceneInput(ent, &ent->client->pers.cmd);
 		JAR_MP_ReceivePhysgunInput(ent,&ent->client->pers.cmd,qfalse);
 
 		ent->client->lastCmdTime = level.time;

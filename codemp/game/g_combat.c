@@ -24,6 +24,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // g_combat.c
 
 #include "b_local.h"
+#include "g_jar_campaign.h"
+#include "g_jar_campaign_bosses.h"
+#include "g_jar_scenes.h"
 #include "g_jar_sandbox.h"
 #include "jar_mp_crystal_crate.h"
 #include "bg_saga.h"
@@ -2112,6 +2115,7 @@ void player_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int
 	if ( !attacker )
 		return;
 
+	JAR_CampaignDropKey(self);
 	//check player stuff
 	g_dontFrickinCheck = qfalse;
 
@@ -2798,9 +2802,20 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 		}
 		else if (self->NPC && self->client && self->client->NPC_class != CLASS_MARK1 &&
 			self->client->NPC_class != CLASS_VEHICLE)
-		{ //in this case if we're an NPC it's my guess that we want to get removed straight away.
-			self->think = G_FreeEntity;
-			self->nextthink = level.time;
+		{
+			if (VALIDSTRING(self->behaviorSet[BSET_DEATH]) && JAR_CampaignActor(self))
+			{
+				// No death animation. Keep the normal NPC think long enough for
+				// the death script to run. A dead actor cannot finish its old
+				// walk, so release that wait before queuing the death script.
+				if (self->NPC->goalEntity)
+					trap->ICARUS_TaskIDComplete((sharedEntity_t *)self, TID_MOVE_NAV);
+			}
+			else
+			{
+				self->think = G_FreeEntity;
+				self->nextthink = level.time;
+			}
 		}
 
 		//self->client->ps.legsAnim = anim;
@@ -4435,6 +4450,8 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 	int			take, asave, max, subamt = 0, knockback;
 	float		famt = 0, hamt = 0, shieldAbsorbed = 0;
 
+	if (JAR_SceneProtected(targ, mod) || JAR_CampaignProtect(targ, attacker, mod))
+		return;
 	if (!targ || JAR_MP_BreakableDamageBlocked(targ) || JAR_MP_SectionCityDamageBlocked(targ) ||
 		JAR_MP_SmallCargoDamageBlocked(targ, inflictor, dflags, mod) ||
 		(inflictor && inflictor->jarShooterSource && JAR_MP_ShooterDamageDenied(inflictor, targ)))
@@ -4445,6 +4462,8 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 		G_Damage(&g_entities[targ->damageRedirectTo], inflictor, attacker, dir, point, damage, dflags, mod);
 		return;
 	}
+
+	if (JAR_CampaignActive()) damage = JAR_CampaignScaleHit(targ, attacker, damage, dflags);
 
 	if (mod == MOD_DEMP2 && targ && targ->inuse && targ->client)
 	{
@@ -4862,7 +4881,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 		}
 
 		// check for godmode
-		if ( (targ->flags & FL_GODMODE) && targ->s.eType != ET_NPC ) {
+		if (((targ->flags & FL_GODMODE) && targ->s.eType != ET_NPC) || JAR_CampaignBossProtected(targ)) {
 			return;
 		}
 
@@ -5402,6 +5421,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 			if ( targ->health < 1 )
 			{
 				targ->health = 1;
+				if (JAR_CampaignUndyingHit(targ)) return;
 			}
 		}
 
@@ -5520,11 +5540,13 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 			}
 
 			targ->enemy = attacker;
+			// player_die already dispatches BSET_DEATH for authored NPCs.
+			const qboolean campaignDeath = targ->die == player_die && JAR_CampaignActor(targ);
 			const qboolean crystalCrate = JAR_MP_CrystalCrateRootState(&targ->s);
 			const int targetSlot = targ->s.number;
 			const unsigned targetEpoch = crystalCrate ? JAR_MP_EntityEpoch(targetSlot) : 0;
 			targ->die (targ, inflictor, attacker, take, mod);
-			if (!crystalCrate || (targ->inuse && JAR_MP_EntityEpoch(targetSlot) == targetEpoch))
+			if (!campaignDeath && (!crystalCrate || (targ->inuse && JAR_MP_EntityEpoch(targetSlot) == targetEpoch)))
 				G_ActivateBehavior( targ, BSET_DEATH );
 			return;
 		}
@@ -5765,3 +5787,10 @@ qboolean G_RadiusDamage ( vec3_t origin, gentity_t *attacker, float damage, floa
 
 	return hitClient;
 }
+
+#include "g_jar_campaign_world_private.h"
+const jarCWCallback_t JAR_CW_Callbacks_g_combat[] = {
+	JAR_CW_BIND(1601, think, BodyRid),
+	JAR_CW_BIND(1602, die, body_die),
+	{0}
+};

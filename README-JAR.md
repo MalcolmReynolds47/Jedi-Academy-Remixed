@@ -1,5 +1,13 @@
 # Jedi Academy Remixed
 
+Start **GameData/jar_mp.x86_64.exe** and choose Campaign, Sandbox or Multiplayer.
+Existing multiplayer shortcuts and command files open this same application.
+
+For solo play, select **Campaign → New campaign**. For two to four players,
+select **Campaign → Host co-op**. Friends use **Join co-op** with the same
+build. See the [campaign guide](docs/JAR-campaign.md) for party saves,
+equipment and revivals. The installed guide is in JediAcademyRemixedMP.
+
 ## Multiplayer Gel Painter and Portal Gun
 
 **Q → Tools → Gel** equips the Gel Painter. Aim at a solid map surface.
@@ -11872,11 +11880,11 @@ The build intentionally rejects multiplayer, Jedi Outcast and 32-bit target conf
 
 The package requires your existing Jedi Academy game data. Its optional appearance archive contains local derivatives of selected installed retail and MBII assets, not a complete game. See the appearance guide for provenance and ownership. Start with a patched Jedi Academy installation for validation.
 
-1. The normal build script installs the package automatically. For a manual installation, extract the package and copy the contents of its `JediAcademy` folder into the game's **GameData** directory, preserving its `OpenJK` and `JediAcademyRemixed` subdirectories. This places the `jar_sp.x86_64.exe` launcher beside `base/`, and `jar_gamex86_64.dll` inside `OpenJK/`.
-2. Launch **`GameData/jar_sp.x86_64.exe`**. The launcher starts the engine in `GameData/JediAcademyRemixed/`, where its renderer and 64-bit runtime DLLs remain isolated. Keep that folder intact. Command-line arguments are forwarded, and the launcher supplies the parent GameData as the default asset path.
-3. Start a **new game**. Use `jar_capacity` in the console to inspect entity use.
+1. The build stages a ZIP locally. For a manual installation, extract it to an empty folder first. Run `Expand-JA-R.ps1` there if present. Copy the contents of `JediAcademy` into **GameData**, keeping the `OpenJK`, `JediAcademyRemixed` and `JediAcademyRemixedMP` subdirectories intact.
+2. Open **`GameData/jar_mp.x86_64.exe`**. The launcher supplies the parent GameData as the default asset path. Existing multiplayer command files use this launcher too.
+3. For internal compatibility checks with old saves, run `jar_mp.x86_64.exe --legacy-sp`. Only this first argument selects the retained legacy engine. Its renderer, configuration and save files stay separate. Avoid overriding `fs_homepath` when comparing versions.
 
-JA:R uses its own executable, game DLL, renderer DLL, `jar_sp.cfg`, and default user-data directory (`JediAcademyRemixed` on Windows). A command-line `fs_homepath` override can defeat that separation. The legacy `OpenJK` subdirectory is retained solely as the engine's DLL search location; JA:R's DLL has a unique name.
+The following notes describe the legacy engine.
 
 **Binary game/renderer mods are incompatible.** Native SP and previous JA:R saves are migrated by the supported readers; new 0.27 saves need the 0.27 reader. JA:R has distinct save headers, local protocol (1040), game API (1021) and renderer API (1021). Do not mix engine, game or renderer binaries between builds. Original maps and assets remain required; third-party content has not been qualified.
 

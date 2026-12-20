@@ -1,0 +1,549 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Exercise the native game checkpoint and timer code with deterministic
+// actor factories, VM imports and a synthetic BSP. No game process or assets.
+#include "qcommon/q_shared.h"
+#include "game/bg_public.h"
+#include "game/b_local.h"
+#include "game/bg_vehicles.h"
+#include "game/g_jar_campaign_world_private.h"
+#include "game/g_jar_sandbox.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdarg.h>
+
+#define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); exit(1); } } while (0)
+
+gentity_t g_entities[MAX_GENTITIES];
+level_locals_t level;
+static gameImport_t imports;
+gameImport_t *trap = &imports;
+gitem_t bg_itemlist[3];
+int bg_numItems = 3;
+
+static qboolean enabled = qtrue;
+static unsigned epochs[MAX_GENTITIES];
+static unsigned char arena[65536];
+static int used, portals, callbacks, spawned, began, commandOrder;
+static char mapName[64] = "test_mission";
+static char checksum[64] = "12345";
+static gclient_t players[2], actors[8];
+static gNPC_t brains[8];
+static Vehicle_t vehicles[8];
+
+qboolean JAR_CampaignActive(void) { return enabled; }
+unsigned JAR_MP_EntityEpoch(int n) { return epochs[n]; }
+static void Fatal(int code, const char *text, ...) { exit(2); }
+static void Print(const char *text, ...) {
+	va_list ap;
+	va_start(ap, text);
+	vfprintf(stderr, text, ap);
+	va_end(ap);
+}
+void (QDECL *Com_Error)(int code, const char *text, ...) = Fatal;
+void (QDECL *Com_Printf)(const char *text, ...) = Print;
+
+char *QDECL va(const char *fmt, ...)
+{
+	static char value[1024];
+	va_list ap;
+	va_start(ap, fmt);
+	vsnprintf(value, sizeof(value), fmt, ap);
+	va_end(ap);
+	return value;
+}
+
+int QDECL Com_sprintf(char *out, int size, const char *fmt, ...)
+{
+	int n;
+	va_list ap;
+	va_start(ap, fmt);
+	n = vsnprintf(out, size, fmt, ap);
+	va_end(ap);
+	return n;
+}
+
+static void Config(int n, char *out, int size)
+{
+	const char *name = n == CS_MODELS + 25 ? "models/thing.md3" :
+		n == CS_SOUNDS + 14 ? "sound/item.wav" : "";
+	Q_strncpyz(out, name, size);
+}
+static void GetString(const char *name, char *out, int size)
+{
+	Q_strncpyz(out, !strcmp(name, "mapname") ? mapName : checksum, size);
+}
+static void Portal(sharedEntity_t *e, qboolean open)
+{
+	CHECK(e->r.bmodel);
+	portals += open ? 1 : -1;
+}
+static void Unlink(sharedEntity_t *e) { e->r.linked = qfalse; }
+static void Link(sharedEntity_t *e) { e->r.linked = qtrue; }
+void *G_Alloc(int bytes)
+{
+	void *p = arena + used;
+	used += (bytes + 7) & ~7;
+	CHECK(used <= sizeof(arena));
+	return p;
+}
+char *G_NewString(const char *text)
+{
+	char *p = G_Alloc((int)strlen(text) + 1);
+	return strcpy(p, text);
+}
+int G_ModelIndex(const char *name) { return !strcmp(name, "models/thing.md3") ? 55 : 20; }
+int G_SoundIndex(const char *name) { return !strcmp(name, "sound/item.wav") ? 44 : 12; }
+void RegisterItem(gitem_t *item) { CHECK(item == &bg_itemlist[1]); }
+void G_SetOrigin(gentity_t *e, vec3_t origin)
+{
+	VectorCopy(origin, e->s.pos.trBase);
+	VectorCopy(origin, e->r.currentOrigin);
+}
+void G_SetAngles(gentity_t *e, vec3_t angles) { VectorCopy(angles, e->r.currentAngles); }
+qboolean G_SpawnInt(const char *key, const char *defaultString, int *out) { return qfalse; }
+qboolean G_SpawnFloat(const char *key, const char *defaultString, float *out) { return qfalse; }
+void BG_EvaluateTrajectory(const trajectory_t *t, int atTime, vec3_t p) { VectorCopy(t->trBase, p); }
+
+gentity_t *G_TrySpawn(void)
+{
+	int i;
+	for (i = MAX_CLIENTS; i < MAX_CLIENTS + 100; ++i) {
+		gentity_t *e = &g_entities[i];
+		if (e->inuse)
+			continue;
+		memset(e, 0, sizeof(*e));
+		e->s.number = i;
+		e->r.ownerNum = ENTITYNUM_NONE;
+		e->inuse = qtrue;
+		e->classname = "noclass";
+		++epochs[i];
+		if (level.num_entities <= i)
+			level.num_entities = i + 1;
+		return e;
+	}
+	return NULL;
+}
+void G_FreeEntity(gentity_t *e)
+{
+	CHECK(e->inuse && e->s.number >= MAX_CLIENTS);
+	JAR_CW_Forget(e);
+	TIMER_Clear2(e);
+	e->inuse = qfalse;
+}
+
+static void Think(gentity_t *e) { ++callbacks; }
+static void Reached(gentity_t *e) { ++callbacks; }
+static void Blocked(gentity_t *e, gentity_t *by) { ++callbacks; }
+static void Touch(gentity_t *e, gentity_t *other, trace_t *trace) { ++callbacks; }
+static void Use(gentity_t *e, gentity_t *other, gentity_t *activator) { ++callbacks; }
+static void Pain(gentity_t *e, gentity_t *other, int damage) { ++callbacks; }
+static void Die(gentity_t *e, gentity_t *inflictor, gentity_t *attacker, int dmg, int mod) { ++callbacks; }
+static void Unknown(gentity_t *e) { CHECK(0); }
+
+const jarCWCallback_t JAR_CW_Callbacks_g_spawn[] = {
+	JAR_CW_BIND(1, think, Think), JAR_CW_BIND(2, reached, Reached),
+	JAR_CW_BIND(3, blocked, Blocked), JAR_CW_BIND(4, touch, Touch),
+	JAR_CW_BIND(5, use, Use), JAR_CW_BIND(6, pain, Pain), JAR_CW_BIND(7, die, Die), {0}
+};
+const jarCWCallback_t JAR_CW_Callbacks_g_jar_campaign[] = {{0}};
+const jarCWCallback_t JAR_CW_Callbacks_g_target[] = {{0}};
+const jarCWCallback_t JAR_CW_Callbacks_g_trigger[] = {{0}};
+const jarCWCallback_t JAR_CW_Callbacks_g_mover[] = {{0}};
+const jarCWCallback_t JAR_CW_Callbacks_g_misc[] = {{0}};
+const jarCWCallback_t JAR_CW_Callbacks_g_items[] = {{0}};
+const jarCWCallback_t JAR_CW_Callbacks_g_weapon[] = {{0}};
+const jarCWCallback_t JAR_CW_Callbacks_g_ICARUScb[] = {{0}};
+const jarCWCallback_t JAR_CW_Callbacks_g_turret[] = {{0}};
+const jarCWCallback_t JAR_CW_Callbacks_g_turret_G2[] = {{0}};
+const jarCWCallback_t JAR_CW_Callbacks_NPC_spawn[] = {{0}};
+const jarCWCallback_t JAR_CW_Callbacks_NPC[] = {{0}};
+const jarCWCallback_t JAR_CW_Callbacks_NPC_AI_Sentry[] = {{0}};
+const jarCWCallback_t JAR_CW_Callbacks_NPC_behavior[] = {{0}};
+const jarCWCallback_t JAR_CW_Callbacks_g_combat[] = {{0}};
+const jarCWCallback_t JAR_CW_Callbacks_g_object[] = {{0}};
+
+#include "game/g_jar_campaign_rail.inc"
+static struct { gentity_t *camera; } jarMonitors[MAX_CLIENTS];
+static void JAR_ReleaseMonitor(int n, qboolean fire)
+{
+	CHECK(!fire);
+	jarMonitors[n].camera = NULL;
+}
+#include "game/g_jar_campaign_world_rail.inc"
+
+typedef struct {
+	unsigned epoch;
+	qboolean authored, performer, ready, unarmed, noDelay;
+	float turf;
+	vec3_t home;
+	const char *cameraGroup;
+} jarCastMember_t;
+static jarCastMember_t jarCast[MAX_GENTITIES];
+qboolean JAR_CampaignActor(const gentity_t *actor)
+{
+	int n = actor->s.number;
+	return jarCast[n].authored && epochs[n] == jarCast[n].epoch ? qtrue : qfalse;
+}
+#ifndef NSF_DROP_TO_FLOOR
+#define NSF_DROP_TO_FLOOR 1
+#endif
+static void NPC_Spawn(gentity_t *e, gentity_t *b, gentity_t *a) {}
+void NPC_Begin(gentity_t *e)
+{
+	CHECK(JAR_CW_Recreating());
+	++began;
+	e->think = Think;
+}
+static gentity_t *NPC_Spawn_Do(gentity_t *source)
+{
+	gentity_t *actor = G_TrySpawn();
+	gentity_t *goal = G_TrySpawn();
+	CHECK(actor && goal && spawned < ARRAY_LEN(actors));
+	actor->NPC = &brains[spawned];
+	actor->client = &actors[spawned];
+	actor->classname = "NPC";
+	actor->NPC_type = G_NewString(source->NPC_type);
+	actor->s.eType = ET_NPC;
+	actor->NPC->tempGoal = goal;
+	goal->classname = "NPC_goal";
+	goal->parent = actor;
+	if (!strcmp(source->classname, "NPC_Vehicle"))
+		actor->m_pVehicle = &vehicles[spawned];
+	JAR_CW_ActorSpawn(source, actor);
+	++spawned;
+	return actor;
+}
+#include "game/g_jar_campaign_world_actor.inc"
+
+static int oldActor;
+int JAR_SceneSave(void *out, int capacity)
+{
+	if (out) {
+		if (capacity < 8)
+			return 0;
+		memcpy(out, "SCENE123", 8);
+	}
+	return 8;
+}
+qboolean JAR_SceneLoad(const void *data, int bytes, const int *map, int count, qboolean validate)
+{
+	if (bytes != 8 || memcmp(data, "SCENE123", 8) || count != MAX_GENTITIES || map[oldActor] < 0)
+		return qfalse;
+	if (!validate) {
+		CHECK(commandOrder == 0 && g_entities[map[oldActor]].NPC);
+		++commandOrder;
+	}
+	return qtrue;
+}
+static int ScriptSave(void *out, int capacity)
+{
+	if (out) {
+		if (capacity < 8)
+			return 0;
+		memcpy(out, "ICARUS12", 8);
+	}
+	return 8;
+}
+static qboolean ScriptLoad(const void *data, int bytes, const int *map, int count, qboolean validate)
+{
+	if (bytes != 8 || memcmp(data, "ICARUS12", 8) || count != MAX_GENTITIES || map[oldActor] < 0)
+		return qfalse;
+	if (!validate) {
+		CHECK(commandOrder == 1 && g_entities[map[oldActor]].NPC);
+		++commandOrder;
+	}
+	return qtrue;
+}
+
+#include "game/g_jar_campaign_world.inc"
+
+static gentity_t *door, *spawner, *wall, *pickup, *rail, *counter;
+static gentity_t *mapEntity(char *name, char *model)
+{
+	gentity_t *e = G_TrySpawn();
+	level.numSpawnVars = 1;
+	level.spawnVars[0][0] = "classname";
+	level.spawnVars[0][1] = name;
+	JAR_CW_MapSpawn(e, qfalse);
+	e->classname = name;
+	e->model = model;
+	e->r.bmodel = model ? qtrue : qfalse;
+	e->r.linked = qtrue;
+	return e;
+}
+static void baseMap(int time, int extra)
+{
+	int i;
+	level.time = time;
+	level.maxclients = 2;
+	level.num_entities = MAX_CLIENTS;
+	memset(g_entities, 0, (MAX_CLIENTS + 100) * sizeof(*g_entities));
+	memset(jarCast, 0, sizeof(jarCast));
+	memset(&jarRail, 0, sizeof(jarRail));
+	memset(actors, 0, sizeof(actors));
+	memset(vehicles, 0, sizeof(vehicles));
+	memset(brains, 0, sizeof(brains));
+	memset(players, 0, sizeof(players));
+	TIMER_Clear();
+	used = spawned = began = portals = callbacks = commandOrder = 0;
+	for (i = 0; i < 2; ++i) {
+		g_entities[i].client = &players[i];
+		g_entities[i].s.number = i;
+		g_entities[i].inuse = qtrue;
+	}
+	JAR_CW_Init();
+	for (i = 0; i < extra; ++i)
+		G_TrySpawn()->classname = "unrelated";
+	level.spawning = qtrue;
+	door = mapEntity("func_door", "*1");
+	door->s.eType = ET_MOVER;
+	door->health = 100;
+	spawner = mapEntity("NPC_spawner", NULL);
+	spawner->NPC_type = "test_enemy";
+	wall = mapEntity("func_breakable", "*2");
+	pickup = mapEntity("item_shield", NULL);
+	pickup->item = &bg_itemlist[1];
+	pickup->s.eType = ET_ITEM;
+	pickup->s.modelindex = 1;
+	pickup->touch = Touch;
+	counter = mapEntity("target_counter", NULL);
+	counter->count = 3;
+	counter->use = Use;
+	rail = mapEntity("rail_mover", "*3");
+	rail->s.eType = ET_MOVER;
+	jarRail.trackCount = jarRail.moverCount = 1;
+	jarRail.movers[0].entity = rail;
+	jarRail.movers[0].epoch = JAR_MP_EntityEpoch(rail->s.number);
+	jarRail.movers[0].track = &jarRail.tracks[0];
+	jarRail.ready = qtrue;
+	level.spawning = qfalse;
+}
+
+static gentity_t *findEntity(const char *className, const char *actorType)
+{
+	int i;
+	for (i = MAX_CLIENTS; i < level.num_entities; ++i) {
+		gentity_t *e = &g_entities[i];
+		if (e->inuse && !strcmp(e->classname, className) &&
+			(!actorType || (e->NPC_type && !strcmp(e->NPC_type, actorType))))
+			return e;
+	}
+	return NULL;
+}
+
+static void changeWorld(void)
+{
+	gentity_t *actor, *key, *item, *vehicle, *seat;
+	jarCWCast_t cast = {0};
+	door->health = 45;
+	door->s.pos.trTime = level.time - 300;
+	door->s.pos.trType = TR_LINEAR_STOP;
+	door->s.pos.trDuration = 1000;
+	door->s.pos.trDelta[1] = 90;
+	door->r.currentOrigin[1] = 27;
+	door->moverState = MOVER_1TO2;
+	door->nextthink = level.time + 700;
+	door->target = "counter";
+	door->target_ent = counter;
+	door->activator = &g_entities[0];
+	door->think = Think;
+	door->reached = Reached;
+	door->blocked = Blocked;
+	door->touch = Touch;
+	door->use = Use;
+	door->pain = Pain;
+	door->die = Die;
+	door->noise_index = 14;
+	counter->count = 1;
+	counter->flags |= FL_INACTIVE;
+	counter->attackDebounceTime = level.time + 100;
+	counter->genericValue7 = 522;
+	pickup->s.eFlags |= EF_NODRAW;
+	pickup->r.linked = qfalse;
+	pickup->touch = NULL;
+	pickup->think = Think;
+	pickup->nextthink = level.time + 5000;
+	JAR_CW_Portal(door, qtrue);
+	JAR_CW_Portal(wall, qtrue);
+	G_FreeEntity(wall);
+	// Reuse the destroyed wall's slot. Its ordinal must stay dead.
+	key = G_TrySpawn();
+	CHECK(key == wall);
+	key->classname = "campaign_security_key";
+	key->s.modelindex = 25;
+	key->message = "panelKey";
+	key->touch = Touch;
+	key->r.contents = CONTENTS_TRIGGER;
+	key->r.linked = qtrue;
+	actor = NPC_Spawn_Do(spawner);
+	oldActor = actor->s.number;
+	actor->s.weapon = actor->client->ps.weapon = WP_BLASTER;
+	actor->health = actor->client->ps.stats[STAT_HEALTH] = 63;
+	actor->client->ps.stats[STAT_ARMOR] = 27;
+	actor->client->ps.ammo[1] = 61;
+	actor->client->ps.velocity[1] = -160;
+	actor->client->ps.torsoTimer = 300;
+	actor->client->ps.fd.forcePowerDuration[1] = level.time + 1200;
+	actor->client->ps.fd.forcePowerLevel[1] = 2;
+	actor->client->ps.origin[0] = actor->r.currentOrigin[0] = 124;
+	actor->enemy = &g_entities[0];
+	actor->client->leader = &g_entities[1];
+	actor->NPC->goalEntity = actor->NPC->tempGoal;
+	actor->NPC->tempGoal->r.currentOrigin[0] = 950;
+	actor->NPC->watchTarget = door;
+	actor->NPC->behaviorState = BS_FOLLOW_LEADER;
+	actor->NPC->scriptFlags = 211;
+	actor->NPC->stats.aim = 4;
+	actor->NPC->nextBStateThink = level.time + 150;
+	actor->think = Think;
+	actor->r.linked = qtrue;
+	actor->targetname = "partner";
+	cast.authored = cast.performer = cast.ready = qtrue;
+	cast.turf = 450;
+	cast.home[0] = 201;
+	strcpy(cast.cameraGroup, "shot");
+	JAR_CW_WriteCast(actor, &cast);
+	TIMER_Set(actor, "attack", 420);
+	TIMER_Set(actor, "expired", -50);
+	G_FreeEntity(spawner);
+	item = G_TrySpawn();
+	CHECK(item == spawner);
+	item->classname = bg_itemlist[1].classname;
+	item->s.eType = ET_ITEM;
+	item->s.modelindex = 1;
+	item->s.modelindex2 = 25;
+	item->s.otherEntityNum = counter->s.number;
+	item->item = &bg_itemlist[1];
+	item->count = 111;
+	item->touch = Touch;
+	seat = G_TrySpawn();
+	seat->classname = "NPC_Vehicle";
+	seat->NPC_type = "test_vehicle";
+	vehicle = NPC_Spawn_Do(seat);
+	vehicle->m_pVehicle->m_pPilot = (bgEntity_t *)&g_entities[1];
+	vehicle->m_pVehicle->m_iShields = 340;
+	vehicle->m_pVehicle->m_iArmor = 99;
+	vehicle->health = 520;
+	G_FreeEntity(seat);
+	jarRail.tracks[0].busy[0] = level.time + 500;
+	jarRail.tracks[0].next = level.time + 90;
+	jarRail.tracks[0].locked = qtrue;
+	jarRail.movers[0].active = qtrue;
+	jarRail.movers[0].heard[0] = 1;
+}
+
+static void verifyWorld(int restoredTime)
+{
+	gentity_t *actor = findEntity("NPC", "test_enemy");
+	gentity_t *vehicle = findEntity("NPC", "test_vehicle");
+	gentity_t *key = findEntity("campaign_security_key", NULL);
+	gentity_t *item = NULL;
+	int i;
+	jarCWCast_t cast;
+	CHECK(portals == 2 && !jarMonitors[1].camera);
+	CHECK(!findEntity("func_breakable", NULL) && !findEntity("NPC_spawner", NULL));
+	CHECK(door->health == 45 && door->moverState == MOVER_1TO2);
+	CHECK(door->s.pos.trTime == restoredTime - 300 && door->s.pos.trDuration == 1000);
+	CHECK(door->s.pos.trDelta[1] == 90 && door->r.currentOrigin[1] == 27);
+	CHECK(door->nextthink == restoredTime + 700 && door->noise_index == 44);
+	CHECK(!strcmp(door->target, "counter") && door->target_ent == counter && door->activator == &g_entities[1]);
+	CHECK(door->think == Think && door->reached == Reached && door->blocked == Blocked);
+	CHECK(door->touch == Touch && door->use == Use && door->pain == Pain && door->die == Die);
+	CHECK(!callbacks);
+	door->think(door);
+	door->reached(door);
+	door->blocked(door, counter);
+	door->touch(door, counter, NULL);
+	door->use(door, counter, NULL);
+	door->pain(door, counter, 1);
+	door->die(door, counter, NULL, 1, 2);
+	CHECK(callbacks == 7 && counter->count == 1 && (counter->flags & FL_INACTIVE));
+	CHECK(counter->attackDebounceTime == restoredTime + 100 && counter->genericValue7 == 522);
+	CHECK(pickup->s.eFlags & EF_NODRAW);
+	CHECK(!pickup->r.linked && !pickup->touch && pickup->nextthink == restoredTime + 5000);
+	CHECK(actor && actor->s.number != oldActor && actor->think == Think && actor->health == 63);
+	CHECK(actor->client->ps.stats[STAT_ARMOR] == 27 && actor->client->ps.ammo[1] == 61);
+	CHECK(actor->client->ps.velocity[1] == -160 && actor->client->ps.torsoTimer == 300);
+	CHECK(actor->client->ps.fd.forcePowerDuration[1] == restoredTime + 1200);
+	CHECK(actor->client->ps.fd.forcePowerLevel[1] == 2);
+	CHECK(actor->client->ps.origin[0] == 124 && actor->client->ps.clientNum == actor->s.number);
+	CHECK(actor->enemy == &g_entities[1] && actor->client->leader == &g_entities[0]);
+	CHECK(actor->NPC->goalEntity == actor->NPC->tempGoal && actor->NPC->tempGoal->parent == actor);
+	CHECK(actor->NPC->goalEntity->r.currentOrigin[0] == 950 && actor->NPC->watchTarget == door);
+	CHECK(actor->NPC->behaviorState == BS_FOLLOW_LEADER && actor->NPC->scriptFlags == 211);
+	CHECK(actor->NPC->nextBStateThink == restoredTime + 150 && actor->NPC->stats.aim == 4);
+	CHECK(TIMER_Get(actor, "attack") == restoredTime + 420 && TIMER_Done(actor, "expired"));
+	JAR_CW_ReadCast(actor, &cast);
+	CHECK(cast.authored && cast.ready && cast.performer && cast.home[0] == 201 && !strcmp(cast.cameraGroup, "shot"));
+	CHECK(vehicle && vehicle->m_pVehicle->m_pPilot == (bgEntity_t *)&g_entities[0]);
+	CHECK(vehicle->m_pVehicle->m_iArmor == 99 && vehicle->m_pVehicle->m_iShields == 340);
+	CHECK(players[0].ps.m_iVehicleNum == vehicle->s.number);
+	CHECK(key && key->s.modelindex == 55 && key->touch == Touch && key->r.linked);
+	CHECK(!strcmp(key->message, "panelKey"));
+	for (i = MAX_CLIENTS; i < level.num_entities; ++i)
+		if (g_entities[i].inuse && g_entities[i].item && &g_entities[i] != pickup)
+			item = &g_entities[i];
+	CHECK(item && item->item == &bg_itemlist[1] && item->count == 111 && item->touch == Touch);
+	CHECK(item->s.otherEntityNum == counter->s.number && item->s.modelindex2 == 55);
+	CHECK(door->s.owner == 0 && door->s.otherEntityNum == 0);
+	CHECK(jarRail.tracks[0].busy[0] == restoredTime + 500 && jarRail.tracks[0].locked);
+	CHECK(jarRail.tracks[0].next == restoredTime + 90 && jarRail.movers[0].active);
+	CHECK(jarRail.movers[0].heard[1] && !jarRail.movers[0].heard[0]);
+	CHECK(commandOrder == 2 && began == 2 && !JAR_CW_Recreating());
+}
+
+int main(void)
+{
+	int n, map[] = {1, 0}, duplicate[] = {1, 1};
+	unsigned char *bytes;
+	imports.Print = Print;
+	imports.Cvar_VariableStringBuffer = GetString;
+	imports.GetConfigstring = Config;
+	imports.AdjustAreaPortalState = Portal;
+	imports.LinkEntity = Link;
+	imports.UnlinkEntity = Unlink;
+	imports.JAR_ICARUSSave = ScriptSave;
+	imports.JAR_ICARUSLoad = ScriptLoad;
+	bg_itemlist[1].classname = "item_shield";
+	baseMap(8000, 0);
+	changeWorld();
+	n = JAR_CW_Save(NULL, 0);
+	CHECK(n > 1000);
+	bytes = malloc(n);
+	CHECK(bytes && !JAR_CW_Save(bytes, n - 1));
+	CHECK(JAR_CW_Save(bytes, n) == n);
+	door->think = Unknown;
+	CHECK(!JAR_CW_Save(NULL, 0));
+	door->think = Think;
+	CHECK(!callbacks && portals == 2);
+	baseMap(100, 6);
+	jarMonitors[1].camera = counter;
+	enabled = qfalse;
+	CHECK(!JAR_CW_Save(NULL, 0) && !JAR_CW_Restore(bytes, n, map, 2, qfalse));
+	enabled = qtrue;
+	CHECK(!JAR_CW_Restore(bytes, n - 1, map, 2, qtrue));
+	bytes[n - 1] ^= 1;
+	CHECK(!JAR_CW_Restore(bytes, n, map, 2, qtrue));
+	bytes[n - 1] ^= 1;
+	strcpy(mapName, "different");
+	CHECK(!JAR_CW_Restore(bytes, n, map, 2, qtrue));
+	strcpy(mapName, "test_mission");
+	strcpy(checksum, "222");
+	CHECK(!JAR_CW_Restore(bytes, n, map, 2, qtrue));
+	strcpy(checksum, "12345");
+	door->model = "*77";
+	CHECK(!JAR_CW_Restore(bytes, n, map, 2, qtrue));
+	door->model = "*1";
+	CHECK(!JAR_CW_Restore(bytes, n, duplicate, 2, qtrue));
+	CHECK(JAR_CW_Restore(bytes, n, map, 2, qfalse));
+	CHECK(!used && !spawned && !began && !portals && !commandOrder);
+	CHECK(door->health == 100 && wall->inuse && jarMonitors[1].camera == counter);
+	CHECK(JAR_CW_Restore(bytes, n, map, 2, qtrue));
+	verifyWorld(100);
+	baseMap(45000, 11);
+	CHECK(JAR_CW_Restore(bytes, n, map, 2, qtrue));
+	verifyWorld(45000);
+	free(bytes);
+	return 0;
+}

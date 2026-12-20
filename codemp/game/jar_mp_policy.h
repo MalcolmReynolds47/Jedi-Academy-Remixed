@@ -7,6 +7,27 @@ static inline int JAR_MP_IsCommand(const char *command){
  for(unsigned i=0;i<sizeof(names)/sizeof(names[0]);++i)if(!strcmp(command,names[i]))return 1;
  return 0;
 }
+// Campaign actions often arrive as a pair, such as opening the save list
+// and selecting a slot. Give them an independent bounded menu budget.
+static inline int JAR_MP_CampaignMenu(const char *command) {
+ static const char *const actions[] = {
+  "jar_campaign_goals", "jar_campaign_skip", "jar_campaign_choose",
+  "jar_campaign_defaults", "jar_loadout", "jar_campaign_slots",
+  "jar_campaign_save", "jar_campaign_load", "jar_campaign_catchup"
+ };
+ for (unsigned i=0; i<sizeof(actions)/sizeof(actions[0]); ++i)
+  if (!strcmp(command,actions[i])) return 1;
+ return 0;
+}
+static inline int JAR_MP_MenuReady(unsigned now, unsigned *since, unsigned *requests) {
+ if (now-*since >= 1000u || !*requests) {
+  *since = now;
+  *requests = 0;
+ }
+ if (*requests >= 12) return 0;
+ ++*requests;
+ return 1;
+}
 static inline int JAR_MP_ParseId(const char *text,unsigned *value){
  unsigned n=0;if(!text||!*text)return 0;
  for(;*text;++text){unsigned digit=(unsigned)(*text-'0');if(digit>9||n>(UINT_MAX-digit)/10)return 0;n=n*10+digit;}

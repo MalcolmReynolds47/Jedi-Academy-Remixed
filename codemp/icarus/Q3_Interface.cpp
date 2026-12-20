@@ -34,6 +34,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "Q3_Interface.h"
 #include "Q3_Registers.h"
 #include "server/sv_gameapi.h"
+#include "qcommon/jar_cinematics.h"
 
 #define stringIDExpand(str, strEnum)	str, strEnum, ENUM2STRING(strEnum)
 //#define stringIDExpand(str, strEnum)	str,strEnum
@@ -271,6 +272,9 @@ Get the current game time
 */
 static unsigned int Q3_GetTime( void )
 {
+	// A campaign movie suspends script time, never server time or networking.
+	if ( Cvar_VariableIntegerValue("jar_campaign") )
+		return svs.time + jarScriptTimeOffset - Cvar_VariableIntegerValue(JAR_SCENE_PAUSE_MS);
 	return svs.time;
 }
 
@@ -341,6 +345,44 @@ static int Q3_PlaySound( int taskID, int entID, const char *name, const char *ch
 }
 
 
+// The six Bounty cache timers in placebomb all use the same global strings.
+// A second operator can arm another charge during the first one's countdown.
+// Resolve each timer's aliases against its own authored parameters and keep
+// its ordinal in ICARUS variable storage, alongside the shared running count.
+static const parms_t *JAR_CacheTimer(int entID)
+{
+	if (entID < 0 || entID >= sv.num_entities || !Cvar_VariableIntegerValue("jar_campaign") ||
+		Q_stricmp(Cvar_VariableString("mapname"), "t3_bounty")) return nullptr;
+	const sharedEntity_t *ent = SV_GentityNum(entID);
+	if (!ent->parms || !ent->behaviorSet[BSET_USE] ||
+		Q_stricmp(ent->behaviorSet[BSET_USE], "t3_bounty/placebomb")) return nullptr;
+	const char *bomb = ent->parms->parm[0];
+	if (strncmp(bomb, "bomb", 4) || bomb[4] < '2' || bomb[4] > '7' || bomb[5]) return nullptr;
+	return ent->parms;
+}
+
+static const char *JAR_CacheOrdinal(int entID, const char *name)
+{
+	if (strcmp(name, "NumBombsPlaced")) return nullptr;
+	const parms_t *params = JAR_CacheTimer(entID);
+	// Keep the authored identifier if slots change on checkpoint reload.
+	return params ? va("jar_cache_%s", params->parm[0]) : nullptr;
+}
+
+static const char *JAR_CacheAlias(int entID, const char *name)
+{
+	static const char *const aliases[] = {
+		"strBomb", "strCache", "strExplosion", "strClip", "strLightsoff", "strLightson"
+	};
+	for (int i = 0; i < ARRAY_LEN(aliases); ++i) {
+		if (!strcmp(name, aliases[i])) {
+			const parms_t *params = JAR_CacheTimer(entID);
+			return params ? params->parm[i] : nullptr;
+		}
+	}
+	return nullptr;
+}
+
 /*
 ============
 Q3_SetVar
@@ -375,6 +417,10 @@ void Q3_SetVar( int taskID, int entID, const char *type_name, const char *data )
 				float_data = atof((char *) data);
 			}
 			Q3_SetFloatVariable( type_name, float_data );
+			if (const char *key = JAR_CacheOrdinal(entID, type_name)) {
+				Q3_DeclareVariable(TK_FLOAT, key);
+				Q3_SetFloatVariable(key, float_data);
+			}
 			break;
 
 		case VTYPE_STRING:
@@ -628,6 +674,25 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 	return false;
 }
 
+// Keep camera callbacks on the existing game interface. The game owns
+// actor positions, script time, and replication to each connected player.
+// Camera is already completed by CTaskManager, so do not use Q3_Set's
+// task completion path for this internal notification.
+static void JAR_CameraCommand(const char *format, ...)
+{
+	if (!sv.mSharedMemory || !Cvar_VariableIntegerValue("jar_campaign"))
+		return;
+	T_G_ICARUS_SET *message = (T_G_ICARUS_SET *)sv.mSharedMemory;
+	message->taskID = -1;
+	message->entID = ENTITYNUM_WORLD;
+	Q_strncpyz(message->type_name, JAR_SCENE_CAMERA_OP, sizeof(message->type_name));
+	va_list args;
+	va_start(args, format);
+	Q_vsnprintf(message->data, sizeof(message->data), format, args);
+	va_end(args);
+	GVM_ICARUS_Set();
+}
+
 /*
 -------------------------
 Q3_CameraFade
@@ -635,7 +700,7 @@ Q3_CameraFade
 */
 static void Q3_CameraFade( float sr, float sg, float sb, float sa, float dr, float dg, float db, float da, float duration )
 {
-	Q3_DebugPrint( WL_WARNING, "Q3_CameraFade: NOT SUPPORTED IN MP\n");
+	JAR_CameraCommand("fade %g %g %g %g %g %g %g %g %g", sr, sg, sb, sa, dr, dg, db, da, duration);
 }
 
 /*
@@ -645,7 +710,7 @@ Q3_CameraPath
 */
 static void Q3_CameraPath( const char *name )
 {
-	Q3_DebugPrint( WL_WARNING, "Q3_CameraPath: NOT SUPPORTED IN MP\n");
+	JAR_CameraCommand("path %s", name ? name : "NULL");
 }
 
 /*
@@ -704,11 +769,6 @@ void Q3_DebugPrint( int level, const char *format, ... )
 	}
 }
 
-void CGCam_Anything( void )
-{
-	Q3_DebugPrint( WL_WARNING, "Camera functions NOT SUPPORTED IN MP\n");
-}
-
 //These are useless for MP. Just taking it for now since I don't want to remove all calls to this in ICARUS.
 int AppendToSaveGame(unsigned long chid, const void *data, int length)
 {
@@ -723,52 +783,53 @@ int ReadFromSaveGame(unsigned long chid, void *pvAddress, int iLength /* , void 
 
 void CGCam_Enable( void )
 {
-	CGCam_Anything();
+	JAR_CameraCommand("enable");
 }
 
 void CGCam_Disable( void )
 {
-	CGCam_Anything();
+	JAR_CameraCommand("disable");
 }
 
 void CGCam_Zoom( float FOV, float duration )
 {
-	CGCam_Anything();
+	JAR_CameraCommand("zoom %g %g", FOV, duration);
 }
 
 void CGCam_Pan( vec3_t dest, vec3_t panDirection, float duration )
 {
-	CGCam_Anything();
+	JAR_CameraCommand("pan %.9g %.9g %.9g %g %g %g %g", dest[0], dest[1], dest[2],
+		panDirection[0], panDirection[1], panDirection[2], duration);
 }
 
 void CGCam_Move( vec3_t dest, float duration )
 {
-	CGCam_Anything();
+	JAR_CameraCommand("move %.9g %.9g %.9g %g", dest[0], dest[1], dest[2], duration);
 }
 
 void CGCam_Shake( float intensity, int duration )
 {
-	CGCam_Anything();
+	JAR_CameraCommand("shake %g %d", intensity, duration);
 }
 
 void CGCam_Follow( const char *cameraGroup, float speed, float initLerp )
 {
-	CGCam_Anything();
+	JAR_CameraCommand("follow %s %g %g", cameraGroup ? cameraGroup : "NULL", speed, initLerp);
 }
 
 void CGCam_Track( const char *trackName, float speed, float initLerp )
 {
-	CGCam_Anything();
+	JAR_CameraCommand("track %s %g %g", trackName ? trackName : "NULL", speed, initLerp);
 }
 
 void CGCam_Distance( float distance, float initLerp )
 {
-	CGCam_Anything();
+	JAR_CameraCommand("distance %g %g", distance, initLerp);
 }
 
 void CGCam_Roll( float	dest, float duration )
 {
-	CGCam_Anything();
+	JAR_CameraCommand("roll %g %g", dest, duration);
 }
 
 int ICARUS_LinkEntity( int entID, CSequencer *sequencer, CTaskManager *taskManager );
@@ -923,6 +984,8 @@ static int Q3_GetFloat( int entID, int type, const char *name, float *value )
 	strcpy(sharedMem->name, name);
 	sharedMem->value = 0;//*value;
 
+	const char *ordinal = JAR_CacheOrdinal(entID, name);
+	if (ordinal && Q3_GetFloatVariable(ordinal, value)) return 1;
 	r = GVM_ICARUS_GetFloat();
 	*value = sharedMem->value;
 	return r;
@@ -952,9 +1015,27 @@ static int Q3_GetString( int entID, int type, const char *name, char **value )
 	sharedMem->type = type;
 	strcpy(sharedMem->name, name);
 
-	r = GVM_ICARUS_GetString();
-	//rww - careful with this, next time shared memory is altered this will get stomped
-	*value = &sharedMem->value[0];
+	// The legacy VM getter for a declared string takes a char pointer by
+	// value. Read it here, where the variable store owns the actual text.
+	const char *declared = JAR_CacheAlias(entID, name);
+	if (declared || (Cvar_VariableIntegerValue("jar_campaign") && Q3_GetStringVariable(name, &declared))) {
+		Q_strncpyz(sharedMem->value, declared, sizeof(sharedMem->value));
+		r = 1;
+	} else {
+		sharedMem->value[0] = '\0';
+		r = GVM_ICARUS_GetString();
+	}
+	// A subsequent operand may perform another VM call before this one
+	// is evaluated. Keep both values alive outside the shared message.
+	if (Cvar_VariableIntegerValue("jar_campaign")) {
+		static char results[4][sizeof(sharedMem->value)];
+		static unsigned int cursor;
+		char *copy = results[cursor++ % ARRAY_LEN(results)];
+		Q_strncpyz(copy, r ? sharedMem->value : "", sizeof(results[0]));
+		*value = copy;
+	} else {
+		*value = &sharedMem->value[0];
+	}
 	return r;
 }
 

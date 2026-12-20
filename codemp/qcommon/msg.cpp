@@ -938,7 +938,7 @@ netField_t	entityStateFields[] =
 { NETF(saberHolstered), 2 },
 //NPC-SPECIFIC:
 // both are used for NPCs sabers, though limited
-{ NETF(npcSaber1), 9 },
+{ NETF(npcSaber1), JAR_MP_MODEL_BITS },
 { NETF(maxhealth), 10 },
 { NETF(trickedentindex2), 16 },
 // appear to only be 18 powers?
@@ -951,7 +951,7 @@ netField_t	entityStateFields[] =
 { NETF(soundSetIndex), 8 }, //rww - if MAX_AMBIENT_SETS is changed from 256, REMEMBER TO CHANGE THIS
 // looks like this can be reduced to 4? (ship parts = 4, people parts = 2)
 { NETF(brokenLimbs), 8 }, //up to 8 limbs at once (not that that many are used)
-{ NETF(csSounds_Std), 8 }, //soundindex must be 8 unless max sounds is changed
+{ NETF(csSounds_Std), JAR_MP_SOUND_BITS },
 // used extensively
 { NETF(saberInFlight), 1 },
 { NETF(angles2[0]), 0 },
@@ -986,10 +986,10 @@ netField_t	entityStateFields[] =
 { NETF(ragAttach), GENTITYNUM_BITS },
 // used only in one spot for seige
 { NETF(boltToPlayer), 6 },
-{ NETF(npcSaber2), 9 },
-{ NETF(csSounds_Combat), 8 },
-{ NETF(csSounds_Extra), 8 },
-{ NETF(csSounds_Jedi), 8 },
+{ NETF(npcSaber2), JAR_MP_MODEL_BITS },
+{ NETF(csSounds_Combat), JAR_MP_SOUND_BITS },
+{ NETF(csSounds_Extra), JAR_MP_SOUND_BITS },
+{ NETF(csSounds_Jedi), JAR_MP_SOUND_BITS },
 // used only for surfaces on NPCs
 { NETF(surfacesOn), 32 }, //allow up to 32 surfaces in the bitflag
 { NETF(boneIndex2), 6 },

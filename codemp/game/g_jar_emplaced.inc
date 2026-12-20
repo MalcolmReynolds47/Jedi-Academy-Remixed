@@ -7,7 +7,9 @@ static void EmplacedSyncPose(gentity_t *gun) {
  VectorCopy(gun->r.currentAngles, gun->pos1);
 }
 
+#include "g_jar_campaign_entities.h"
 qboolean JAR_MP_EmplacedAllowsSeat(gentity_t *gun, gentity_t *user) {
+ if (JAR_CampaignEmplacedSeat(gun, user)) return qtrue;
  const int n = gun->s.number, c = user->s.number;
  if (c < 0 || c >= MAX_CLIENTS || n < MAX_CLIENTS || n >= ENTITYNUM_WORLD ||
      !JAR_MP_EmplacedState(&gun->s) || gun->health <= 0 || gun->genericValue4 ||

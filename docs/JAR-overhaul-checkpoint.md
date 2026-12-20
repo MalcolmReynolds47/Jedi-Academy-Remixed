@@ -2,7 +2,8 @@
 
 ## Current multiplayer status
 
-The multiplayer source version is **1.403.1**. Automated sessions keep the desktop display mode and brightness unchanged.
+The unified source version is **1.404.0**. Campaign, Sandbox and traditional
+Multiplayer share the same player application. Automated sessions keep the desktop display mode and brightness unchanged.
 Six specialist families use distinct weapons and combat routines.
 Ground NPCs now have a
 [generated route network](#unified-jar-simultaneous-worlds-and-campaign-co-op)
@@ -852,6 +853,11 @@ work for multiplayer. The earlier single-player rope hold still applies.
 [November 17 multiplayer audit](JAR-multiplayer-audit-2026-11-17.md): verified release state, reproduced defects, test coverage, and recommended follow-up.
 
 ### Unified JA:R, simultaneous worlds and campaign co-op
+
+The [campaign guide](JAR-campaign.md) covers the story and co-op controls
+for steps 6–10. The [verification notes](JAR-campaign-validation.md) explain
+which checks used assisted traversal. Separate-computer sessions and
+unassisted play through both endings still need confirmation.
 
 **Resumed December 19, 2026.** Keep this order. Existing multiplayer checks
 remain open. Spawnable map sections stay last.

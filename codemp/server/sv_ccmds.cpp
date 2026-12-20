@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "server.h"
+#include "server/jar_host.h"
 #include "qcommon/stringed_ingame.h"
 #include "qcommon/game_version.h"
 #include "server/sv_gameapi.h"
@@ -174,6 +175,11 @@ static void SV_Map_f( void ) {
 	map = Cmd_Argv(1);
 	if ( !map )
 		return;
+
+	if (!JAR_HostMapAllowed(map)) {
+		Com_Printf("This campaign accepts retail missions only.\n");
+		return;
+	}
 
 	// make sure the level exists before trying to change, so that
 	// a typo at the server console won't end the game
@@ -2014,4 +2020,3 @@ void SV_RemoveOperatorCommands( void ) {
 	Cmd_RemoveCommand ("svsay");
 #endif
 }
-

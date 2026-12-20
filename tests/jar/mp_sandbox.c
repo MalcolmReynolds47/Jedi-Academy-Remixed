@@ -4,6 +4,10 @@
 #include <assert.h>
 #include <stdarg.h>
 
+// This fixture has Sandbox entities only, without campaign spawn tables.
+qboolean JAR_CampaignActor(const gentity_t *actor){(void)actor;return qfalse;}
+qboolean JAR_CampaignEmplacedSeat(gentity_t *gun,gentity_t *user){(void)gun;(void)user;return qfalse;}
+
 gentity_t g_entities[MAX_GENTITIES];
 level_locals_t level;
 vmCvar_t g_gravity,g_weaponDisable,g_duelWeaponDisable,g_knockback;

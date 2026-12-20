@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // this file holds commands that can be executed by the server console, but not remote clients
 
 #include "g_local.h"
+#include "g_jar_campaign.h"
 #include "g_jar_navigation.h"
 #include "g_jar_sandbox.h"
 
@@ -507,7 +508,7 @@ qboolean	ConsoleCommand( void ) {
 	svcmd_t	*command = NULL;
 
 	trap->Argv( 0, cmd, sizeof( cmd ) );
-	if(JAR_MP_ServerCommand(cmd))return qtrue;
+	if (JAR_CampaignConsole(cmd) || JAR_MP_ServerCommand(cmd)) return qtrue;
 
 	command = (svcmd_t *)Q_LinearSearch( cmd, svcmds, numsvcmds, sizeof( svcmds[0] ), svcmdcmp );
 	if ( !command )
@@ -519,4 +520,3 @@ qboolean	ConsoleCommand( void ) {
 	command->func();
 	return qtrue;
 }
-

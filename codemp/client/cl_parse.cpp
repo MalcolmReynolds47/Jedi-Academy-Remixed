@@ -669,6 +669,11 @@ void CL_ParseCommandString( msg_t *msg ) {
 	}
 	*/
 	Q_strncpyz( clc.serverCommands[ index ], s, sizeof( clc.serverCommands[ index ] ) );
+	// The game can decline a character in ClientBegin. That client will
+	// never receive a playable snapshot to drive the usual command loop.
+	if ( cls.state == CA_PRIMED && !clc.demoplaying && !strncmp(s, "disconnect ", 11) ) {
+		CL_GetServerCommand( seq );
+	}
 }
 
 

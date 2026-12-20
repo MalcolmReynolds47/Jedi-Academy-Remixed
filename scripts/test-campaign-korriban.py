@@ -1,0 +1,202 @@
+"""Play both multiplayer finale routes with the native network test clients.
+
+A synthetic mission arrival and three setup positions place the party on the
+route to the tomb. Doors, saved worlds, boss phases, attacks and the result
+menu use the normal game code. No health or objective commands are used.
+"""
+import argparse
+import json
+import math
+from pathlib import Path
+import re
+import time
+
+from jar_test_desktop import ensure_test_desktop
+from mp_campaign_play import Party, mission
+from mp_network_smoke import send
+
+
+class Duel(Party):
+    def __init__(self, server, size):
+        self.moves = {}
+        self.seen = set()
+        super().__init__(server, size, allow_down=True)
+
+    def action(self, n):
+        return self.moves.get(n, super().action(n))
+
+    def target(self, n):
+        pos = [float(x) for x in self.latest[n][19].split(',')[:3]]
+        rows = self.clients[n][2].request('arsenal').split()[3].split(';')
+        candidates = []
+        for row in rows:
+            e = row.split(',')
+            if e[0] != 'npc' or int(e[14]) & 258 or int(e[2]) not in (1, 2, 3):
+                continue
+            xyz = tuple(map(float, e[5:8]))
+            if xyz[0] > 13200 and xyz[1] < 200:
+                self.seen.add(int(e[13]))
+                candidates.append((math.dist(pos, xyz), xyz))
+        return min(candidates) if candidates else None
+
+    def fight(self, until, timeout=75):
+        tick = 0
+        ward = 0
+        end = time.monotonic() + timeout
+        while not re.search(until, (events := self.log()), re.I):
+            t = int(self.latest[0][1])
+            if not ward and 'Campaign Sith sword recharge started' in events:
+                ward = t + 14050
+            assert time.monotonic() < end, (until, self.position())
+            self.moves.clear()
+            for n in range(len(self.clients)):
+                if int(self.latest[n][4]) <= 0:
+                    continue
+                enemy = self.target(n)
+                if not enemy:
+                    continue
+                distance, (x, y, z) = enemy
+                if t < ward:
+                    # Stop attacking the shield. Run around the inner aisle
+                    # with party members spaced a quarter circle apart.
+                    angle = n * math.pi / 2 + (t-ward) / 1150
+                    a, b = 14112 + 227*math.cos(angle), -790 + 335*math.sin(angle)
+                    self.moves[n] = f'gunshot 3 0 {a} {b} {z+34} 127 0 0'
+                    continue
+                forward = 127 if distance > 65 else 50 if distance > 48 else -34 if distance < 36 else 0
+                right = 0 if distance > 76 else (1 if n % 2 == 0 else -1) * (83 if tick % 42 < 21 else -76)
+                self.moves[n] = f'gunshot 3 1 {x} {y} {z+34} {forward} {right} 0'
+            self.pump(.09)
+            tick += 1
+            if all(int(row[4]) <= 0 for row in self.latest.values()):
+                self.moves.clear()
+                return False
+        self.moves.clear()
+        self.pump(.25)
+        return True
+
+    def tomb(self, side):
+        self.skip_to('KOR2_OBJ1')
+        send(self.lead, 'setviewpos 6148 4816 -3768 270')
+        self.pump(8, f'master_fight_{side}')
+        send(self.lead, 'setviewpos 9856 2672 -2432 0')
+        self.pump(7, 'KOR2_OBJ2')
+        send(self.lead, 'setviewpos 14112 1712 -3104 270')
+        self.pump(8, 'Script scripts/kor2/open_doors')
+        self.pump(.5)
+        # Walk through the door's approach and the autosave trigger.
+        self.hold('gunshot 3 0 14112 512 -3100 127 0 0', 4.4)
+        self.pump(9, 'Campaign checkpoint saved 0')
+        self.pump(12, f'encounter1_{side[0]} executed')
+        self.pump(155, f'firsttavion{side[0]}s_spawn executed')
+        self.pump(8, 'Campaign scepter (?:beam|slam) started')
+        attack = 'beam fired' if 'Campaign scepter beam started' in self.log() else 'slam landed'
+        self.pump(.12)
+        send(self.lead, 'campaign jar_campaign_save 1')
+        self.pump(9, 'Campaign checkpoint saved 1')
+        self.pump(.25)
+        # Reconnect into the live warmup. It must fire once and retire.
+        self.offset += len(self.log())
+        send(self.lead, 'campaign jar_campaign_load 1')
+        self.pump(28, 'Campaign checkpoint restored 1')
+        self.pump(5, 'Campaign scepter ' + attack)
+        assert not re.search('Campaign scepter (?:beam|slam) started', self.log())
+        assert self.log().count('Campaign scepter ' + attack) == 1
+
+    def result_rows(self, expected):
+        status = self.server.command('jar_campaign_status')
+        assert f'ending {expected}' in status
+        index = (self.server.mod / 'campaign' / 'slot-0.txt').read_text().split()
+        assert index == ['kor2', '34', str(len(self.clients))], index
+        rows = []
+        for n in range(len(self.clients)):
+            wire = (self.server.results / f'Crew{n}-wire.log').read_text(errors='replace')
+            row = list(map(int, re.findall(r'jar_mission "([^"]+)"', wire)[-1].split()))
+            assert row[5:8] == [expected, expected, 0] and row[-1] == -1, row
+            assert (row[2] | row[3] << 32).bit_count() == 34
+            rows.append(row)
+        assert sum(row[8] for row in rows) == 1
+        return rows
+
+    def ending(self, side):
+        expected = 1 if side == 'light' else 2
+        self.pump(360, 'Campaign exit SET_CLOSINGCREDITS')
+        self.pump(1)
+        assert self.log().count('Campaign exit SET_CLOSINGCREDITS') == 1
+        for phase in ('midboss', 'endgame'):
+            assert self.log().lower().count(f'script scripts/kor2/{phase}_{side[0]}s_2 executed') == 1
+        rows = self.result_rows(expected)
+
+        def saves():
+            return {p.name: p.read_bytes() for p in (self.server.mod / 'campaign').glob('slot-*')}
+
+        # A duplicate continue, restart or save cannot regrant the ending.
+        completed = saves()
+        self.offset += len(self.log())
+        send(self.lead, f'campaign jar_campaign_choose {rows[0][0]} {rows[0][1]}')
+        self.pump(.3)
+        send(self.lead, 'campaign jar_campaign_restart')
+        self.pump(.3)
+        send(self.lead, 'campaign jar_campaign_save 9')
+        self.pump(.6)
+        assert saves() == completed
+        send(self.lead, 'campaign jar_campaign_load 0')
+        self.pump(24, f'Campaign ready kor2, {len(rows)} places, 34 complete')
+        self.pump(3)
+        restored = self.result_rows(expected)
+        assert [r[1:] for r in restored] == [r[1:] for r in rows]
+        assert 'Campaign exit' not in self.log() and 'Campaign travel' not in self.log()
+        assert 'KOR2_OBJ1' not in self.log() and saves() == completed
+        return rows
+
+
+def play(args, side):
+    dark = side == 'dark'
+    with mission(args, 'kor2', dark=dark) as server:
+        duel = Duel(server, args.players)
+        branch = side[0] + 's'
+        for attempt in range(1, args.attempts+1):
+            if attempt == 1:
+                duel.tomb(side)
+            else:
+                duel.offset += len(duel.log())
+                send(duel.lead, 'campaign jar_campaign_load 1')
+                duel.pump(27, 'Campaign checkpoint restored 1')
+            print(side, 'attempt', attempt, flush=True)
+            if not duel.fight(f'midboss_{branch}(?:_2)? executed by'):
+                duel.pump(7, 'Campaign failed')
+                continue
+            duel.pump(175, 'kyleboss_spawn executed' if dark else 'tavion_ragnos_spawn executed')
+            if duel.fight(f'endgame_{branch}(?:_2)? executed by'):
+                break
+            duel.pump(7, 'Campaign failed')
+        else:
+            raise AssertionError((side, 'party wiped'))
+        watch = 'Campaign Sith sword recharge '
+        assert duel.log().count(watch + 'started') == duel.log().count(watch + 'complete') == int(not dark)
+        result = duel.ending(side)
+        return dict(snapshots=duel.frames, result=result, attempts=attempt,
+                    animations=sorted(duel.seen), recharges=int(not dark))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('game-data', 'build', 'package', 'results'):
+        parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--players', type=int, choices=range(1, 5), default=4)
+    parser.add_argument('--sides', choices=('light', 'dark'), nargs='+', default=['light', 'dark'])
+    parser.add_argument('--attempts', type=int, default=3)
+    args = parser.parse_args()
+    root = args.results
+    root.mkdir(parents=True, exist_ok=False)
+    report = {}
+    for side in args.sides:
+        args.results = root / side
+        report[side] = play(args, side)
+        (root / 'result.json').write_text(json.dumps(report, indent=2) + '\n')
+        print(side, report[side], flush=True)
+
+
+if __name__ == '__main__':
+    ensure_test_desktop()
+    main()

@@ -22,6 +22,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "g_local.h"
+#include "g_jar_campaign.h"
+#include "g_jar_campaign_world.h"
+#include "g_jar_campaign_actors.h"
 
 qboolean	G_SpawnString( const char *key, const char *defaultString, char **out ) {
 	int		i;
@@ -697,6 +700,10 @@ static int spawncmp( const void *a, const void *b ) {
 	return Q_stricmp( (const char *)a, ((spawn_t*)b)->name );
 }
 
+#include "g_jar_campaign_entities.inc"
+#include "g_jar_campaign_retail_refs.inc"
+#include "g_jar_campaign_puzzles.inc"
+
 qboolean G_CallSpawn( gentity_t *ent ) {
 	spawn_t	*s;
 	gitem_t	*item;
@@ -705,6 +712,9 @@ qboolean G_CallSpawn( gentity_t *ent ) {
 		trap->Print( "G_CallSpawn: NULL classname\n" );
 		return qfalse;
 	}
+
+	if (JAR_CampaignSpawnActor(ent) || JAR_CampaignPuzzleSpawn(ent) || JAR_CampaignSpawnEntity(ent) ||
+	    JAR_CampaignController(ent)) return qtrue;
 
 	// check item spawn functions
 	//TODO: cant reorder items because compat so....?
@@ -894,13 +904,14 @@ void G_SpawnGEntityFromSpawnVars( qboolean inSubBSP ) {
 
 	// get the next free entity
 	ent = G_Spawn();
+	JAR_CW_MapSpawn(ent, qfalse);
 
 	for ( i = 0 ; i < level.numSpawnVars ; i++ ) {
 		G_ParseField( level.spawnVars[i][0], level.spawnVars[i][1], ent );
 	}
 
 	// check for "notsingle" flag
-	if ( level.gametype == GT_SINGLE_PLAYER ) {
+	if ( level.gametype == GT_SINGLE_PLAYER || JAR_CampaignActive() ) {
 		G_SpawnInt( "notsingle", "0", &i );
 		if ( i ) {
 			ADJUST_AREAPORTAL();
@@ -916,7 +927,7 @@ void G_SpawnGEntityFromSpawnVars( qboolean inSubBSP ) {
 			G_FreeEntity( ent );
 			return;
 		}
-	} else {
+	} else if (!JAR_CampaignActive()) {
 		G_SpawnInt( "notfree", "0", &i );
 		if ( i ) {
 			ADJUST_AREAPORTAL();
@@ -927,7 +938,7 @@ void G_SpawnGEntityFromSpawnVars( qboolean inSubBSP ) {
 
 	if( G_SpawnString( "gametype", NULL, &value ) ) {
 		if( level.gametype >= GT_FFA && level.gametype < GT_MAX_GAME_TYPE ) {
-			gametypeName = gametypeNames[level.gametype];
+			gametypeName = gametypeNames[JAR_CampaignActive() ? GT_SINGLE_PLAYER : level.gametype];
 
 			s = strstr( value, gametypeName );
 			if( !s ) {
@@ -942,11 +953,14 @@ void G_SpawnGEntityFromSpawnVars( qboolean inSubBSP ) {
 	VectorCopy( ent->s.origin, ent->s.pos.trBase );
 	VectorCopy( ent->s.origin, ent->r.currentOrigin );
 
+	JAR_CampaignResolveScript(ent);
+
 	// if we didn't get a classname, don't bother spawning anything
 	if ( !G_CallSpawn( ent ) ) {
 		G_FreeEntity( ent );
 	}
 
+	if (!ent->inuse) return;
 	//Tag on the ICARUS scripting information only to valid recipients
 	if ( trap->ICARUS_ValidEnt( (sharedEntity_t *)ent ) )
 	{
@@ -956,7 +970,7 @@ void G_SpawnGEntityFromSpawnVars( qboolean inSubBSP ) {
 		{
 			if ( Q_strncmp( "NPC_", ent->classname, 4 ) != 0 )
 			{//Not an NPC_spawner (rww - probably don't even care for MP, but whatever)
-				G_ActivateBehavior( ent, BSET_SPAWN );
+				if (!JAR_CampaignRestoring()) G_ActivateBehavior( ent, BSET_SPAWN );
 			}
 		}
 	}
@@ -1607,10 +1621,11 @@ void G_SpawnEntitiesFromString( qboolean inSubBSP ) {
 		gentity_t *script_runner = G_Spawn();
 		if ( script_runner )
 		{
+			JAR_CW_MapSpawn(script_runner, qtrue);
 			script_runner->behaviorSet[BSET_USE] = g_entities[ENTITYNUM_WORLD].behaviorSet[BSET_SPAWN];
 			script_runner->count = 1;
 			script_runner->think = scriptrunner_run;
-			script_runner->nextthink = level.time + 100;
+			script_runner->nextthink = JAR_CampaignRestoring() ? 0 : level.time + 100;
 
 			if ( script_runner->inuse )
 			{
@@ -1621,6 +1636,7 @@ void G_SpawnEntitiesFromString( qboolean inSubBSP ) {
 
 	if (!inSubBSP)
 	{
+		if (JAR_CampaignActive()) JAR_BindEWebTeams();
 		level.spawning = qfalse;			// any future calls to G_Spawn*() will be errors
 	}
 
@@ -1629,3 +1645,47 @@ void G_SpawnEntitiesFromString( qboolean inSubBSP ) {
 	G_PrecacheSoundsets();
 }
 
+
+#include "g_jar_campaign_world_private.h"
+const jarCWCallback_t JAR_CW_Callbacks_g_spawn[] = {
+	JAR_CW_BIND(101, think, G_FreeEntity),
+	JAR_CW_BIND(102, think, JAR_BeamThink),
+	JAR_CW_BIND(103, think, JAR_GasJet),
+	JAR_CW_BIND(104, think, JAR_IonThink),
+	JAR_CW_BIND(105, think, JAR_MineExplode),
+	JAR_CW_BIND(106, think, JAR_MineThink),
+	JAR_CW_BIND(107, think, JAR_MonitorAim),
+	JAR_CW_BIND(108, think, JAR_SentryThink),
+	JAR_CW_BIND(109, think, JAR_WedgeAnimate),
+	JAR_CW_BIND(110, think, scriptrunner_run),
+	JAR_CW_BIND(111, touch, JAR_KeyTouch),
+	JAR_CW_BIND(112, touch, Touch_Item),
+	JAR_CW_BIND(113, use, JAR_BeamUse),
+	JAR_CW_BIND(114, use, JAR_CampaignSecret),
+	JAR_CW_BIND(115, use, JAR_CrateUse),
+	JAR_CW_BIND(116, use, JAR_EWebUse),
+	JAR_CW_BIND(117, use, JAR_IonUse),
+	JAR_CW_BIND(118, use, JAR_MineToggle),
+	JAR_CW_BIND(119, use, JAR_MonitorUse),
+	JAR_CW_BIND(120, use, JAR_PanelUse),
+	JAR_CW_BIND(121, use, JAR_SentryUse),
+	JAR_CW_BIND(122, use, JAR_WedgeUse),
+	JAR_CW_BIND(123, pain, JAR_GasPain),
+	JAR_CW_BIND(124, die, JAR_CrateDie),
+	JAR_CW_BIND(125, die, JAR_EWebDie),
+	JAR_CW_BIND(126, die, JAR_IonDie),
+	JAR_CW_BIND(127, die, JAR_MineDie),
+	JAR_CW_BIND(128, die, JAR_MonitorDie),
+	JAR_CW_BIND(129, die, JAR_SentryDie),
+	JAR_CW_BIND(130, think, JAR_MapVisible),
+	JAR_CW_BIND(131, think, JAR_MapBomber),
+	JAR_CW_BIND(132, use, JAR_MapUse),
+	JAR_CW_BIND(133, die, JAR_MapDie),
+	JAR_CW_BIND(134, pain, JAR_MapPain),
+	JAR_CW_BIND(135, pain, JAR_MapSwitchPain),
+	JAR_CW_BIND(136, touch, JAR_MapPush),
+	JAR_CW_BIND(137, touch, JAR_MapHurt),
+	{0}
+};
+
+#include "g_jar_campaign_world_rail.inc"

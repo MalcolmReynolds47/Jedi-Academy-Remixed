@@ -34,12 +34,15 @@ static void RackItemPresentationCases(void){
  item.giTag=WP_SABER;assert(!CG_JAR_IsRackItem(state,&item));
  media.g2Models[0]=NULL;media.radius[0]=0;
  VectorSet(cent.lerpAngles,12,125,-9);VectorSet(cent.lerpOrigin,109,68,26);
- const int ammo[]={AMMO_BLASTER,AMMO_METAL_BOLTS,AMMO_POWERCELL};item.giType=IT_AMMO;
+ const int ammo[]={AMMO_BLASTER,AMMO_METAL_BOLTS,AMMO_POWERCELL,AMMO_ROCKETS};item.giType=IT_AMMO;
  for(int i=0;i<ARRAY_LEN(ammo);++i){
   item.giTag=ammo[i];assert(CG_JAR_IsRackItem(state,&item));
   RackItemDrawCheck(&cent,&item,&media,42);
  }
- item.giTag=AMMO_ROCKETS;assert(!CG_JAR_IsRackItem(state,&item));
+ // Campaign rocket racks use the same anchored shelf poses. Loose
+ // rockets and unsupported ammunition must still use pickup rendering.
+ state->generic1=0;assert(!CG_JAR_IsRackItem(state,&item));state->generic1=JAR_MP_RACK_ITEM_TAG;
+ item.giTag=AMMO_THERMAL;assert(!CG_JAR_IsRackItem(state,&item));
  item.giTag=AMMO_BLASTER;
  state->eType=ET_GENERAL;assert(!CG_JAR_IsRackItem(state,&item));state->eType=ET_ITEM;
  state->modelindex2=0;assert(!CG_JAR_IsRackItem(state,&item));state->modelindex2=1;

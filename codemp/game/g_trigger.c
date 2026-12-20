@@ -762,3 +762,28 @@ void SP_trigger_asteroid_field(gentity_t *self)
 
     trap->LinkEntity((sharedEntity_t *)self);
 }
+
+#include "g_jar_campaign_world_private.h"
+const jarCWCallback_t JAR_CW_Callbacks_g_trigger[] = {
+	JAR_CW_BIND(401, think, AimAtTarget),
+	JAR_CW_BIND(402, think, Think_Strike),
+	JAR_CW_BIND(403, think, asteroid_field_think),
+	JAR_CW_BIND(404, think, func_timer_think),
+	JAR_CW_BIND(405, think, multi_trigger_run),
+	JAR_CW_BIND(406, think, shipboundary_think),
+	JAR_CW_BIND(407, think, trigger_always_think),
+	JAR_CW_BIND(408, think, trigger_cleared_fire),
+	JAR_CW_BIND(409, touch, Touch_Multi),
+	JAR_CW_BIND(410, touch, hurt_touch),
+	JAR_CW_BIND(411, touch, hyperspace_touch),
+	JAR_CW_BIND(412, touch, shipboundary_touch),
+	JAR_CW_BIND(413, touch, space_touch),
+	JAR_CW_BIND(414, touch, trigger_push_touch),
+	JAR_CW_BIND(415, touch, trigger_teleporter_touch),
+	JAR_CW_BIND(416, use, Use_Multi),
+	JAR_CW_BIND(417, use, Use_Strike),
+	JAR_CW_BIND(418, use, Use_target_push),
+	JAR_CW_BIND(419, use, func_timer_use),
+	JAR_CW_BIND(420, use, hurt_use),
+	{0}
+};

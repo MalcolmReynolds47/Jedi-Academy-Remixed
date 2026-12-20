@@ -1,6 +1,7 @@
 #include "../../shared/qcommon/jar_thruster.h"
 // Server-authoritative JA:R multiplayer Sandbox. GPL-2.0-only.
 #include "g_local.h"
+#include "g_jar_campaign_actors.h"
 #include "../../shared/game/jar_fall_cleanup.h"
 #include "../../shared/game/jar_rotation_sweep.h"
 #include "../../shared/qcommon/jar_tool_style.h"
@@ -365,6 +366,8 @@ void JAR_MP_Forget(int entity){
  thrustCreation[entity].order=0;
  thrustCreation[entity].awayBuilder=0;
  if(JAR_MP_EmplacedState(&g_entities[entity].s))JAR_MP_NativeEmplacedDetach(&g_entities[entity]);
+ if(g_entities[entity].NPC&&g_entities[entity].client&&g_entities[entity].client->ps.emplacedIndex&&JAR_CampaignActor(&g_entities[entity]))
+  JAR_MP_NativeEmplacedDetachUser(&g_entities[entity]);
  int visual=thrusterVisual[entity]-1;thrusterVisual[entity]=0;
  if(visual>=MAX_CLIENTS&&visual<ENTITYNUM_WORLD&&g_entities[visual].inuse&&g_entities[visual].s.generic1==254)G_FreeEntity(&g_entities[visual]);
  if(g_entities[entity].s.generic1==254){int source=g_entities[entity].s.otherEntityNum;if(source>=0&&source<ENTITYNUM_WORLD&&thrusterVisual[source]==entity+1)thrusterVisual[source]=0;}
@@ -468,7 +471,7 @@ void JAR_MP_TrackConsoleNPC(gentity_t* player,gentity_t* entity){
 }
 qboolean JAR_MP_AutonomousNPC(const gentity_t *entity)
 {
- return sandbox.integer && !objects[entity->s.number].copyPending;
+ return (sandbox.integer || JAR_CampaignActor(entity)) && !objects[entity->s.number].copyPending;
 }
 
 qboolean JAR_MP_NPCTargetTeamAssigned(const gentity_t *actor)

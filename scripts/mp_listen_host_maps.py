@@ -14,10 +14,13 @@ def preview_score(screenshot, package, name):
     original = name.startswith('jar_')
     with ZipFile(package / ('jar-play-maps.pk3' if original else 'jar-gmod-maps.pk3')) as archive:
         with Image.open(BytesIO(archive.read('levelshots/' + name + ('.jpg' if original else '.png')))) as image:
-            artwork = image.convert('L').resize((32, 22), Image.Resampling.BOX)
+            # Match HostMapsPaint: 128 wide, 80 high for the original maps
+            # and 85.33 high for the two 3:2 GMod previews.
+            height = 128 * image.height / image.width
+            artwork = image.convert('L').resize((32, round(height / 4)), Image.Resampling.BOX)
     with Image.open(screenshot) as image:
         w, h = image.size
-        box = tuple(round(v * scale) for v, scale in zip((37, 125, 165, 213), (w/640, h/480, w/640, h/480)))
+        box = tuple(round(v * scale) for v, scale in zip((37, 128, 165, 128 + height), (w/640, h/480, w/640, h/480)))
         card = image.crop(box).convert('L').resize(artwork.size, Image.Resampling.BOX)
     a, b = list(artwork.tobytes()), list(card.tobytes())
     am, bm = sum(a)/len(a), sum(b)/len(b)
@@ -59,6 +62,9 @@ def launch_from_card(host, package, name):
     host.wait('LISTEN_TEST_ENTRY', 60)
     window = ContextWindow(host)
     host.screenshot('title')
+    focus_label(window, "Sandbox", (40, 218, 115, 246))
+    press(window, 0x0d)
+    host.screenshot('sandbox')
     focus_label(window, "Host JA:R Sandbox", (40, 218, 155, 246))
     press(window, 0x0d)
     host.screenshot('host-settings')
@@ -88,8 +94,8 @@ def launch_from_card(host, package, name):
     window.cvar('ui_jarHostMap', name)
 
     # The menu appends the map command. Let the test CFG loop drain first.
-    focus_label(window, "Start Sandbox", (460, 444, 563, 467))
-    host.do('set activeAction "execq watch.cfg"')  # Resume polling at the first active snapshot.
+    focus_label(window, "Start server", (460, 444, 563, 467))
+    host.do('set activeAction "execq watch.cfg;"')  # Resume polling at the first active snapshot.
     watch = host.profile / 'watch.cfg'
     original = watch.read_text()
     replace_watch(watch, 'echo HOST_MENU_READY_TO_START\n')

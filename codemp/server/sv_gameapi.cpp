@@ -89,6 +89,20 @@ char *GVM_ClientConnect( int clientNum, qboolean firstTime, qboolean isBot ) {
 	return ge->ClientConnect( clientNum, firstTime, isBot );
 }
 
+// A seat without a persistent guid can still carry its own gear through
+// map changes. This server-local value never appears in a snapshot.
+static const char *SV_CampaignGuest(int slot) {
+	if (!svs.clients || slot<0 || slot>=sv_maxclients->integer) return "";
+	client_t &client = svs.clients[slot];
+	if (!client.campaignGuest[0]) {
+		byte bytes[16];
+		Com_RandomBytes(bytes,sizeof(bytes));
+		for (int i=0; i<16; ++i)
+			Com_sprintf(client.campaignGuest+i*2,3,"%02x",unsigned(bytes[i]));
+	}
+	return client.campaignGuest;
+}
+
 void GVM_ClientBegin( int clientNum ) {
 	if ( gvm->isLegacy ) {
 		VM_Call( gvm, GAME_CLIENT_BEGIN, clientNum );
@@ -3197,9 +3211,15 @@ void SV_BindGame( void ) {
 		gi.JAR_PickPropModel = SV_JAR_PickPropModel;
 		gi.JAR_VisitModelHull = JAR_MP_VisitModelHull;
 		gi.JAR_ModelPlacement = SV_ModelPlacement;
+		gi.JAR_ICARUSActive = JAR_ICARUSActive;
+		gi.JAR_ICARUSSave = JAR_ICARUSSave;
+		gi.JAR_ICARUSLoad = JAR_ICARUSLoad;
+		gi.JAR_CampaignGuest = SV_CampaignGuest;
+		gi.JAR_ICARUSHandoff = JAR_ICARUSHandoff;
 		GetGameAPI = (GetGameAPI_t)gvm->GetModuleAPI;
 		ret = GetGameAPI( GAME_API_VERSION, &gi );
 		// An older native module can still use the unchanged prefix of the imports.
+		if (!ret) ret = GetGameAPI( GAME_API_NAV_IMPORT_VERSION, &gi );
 		if (!ret) ret = GetGameAPI( GAME_API_PREVIOUS_IMPORT_VERSION, &gi );
 		if ( !ret ) {
 			//free VM?

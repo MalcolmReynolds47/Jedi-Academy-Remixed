@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "../../codemp/server/jar_host_state.h"
+#include "../../codemp/server/jar_campaign_host.h"
 #include "test_support.h"
 #include "../../codemp/qcommon/jar_sleep_state.h"
 
@@ -80,6 +81,16 @@ int main() {
         FinishWorker(entry, 32002, true);
         CHECK(entry.phase == Failed && !entry.launch);
 
+        char token[PartyBytes], home[PathBytes];
+        CHECK(Party("Test_Party-4", token) && !std::strcmp(token, "test_party-4"));
+        CHECK(Party("abcdefghijklmnop", token));
+        for (const char* bad : {"", ".", "a/b", "a\\b", "two words", "a;quit", "abcdefghijklmnopq"})
+            CHECK(!Party(bad, token));
+        CHECK(CampaignHome("profile", "Team_1", home));
+        CHECK(!std::strcmp(home, "profile/campaign/party-team_1"));
+        CHECK(!CampaignHome("profile", "../default", home));
+        CHECK(!Mission("mp/ffa3") && !Mission("gm_construct") && !Mission("yavin1;quit"));
+        CHECK(Mission("academy1") && Mission("yavin1") && Mission("yavin1b") && Mission("kor2"));
         Registry busy = {};
         Worker& source = busy.worlds[0];
         Worker& destination = busy.worlds[1];

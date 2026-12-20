@@ -74,6 +74,21 @@ with TemporaryDirectory() as directory:
              sp + ports: converted, mp + ports: converted, mp + originals: pack(False)}
     release(test, files)
     verifier.verify(test, '1.376.0', 'maptest')
+    player = 'jar_mp.x86_64.exe'
+    legacy = 'jar_sp.x86_64.exe'
+    info = sp + 'build-info.json'
+    runtime = {**files, player: b'launcher', mp + player: b'mp', sp + legacy: b'sp',
+               'OpenJK/jar_gamex86_64.dll': b'game'}
+    release(test, {**runtime, legacy: b'old launcher'})
+    verifier.verify(test, '1.376.0', 'maptest')
+    rejects(test, runtime)
+    runtime[info] = json.dumps(dict(Version='1.376.0', BuildId='maptest', PlayerLauncher=player)).encode()
+    release(test, runtime)
+    verifier.verify(test, '1.376.0', 'maptest')
+    rejects(test, {**runtime, legacy: b'unexpected launcher'})
+    for missing in (player, mp + player, sp + legacy, 'OpenJK/jar_gamex86_64.dll'):
+        rejects(test, {name: data for name, data in runtime.items() if name != missing})
+    release(test, files)
     output = BytesIO()
     read_converted_pack(test, output)
     assert output.getvalue() == converted

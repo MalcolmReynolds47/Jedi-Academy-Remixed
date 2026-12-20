@@ -437,8 +437,12 @@ if(WIN32 AND BuildSPEngine)
     set_target_properties(jar_launcher PROPERTIES
         OUTPUT_NAME "jar_sp.${Architecture}"
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-    install(TARGETS jar_launcher RUNTIME DESTINATION ${JKAInstallDir}
-        COMPONENT ${JKASPClientComponent})
+    # Combined Windows builds retain the private SP engine. Only a
+    # standalone SP build still needs its own root launcher.
+    if(NOT BuildMPEngine)
+        install(TARGETS jar_launcher RUNTIME DESTINATION ${JKAInstallDir}
+            COMPONENT ${JKASPClientComponent})
+    endif()
 endif()
 
 if(WIN32 AND BuildMPEngine)

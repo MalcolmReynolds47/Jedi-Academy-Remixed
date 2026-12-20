@@ -6,6 +6,23 @@
 #include "test_desktop.h"
 #include <cstdio>
 #include <cwchar>
+
+// Consume only the first, complete launcher switch. Leave the original
+// spelling and quoting of engine arguments intact, including +set values.
+static bool TakeLegacyOption(PWSTR &arguments)
+{
+    const wchar_t *option = L"--legacy-sp";
+    PWSTR start = arguments + std::wcsspn(arguments, L" \t");
+    const bool quoted = *start == L'"';
+    if (quoted) ++start;
+    const size_t length = std::wcslen(option);
+    if (std::wcsncmp(start, option, length)) return false;
+    PWSTR end = start + length;
+    if (quoted && *end++ != L'"') return false;
+    if (*end && *end != L' ' && *end != L'\t') return false;
+    arguments = end + std::wcsspn(end, L" \t");
+    return true;
+}
 #endif
 
 // Statically linked CRT: this executable must never depend on an app-local
@@ -18,13 +35,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int)
     std::wstring gameDirectory(path, length);
     gameDirectory.resize(gameDirectory.find_last_of(L"\\/"));
 #ifdef JAR_MP_LAUNCHER
-    const std::wstring engine = gameDirectory + L"\\JediAcademyRemixedMP\\jar_mp.x86_64.exe";
+    const bool legacy = TakeLegacyOption(arguments);
+    if (legacy && (JAR_TestSilentRequested() || _wgetenv(L"JAR_TEST_STATION") || _wgetenv(L"JAR_TEST_DESKTOP"))) {
+        std::fputs("The legacy engine does not support isolated, silent automated tests.\n", stderr);
+        return ERROR_ACCESS_DENIED;
+    }
+    const std::wstring engine = gameDirectory + (legacy
+        ? L"\\JediAcademyRemixed\\jar_sp.x86_64.exe"
+        : L"\\JediAcademyRemixedMP\\jar_mp.x86_64.exe");
 #else
     const std::wstring engine = gameDirectory + L"\\JediAcademyRemixed\\jar_sp.x86_64.exe";
 #endif
     std::wstring command = L"\"" + engine + L"\" +set fs_basepath \"" + gameDirectory + L"\" ";
 #ifdef JAR_MP_LAUNCHER
-    command += L"+set fs_game JediAcademyRemixedMP ";
+    if (!legacy) command += L"+set fs_game JediAcademyRemixedMP ";
 #endif
     command += arguments;
     if (command.size() >= 32767) return ERROR_INVALID_PARAMETER;

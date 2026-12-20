@@ -24,6 +24,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // g_utils.c -- misc utility functions for game module
 
 #include "g_local.h"
+#include "g_jar_scenes.h"
+#include "g_jar_campaign_world.h"
 #include "jar_galak.h"
 #include "g_jar_sandbox.h"
 #include "bg_saga.h"
@@ -774,6 +776,8 @@ qboolean G_EntitiesFree( void ) {
 
 #include "g_jar_g2_queue.inc"
 
+#include "g_jar_sound_tracker.inc"
+
 /*
 =================
 G_FreeEntity
@@ -804,6 +808,8 @@ void G_FreeEntity( gentity_t *ed ) {
 		AI_ForgetGroupEntity( ed );
 	}
 	G_ForgetAlertOwner(ed);
+	JAR_CW_Forget(ed);
+	JAR_SceneForget(ed->s.number);
 	JAR_MP_Forget(ed->s.number);
 
 	//rww - this may seem a bit hackish, but unfortunately we have no access
@@ -860,35 +866,14 @@ void G_FreeEntity( gentity_t *ed ) {
 			i++;
 		}
 
+		G_FreeOwnedSounds(ed);
+
 		G_FreeFakeClient(&ed->client);
 	}
 
 	if (ed->s.eFlags & EF_SOUNDTRACKER)
 	{
-		int i = 0;
-		gentity_t *ent;
-
-		while (i < MAX_CLIENTS)
-		{
-			ent = &g_entities[i];
-
-			if (ent && ent->inuse && ent->client)
-			{
-				int ch = TRACK_CHANNEL_NONE-50;
-
-				while (ch < NUM_TRACK_CHANNELS-50)
-				{
-					if (ent->client->ps.fd.killSoundEntIndex[ch] == ed->s.number)
-					{
-						ent->client->ps.fd.killSoundEntIndex[ch] = 0;
-					}
-
-					ch++;
-				}
-			}
-
-			i++;
-		}
+		G_UnlinkSoundTracker(ed);
 
 		//make sure clientside loop sounds are killed on the tracker and client
 		trap->SendServerCommand(-1, va("kls %i %i", ed->s.trickedentindex, ed->s.number));
@@ -1210,20 +1195,11 @@ void G_Sound( gentity_t *ent, int channel, int soundIndex ) {
 	te->s.eventParm = soundIndex;
 	te->s.saberEntityNum = channel;
 
-	if (ent && ent->client && channel > TRACK_CHANNEL_NONE)
-	{ //let the client remember the index of the player entity so he can kill the most recent sound on request
-		if (g_entities[ent->client->ps.fd.killSoundEntIndex[channel-50]].inuse &&
-			ent->client->ps.fd.killSoundEntIndex[channel-50] > MAX_CLIENTS)
-		{
-			G_MuteSound(ent->client->ps.fd.killSoundEntIndex[channel-50], CHAN_VOICE);
-			if (ent->client->ps.fd.killSoundEntIndex[channel-50] > MAX_CLIENTS && g_entities[ent->client->ps.fd.killSoundEntIndex[channel-50]].inuse)
-			{
-				G_FreeEntity(&g_entities[ent->client->ps.fd.killSoundEntIndex[channel-50]]);
-			}
-			ent->client->ps.fd.killSoundEntIndex[channel-50] = 0;
-		}
+	if (ent && ent->client && channel > TRACK_CHANNEL_NONE && channel < NUM_TRACK_CHANNELS)
+	{
+		G_MuteTrackedSound(ent, channel);
 
-		ent->client->ps.fd.killSoundEntIndex[channel-50] = te->s.number;
+		ent->client->ps.fd.killSoundEntIndex[channel - TRACK_CHANNEL_NONE] = te->s.number;
 		te->s.trickedentindex = ent->s.number;
 		te->s.eFlags = EF_SOUNDTRACKER;
 		// fix: let other players know about this

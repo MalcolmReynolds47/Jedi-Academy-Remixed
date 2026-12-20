@@ -437,7 +437,7 @@ qboolean Board( Vehicle_t *pVeh, bgEntity_t *pEnt )
 	ent->s.owner = ent->r.ownerNum; //for prediction
 	if (pVeh->m_pPilot == (bgEntity_t *)ent)
 	{
-		parent->client->ps.m_iVehicleNum = ent->s.number+1; //always gonna be under MAX_CLIENTS so no worries about 1 byte overflow
+		parent->client->ps.m_iVehicleNum = ent->s.number+1; // Pilot index plus one, including NPC pilots.
 	}
 
 	//memset( &ent->client->usercmd, 0, sizeof( usercmd_t ) );
@@ -601,6 +601,16 @@ void G_EjectDroidUnit( Vehicle_t *pVeh, qboolean kill )
 	pVeh->m_pDroidUnit = NULL;
 }
 
+// NPC clients have no network connection. Only accept a native NPC
+// whose seat still refers back to this exact vehicle.
+static qboolean VehicleRiderPresent(const Vehicle_t *vehicle, const gentity_t *rider)
+{
+	if (!rider->inuse || !rider->client) return qfalse;
+	if (rider->s.eType == ET_NPC)
+		return rider->NPC && rider->client->ps.m_iVehicleNum == vehicle->m_pParentEntity->s.number;
+	return rider->client->pers.connected == CON_CONNECTED;
+}
+
 // Eject the pilot from the vehicle.
 qboolean Eject( Vehicle_t *pVeh, bgEntity_t *pEnt, qboolean forceEject )
 {
@@ -620,7 +630,7 @@ qboolean Eject( Vehicle_t *pVeh, bgEntity_t *pEnt, qboolean forceEject )
 
 	if (ent)
 	{
-		if (!ent->inuse || !ent->client || ent->client->pers.connected != CON_CONNECTED)
+		if (!VehicleRiderPresent(pVeh, ent))
 		{
 			taintedRider = qtrue;
 			parent = (gentity_t *)pVeh->m_pParentEntity;
@@ -1370,8 +1380,7 @@ static qboolean Update( Vehicle_t *pVeh, const usercmd_t *pUmcd )
 		pilotEnt = (gentity_t *)pVeh->m_pPilot;
 		if (pilotEnt)
 		{
-			if (!pilotEnt->inuse || !pilotEnt->client || pilotEnt->health <= 0 ||
-				pilotEnt->client->pers.connected != CON_CONNECTED)
+			if (!VehicleRiderPresent(pVeh, pilotEnt) || pilotEnt->health <= 0)
 			{
 				pVeh->m_pVehicleInfo->Eject( pVeh, pVeh->m_pPilot, qtrue );
 				return qfalse;
@@ -1411,8 +1420,7 @@ static qboolean Update( Vehicle_t *pVeh, const usercmd_t *pUmcd )
 	{
 		pilotEnt = (gentity_t *)pVeh->m_pPilot;
 
-		if (!pilotEnt->inuse || !pilotEnt->client || pilotEnt->health <= 0 ||
-			pilotEnt->client->pers.connected != CON_CONNECTED)
+		if (!VehicleRiderPresent(pVeh, pilotEnt) || pilotEnt->health <= 0)
 		{
 			pVeh->m_pVehicleInfo->Eject( pVeh, pVeh->m_pPilot, qtrue );
 		}
@@ -1427,7 +1435,7 @@ static qboolean Update( Vehicle_t *pVeh, const usercmd_t *pUmcd )
 			psngr = (gentity_t *)pVeh->m_ppPassengers[i];
 
 			if ( psngr &&
-				(!psngr->inuse || !psngr->client || psngr->health <= 0 || psngr->client->pers.connected != CON_CONNECTED) )
+				(!VehicleRiderPresent(pVeh, psngr) || psngr->health <= 0) )
 			{
 				pVeh->m_pVehicleInfo->Eject( pVeh, pVeh->m_ppPassengers[i], qtrue );
 				pVeh->m_iNumPassengers--;

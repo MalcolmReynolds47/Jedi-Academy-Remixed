@@ -29,7 +29,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #define Q3_INFINITE			16777216
 
-#define	GAME_API_VERSION	10
+#define	GAME_API_VERSION	11
+#define GAME_API_NAV_IMPORT_VERSION 10
 #define GAME_API_PREVIOUS_IMPORT_VERSION 9
 
 // entity->svFlags
@@ -1107,6 +1108,12 @@ typedef struct gameImport_s {
 	// Stationary clearance: -1 for unavailable hull, 0 for clear, 1 for blocked.
 	int (*JAR_ModelPlacement)(const char* model, int frame, const vec3_t origin, const vec3_t angles,
 		int passEntityNum, int contentmask, int traceFlags, float contactTolerance);
+	// Campaign checkpoint data stays private to the server and game VM.
+	qboolean (*JAR_ICARUSActive)(void);
+	int (*JAR_ICARUSSave)(void *out, int capacity);
+	qboolean (*JAR_ICARUSLoad)(const void *src, int bytes, const int *slotMap, int numSlots, qboolean validateOnly);
+	const char *(*JAR_CampaignGuest)(int slot);
+	void (*JAR_ICARUSHandoff)(int from, int to);
 } gameImport_t;
 
 typedef struct gameExport_s {

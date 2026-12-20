@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // It also handles local physics interaction, like fragments bouncing off walls
 
 #include "cg_local.h"
+#include "cg_jar_scenes.h"
 #include "game/jar_mp_emplaced.h"
 #include "qcommon/jar_combat.h"
 #include "../game/jar_mp_prop.h"
@@ -1115,6 +1116,7 @@ void CG_PredictPlayerState( void ) {
 	for ( cmdNum = current - CMD_BACKUP + 1 ; cmdNum <= current ; cmdNum++ ) {
 		// get the command
 		trap->GetUserCmd( cmdNum, &cg_pmove.cmd );
+		CG_JARSceneInput(&cg_pmove.cmd, cg_pmove.ps);
 
 		if ( cg_pmove.pmove_fixed ) {
 			PM_UpdateViewAngles( cg_pmove.ps, &cg_pmove.cmd );

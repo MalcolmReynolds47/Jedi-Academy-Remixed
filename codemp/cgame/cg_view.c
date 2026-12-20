@@ -26,6 +26,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cg_local.h"
 #include "cg_jar_sandbox.h"
 #include "cg_jar_camera.inc"
+#include "cg_jar_scenes.inc"
+#include "cg_jar_campaign.inc"
 #include "game/bg_saga.h"
 #include "game/jar_mp_emplaced.h"
 
@@ -2135,6 +2137,8 @@ static float PreviewValue(const char *name,float low,float high,float current){
  return *data&&!*end&&value>=low&&value<=high?value:current;
 }
 
+#include "cg_jar_security_camera.inc"
+
 void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demoPlayback ) {
 	int		inwater;
 	const char *cstr;
@@ -2357,6 +2361,9 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 
 	// build cg.refdef
 	inwater = CG_CalcViewValues();
+	qboolean campaignView = CG_JARSceneView() || CG_JARSecurityView();
+	if (campaignView)
+		inwater = (cg.refdef.viewContents & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA)) ? qtrue : qfalse;
 	CG_SetupFrustum();
 
 	if (cg_linearFogOverride)
@@ -2383,7 +2390,8 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 		CG_DrawSkyBoxPortal(cstr);
 	}
 
-	CG_CalcScreenEffects();
+	if (!campaignView)
+		CG_CalcScreenEffects();
 
 	// first person blend blobs, done after AnglesToAxis
 	if ( !cg.renderingThirdPerson && cg.predictedPlayerState.pm_type != PM_SPECTATOR ) {
@@ -2393,9 +2401,11 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 	// build the render lists
 	if ( !cg.hyperspace ) {
 		CG_AddPacketEntities(qfalse);			// adter calcViewValues, so predicted player state is correct
+		CG_JARSceneVisuals();
 		CG_AddMarks();
 	}
-	CG_AddViewWeapon( &cg.predictedPlayerState );
+	if (!campaignView)
+		CG_AddViewWeapon( &cg.predictedPlayerState );
 
 	if ( !cg.hyperspace)
 	{
@@ -2423,7 +2433,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 	// if there are any entities flagged as sound trackers and attached to other entities, update their sound pos
 	CG_UpdateSoundTrackers();
 
-	if (gCGHasFallVector)
+	if (!campaignView && gCGHasFallVector)
 	{
 		vec3_t lookAng;
 
@@ -2486,4 +2496,3 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 		trap->Print( "cg.clientFrame:%i\n", cg.clientFrame );
 	}
 }
-

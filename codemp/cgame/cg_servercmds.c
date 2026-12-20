@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // be a valid snapshot this frame
 
 #include "cg_local.h"
+#include "cg_jar_scenes.h"
 #include "cg_jar_sandbox.h"
 #include "game/bg_public.h"
 #include "ui/menudef.h"
@@ -1067,6 +1068,8 @@ require a reload of all the media
 ===============
 */
 static void CG_MapRestart( void ) {
+	CG_JARSceneReset();
+	CG_JARMissionReset();
 	CG_JAR_ClearReflectionProbes();
 	if ( cg_showMiss.integer ) {
 		trap->Print( "CG_MapRestart\n" );
@@ -1612,7 +1615,9 @@ int svcmdcmp( const void *a, const void *b ) {
 	return Q_stricmp( (const char *)a, ((serverCommand_t*)b)->cmd );
 }
 
+#include "cg_jar_campaign_loadout.inc"
 static serverCommand_t	commands[] = {
+	{ "jar_loadout", CG_JAR_Loadout },
 	{ "jarequip", CG_JAR_Equip },
 	{ "jarsettings", CG_JAR_Settings },
 	{ "jartool", CG_JAR_Tool },
@@ -1669,6 +1674,8 @@ static void CG_ServerCommand( void ) {
 		return;
 	}
 
+	if (CG_JARSceneCommand(cmd) || CG_JARMissionCommand(cmd))
+		return;
 	command = (serverCommand_t *)Q_LinearSearch( cmd, commands, numCommands, sizeof( commands[0] ), svcmdcmp );
 
 	if ( command ) {

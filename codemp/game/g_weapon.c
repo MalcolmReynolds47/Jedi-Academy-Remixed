@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // perform the server side effects of a weapon firing
 
 #include "g_local.h"
+#include "g_jar_campaign_actors.h"
 #include "jar_galak.h"
 #include "botlib/be_aas.h"
 #include "bg_saga.h"
@@ -505,7 +506,7 @@ static void WP_FireBlaster( gentity_t *ent, qboolean altFire )
 	AngleVectors( angs, dir, NULL, NULL );
 
 	// FIXME: if temp_org does not have clear trace to inside the bbox, don't shoot!
-	WP_FireBlasterMissile( ent, muzzle, dir, altFire );
+	if (!JAR_CampaignNoghriFire(ent, muzzle, dir)) WP_FireBlasterMissile( ent, muzzle, dir, altFire );
 }
 
 
@@ -4742,3 +4743,12 @@ static void WP_FireEmplaced( gentity_t *ent, qboolean altFire )
 }
 
 #include "g_jar_native_emplaced.inc"
+
+#include "g_jar_campaign_world_private.h"
+const jarCWCallback_t JAR_CW_Callbacks_g_weapon[] = {
+	JAR_CW_BIND(801, think, emplaced_gun_update),
+	JAR_CW_BIND(802, use, emplaced_gun_realuse),
+	JAR_CW_BIND(803, pain, emplaced_gun_pain),
+	JAR_CW_BIND(804, die, emplaced_gun_die),
+	{0}
+};

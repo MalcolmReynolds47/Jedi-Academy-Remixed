@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_local.h"
 #include "jar_mp_number.h"
+#include "g_jar_campaign_entities.h"
 #include "ghoul2/G2.h"
 
 #include "ai_main.h" //for the g2animents
@@ -2799,12 +2800,11 @@ void ref_link ( gentity_t *ent )
 	{
 		//TODO: Find the target and set our angles to that direction
 		gentity_t	*target = G_Find( NULL, FOFS(targetname), ent->target );
-		vec3_t	dir;
-
-		if ( target )
+		vec3_t	dir, point;
+		if ( target || JAR_CampaignAnchor(ent->target,point) )
 		{
-			//Find the direction to the target
-			VectorSubtract( target->s.origin, ent->s.origin, dir );
+			if (target) VectorCopy(target->s.origin,point);
+			VectorSubtract( point, ent->s.origin, dir );
 			VectorNormalize( dir );
 			vectoangles( dir, ent->s.angles );
 
@@ -2822,6 +2822,15 @@ void ref_link ( gentity_t *ent )
 	//Delete immediately, cannot be refered to as an entity again
 	//NOTE: this means if you wanted to link them in a chain for, say, a path, you can't
 	G_FreeEntity( ent );
+}
+
+// Restored levels skip startup simulation. Rebuild their camera tags
+// before the world loader discards these single-use reference markers.
+void JAR_CampaignBindTags(void) {
+	for (int i=MAX_CLIENTS; i<level.num_entities; ++i) {
+		gentity_t *ent = &g_entities[i];
+		if (ent->inuse && ent->think==ref_link) ref_link(ent);
+	}
 }
 
 void SP_reference_tag ( gentity_t *ent )
@@ -3022,3 +3031,32 @@ void SP_misc_cubemap( gentity_t *ent )
 {
 	G_FreeEntity( ent );
 }
+
+#include "g_jar_campaign_world_private.h"
+const jarCWCallback_t JAR_CW_Callbacks_g_misc[] = {
+	JAR_CW_BIND(602, think, InitShooter_Finish),
+	JAR_CW_BIND(603, think, check_recharge),
+	JAR_CW_BIND(604, think, faller_think),
+	JAR_CW_BIND(605, think, fx_runner_link),
+	JAR_CW_BIND(606, think, fx_runner_think),
+	JAR_CW_BIND(607, think, locateCamera),
+	JAR_CW_BIND(608, think, maglock_link),
+	JAR_CW_BIND(609, think, misc_faller_think),
+	JAR_CW_BIND(610, think, misc_weapon_shooter_aim),
+	JAR_CW_BIND(611, think, misc_weapon_shooter_fire),
+	JAR_CW_BIND(612, think, ref_link),
+	JAR_CW_BIND(614, touch, faller_touch),
+	JAR_CW_BIND(615, use, Use_Shooter),
+	JAR_CW_BIND(616, use, Use_Target_Escapetrig),
+	JAR_CW_BIND(617, use, Use_Target_Screenshake),
+	JAR_CW_BIND(618, use, ammo_generic_power_converter_use),
+	JAR_CW_BIND(619, use, ammo_power_converter_use),
+	JAR_CW_BIND(620, use, fx_runner_use),
+	JAR_CW_BIND(621, use, health_power_converter_use),
+	JAR_CW_BIND(622, use, misc_dlight_use),
+	JAR_CW_BIND(623, use, misc_faller_create),
+	JAR_CW_BIND(624, use, misc_weapon_shooter_use),
+	JAR_CW_BIND(625, use, shield_power_converter_use),
+	JAR_CW_BIND(628, die, maglock_die),
+	{0}
+};

@@ -1,0 +1,808 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Campaign orchestration belongs to the game server. The client presents
+// decisions and never supplies a map path, script name or another player's ID.
+#include "g_local.h"
+#include "g_jar_campaign.h"
+#include "anims.h"
+#include "jar_campaign_menu.h"
+#include "g_jar_campaign_save.inc"
+#include "g_jar_campaign_world.h"
+#include "g_jar_offline_party.h"
+
+enum { STORY_OBJECTIVES = 64, STORY_KEYS = 32, STORY_SETUP_MS = 350 };
+enum { RECOVERY_NONE, RECOVERY_RETRY, RECOVERY_EARLIER, RECOVERY_START };
+typedef struct {
+    char name[MAX_QPATH];
+    int status, visible;
+} storyItem_t;
+typedef struct {
+    storyItem_t objective[STORY_OBJECTIVES], key[STORY_KEYS];
+    int objectives, keys;
+} storyJournal_t;
+
+typedef struct {
+    qboolean active, started, restoring, opened, scene, changing, autosave;
+    int current, lead, host, start, enterAt, failure, statusUntil, serial, pending;
+    int gear, gearDeadline, departure, checkpoint, actions, saberOwner, shownRoster;
+    int record[MAX_CLIENTS], down[MAX_CLIENTS], rescuer[MAX_CLIENTS], since[MAX_CLIENTS];
+    int renewAt[MAX_CLIENTS], hintAt[MAX_CLIENTS], followAt[MAX_CLIENTS];
+    qboolean sceneBody[MAX_CLIENTS];
+    int autoAt, autoAttempts, saveSlot, restoreSlot, retrySlot, savedAt, loadSlot, nextSlots;
+    qboolean checkpointPending, resumeEmpty, retryWaiting;
+    int recovery, earlyUntil;
+    qboolean earlyFailure, arrivalValid;
+    jarCampaignSave_t arrival;
+    char party[17], status[MAX_QPATH];
+    jarCampaignSave_t save;
+    storyPersonal_t personal[JAR_CS_RECORDS];
+    int restoreRecords;
+    void *restoreWorld;
+    storyJournal_t journal;
+} story_t;
+static story_t story;
+
+qboolean JAR_CampaignRestoring(void) { return story.active && story.restoring; }
+
+// The party organizer keeps the same character after moving their game
+// between a private session and a co-op port. Nobody else can claim it.
+static const char organizer[] = "00000000000000000000000000000001";
+
+qboolean JAR_CampaignActive(void) { return story.active; }
+qboolean JAR_CampaignWaiting(void) {
+    return story.active && (!story.started || story.changing);
+}
+
+static qboolean Playing(int n) {
+    return n >= 0 && n < level.maxclients && g_entities[n].inuse && g_entities[n].client &&
+        level.clients[n].pers.connected == CON_CONNECTED && level.clients[n].sess.sessionTeam != TEAM_SPECTATOR &&
+        !(g_entities[n].r.svFlags & SVF_BOT);
+}
+
+static int PartySize(void) {
+    int count = 0;
+    for (int n=0; n<level.maxclients; ++n) if (Playing(n)) ++count;
+    return count;
+}
+
+static int Host(void) {
+    int host = trap->Cvar_VariableIntegerValue("jar_campaignHost");
+    return Playing(host) ? host : -1;
+}
+
+gentity_t *JAR_CampaignLeader(void) {
+    return story.active && Playing(story.lead) ? &g_entities[story.lead] : NULL;
+}
+
+static void AssignLead(int slot) {
+    if (story.lead != slot && story.lead >= 0) {
+        gentity_t *old = &g_entities[story.lead];
+        if (story.started && !story.restoring && slot>=0) {
+            gentity_t *next = &g_entities[slot];
+            trap->JAR_ICARUSHandoff(story.lead,slot);
+            JAR_SceneHandoff(story.lead,slot);
+            next->count = old->count;
+            if (JAR_SceneActive()) {
+                // Preserve the mark in the current shot and any running animation.
+                vec3_t origin;
+                VectorCopy(old->client->ps.origin,origin);
+                JAR_CampaignPlace(next,origin,old->client->ps.viewangles);
+                VectorCopy(old->client->ps.velocity,next->client->ps.velocity);
+                next->client->ps.legsAnim = old->client->ps.legsAnim;
+                next->client->ps.legsTimer = old->client->ps.legsTimer;
+                next->client->ps.torsoAnim = old->client->ps.torsoAnim;
+                next->client->ps.torsoTimer = old->client->ps.torsoTimer;
+            }
+            trap->Print("Campaign protagonist handoff %i to %i\n",story.lead,slot);
+        }
+        old->targetname = old->script_targetname = NULL;
+    }
+    story.lead = slot;
+    if (slot < 0) return;
+    gentity_t *lead = &g_entities[slot];
+    lead->targetname = lead->script_targetname = "player";
+    trap->ICARUS_AssociateEnt((sharedEntity_t *)lead);
+}
+
+static void UpdateMenu(void);
+static void Failure(const char *reason);
+#include "g_jar_party.inc"
+
+// The client uses a separate bit to hide file operations from a substitute.
+static jarCampaignMenu_t Menu(int n) {
+    jarCampaignMenu_t row;
+    row.progress = story.save.progress;
+    row.serial = story.serial;
+    row.host = n == Decision();
+    row.pending = story.pending;
+    return row;
+}
+
+// These maps contain only briefings and films. Short gaps between two
+// movies are still part of the same sequence.
+static qboolean PlayableChapter(void) {
+    return story.current != JAR_CP_YAVIN1 && story.current != JAR_CP_T1_INTER &&
+        !(story.current >= JAR_CP_ACADEMY1 && story.current <= JAR_CP_ACADEMY6);
+}
+
+static int PartyRoles(void) {
+    const int host = Host();
+    int roles = 0;
+    for (int i=0; i<level.maxclients && i<JAR_CM_SEATS; ++i) {
+        if (!Playing(i)) continue;
+        int flags = JAR_CM_PRESENT;
+        if (i==story.lead) flags |= JAR_CM_LEAD;
+        if (i==host) flags |= JAR_CM_OWNER;
+        if (!Standing(i)) flags |= JAR_CM_DOWN;
+        roles |= flags << (4*i);
+    }
+    return roles;
+}
+
+static void SendMenu(int n) {
+    char data[JAR_CM_ROW_BYTES];
+    jarCampaignMenu_t row = Menu(n);
+    if (Playing(n) && JAR_CM_Format(data, sizeof(data), &row))
+        trap->SendServerCommand(n, va("jar_mission \"%s\" %d %d %d", data,
+            story.actions | ((row.host && n!=Host()) ? 4 : 0), PlayableChapter() && story.lead >= 0 && n != story.lead, PartyRoles()));
+}
+
+static void UpdateMenu(void) {
+    story.serial = (story.serial < INT_MAX ? story.serial+1 : 1);
+    for (int n=0; n<level.maxclients; ++n) SendMenu(n);
+}
+
+static qboolean Token(const char *s) {
+    if (!s || !*s) return qfalse;
+    for (int i=0; s[i]; ++i)
+        if (i >= MAX_QPATH-1 || !((s[i]>='A' && s[i]<='Z') || (s[i]>='a' && s[i]<='z') ||
+            (s[i]>='0' && s[i]<='9') || s[i]=='_')) return qfalse;
+    return qtrue;
+}
+
+static storyItem_t *Find(storyItem_t *items, int *count, int max, const char *name, qboolean create) {
+    if (!Token(name)) return NULL;
+    for (int i=0; i<*count; ++i) if (!Q_stricmp(items[i].name, name)) return &items[i];
+    if (!create || *count >= max) return NULL;
+    storyItem_t *entry = &items[(*count)++];
+    Q_strncpyz(entry->name, name, sizeof(entry->name));
+    return entry;
+}
+
+static storyItem_t *Objective(const char *name, qboolean create) {
+    return Find(story.journal.objective, &story.journal.objectives, STORY_OBJECTIVES, name, create);
+}
+
+int JAR_CampaignObjectiveStatus(const char *name) {
+    if (!Q_stricmp(name,"LIGHTSIDE_OBJ")) return story.save.progress.side;
+    storyItem_t *item = Objective(name, qfalse);
+    return item ? item->status : 0;
+}
+
+qboolean JAR_CampaignKey(const char *name, int delta) {
+    if (!story.active) return qfalse;
+    storyItem_t *key = Find(story.journal.key, &story.journal.keys, STORY_KEYS, name, delta > 0);
+    if (!key || (delta <= 0 && !key->status)) return qfalse;
+    if (delta) key->status = delta > 0;
+    return qtrue;
+}
+
+static void SendObjectives(int n) {
+    char message[900] = "jar_goals";
+    int shown = 0;
+    if (n >= 0 && !Playing(n)) return;
+    for (int i=0; i<story.journal.objectives; ++i) {
+        storyItem_t *item = &story.journal.objective[i];
+        if (!item->visible) continue;
+        if (strlen(message)+strlen(item->name)+4 >= sizeof(message)) {
+            trap->SendServerCommand(n, message);
+            Q_strncpyz(message, "jar_moregoals", sizeof(message));
+        }
+        Q_strcat(message, sizeof(message), va(" %i %s", item->status, item->name));
+        ++shown;
+    }
+    if (shown || !Q_stricmp(message,"jar_goals")) trap->SendServerCommand(n, message);
+}
+
+void JAR_CampaignReleaseCheckpoint(void) {
+    free(story.restoreWorld);
+    story.restoreWorld = NULL;
+}
+
+// A replay can revisit the choice on Taspir, never a different ending
+// on Korriban or a mission from another tier or completed route.
+static qboolean SameChapter(const jarCampaignProgress_t *p) {
+    const jarCampaignProgress_t *active = &story.save.progress;
+    return p->current == story.current && p->completed == active->completed &&
+        p->tier == active->tier && p->selecting == active->selecting &&
+        p->ending == active->ending && (p->side == active->side ||
+        (story.current == JAR_CP_TASPIR2 && p->side == JAR_CP_UNDECIDED));
+}
+
+// Keep the exact validated world until the party has reconnected. Never
+// reopen its slot after assigning characters or during the join window.
+static qboolean ReadCheckpoint(int slot) {
+    void *world = malloc(JAR_CS_WORLD_MAX);
+    if (!world) return qfalse;
+    const int read = story.recovery == RECOVERY_EARLIER ?
+        JAR_CS_Previous(story.party,slot,&story.save,world,JAR_CS_WORLD_MAX) :
+        JAR_CS_Read(story.party,slot,&story.save,world,JAR_CS_WORLD_MAX);
+    if (!read ||
+        story.save.progress.current != story.current ||
+        (story.save.worldBytes && !JAR_CS_PartySupported(story.save.worldVersion))) {
+        free(world);
+        return qfalse;
+    }
+    if (!story.save.worldBytes) {
+        free(world);
+        story.arrival = story.save;
+        story.arrivalValid = qtrue;
+    } else {
+        story.arrivalValid = JAR_CS_Arrival(story.party,slot,&story.save,&story.arrival,0) &&
+            SameChapter(&story.arrival.progress);
+        void *compact = realloc(world,story.save.worldBytes);
+        story.restoreWorld = compact ? compact : world;
+        // New arrivals can append records before the original envelope
+        // is decoded. Keep its bounds independent of these late joins.
+        story.restoreRecords = story.save.records;
+    }
+    return qtrue;
+}
+
+void JAR_CampaignBegin(const char *map) {
+    JAR_CampaignReleaseCheckpoint();
+    memset(&story,0,sizeof(story));
+    story.lead = story.shownRoster = story.host = story.start = story.pending = story.gear = story.departure = -1;
+    story.saberOwner = -1;
+    story.restoreSlot = story.saveSlot = story.loadSlot = -1;
+    story.serial = (level.time & 0x3fffffff) + 1;
+    for (int n=0; n<MAX_CLIENTS; ++n) story.record[n] = story.rescuer[n] = -1;
+    story.current = JAR_CP_MapId(map);
+    story.active = trap->Cvar_VariableIntegerValue("jar_campaign") && story.current >= 0 &&
+        level.gametype == GT_FFA && level.maxclients <= JAR_CS_PLAYERS;
+    JAR_LoadoutInit(story.active ? story.current : JAR_CP_INVALID);
+    if (!story.active) return;
+    // A directly launched server lacks the managed worker's serverinfo
+    // registration. Clients need the campaign flag during their first load
+    // to choose the right clips and suppress the retail player popup.
+    trap->Cvar_Register(NULL,"jar_campaign","",CVAR_SERVERINFO);
+    trap->Cvar_VariableStringBuffer("jar_campaignParty",story.party,sizeof(story.party));
+    if (!*story.party) Q_strncpyz(story.party,"local",sizeof(story.party));
+    JAR_CP_New(&story.save.progress);
+    // The recovery mode applies only to the map queued by this worker.
+    const int recovery = trap->Cvar_VariableIntegerValue("jar_campaignRecovery");
+    trap->Cvar_Set("jar_campaignRecovery","0");
+    if (trap->Cvar_VariableIntegerValue("jar_campaignLoad")) {
+        if (recovery >= RECOVERY_RETRY && recovery <= RECOVERY_START) story.recovery = recovery;
+        int slot = trap->Cvar_VariableIntegerValue("jar_campaignSlot");
+        if (!ReadCheckpoint(slot)) {
+            trap->Error(ERR_DROP, "The campaign save could not be read for this mission. Select another slot.");
+            return;
+        }
+        story.restoring = story.save.worldBytes > 0;
+        story.retrySlot = story.restoreSlot = slot;
+        if (story.save.recovered) trap->Print("Campaign restored the last intact generation.\n");
+    } else if (story.current != JAR_CP_YAVIN1) {
+        trap->Error(ERR_DROP, "Start a new campaign on Yavin 4 or load an existing party.");
+        return;
+    }
+    JAR_LoadoutProgress(&story.save.progress);
+    trap->Print("Campaign ready %s, %d places, %d complete\n", map, level.maxclients, JAR_CP_Count(&story.save.progress));
+}
+
+static void CampaignAutosave(gentity_t *ent, gentity_t *other, gentity_t *activator) {
+    if (!story.active || !story.started || story.restoring || story.failure || story.changing) return;
+    story.checkpointPending = qtrue;
+    story.autoAttempts = 0;
+    story.autoAt = level.time + 100;
+    story.checkpoint = ent->s.number;
+}
+
+extern void target_relay_use(gentity_t *,gentity_t *,gentity_t *);
+extern void SP_target_delay(gentity_t *);
+
+static void CampaignRelay(gentity_t *ent, gentity_t *other, gentity_t *activator) {
+    if ((ent->flags & FL_INACTIVE) || ent->painDebounceTime>level.time) return;
+    ent->painDebounceTime = level.time+(int)(ent->wait*1000.0f);
+    target_relay_use(ent,other,activator);
+}
+
+// Running past the armed bomb destroys the entire train. Its script
+// fades every screen to white and expects a mission restart.
+static void CampaignTrainBomb(gentity_t *ent, gentity_t *other, gentity_t *activator) {
+    Failure("MISSIONFAILED");
+}
+
+qboolean JAR_CampaignController(gentity_t *ent) {
+    if (!story.active || !level.spawning) return qfalse;
+    // The R5 must be over the hatch before its floor slides away.
+    // Ordinary box overlap completes the goal while it still rests on the rim.
+    if (story.current == JAR_CP_T1_SURPRISE && !level.mBSPInstanceDepth && !ent->radius &&
+        !Q_stricmp(ent->classname,"waypoint_navgoal") && VALIDSTRING(ent->targetname) &&
+        !Q_stricmp(ent->targetname,"droid_goal2"))
+        ent->radius = 4;
+    if (story.current == JAR_CP_YAVIN2 && level.maxclients > 1 && !level.mBSPInstanceDepth && ent->targetname) {
+        // A teammate may still be outside when the player enters the
+        // remote room. Retire the introduction and leave the door usable.
+        if (!Q_stricmp(ent->classname,"target_deactivate") && !Q_stricmp(ent->targetname,"deactivateFirstDoor") &&
+            ent->target && !Q_stricmp(ent->target,"t530"))
+            ent->target = "run_startkyleintro2";
+        // The first player through the range trips a one-shot close
+        // switch. Keep this door open after Kyle grants access.
+        if (!Q_stricmp(ent->classname,"func_door") && !Q_stricmp(ent->targetname,"Putz_door"))
+            ent->wait = -1;
+    }
+    if (!Q_stricmp(ent->classname,"target_relay") && !ent->spawnflags && ent->delay>0) {
+        // The train's control panel must finish its dialogue before travel.
+        SP_target_delay(ent);
+    } else if (!Q_stricmp(ent->classname,"target_relay") && !ent->spawnflags && ent->wait>0) {
+        ent->use = CampaignRelay;
+    } else if (story.current == JAR_CP_T1_RAIL && !level.mBSPInstanceDepth &&
+               !Q_stricmp(ent->classname,"target_kill") && ent->targetname && !Q_stricmp(ent->targetname,"kaboom")) {
+        ent->use = CampaignTrainBomb;
+    } else if (!Q_stricmp(ent->classname,"target_autosave")) {
+        ent->use = CampaignAutosave;
+    } else if (!Q_stricmp(ent->classname,"trigger_location") && ent->model && ent->model[0]=='*') {
+        trap->SetBrushModel((sharedEntity_t *)ent,ent->model);
+        ent->r.contents = CONTENTS_TRIGGER;
+        ent->r.svFlags |= SVF_NOCLIENT;
+        trap->LinkEntity((sharedEntity_t *)ent);
+    } else return qfalse;
+    return qtrue;
+}
+
+void JAR_CampaignSpawnPoint(gentity_t *player, gentity_t *start) {
+    if (story.active && !story.started && start && start->inuse && start->target &&
+        player->s.number < level.maxclients && story.start < 0)
+        story.start = start->s.number;
+}
+
+static int FindMember(const char *id) {
+    int record = JAR_CS_Find(&story.save,id);
+    if (record >= 0)
+        for (int n=0; n<level.maxclients; ++n)
+            if (story.record[n] == record) return -2;
+    return record;
+}
+
+qboolean JAR_CampaignMember(int slot) {
+    if (!story.active || slot < 0 || slot >= level.maxclients || story.record[slot] >= 0) return qtrue;
+    qboolean owner = trap->Cvar_VariableIntegerValue("jar_campaignHost") == slot;
+    const char *id = owner ? organizer : level.clients[slot].pers.guid;
+    int record = FindMember(id);
+    char privateId[33];
+    if (!owner && (!JAR_CS_GuidValid(id) || record == -2 || !Q_stricmp(id,organizer))) {
+        id = trap->JAR_CampaignGuest(slot);
+        record = FindMember(id);
+    }
+    if (!JAR_CS_GuidValid(id) || record == -2 || (!owner && !Q_stricmp(id,organizer))) {
+        // An anonymous or colliding connection receives a fresh local record.
+        // This identifier never authorizes a server action or leaves the save.
+        do {
+            Com_sprintf(privateId,sizeof(privateId),"%08x%08x%08x%08x",
+                (unsigned)trap->Milliseconds()+1u,(unsigned)level.time,
+                (unsigned)rand(),(unsigned)rand());
+        } while (FindMember(privateId) != -1);
+        id = privateId;
+        record = -1;
+    }
+    if (record < 0) {
+        // A guest may finish loading before the organizer on a new map.
+        // Never fill the organizer's last seat, admit an unsavable member
+        // or replace the equipment of an offline returning character.
+        const int reserve = !owner && JAR_CS_Find(&story.save,organizer) < 0;
+        if (story.save.records >= JAR_CS_RECORDS - reserve) return qfalse;
+        record = story.save.records++;
+        Q_strncpyz(story.save.character[record].guid, id, sizeof(story.save.character[record].guid));
+    } else {
+        if (JAR_LoadoutImport(slot,&story.save.character[record]))
+            JAR_LoadoutResumeChoice(slot,record);
+    }
+    story.record[slot] = record;
+    return qtrue;
+}
+
+static void Export(int n) {
+    if (story.record[n] >= 0)
+        JAR_LoadoutExport(n, &story.save.character[story.record[n]]);
+}
+
+// Position and scripted state follow the protagonist. Keep personal state
+// available to its own character until that member joins, even in another seat.
+static void KeepPersonal(int record, int score, int holster, int force) {
+    if (record < 0 || record >= story.save.records) return;
+    storyPersonal_t *p = &story.personal[record];
+    p->score = score;
+    p->holster = holster;
+    p->force = force;
+    p->waiting = qtrue;
+}
+
+static void ReturnPersonal(gentity_t *player) {
+    const int record = story.record[player->s.number];
+    if (record < 0 || record >= story.save.records) return;
+    storyPersonal_t *p = &story.personal[record];
+    if (!p->waiting) return;
+    playerState_t *ps = &player->client->ps;
+    ps->persistant[PERS_SCORE] = p->score;
+    ps->saberHolstered = player->s.saberHolstered = p->holster;
+    ps->fd.forcePower = p->force;
+    p->waiting = qfalse;
+}
+
+void JAR_CampaignJoin(gentity_t *player) {
+    int n = player->s.number;
+    if (!story.active || !Playing(n)) return;
+    ResetLife(n);
+    if (!story.restoring) ReturnPersonal(player);
+    SceneBody(n,JAR_SceneActive());
+    if (!story.enterAt) story.enterAt = level.time+STORY_SETUP_MS;
+    if (story.lead == n || !JAR_CampaignLeader() || (!story.started && Host()==n))
+        AssignLead(n);
+    Export(n);
+    // Add a late joiner's initial loadout once, before they start collecting
+    // items. The mission-entry equipment of returning players stays intact.
+    if (story.arrivalValid && story.record[n] >= 0) {
+        const jarCampaignCharacter_t *p = &story.save.character[story.record[n]];
+        if (story.arrival.records < JAR_CS_RECORDS && JAR_CS_Find(&story.arrival,p->guid)<0)
+            story.arrival.character[story.arrival.records++] = *p;
+    }
+    if (story.started && story.lead!=n && JAR_CampaignLeader() && !JAR_SceneActive()) {
+        JAR_CampaignFollow(player,JAR_CampaignLeader());
+    }
+    SendMenu(n);
+    SendObjectives(n);
+}
+
+void JAR_CampaignLeave(int n) {
+    if (!story.active || n < 0 || n >= level.maxclients) return;
+    Export(n);
+    if (story.started && !story.restoring && !story.changing && Standing(n)) {
+        const playerState_t *ps = &g_entities[n].client->ps;
+        KeepPersonal(story.record[n],ps->persistant[PERS_SCORE],ps->saberHolstered,ps->fd.forcePower);
+    }
+    JAR_LoadoutHoldChoice(n,story.record[n]);
+    JAR_LoadoutDisconnect(n);
+    story.record[n] = -1;
+    story.followAt[n] = 0;
+    ResetLife(n);
+    if (story.lead == n) {
+        int next = Survivor(n);
+        if (next<0) {
+            for (int i=0; i<level.maxclients; ++i)
+                if (i!=n && Playing(i)) { next=i; break; }
+        }
+        AssignLead(next);
+        if (next>=0) UpdateMenu();
+        else if (story.started && !story.changing && !story.opened &&
+                 !story.save.progress.selecting && !story.save.progress.ending) {
+            // Preserve a completed chapter's decision when the party leaves.
+            // During play, resume from a known-good world
+            // when the party returns instead of orphaning its script queue.
+            story.resumeEmpty = qtrue;
+        }
+    }
+}
+
+static void QueueMap(int id,int slot) {
+    const char *name = JAR_CP_MapName(id);
+    if (story.changing || !name || !*name) return;
+    story.changing = qtrue;
+    trap->Cvar_Set("jar_campaignSlot",va("%i",slot));
+    trap->Cvar_Set("jar_campaignLoad","1");
+    trap->SendConsoleCommand(EXEC_APPEND,va("map %s\n",name));
+}
+
+static qboolean SaveProgress(int destination) {
+    jarCampaignSave_t next = story.save;
+    qboolean captured[JAR_CS_RECORDS] = {qfalse};
+    next.players = PartySize();
+    if (!next.players) return qfalse;
+    if (destination >= 0) JAR_LoadoutSaveChoices(&next,destination);
+    for (int n=0; n<level.maxclients; ++n) if (Playing(n)) {
+        int r = story.record[n];
+        if (r < 0 || !JAR_LoadoutExport(n,&next.character[r])) return qfalse;
+        captured[r] = qtrue;
+    }
+    if (destination >= 0) {
+        if (next.progress.selecting) {
+            if (!JAR_CP_Choose(&next.progress, destination)) return qfalse;
+        } else if (!JAR_CP_Complete(&next.progress) || next.progress.current != destination) return qfalse;
+        for (int r=0; r<next.records; ++r)
+            if (!captured[r] && !JAR_LoadoutTransition(&next.character[r],destination)) return qfalse;
+    }
+    next.worldVersion = next.worldBytes = 0;
+    if (!JAR_CS_Write(story.party,0,&next,NULL)) return qfalse;
+    if (next.indexPending) JAR_CS_RefreshIndex(story.party,0);
+    story.save = next;
+    return qtrue;
+}
+
+static void Depart(int target) {
+    if (SaveProgress(target)) {
+        trap->Print("Campaign travel %s\n",JAR_CP_MapName(target));
+        QueueMap(target,0);
+    } else {
+        trap->Print("Campaign travel held. Save could not be verified.\n");
+        trap->SendServerCommand(-1,"print \"Could not save the next mission. Free disk space and try again.\n\"");
+        // A direct exit normally changes maps automatically. If storage
+        // failed, present a fresh decision instead of retrying every frame.
+        JAR_LoadoutAbortTravel();
+        story.departure = -1;
+        if (!story.save.progress.selecting) story.pending = target;
+        UpdateMenu();
+    }
+}
+
+static void Prepare(int target) {
+    if (story.gear >= 0 || story.departure >= 0 || story.changing) return;
+    if (JAR_CP_Map(target)->flags && JAR_LoadoutOffer(target)) {
+        story.gear = target;
+        story.gearDeadline = level.time+90000;
+        return;
+    }
+    story.departure = target;
+}
+
+static void Debrief(void) {
+    jarCampaignProgress_t copy = story.save.progress;
+    if (!JAR_CP_Complete(&copy)) return;
+    if (copy.selecting || copy.ending) {
+        story.save.progress = copy;
+        JAR_LoadoutProgress(&copy);
+        if (!SaveProgress(-1))
+            trap->SendServerCommand(-1,"print \"The mission result could not be saved.\n\"");
+    } else {
+        story.pending = copy.current;
+    }
+    UpdateMenu();
+}
+
+void JAR_CampaignExit(const char *target) {
+    jarCampaignProgress_t copy = story.save.progress;
+    if (!story.active || story.opened || story.failure || story.changing ||
+        !JAR_CP_Exit(&copy,story.current,target)) return;
+    story.opened = qtrue;
+    trap->Print("Campaign exit %s\n",target);
+}
+
+static void ExitFrame(void) {
+    const jarCampaignMap_t *here = JAR_CP_Map(story.current);
+    if (story.departure >= 0) {
+        // Keep commit and save in one frame so a slot cannot change owners
+        // while next mission's equipment is still pending.
+        if (JAR_LoadoutCommit(story.departure,qtrue)) Depart(story.departure);
+        return;
+    }
+    if (story.gear >= 0) {
+        int destination = story.gear;
+        if (!PartySize() || !JAR_LoadoutCommit(destination,level.time >= story.gearDeadline)) return;
+        story.gear = -1;
+        if (destination == story.current) {
+            JAR_LoadoutSaveChoices(&story.save,destination);
+            Debrief();
+        } else Depart(destination);
+        return;
+    }
+    if (!story.opened || story.save.progress.selecting || story.save.progress.ending || story.pending >= 0) return;
+    if (here->flags & (JAR_CP_SABER_STYLE|JAR_CP_NEW_SABER)) Prepare(story.current);
+    else if (here->next >= 0 && here->exitTarget[0]!='+') Prepare(here->next);
+    else Debrief();
+}
+
+static void Regroup(const char *point) {
+    vec3_t origin;
+    gentity_t *lead = JAR_CampaignLeader();
+    if (!lead || sscanf(point,"%f %f %f", &origin[0],&origin[1],&origin[2]) != 3) return;
+    for (int n=0; n<level.maxclients; ++n) if (n!=story.lead && Playing(n)) {
+        gentity_t *member = &g_entities[n];
+        if (member->health > 0 && DistanceSquared(member->client->ps.origin,origin)>128*128)
+            JAR_CampaignFollow(member, lead);
+    }
+}
+
+static void Failure(const char *reason) {
+    if (story.failure || story.changing || story.opened) return;
+    story.earlyFailure = story.earlyUntil && level.time <= story.earlyUntil;
+    story.failure = level.time+4000;
+    trap->Print("Campaign failed %s\n",reason);
+    trap->SendServerCommand(-1,va("jar_failure %s",Token(reason)?reason:"MISSIONFAILED"));
+}
+
+void JAR_CampaignScriptEvent(const char *key, const char *value) {
+    if (!story.active || !key || !value) return;
+    trap->Print("Campaign event %s %s\n",key,value);
+    if (!Q_stricmp(key,"SET_PLAYER_ORIGIN")) Regroup(value);
+    else if (!Q_stricmp(key,"SET_OBJECTIVE_CLEARALL")) {
+        memset(story.journal.objective,0,sizeof(story.journal.objective));
+        story.journal.objectives = 0;
+        SendObjectives(-1);
+    } else if (!Q_stricmpn(key,"SET_OBJECTIVE_",14)) {
+        storyItem_t *o = Objective(value,qtrue);
+        if (!o) return;
+        if (!Q_stricmp(key,"SET_OBJECTIVE_SHOW")) o->visible = 1;
+        else if (!Q_stricmp(key,"SET_OBJECTIVE_HIDE")) o->visible = 0;
+        else {
+            o->status = !Q_stricmp(key,"SET_OBJECTIVE_FAILED") ? 2 : 1;
+            if (JAR_CP_Objective(&story.save.progress,story.current,key,value)) UpdateMenu();
+        }
+        SendObjectives(-1);
+    } else if (!Q_stricmp(key,"SET_MISSIONFAILED") || !Q_stricmp(key,"SET_LOADGAME")) Failure(value);
+    else if (!Q_stricmp(key,"SET_CLOSINGCREDITS")) JAR_CampaignExit(key);
+    else if (!Q_stricmp(key,"SET_SECURITY_KEY")) JAR_CampaignKey(value,1);
+    else if (!Q_stricmp(key,"SET_RAILCENTERTRACKLOCKED")) JAR_CampaignRailLock(value,qtrue);
+    else if (!Q_stricmp(key,"SET_RAILCENTERTRACKUNLOCKED")) JAR_CampaignRailLock(value,qfalse);
+    else if (!Q_stricmp(key,"SET_MISSIONSTATUSTEXT") && Token(value))
+        Q_strncpyz(story.status,value,sizeof(story.status));
+    else if (!Q_stricmp(key,"SET_MISSIONSTATUSTIME")) story.statusUntil = level.time+atoi(value);
+    else if (!Q_stricmp(key,"SET_MISSIONSTATUSACTIVE") && !Q_stricmp(value,"true") && *story.status)
+        trap->SendServerCommand(-1,va("jar_status %s %i",story.status,story.statusUntil));
+    else if (!Q_stricmp(key,"SET_MENU_SCREEN") || !Q_stricmp(key,"SET_MISSION_STATUS_SCREEN"))
+        JAR_CampaignExit(value);
+}
+
+#include "g_jar_party_checkpoint.inc"
+
+static int Number(int arg) {
+    char buf[16];
+    trap->Argv(arg,buf,sizeof(buf));
+    if (!*buf) return -1;
+    int v = 0;
+    for (const char *p = buf; *p; ++p) {
+        if (*p < '0' || *p > '9' || v > (INT_MAX-(*p-'0'))/10) return -1;
+        v = v*10 + (*p-'0');
+    }
+    return v;
+}
+
+// Never move a teammate on someone else's request. Re-evaluate both
+// characters and use the same collision checks as a late join.
+static const char *CatchUp(gentity_t *player) {
+    const int n = player->s.number;
+    gentity_t *lead = JAR_CampaignLeader();
+    if (player == lead) return "You are leading the party.";
+    if (story.followAt[n] > level.time) return "Wait a moment before catching up again.";
+    if (!story.started || story.restoring || story.changing || story.failure || story.opened ||
+        story.save.progress.ending || story.save.progress.selecting || !PlayableChapter() || JAR_SceneTravelLocked())
+        return "Catch up when the mission resumes.";
+    if (!lead || !Standing(story.lead) || !Standing(n))
+        return "Both players must be alive to catch up.";
+    const playerState_t *from = &player->client->ps, *to = &lead->client->ps;
+    if (from->pm_type != PM_NORMAL || to->pm_type != PM_NORMAL ||
+        from->m_iVehicleNum || to->m_iVehicleNum || from->emplacedIndex || to->emplacedIndex ||
+        from->groundEntityNum == ENTITYNUM_NONE || to->groundEntityNum == ENTITYNUM_NONE ||
+        story.sceneBody[n] || story.sceneBody[story.lead])
+        return "Both players must be standing on foot.";
+    story.followAt[n] = level.time+1000;
+    if (!JAR_CampaignFollow(player,lead))
+        return "There is no clear space beside the leader.";
+    story.followAt[n] = level.time+5000;
+    return "You caught up with the party.";
+}
+
+qboolean JAR_CampaignCommand(gentity_t *ent, const char *cmd) {
+    if (!story.active || Q_stricmpn(cmd,"jar_campaign_",13)) return qfalse;
+    int n = ent->s.number;
+    if (!Playing(n)) return qtrue;
+    if (!Q_stricmp(cmd,"jar_campaign_goals")) { SendObjectives(n); return qtrue; }
+    if (!Q_stricmp(cmd,"jar_campaign_catchup") && trap->Argc()==1) {
+        trap->SendServerCommand(n,va("print \"%s\n\"",CatchUp(ent)));
+        return qtrue;
+    }
+    if (n != Decision() || (n != Host() && Q_stricmp(cmd,"jar_campaign_skip") &&
+                            Q_stricmp(cmd,"jar_campaign_choose") && Q_stricmp(cmd,"jar_campaign_defaults"))) {
+        trap->SendServerCommand(n,"print \"Only the campaign host can do that.\n\"");
+        return qtrue;
+    }
+    if (!Q_stricmp(cmd,"jar_campaign_slots") && trap->Argc()==1) {
+        // A pending save sends its verified list after committing. Sending
+        // the old list here first could make the UI show a free slot again.
+        if (story.saveSlot < 0 && level.time >= story.nextSlots) {
+            story.nextSlots = level.time+400;
+            SendSlots(n);
+        }
+    } else if (!Q_stricmp(cmd,"jar_campaign_save") && trap->Argc()==2) {
+        int slot = Number(1);
+        if (slot<=0 || slot>=JAR_CS_SLOTS || !story.started || story.changing || story.restoring ||
+            story.opened || story.failure || story.gear>=0 || story.save.progress.selecting ||
+            story.save.progress.ending || story.savedAt>level.time || story.loadSlot>=0) {
+            trap->SendServerCommand(n,"print \"Choose a manual slot during an active mission.\n\"");
+        } else {
+            story.saveSlot = slot;
+            story.savedAt = level.time+1000;
+        }
+    } else if (!Q_stricmp(cmd,"jar_campaign_load") && trap->Argc()==2) {
+        int slot = Number(1);
+        if (slot>=0 && slot<JAR_CS_SLOTS && !story.changing && !story.restoring &&
+            story.loadSlot<0 && story.saveSlot<0) story.loadSlot = slot;
+    } else if (!Q_stricmp(cmd,"jar_campaign_restart") && trap->Argc()==1) {
+        RestartChapter(n);
+    } else if (!Q_stricmp(cmd,"jar_campaign_skip")) {
+        if (!JAR_SceneSkip()) trap->SendServerCommand(n,"print \"No skip is available for this scene.\n\"");
+    } else if (!Q_stricmp(cmd,"jar_campaign_choose") && trap->Argc()==3) {
+        jarCampaignMenu_t row = Menu(n);
+        int target = Number(2);
+        if (JAR_CM_CanChoose(&row,Number(1),target)) Prepare(target);
+    } else if (!Q_stricmp(cmd,"jar_campaign_defaults") && story.gear >= 0) story.gearDeadline = level.time;
+    return qtrue;
+}
+
+qboolean JAR_CampaignConsole(const char *cmd) {
+    if (!story.active || Q_stricmp(cmd,"jar_campaign_status")) return qfalse;
+    trap->Print("Campaign %s active %i leader %i host %i players %i scene %i goals %i next %i gear %i serial %i ending %i\n",
+        JAR_CP_MapName(story.current),story.started,story.lead,Host(),PartySize(),JAR_SceneActive(),
+        story.journal.objectives,story.pending,story.gear,story.serial,story.save.progress.ending);
+    return qtrue;
+}
+
+void JAR_CampaignFrame(void) {
+    if (!story.active || story.changing) return;
+    if (!JAR_CampaignLeader()) {
+        for (int n=0; n<level.maxclients; ++n)
+            if (Playing(n)) { AssignLead(n); break; }
+    }
+    if (!JAR_CampaignLeader()) return;
+    // MP parses every affect() target as soon as a script starts. Let
+    // reference tags and the first cast finish their delayed spawn and
+    // ICARUS association before activating the start or entry triggers.
+    if (!story.started) {
+        if (!story.enterAt || level.time < story.enterAt) return;
+        story.started = qtrue;
+        story.host = Host();
+        if (story.host >= 0) AssignLead(story.host);
+        if (!story.restoring && !story.save.progress.selecting && !story.save.progress.ending) {
+            // A deliberate restart already wrote the new automatic save.
+            story.autosave = story.recovery != RECOVERY_START;
+            if (story.start>=0 && g_entities[story.start].inuse)
+                G_UseTargets(&g_entities[story.start],JAR_CampaignLeader());
+        }
+    }
+    if (Host() != story.host) {
+        story.host = Host();
+        UpdateMenu();
+    }
+    const int actions = JAR_SceneCanSkip() | (story.gear>=0 ? 2 : 0) | (RestartAvailable() ? 8 : 0);
+    // A guest can load first and briefly lead during the setup window.
+    // Publish the actual roles even when no scene or equipment flag changed.
+    const int roles = PartyRoles();
+    if (story.actions != actions || story.shownRoster != roles) {
+        story.shownRoster = roles;
+        story.actions = actions;
+        for (int n=0; n<level.maxclients; ++n) SendMenu(n);
+    }
+    if (story.scene != JAR_SceneActive()) {
+        story.scene = !story.scene;
+        trap->Print("Campaign scene %s\n",story.scene ? "active":"idle");
+    }
+    PartyFrame();
+    CheckpointFrame();
+    // Refresh after callbacks so a skip can end the shot this frame.
+    // Retry blocked returns until there is a clear standing position.
+    const qboolean camera = JAR_SceneActive();
+    for (int i=0; i<level.maxclients; ++i)
+        if (camera || story.sceneBody[i]) SceneBody(i,camera);
+    if (story.changing) return;
+    if (story.failure) {
+        if (level.time >= story.failure) RetryFailure();
+        return;
+    }
+    if (story.autosave && !story.opened && !story.restoring) {
+        story.autosave = qfalse;
+        if (!SaveProgress(-1)) trap->Print("Campaign could not record mission start.\n");
+        else {
+            story.retrySlot = 0;
+            story.arrival = story.save;
+            story.arrivalValid = qtrue;
+        }
+    }
+    ExitFrame();
+}
+
+#include "g_jar_campaign_world_private.h"
+const jarCWCallback_t JAR_CW_Callbacks_g_jar_campaign[] = {
+	JAR_CW_BIND(201, use, CampaignAutosave),
+	JAR_CW_BIND(202, use, CampaignRelay),
+	JAR_CW_BIND(203, use, CampaignTrainBomb),
+	{0}
+};
+
+#include "g_jar_campaign_world.inc"

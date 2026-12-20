@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#ifndef G_JAR_CAMPAIGN_H
+#define G_JAR_CAMPAIGN_H
+
+#include "g_jar_campaign_actors.h"
+#include "g_jar_campaign_entities.h"
+#include "g_jar_scenes.h"
+#include "g_jar_campaign_loadout.h"
+
+qboolean JAR_CampaignMember(int slot);
+qboolean JAR_CampaignConsole(const char *command);
+
+void JAR_CampaignBegin(const char *map);
+void JAR_CampaignReleaseCheckpoint(void);
+qboolean JAR_CampaignActive(void);
+qboolean JAR_CampaignWaiting(void);
+qboolean JAR_CampaignRestoring(void);
+qboolean JAR_CampaignHoldFrame(void);
+qboolean JAR_CampaignReviveInput(gentity_t *player, usercmd_t *cmd);
+qboolean JAR_CampaignProtect(gentity_t *target,gentity_t *attacker,int mod);
+int JAR_CampaignScaleHit(gentity_t *target,gentity_t *attacker,int damage,int flags);
+gentity_t *JAR_CampaignDecisionActor(gentity_t *actor, qboolean ignite);
+gentity_t *JAR_CampaignLeader(void);
+qboolean JAR_CampaignController(gentity_t *ent);
+void JAR_CampaignSpawnPoint(gentity_t *player, gentity_t *start);
+void JAR_CampaignJoin(gentity_t *player);
+void JAR_CampaignPlace(gentity_t *player, const vec3_t at, const vec3_t angles);
+qboolean JAR_CampaignFollow(gentity_t *player, gentity_t *lead);
+qboolean JAR_CampaignRestoreBody(gentity_t *player);
+void JAR_CampaignLeave(int slot);
+void JAR_CampaignFrame(void);
+void JAR_CampaignExit(const char *target);
+qboolean JAR_CampaignCommand(gentity_t *player, const char *command);
+int JAR_CampaignObjectiveStatus(const char *name);
+void JAR_CampaignScriptEvent(const char *key, const char *value);
+qboolean JAR_CampaignKey(const char *name, int delta);
+
+#endif

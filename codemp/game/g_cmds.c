@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "g_local.h"
+#include "g_jar_campaign.h"
 #include "bg_saga.h"
 
 #include "ui/menudef.h"			// for the voice chats
@@ -2932,8 +2933,9 @@ void Cmd_SaberAttackCycle_f(gentity_t *ent)
 	}
 	else
 	{
-		selectLevel++;
-		if ( selectLevel > ent->client->ps.fd.forcePowerLevel[FP_SABER_OFFENSE] )
+		const int learned = JAR_LoadoutNextStyle(ent,selectLevel);
+		selectLevel = learned ? learned : selectLevel+1;
+		if ( !learned && selectLevel > ent->client->ps.fd.forcePowerLevel[FP_SABER_OFFENSE] )
 		{
 			selectLevel = FORCE_LEVEL_1;
 		}
@@ -3444,7 +3446,22 @@ void ClientCommand( int clientNum ) {
 	}
 
 	trap->Argv( 0, cmd, sizeof( cmd ) );
-	if (JAR_MP_Command(ent,cmd)) return;
+	if (JAR_LoadoutCommand(ent,cmd) || JAR_CampaignCommand(ent,cmd) || JAR_MP_Command(ent,cmd)) return;
+
+	// A campaign seat owns a character, script tasks and checkpoint state.
+	// Switching to spectator or applying a match loadout bypasses that lifecycle.
+	if (JAR_CampaignActive()) {
+		static const char *const matchOnly[] = {
+			"team", "duelteam", "siegeclass", "follow", "follownext", "followprev",
+			"callvote", "callteamvote", "vote", "teamvote", "addbot"
+		};
+		if (!Q_stricmp(cmd,"forcechanged")) return;
+		for (int i=0; i<ARRAY_LEN(matchOnly); ++i) {
+			if (Q_stricmp(cmd,matchOnly[i])) continue;
+			trap->SendServerCommand(clientNum,"print \"Match controls are unavailable during the campaign.\n\"");
+			return;
+		}
+	}
 
 	//rww - redirect bot commands
 	if ( strstr( cmd, "bot_" ) && AcceptBotCommand( cmd, ent ) )

@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "ghoul2/g2_local.h"
 
 #include "tr_local.h"
+#include "rd-common/jar_clip_frames.h"
 
 //rww - RAGDOLL_BEGIN
 #ifndef __linux__
@@ -856,7 +857,7 @@ qboolean G2_Set_Bone_Anim(CGhoul2Info *ghlInfo,
 
 	if (index != -1)
 	{
-		return G2_Set_Bone_Anim_Index(blist,index,startFrame,endFrame,flags,animSpeed,currentTime,setFrame,blendTime,ghlInfo->aHeader->numFrames);
+		return G2_Set_Bone_Anim_Index(blist,index,startFrame,endFrame,flags,animSpeed,currentTime,setFrame,blendTime,JAR_G2PrepareFrames(ghlInfo->aHeader,startFrame,endFrame));
 	}
 	return qfalse;
 }
@@ -936,11 +937,11 @@ qboolean G2_Get_Bone_Anim(CGhoul2Info *ghlInfo, boneInfo_v &blist, const char *b
 
 	assert(ghlInfo->aHeader);
 
-	if (G2_Get_Bone_Anim_Index(blist, index, currentTime, currentFrame, startFrame, endFrame, flags, retAnimSpeed, modelList, ghlInfo->aHeader->numFrames))
+	if (G2_Get_Bone_Anim_Index(blist, index, currentTime, currentFrame, startFrame, endFrame, flags, retAnimSpeed, modelList, JAR_G2FrameLimit(ghlInfo->aHeader)))
 	{
-		assert(*startFrame>=0&&*startFrame<ghlInfo->aHeader->numFrames);
-		assert(*endFrame>0&&*endFrame<=ghlInfo->aHeader->numFrames);
-		assert(*currentFrame>=0.0f&&((int)(*currentFrame))<ghlInfo->aHeader->numFrames);
+		assert(*startFrame>=0&&*startFrame<JAR_G2FrameLimit(ghlInfo->aHeader));
+		assert(*endFrame>0&&*endFrame<=JAR_G2FrameLimit(ghlInfo->aHeader));
+		assert(*currentFrame>=0.0f&&((int)(*currentFrame))<JAR_G2FrameLimit(ghlInfo->aHeader));
 		return qtrue;
 	}
 

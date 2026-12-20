@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include <assert.h>
 #include "server/server.h"
+#include "qcommon/jar_cinematics.h"
 
 #define ICARUS_VALIDATE(a) if ( a == false ) return TASK_FAILED;
 
@@ -716,6 +717,11 @@ int	CTaskManager::Go( void )
 {
 	CTask	*task = NULL;
 	bool	completed = false;
+
+	// Also check recursive callbacks. A SET_VIDEO_PLAY immediately before
+	// camera(enable) must leave that shot queued until the party is ready.
+	if ( Cvar_VariableIntegerValue("jar_campaign") && Cvar_VariableIntegerValue(JAR_SCENE_PAUSED) )
+		return TASK_OK;
 
 	//Check for run away scripts
 	if ( m_count++ > RUNAWAY_LIMIT )

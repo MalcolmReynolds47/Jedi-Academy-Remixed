@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "anims.h"
 #include "ghoul2/G2.h"
 #include "g_mp_legacy_droids.inc"
+#include "g_jar_campaign_actors.h"
 
 extern qboolean NPCsPrecached;
 
@@ -230,6 +231,7 @@ char	*ClassNames[CLASS_NUM_CLASSES] =
 	"saber_droid",
 	"sand_creature",
 	"tusken",
+	"noghri",
 };
 
 
@@ -843,7 +845,7 @@ void NPC_Precache ( gentity_t *spawner )
 				continue;
 			}
 
-			curWeap = GetIDForString( WPTable, value );
+			curWeap = JAR_CampaignActorWeapon(spawner, value, GetIDForString( WPTable, value ));
 
 			if (curWeap > WP_NONE && curWeap < WP_NUM_WEAPONS)
 			{
@@ -853,6 +855,7 @@ void NPC_Precache ( gentity_t *spawner )
 		}
 	}
 
+	JAR_CampaignActorModel(spawner, playerModel, customSkin, &md3Model);
 	if(!JAR_MPAdaptDroid(spawner->NPC_type,playerModel,customSkin,&legacyParts,&md3Model))return;
 
 	// If we're not a vehicle, then an error here would be valid...
@@ -2187,7 +2190,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				{
 					continue;
 				}
-				NPC->client->NPC_class = (class_t)GetIDForString( ClassTable, value );
+				NPC->client->NPC_class = (class_t)JAR_CampaignActorClass(NPC, value, GetIDForString( ClassTable, value ));
 				NPC->s.NPC_class = NPC->client->NPC_class; //we actually only need this value now, but at the moment I don't feel like changing the 200+ references to client->NPC_class.
 
 				// No md3's for vehicles.
@@ -2579,7 +2582,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 					continue;
 				}
 				//FIXME: need to precache the weapon, too?  (in above func)
-				weap = GetIDForString( WPTable, value );
+				weap = JAR_CampaignActorWeapon(NPC, value, GetIDForString( WPTable, value ));
 				if ( weap >= WP_NONE && weap < WP_NUM_WEAPONS )///*WP_BLASTER_PISTOL*/WP_SABER ) //?!
 				{
 					NPC->client->ps.weapon = weap;
@@ -3520,6 +3523,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 		}
 	}
 
+	JAR_CampaignActorModel(NPC, playerModel, customSkin, &md3Model);
 	if(!JAR_MPAdaptDroid(NPCName,playerModel,customSkin,&legacyParts,&md3Model))return qfalse;
 
 /*
@@ -3529,6 +3533,7 @@ Ghoul2 Insert Start
 	{
 		qboolean setTypeBack = qfalse;
 
+		JAR_CampaignActorSabers(NPC, &npcSaber1, &npcSaber2);
 		if (npcSaber1 == 0)
 		{ //use "kyle" for a default then
 			npcSaber1 = G_ModelIndex("@Kyle");

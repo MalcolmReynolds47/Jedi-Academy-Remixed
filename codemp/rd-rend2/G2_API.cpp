@@ -2,6 +2,7 @@
 #include "ghoul2/g2_local.h"
 #include "qcommon/MiniHeap.h"
 #include "tr_local.h"
+#include "rd-common/jar_clip_frames.h"
 
 //rww - RAGDOLL_BEGIN
 #include "ghoul2/G2_gore.h"
@@ -1241,7 +1242,7 @@ qboolean G2API_SetBoneAnimIndex(CGhoul2Info *ghlInfo, const int index, const int
 	{
 		// ensure we flush the cache
 		ghlInfo->mSkelFrameNum = 0;
- 		return G2_Set_Bone_Anim_Index(ghlInfo->mBlist, index, startFrame, endFrame, flags, animSpeed, currentTime, setFrame, blendTime, ghlInfo->aHeader->numFrames);
+		return G2_Set_Bone_Anim_Index(ghlInfo->mBlist, index, startFrame, endFrame, flags, animSpeed, currentTime, setFrame, blendTime, JAR_G2PrepareFrames(ghlInfo->aHeader,startFrame,endFrame));
 	}
 	return qfalse;
 }

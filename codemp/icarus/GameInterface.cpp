@@ -29,8 +29,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "GameInterface.h"
 #include "qcommon/RoffSystem.h"
 #include "Q3_Interface.h"
+#include "Q3_Registers.h"
 #include "server/sv_gameapi.h"
 
+unsigned int jarScriptTimeOffset;
 ICARUS_Instance		*iICARUS;
 bufferlist_t		ICARUS_BufferList;
 entlist_t			ICARUS_EntList;
@@ -160,6 +162,10 @@ Allocates a new ICARUS instance
 
 void ICARUS_Init( void )
 {
+	jarScriptTimeOffset = 0;
+	if (Cvar_VariableIntegerValue("jar_campaign"))
+		Q3_InitVariables();
+
 	//Link all interface functions
 	Interface_Init( &interface_export );
 
@@ -215,6 +221,9 @@ void ICARUS_Shutdown( void )
 
 	//Clear the name map
 	ICARUS_EntList.clear();
+	if (Cvar_VariableIntegerValue("jar_campaign"))
+		Q3_InitVariables();
+	jarScriptTimeOffset = 0;
 
 	//Free this instance
 	if ( iICARUS )
@@ -260,7 +269,9 @@ void ICARUS_FreeEnt( sharedEntity_t *ent )
 
 		entlist_t::iterator it = ICARUS_EntList.find( Q_strupr(temp) );
 
-		if (it != ICARUS_EntList.end())
+		// An actor can inherit a spawner's name before the spawner is
+		// released. Only drop the alias if it still resolves to this slot.
+		if (it != ICARUS_EntList.end() && it->second == ent->s.number)
 		{
 			ICARUS_EntList.erase(it);
 		}
@@ -745,3 +756,5 @@ void Svcmd_ICARUS_f( void )
 	*/
 	return;
 }
+
+#include "jar_script_checkpoint.inc"

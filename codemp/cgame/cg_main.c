@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // cg_main.c -- initialization and primary entry point for cgame
 #include "cg_local.h"
+#include "cg_jar_scenes.h"
 #include "../../shared/qcommon/jar_logic_marker.h"
 #include "../game/jar_mp_music.h"
 
@@ -2546,6 +2547,9 @@ Ghoul2 Insert End
 	cgs.levelStartTime = atoi( s );
 
 	CG_ParseServerinfo();
+	const char *campaignInfo = CG_ConfigString(CS_SERVERINFO);
+	BG_CampaignClips(atoi(Info_ValueForKey(campaignInfo,"jar_campaign")) ?
+	                 Info_ValueForKey(campaignInfo,"mapname") : NULL);
 
 	// load the new map
 //	CG_LoadingString( "collision map" );
@@ -2667,6 +2671,8 @@ Called before every level change or subsystem restart
 */
 void CG_Shutdown( void )
 {
+	CG_JARSceneReset();
+	CG_JARMissionReset();
 	CG_JAR_Shutdown();
 	BG_ClearAnimsets(); //free all dynamic allocations made through the engine
 

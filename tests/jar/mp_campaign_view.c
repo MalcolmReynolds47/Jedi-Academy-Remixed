@@ -1,0 +1,307 @@
+// Synthetic multiplayer client scene snapshots and reliable command playback.
+// This stubbed renderer never opens a game window or plays audio.
+#include "cgame/cg_local.h"
+#include <assert.h>
+#include <stdarg.h>
+#include "cgame/cg_jar_scenes.inc"
+#include "cgame/cg_jar_campaign.inc"
+
+cg_t cg;
+cgs_t cgs;
+centity_t cg_entities[MAX_GENTITIES];
+static cgameImport_t imports;
+cgameImport_t *trap = &imports;
+vmCvar_t cg_fovAspectAdjust;
+vec4_t colorWhite = {1,1,1,1};
+static snapshot_t current, next;
+static int argc, captions, rectangles, started, drawn, stopped, seek, cues;
+static char words[32][MAX_QPATH], subs[4] = "1";
+static vec4_t lastRect;
+static e_status film = FMV_PLAY;
+static int rendered, cleaned, applied, light, modelToken;
+
+static void Error(int code, const char *msg, ...) { abort(); }
+static void Print(const char *msg, ...) {}
+void (*Com_Error)(int, const char *, ...) = Error;
+void (*Com_Printf)(const char *, ...) = Print;
+int QDECL Com_sprintf(char *out, int size, const char *fmt, ...)
+{
+	int result;
+	va_list ap;
+	va_start(ap, fmt);
+	result = vsnprintf(out, size, fmt, ap);
+	va_end(ap);
+	return result;
+}
+
+char *QDECL va(const char *format, ...)
+{
+	static char text[1024];
+	va_list args;
+	va_start(args, format);
+	vsnprintf(text, sizeof(text), format, args);
+	va_end(args);
+	return text;
+}
+
+void COM_StripExtension(const char *in, char *out, int size)
+{
+	char *dot;
+	Q_strncpyz(out, in, size);
+	dot = strrchr(out, '.');
+	if (dot)
+		*dot = 0;
+}
+
+const char *CG_Argv(int arg)
+{
+	assert(arg >= 0 && arg < argc);
+	return words[arg];
+}
+static int Count(void) { return argc; }
+static qboolean Command(const char *text)
+{
+	char line[512], *part;
+	Q_strncpyz(line, text, sizeof(line));
+	argc = 0;
+	for (part = strtok(line, " "); part; part = strtok(NULL, " ")) {
+		assert(argc < ARRAY_LEN(words));
+		Q_strncpyz(words[argc++], part, MAX_QPATH);
+	}
+	return CG_JARSceneCommand(words[0]);
+}
+static qboolean Translate(const char *ref, char *out, int size)
+{
+	if (!strcmp(ref, "synthetic_TEST001")) {
+		Q_strncpyz(out, "One.\nTwo.\nThree.", size);
+		return qtrue;
+	}
+	if (!strcmp(ref, "CUE")) {
+		Q_strncpyz(out, "Proceed", size);
+		return qtrue;
+	}
+	return qfalse;
+}
+static void Cvar(const char *name, char *out, int size)
+{
+	assert(!strcmp(name, "cg_jarSubtitles"));
+	Q_strncpyz(out, subs, size);
+}
+int CG_PointContents(const vec3_t point, int pass)
+{
+	assert(pass == -1);
+	return point[0] > 1.0f ? CONTENTS_WATER : 0;
+}
+void CG_FillRect(float x, float y, float w, float h, const float *color)
+{
+	assert(w > 0 && h > 0);
+	VectorCopy4(color, lastRect);
+	++rectangles;
+}
+int CG_Text_Width(const char *text, float scale, int font) { return (int)strlen(text) * 12; }
+void CG_Text_Paint(float x, float y, float scale, vec4_t color, const char *text, float adjust, int limit, int style, int font)
+{
+	assert(x >= 0 && y >= 0 && *text);
+	++captions;
+}
+void CG_CenterPrint(const char *text, int y, int width)
+{
+	assert(!strcmp(text, "Proceed"));
+	++cues;
+}
+static qhandle_t Skin(const char *name)
+{
+	assert(!strcmp(name, "models/players/jedi_hf/|head_b1|torso_g1|lower_e1"));
+	return 42;
+}
+static qboolean Apply(void *g, int index, qhandle_t a, qhandle_t b)
+{
+	assert(g && !index && a == 42 && b == 42);
+	++applied;
+	return qtrue;
+}
+static int Load(void **g, const char *name, int i, qhandle_t s, qhandle_t sh, int flags, int bias)
+{
+	assert(!strcmp(name, "models/items/datapad.glm"));
+	*g = &modelToken;
+	return 0;
+}
+static void Clean(void **g)
+{
+	assert(*g == &modelToken);
+	*g = NULL;
+	++cleaned;
+}
+static void Light(const vec3_t org, float intensity, float r, float g, float b)
+{
+	assert(org[2] == 44.0f && intensity > 0.0f);
+	++light;
+}
+static qboolean Bolt(void *g, int i, int index, mdxaBone_t *matrix,
+	const vec3_t a, const vec3_t p, int t, qhandle_t *models, vec3_t scale)
+{
+	assert(g && !i && index == 7);
+	memset(matrix, 0, sizeof(*matrix));
+	matrix->matrix[0][3] = 81.0f;
+	return qtrue;
+}
+static void Add(const refEntity_t *item)
+{
+	assert(item->ghoul2 == &modelToken && item->origin[0] == 81.0f);
+	++rendered;
+}
+static void Visuals(void)
+{
+	entityState_t *tag = &current.entities[0];
+	centity_t *actor = &cg_entities[2];
+	clientInfo_t *info = &cgs.clientinfo[2];
+	current.numEntities = 1;
+	tag->eType = ET_INVISIBLE;
+	tag->time2 = JAR_SCENE_VISUAL_TAG;
+	tag->otherEntityNum = 2;
+	tag->frame = 2 | JAR_SCENE_WINTER | JAR_SCENE_BRIGHT;
+	actor->currentState.eType = ET_PLAYER;
+	actor->ghoul2 = actor;
+	info->bolt_lhand = 7;
+	Q_strncpyz(info->modelName, "jedi_hf", MAX_QPATH);
+	Q_strncpyz(info->skinName, "head_b1|torso_b1|lower_b1", MAX_QPATH);
+	CG_JARSceneVisuals();
+	assert(!rendered);
+	actor->currentValid = qtrue;
+	CG_JARSceneVisuals();
+	CG_JARSceneVisuals();
+	assert(rendered == 2 && light == 2 && applied == 1);
+	actor->currentState.eFlags |= EF_NODRAW;
+	CG_JARSceneVisuals();
+	assert(rendered == 2 && light == 2 && applied == 1);
+	current.numEntities = 0;
+}
+
+static int Movie(const char *name, int x, int y, int w, int h, int flags)
+{
+	assert(!strcmp(name, "ja01"));
+	assert((flags & CIN_JAR_SCENE) && !(flags & (CIN_loop|CIN_system|CIN_hold|CIN_shader)));
+	assert(w == 480 && h == 480 && x == 80 && y == 0);
+	seek = flags >> JAR_ROQ_OFFSET_SHIFT;
+	++started;
+	return 3;
+}
+static e_status Run(int id) { assert(id == 3); return film; }
+static void Draw(int id) { assert(id == 3); ++drawn; }
+static e_status Stop(int id) { assert(id == 3); ++stopped; return FMV_EOF; }
+
+static void SetCvar(const char *name, const char *value)
+{
+	assert(name && value);
+}
+
+static void MissionHUD(void)
+{
+	jarCampaignMenu_t row = {0};
+	imports.Cvar_Set = SetCvar;
+	cgs.gametype = GT_FFA;
+	CG_JARMissionReset();
+	assert(!CG_JARMissionActive());
+	argc = 5;
+	Q_strncpyz(words[1], "bad", MAX_QPATH);
+	Q_strncpyz(words[2], "0", MAX_QPATH);
+	Q_strncpyz(words[3], "0", MAX_QPATH);
+	Q_strncpyz(words[4], "23", MAX_QPATH);
+	assert(CG_JARMissionCommand("jar_mission") && !CG_JARMissionActive());
+	assert(JAR_CP_New(&row.progress));
+	row.serial = 1;
+	row.pending = -1;
+	for (int host = 0; host <= 1; ++host) {
+		row.host = host;
+		assert(JAR_CM_Format(words[1], MAX_QPATH, &row));
+		assert(CG_JARMissionCommand("jar_mission") && CG_JARMissionActive());
+		cgs.gametype = GT_DUEL;
+		assert(!CG_JARMissionActive());
+		cgs.gametype = GT_FFA;
+		CG_JARMissionReset();
+		assert(!CG_JARMissionActive());
+	}
+}
+
+int main(void)
+{
+	usercmd_t cmd = {0};
+	centity_t *camera = &cg_entities[89];
+	entityState_t *a = &camera->currentState;
+	imports.G2API_InitGhoul2Model = Load;
+	imports.G2API_CleanGhoul2Models = Clean;
+	imports.G2API_SetSkin = Apply;
+	imports.G2API_GetBoltMatrix = Bolt;
+	imports.R_RegisterSkin = Skin;
+	imports.R_AddRefEntityToScene = Add;
+	imports.R_AddLightToScene = Light;
+	imports.Cmd_Argc = Count;
+	MissionHUD();
+	imports.Cvar_VariableStringBuffer = Cvar;
+	imports.SE_GetStringTextString = Translate;
+	imports.CIN_PlayCinematic = Movie;
+	imports.CIN_RunCinematic = Run;
+	imports.CIN_DrawCinematic = Draw;
+	imports.CIN_StopCinematic = Stop;
+	cg.snap = &current;
+	cg.nextSnap = &next;
+	cg.time = 150;
+	current.serverTime = 100;
+	next.serverTime = 200;
+	cgs.glconfig.vidWidth = cg.refdef.width = 1920;
+	cgs.glconfig.vidHeight = cg.refdef.height = 1080;
+	Q_strncpyz(cgs.mapname, "maps/synthetic.bsp", sizeof(cgs.mapname));
+	CG_JARSceneReset();
+	assert(!CG_JARSceneView() && !CG_JARSceneDraw() && !rectangles);
+	assert(!Command("chat hello"));
+	assert(Command("jar_scene 1 89") && !CG_JARSceneView());
+	assert(Command("jar_scene 1 89 0 0 0 100 100 0 0 0 0 1 1 1 1 0 0 0"));
+	assert(CG_JARSceneView() && CG_JARSceneDraw() && rectangles == 2);
+	assert(fabsf(lastRect[3] - .5f) < .001f);
+
+	// Interpolate inside a shot, but never across cuts or missing snapshots.
+	camera->currentValid = camera->interpolate = qtrue;
+	a->eType = ET_INVISIBLE;
+	a->time2 = JAR_SCENE_CAMERA_TAG;
+	a->speed = 70.0f;
+	a->angles2[YAW] = 350;
+	camera->nextState = *a;
+	camera->nextState.origin2[0] = 10;
+	camera->nextState.angles2[YAW] = 10;
+	camera->nextState.speed = 90;
+	assert(CG_JARSceneView() && jarClientScene.cameraFound);
+	assert(cg.refdef.vieworg[0] == 5.0f && cg.refdef.viewContents == CONTENTS_WATER);
+	assert(fabsf(cg.refdef.fov_x - 80.0f) < .001f);
+	assert(fabsf(AngleNormalize180(cg.refdef.viewangles[YAW])) < .01f);
+	++camera->nextState.frame;
+	assert(CG_JARSceneView() && cg.refdef.vieworg[0] == 0);
+	assert(cg.refdef.viewContents == 0);
+	cmd.serverTime = 987;
+	cmd.forwardmove = 1;
+	cmd.buttons = BUTTON_TALK | BUTTON_ATTACK;
+	CG_JARSceneInput(&cmd, &current.ps);
+	assert(!cmd.forwardmove && cmd.buttons == BUTTON_TALK && cmd.serverTime == 987);
+	assert(Command("jar_speech 100 200 TEST001"));
+	assert(CG_JARSceneDraw() && captions == 2);
+	cg.time = 220;
+	assert(CG_JARSceneDraw() && captions == 2); // Opaque fade.
+	assert(Command("jar_scene 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"));
+	assert(!CG_JARSceneDraw() && captions == 3);
+	subs[0] = '2';
+	assert(!CG_JARSceneDraw() && captions == 3);
+	assert(Command("jar_cue CUE") && cues == 1);
+
+	Visuals();
+	// An already-running film must seek exactly once even after retransmission.
+	cg.time = 5123;
+	assert(Command("jar_scene 0 0 2 123 8000 0 0 0 0 0 0 0 0 0 0 0 0 0"));
+	assert(CG_JARSceneView() && CG_JARSceneDraw());
+	assert(started == 1 && drawn == 1 && seek == 5000);
+	assert(Command("jar_scene 0 0 2 123 8000 0 0 0 0 0 0 0 0 0 0 0 0 0"));
+	assert(CG_JARSceneDraw() && started == 1 && drawn == 2 && !stopped);
+	CG_JARSceneReset();
+	assert(cleaned == 1 && stopped == 1 && !CG_JARSceneView() && !CG_JARSceneDraw());
+	assert(Command("jar_scene 0 0 999 123 8000 0 0 0 0 0 0 0 0 0 0 0 0 0"));
+	assert(!CG_JARSceneView() && !CG_JARSceneDraw() && started == 1);
+	return 0;
+}

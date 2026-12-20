@@ -23,6 +23,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "g_local.h"
+#include "g_jar_campaign.h"
+#include "g_jar_scenes.h"
 #include "g_jar_sandbox.h"
 #include "qcommon/jar_combat.h"
 #include "ghoul2/G2.h"
@@ -2108,6 +2110,8 @@ char *G_ValidateUserinfo( const char *userinfo ) {
 	return NULL;
 }
 
+#include "g_jar_campaign_loadout.inc"
+
 qboolean ClientUserinfoChanged( int clientNum ) {
 	gentity_t *ent = g_entities + clientNum;
 	gclient_t *client = ent->client;
@@ -2170,6 +2174,7 @@ qboolean ClientUserinfoChanged( int clientNum ) {
 		}
 	}
 
+	JAR_LoadoutUserinfo(clientNum,userinfo);
 	// set model
 	Q_strncpyz( model, Info_ValueForKey( userinfo, "model" ), sizeof( model ) );
 
@@ -2475,6 +2480,10 @@ char *ClientConnect( int clientNum, qboolean firstTime, qboolean isBot ) {
 						}
 					}
 				#else
+					// A departed campaign member leaves session data behind.
+					// Keep counting every active and pending connection.
+					if ( JAR_CampaignActive() && level.clients[i].pers.connected == CON_DISCONNECTED )
+						continue;
 					if ( CompareIPs( tmpIP, level.clients[i].sess.IP ) )
 						count++;
 				#endif
@@ -2698,10 +2707,7 @@ void ClientBegin( int clientNum, qboolean allowTeamReset ) {
 
 	while (i < NUM_TRACK_CHANNELS)
 	{
-		if (ent->client->ps.fd.killSoundEntIndex[i-50] && ent->client->ps.fd.killSoundEntIndex[i-50] < MAX_GENTITIES && ent->client->ps.fd.killSoundEntIndex[i-50] > 0)
-		{
-			G_MuteSound(ent->client->ps.fd.killSoundEntIndex[i-50], CHAN_VOICE);
-		}
+		G_MuteTrackedSound(ent, i);
 		i++;
 	}
 	i = 0;
@@ -2712,6 +2718,12 @@ void ClientBegin( int clientNum, qboolean allowTeamReset ) {
 
 	client->ps.hasDetPackPlanted = qfalse;
 
+	if (!JAR_CampaignMember(clientNum)) {
+		trap->DropClient(clientNum, "This party has no room for new characters. Rejoin with an existing profile or start a new party.");
+		return;
+	}
+	JAR_LO_Begin(clientNum);
+	if (JAR_LoadoutManaged(clientNum) && !ClientUserinfoChanged(clientNum)) return;
 	//first-time force power initialization
 	WP_InitForcePowers( ent );
 
@@ -2720,6 +2732,7 @@ void ClientBegin( int clientNum, qboolean allowTeamReset ) {
 
 	// First time model setup for that player.
 	trap->GetUserinfo( clientNum, userinfo, sizeof(userinfo) );
+	JAR_LoadoutUserinfo(clientNum,userinfo);
 	modelname = Info_ValueForKey (userinfo, "model");
 	SetupGameGhoul2Model(ent, modelname, NULL);
 
@@ -2742,6 +2755,7 @@ void ClientBegin( int clientNum, qboolean allowTeamReset ) {
 			trap->SendServerCommand( -1, va("print \"%s" S_COLOR_WHITE " %s\n\"", client->pers.netname, G_GetStringEdString("MP_SVGAME", "PLENTER")) );
 		}
 	}
+	JAR_SceneJoin(clientNum);
 	G_LogPrintf( "ClientBegin: %i\n", clientNum );
 
 	// count current clients and rank for scoreboard
@@ -3092,6 +3106,32 @@ Initializes all non-persistant parts of playerState
 */
 #include "g_jar_shared_spawn.inc"
 
+// Use exact placement for a checkpoint, cutscene mark or party formation.
+// Ordinary map teleporters deliberately launch the player out of the exit.
+void JAR_CampaignPlace(gentity_t *player, const vec3_t at, const vec3_t angles) {
+	playerState_t *ps = &player->client->ps;
+	trap->UnlinkEntity((sharedEntity_t *)player);
+	VectorCopy(at,ps->origin);
+	VectorClear(ps->velocity);
+	ps->pm_time = 0;
+	ps->pm_flags &= ~PMF_TIME_KNOCKBACK;
+	ps->eFlags ^= EF_TELEPORT_BIT;
+	vec3_t facing;
+	VectorCopy(angles,facing);
+	SetClientViewAngle(player,facing);
+	BG_PlayerStateToEntityState(ps,&player->s,qtrue);
+	VectorCopy(ps->origin,player->r.currentOrigin);
+	trap->LinkEntity((sharedEntity_t *)player);
+}
+
+qboolean JAR_CampaignFollow(gentity_t *player, gentity_t *lead) {
+	vec3_t at;
+	VectorCopy(lead->client->ps.origin, at);
+	if (!JAR_SharedStart(player,at,lead->client->ps.viewangles[YAW])) return qfalse;
+	JAR_CampaignPlace(player,at,lead->client->ps.viewangles);
+	return qtrue;
+}
+
 extern qboolean WP_HasForcePowers( const playerState_t *ps );
 void ClientSpawn(gentity_t *ent) {
 	int					i = 0, index = 0, saveSaberNum = ENTITYNUM_NONE, wDisable = 0, savedSiegeIndex = 0, maxHealth = 100;
@@ -3114,6 +3154,7 @@ void ClientSpawn(gentity_t *ent) {
 
 	//first we want the userinfo so we can see if we should update this client's saber -rww
 	trap->GetUserinfo( index, userinfo, sizeof( userinfo ) );
+	JAR_LoadoutUserinfo(index,userinfo);
 
 	for ( i=0; i<MAX_SABERS; i++ )
 	{
@@ -3147,7 +3188,7 @@ void ClientSpawn(gentity_t *ent) {
 			if ( Q_stricmp( value, saber ) )
 			{// they don't match up, force the user info
 				Info_SetValueForKey( userinfo, key, saber );
-				trap->SetUserinfo( ent->s.number, userinfo );
+				if (!JAR_LoadoutManaged(index)) trap->SetUserinfo( ent->s.number, userinfo );
 			}
 		}
 
@@ -3739,7 +3780,7 @@ void ClientSpawn(gentity_t *ent) {
 
 	const qboolean sharedStart = spawnPoint && level.gametype == GT_FFA &&
 		client->sess.sessionTeam != TEAM_SPECTATOR && !ent->NPC &&
-		trap->Cvar_VariableIntegerValue("jar_sandbox");
+		(JAR_CampaignActive() || trap->Cvar_VariableIntegerValue("jar_sandbox"));
 	if (sharedStart && !JAR_SharedStart(ent,spawn_origin,spawn_angles[YAW]))
 		trap->Print("JA:R: No free start nearby. Leaving the occupied start intact.\n");
 	G_SetOrigin( ent, spawn_origin );
@@ -3790,7 +3831,8 @@ void ClientSpawn(gentity_t *ent) {
 			}
 
 			// fire the targets of the spawn point
-			G_UseTargets(spawnPoint, ent);
+			if (JAR_CampaignActive()) JAR_CampaignSpawnPoint(ent, spawnPoint);
+			else G_UseTargets(spawnPoint, ent);
 
 			// positively link the client, even if the command times are weird
 			VectorCopy(ent->client->ps.origin, ent->r.currentOrigin);
@@ -3836,6 +3878,7 @@ void ClientSpawn(gentity_t *ent) {
 	*/
 	//Disabled. At least for now. Not sure if I'll want to do it or not eventually.
 
+	JAR_LoadoutSpawn(ent);
 	// run a client frame to drop exactly to the floor,
 	// initialize animations and other things
 	client->ps.commandTime = level.time - 100;
@@ -3853,6 +3896,7 @@ void ClientSpawn(gentity_t *ent) {
 	//rww - make sure client has a valid icarus instance
 	trap->ICARUS_FreeEnt( (sharedEntity_t *)ent );
 	trap->ICARUS_InitEnt( (sharedEntity_t *)ent );
+	JAR_CampaignJoin(ent);
 }
 
 
@@ -3913,6 +3957,8 @@ void ClientDisconnect( int clientNum ) {
 	gentity_t	*ent;
 	gentity_t	*tent;
 	int			i;
+	JAR_CampaignLeave(clientNum);
+	JAR_SceneForget(clientNum);
 	JAR_MP_Disconnect(clientNum);
 
 	// cleanup if we are kicking a bot that
@@ -3940,10 +3986,7 @@ void ClientDisconnect( int clientNum ) {
 
 	while (i < NUM_TRACK_CHANNELS)
 	{
-		if (ent->client->ps.fd.killSoundEntIndex[i-50] && ent->client->ps.fd.killSoundEntIndex[i-50] < MAX_GENTITIES && ent->client->ps.fd.killSoundEntIndex[i-50] > 0)
-		{
-			G_MuteSound(ent->client->ps.fd.killSoundEntIndex[i-50], CHAN_VOICE);
-		}
+		G_MuteTrackedSound(ent, i);
 		i++;
 	}
 	i = 0;
@@ -4049,5 +4092,3 @@ void ClientDisconnect( int clientNum ) {
 
 	G_ClearClientLog(clientNum);
 }
-
-

@@ -1312,3 +1312,12 @@ void finish_spawning_turretG2( gentity_t *base )
 
 	trap->LinkEntity( (sharedEntity_t *)base );
 }
+
+#include "g_jar_campaign_world_private.h"
+const jarCWCallback_t JAR_CW_Callbacks_g_turret_G2[] = {
+	JAR_CW_BIND(1101, think, turretG2_base_think),
+	JAR_CW_BIND(1102, use, turretG2_base_use),
+	JAR_CW_BIND(1103, pain, TurretG2Pain),
+	JAR_CW_BIND(1104, die, turretG2_die),
+	{0}
+};

@@ -693,7 +693,7 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream )
 		}
 		if(!ent)
 		{	// a valid entity name was not returned from the get command
-			m_ie->I_DPrintf( WL_WARNING, "'%s' : invalid affect() target\n");
+			m_ie->I_DPrintf( WL_WARNING, "No entity matched the affect() expression.\n");
 		}
 
 	} // end if(!ent)
@@ -1814,7 +1814,7 @@ void CSequencer::CheckAffect( CBlock **command )
 			}
 			if(!ent)
 			{	// a valid entity name was not returned from the get command
-				m_ie->I_DPrintf( WL_WARNING, "'%s' : invalid affect() target\n");
+				m_ie->I_DPrintf( WL_WARNING, "No entity matched the affect() expression.\n");
 			}
 
 		} // end if(!ent)

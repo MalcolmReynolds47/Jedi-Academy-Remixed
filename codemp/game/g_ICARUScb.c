@@ -29,6 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "qcommon/q_shared.h"
 #include "bg_public.h"
 #include "b_local.h"
+#include "g_jar_campaign.h"
 #include "icarus/Q3_Interface.h"
 #include "icarus/Q3_Registers.h"
 #include "g_nav.h"
@@ -415,6 +416,8 @@ static char *Q3_GetAnimBoth( gentity_t *ent )
 	return lowerName;
 }
 
+#include "g_jar_scenes.inc"
+
 int Q3_PlaySound( int taskID, int entID, const char *name, const char *channel )
 {
 	gentity_t		*ent = &g_entities[entID];
@@ -426,11 +429,20 @@ int Q3_PlaySound( int taskID, int entID, const char *name, const char *channel )
 
 	Q_strncpyz( finalName, name, MAX_QPATH );
 	Q_strupr(finalName);
+	if (JAR_CampaignActive() && !Q_stricmpn(finalName, "SOUND/CHARS/JADEN_MALE/", 23)) {
+		gentity_t *leader = JAR_CampaignLeader();
+		if (leader && leader->s.number >= 0 && leader->s.number < level.maxclients) {
+			char info[MAX_INFO_STRING];
+			trap->GetUserinfo(leader->s.number, info, sizeof(info));
+			JAR_LoadoutUserinfo(leader->s.number, info);
+			if (!Q_stricmp(Info_ValueForKey(info, "sex"), "female"))
+				memcpy(finalName + 18, "FMLE", 4);
+		}
+	}
 	//G_AddSexToMunroString( finalName, qtrue );
 
 	COM_StripExtension( (const char *)finalName, finalName, sizeof( finalName ) );
 
-	soundHandle = G_SoundIndex( (char *) finalName );
 	bBroadcast = qfalse;
 
 	if ( ( Q_stricmp( channel, "CHAN_ANNOUNCER" ) == 0 ) || (ent->classname && Q_stricmp("target_scriptrunner", ent->classname ) == 0) ) {
@@ -496,6 +508,12 @@ int Q3_PlaySound( int taskID, int entID, const char *name, const char *channel )
 	}
 	*/
 
+	if (type_voice && JAR_CampaignActive()) {
+		JAR_SceneVoice(ent, taskID, finalName, voice_chan, bBroadcast);
+		return qfalse;
+	}
+	soundHandle = G_SoundIndex( (char *) finalName );
+
 	if ( type_voice )
 	{
 		char buf[128];
@@ -548,6 +566,8 @@ void Q3_Play( int taskID, int entID, const char *type, const char *name )
 
 	if ( !Q_stricmp( type, "PLAY_ROFF" ) )
 	{
+		if (JAR_CampaignActive() && JAR_SceneActorPlay(ent, taskID, name))
+			return;
 		// Try to load the requested ROFF
 		ent->roffid = trap->ROFF_Cache((char*)name);
 		if ( ent->roffid )
@@ -572,7 +592,19 @@ void Q3_Play( int taskID, int entID, const char *type, const char *name )
 
 			trap->LinkEntity( (sharedEntity_t *)ent );
 
-			trap->ROFF_Play(ent->s.number, ent->roffid, qtrue);
+			if (JAR_CampaignActive()) {
+				jarActor[entID].roffTask = taskID;
+				jarActor[entID].roffEnd = level.time + 1;
+				if (!trap->ROFF_Play(ent->s.number, ent->roffid, qtrue)) {
+					jarActor[entID].roffEnd = 0;
+					trap->ICARUS_TaskIDComplete((sharedEntity_t *)ent, TID_MOVE_NAV);
+				}
+			} else {
+				trap->ROFF_Play(ent->s.number, ent->roffid, qtrue);
+			}
+		} else if (JAR_CampaignActive()) {
+			trap->ICARUS_TaskIDSet((sharedEntity_t *)ent, TID_MOVE_NAV, taskID);
+			trap->ICARUS_TaskIDComplete((sharedEntity_t *)ent, TID_MOVE_NAV);
 		}
 	}
 }
@@ -815,7 +847,7 @@ void Q3_Lerp2Pos( int taskID, int entID, vec3_t origin, vec3_t angles, float dur
 		return;
 	}
 
-	if ( ent->s.eType != ET_MOVER )
+	if ( !(ent->s.eType == ET_FX && JAR_CampaignActive()) )
 	{
 		ent->s.eType = ET_MOVER;
 	}
@@ -1009,6 +1041,18 @@ void Q3_Use( int entID, const char *target )
 	if( !target || !target[0] )
 	{
 		G_DebugPrint( WL_WARNING, "Q3_Use: string is NULL!\n" );
+		return;
+	}
+
+	// Some campaign scripts break their own scenery or toggle their own
+	// effect. Keep ordinary target chains and shared names on the MP path.
+	if ( ent->inuse && ent->targetname && !Q_stricmp(ent->targetname, target) &&
+		JAR_CampaignActive() && !VALIDSTRING(ent->target) &&
+		(((ent->flags & FL_BBRUSH) && !(ent->spawnflags & 64)) ||
+		 (ent->s.eType == ET_FX && !(ent->spawnflags & 4) && !VALIDSTRING(ent->target2))) &&
+		G_Find(NULL, FOFS(targetname), target) == ent && !G_Find(ent, FOFS(targetname), target) )
+	{
+		GlobalUse(ent, ent, ent);
 		return;
 	}
 
@@ -1208,6 +1252,9 @@ int Q3_GetFloat( int entID, int type, const char *name, float *value )
 {
 	gentity_t	*ent = &g_entities[entID];
 	int toGet = 0;
+
+	if (JAR_CampaignActive() && JAR_CampaignGetFloat(ent, name, value))
+		return 1;
 
 	if ( !ent )
 	{
@@ -1714,8 +1761,11 @@ int Q3_GetString( int entID, int type, const char *name, char **value )
 		break;
 
 	case SET_LOCATION:
+		if (JAR_CampaignActive()) {
+			*value = JAR_SceneLocation(ent);
+			return 1;
+		}
 		return 0;
-		break;
 
 	//# #sep Scripts and other file paths
 	case SET_SPAWNSCRIPT://## %s="NULL" !!"W:\game\base\scripts\!!#*.txt" # Script to run when spawned //0 - do not change these, these are equal to BSET_SPAWN, etc
@@ -2087,7 +2137,7 @@ void Q3_Lerp2Origin( int taskID, int entID, vec3_t origin, float duration )
 		return;
 	}
 
-	if ( ent->s.eType != ET_MOVER )
+	if ( !(ent->s.eType == ET_FX && JAR_CampaignActive()) )
 	{
 		ent->s.eType = ET_MOVER;
 	}
@@ -2111,7 +2161,7 @@ void Q3_Lerp2Origin( int taskID, int entID, vec3_t origin, float duration )
 
 	InitMoverTrData( ent );	//FIXME: This will probably break normal things that are being moved...
 
-	ent->s.pos.trDuration = duration;
+	ent->s.pos.trDuration = JAR_CampaignActive() && duration < 1.0f ? 1 : duration;
 
 	// start it going
 	MatchTeam( ent, moverState, level.time );
@@ -2470,6 +2520,14 @@ Q3_SetAnimHoldTime
 */
 static void Q3_SetAnimHoldTime( int entID, int int_data, qboolean lower )
 {
+	if (JAR_CampaignActive() && g_entities[entID].client) {
+		playerState_t *ps = &g_entities[entID].client->ps;
+		if (lower)
+			ps->legsTimer = int_data;
+		else
+			ps->torsoTimer = int_data;
+		return;
+	}
 	G_DebugPrint( WL_WARNING, "Q3_SetAnimHoldTime is not currently supported in MP\n");
 	/*
 	gentity_t	*ent  = &g_entities[entID];
@@ -5873,6 +5931,8 @@ void UnLockDoors(gentity_t *const ent);
 void LockDoors(gentity_t *const ent);
 
 //returns qtrue if it got to the end, otherwise qfalse.
+#include "g_jar_script_actions.inc"
+
 qboolean Q3_Set( int taskID, int entID, const char *type_name, const char *data )
 {
 	gentity_t	*ent = &g_entities[entID];
@@ -5882,6 +5942,15 @@ qboolean Q3_Set( int taskID, int entID, const char *type_name, const char *data 
 
 	//Set this for callbacks
 	toSet = GetIDForString( setTable, type_name );
+	if (JAR_CampaignActive()) {
+		qboolean complete = qtrue;
+		if (taskID == -1 && entID == ENTITYNUM_WORLD && !strcmp(type_name, JAR_SCENE_CAMERA_OP)) {
+			JAR_SceneCamera(data);
+			return qtrue;
+		}
+		if (JAR_CampaignAction(ent, taskID, type_name, data, &complete))
+			return complete;
+	}
 
 	//TODO: Throw in a showscript command that will list each command and what they're doing...
 	//		maybe as simple as printing that line of the script to the console preceeded by the person's name?
@@ -6939,3 +7008,14 @@ qboolean Q3_Set( int taskID, int entID, const char *type_name, const char *data 
 
 	return qtrue;
 }
+
+#include "g_jar_campaign_world_private.h"
+const jarCWCallback_t JAR_CW_Callbacks_g_ICARUScb[] = {
+	JAR_CW_BIND(901, think, MoveOwner),
+	JAR_CW_BIND(902, think, SolidifyOwner),
+	JAR_CW_BIND(903, think, anglerCallback),
+	JAR_CW_BIND(904, reached, moveAndRotateCallback),
+	JAR_CW_BIND(905, reached, moverCallback),
+	JAR_CW_BIND(906, blocked, Blocked_Mover),
+	{0}
+};

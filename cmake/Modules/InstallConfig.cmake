@@ -78,17 +78,16 @@ if(WIN32)
 	include(InstallRequiredSystemLibraries)
 
 	if(BuildMPEngine)
-		string(REPLACE "/" "\\\\" ICON "${MPDir}/win32/icon.ico")
 		set(CPACK_NSIS_CREATE_ICONS_EXTRA
 			"${CPACK_NSIS_CREATE_ICONS_EXTRA}
-			CreateShortCut '$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\Jedi Academy MP.lnk' \\\\
-				'$INSTDIR\\\\${MPEngine}.exe' \\\\
+			CreateShortCut '$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\Jedi Academy Remixed.lnk' \\\\
+				'$INSTDIR\\\\${JKAInstallDir}\\\\${MPEngine}.exe' \\\\
 				'' \\\\
-				'${ICON}'")
+				'$INSTDIR\\\\${JKAInstallDir}\\\\${MPEngine}.exe'")
 
 		set(CPACK_NSIS_DELETE_ICONS_EXTRA
 			"${CPACK_NSIS_DELETE_ICONS_EXTRA}
-			Delete '$SMPROGRAMS\\\\$MUI_TEMP\\\\Jedi Academy MP.lnk'")
+			Delete '$SMPROGRAMS\\\\$MUI_TEMP\\\\Jedi Academy Remixed.lnk'")
 
 		install(PROGRAMS ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}
                 DESTINATION "JediAcademy/JediAcademyRemixedMP"
@@ -96,17 +95,21 @@ if(WIN32)
 	endif()
 
 	if(BuildSPEngine)
-		string(REPLACE "/" "\\\\" ICON "${SPDir}/win32/starwars.ico")
-		set(CPACK_NSIS_CREATE_ICONS_EXTRA
-			"${CPACK_NSIS_CREATE_ICONS_EXTRA}
-			CreateShortCut '$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\Jedi Academy SP.lnk' \\\\
-				'$INSTDIR\\\\${SPEngine}.exe' \\\\
-				'' \\\\
-				'${ICON}'")
+		if(BuildMPEngine)
+			set(CPACK_COMPONENT_JKASPCLIENT_DEPENDS "${JKAMPClientComponent}")
+		else()
+			string(REPLACE "/" "\\\\" ICON "${SPDir}/win32/starwars.ico")
+			set(CPACK_NSIS_CREATE_ICONS_EXTRA
+				"${CPACK_NSIS_CREATE_ICONS_EXTRA}
+				CreateShortCut '$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\Jedi Academy SP.lnk' \\\\
+					'$INSTDIR\\\\${JKAInstallDir}\\\\${SPEngine}.exe' \\\\
+					'' \\\\
+					'${ICON}'")
 
-		set(CPACK_NSIS_DELETE_ICONS_EXTRA
-			"${CPACK_NSIS_DELETE_ICONS_EXTRA}
-			Delete '$SMPROGRAMS\\\\$MUI_TEMP\\\\Jedi Academy SP.lnk'")
+			set(CPACK_NSIS_DELETE_ICONS_EXTRA
+				"${CPACK_NSIS_DELETE_ICONS_EXTRA}
+				Delete '$SMPROGRAMS\\\\$MUI_TEMP\\\\Jedi Academy SP.lnk'")
+		endif()
 
 		install(PROGRAMS ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}
 				DESTINATION ${JARRuntimeInstallDir}

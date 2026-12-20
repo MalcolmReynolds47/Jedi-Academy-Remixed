@@ -181,6 +181,37 @@ static void TeleportPilotSnapshotCases() {
     }
 }
 
+static void NpcResourceIndices() {
+    // Exercise baseline snapshots, changes that affect only the high
+    // bits, a later unchanged field and the reset to an unarmed actor.
+    entityState_t previous{};
+    for (int index : {1, 255, 256, 511, 512, 1023, 1024, MAX_MODELS-1, 0}) {
+        entityState_t sent = previous, received{};
+        sent.number = 73;
+        sent.eType = ET_NPC;
+        sent.npcSaber1 = index;
+        sent.npcSaber2 = index ? MAX_MODELS - index : 0;
+        sent.csSounds_Std = index;
+        sent.csSounds_Combat = index ? MAX_SOUNDS - index : 0;
+        sent.csSounds_Extra = index ? MAX_SOUNDS-1 : 0;
+        sent.csSounds_Jedi = index ? index / 2 : 0;
+        sent.surfacesOn = 0x1234u;
+        msg_t message{};
+        byte bytes[4096]{};
+        MSG_Init(&message,bytes,sizeof(bytes));
+        MSG_WriteDeltaEntity(&message,&previous,&sent,qtrue);
+        assert(!message.overflowed);
+        MSG_BeginReading(&message);
+        const int number = MSG_ReadBits(&message,GENTITYNUM_BITS);
+        MSG_ReadDeltaEntity(&message,&previous,&received,number);
+        assert(number == sent.number && received.surfacesOn == sent.surfacesOn);
+        assert(received.npcSaber1 == sent.npcSaber1 && received.npcSaber2 == sent.npcSaber2);
+        assert(received.csSounds_Std == sent.csSounds_Std && received.csSounds_Combat == sent.csSounds_Combat);
+        assert(received.csSounds_Extra == sent.csSounds_Extra && received.csSounds_Jedi == sent.csSounds_Jedi);
+        previous = received;
+    }
+}
+
 static void StoppedNpcSnapshotCases() {
     entityState_t source{}, wire{};
     source.eType = ET_NPC;
@@ -247,6 +278,7 @@ int main(int argc, char **argv){
         return ReadCrowdDemo(argv[2], DemoView::PlayerGrip);
     if (argc == 3 && !strcmp(argv[1], "--throw-demo"))
         return ReadCrowdDemo(argv[2], DemoView::Throw);
+    NpcResourceIndices();
     StoppedNpcSnapshotCases();
     {
         playerState_t base{},holding{},received{};

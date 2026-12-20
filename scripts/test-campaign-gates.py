@@ -1,0 +1,204 @@
+"""Check Korriban's Force puzzle, grating, supports and exit using MP controls.
+
+Each chamber starts with a development setup position. The entered combination,
+saved partial progress, saber hits, Force jumps and travel use normal controls.
+"""
+import argparse
+import json
+import math
+from pathlib import Path
+import time
+
+from jar_test_desktop import ensure_test_desktop
+from mp_campaign_play import Party, mission
+from mp_network_smoke import send
+
+
+class GateParty(Party):
+    defending = False
+
+    def action(self, n):
+        if not self.defending or n == self.controller or int(self.latest[n][4]) <= 0:
+            return super().action(n)
+        pos = list(map(float, self.latest[n][19].split(',')[:3]))
+        rows = self.clients[n][2].request('arsenal').split()[3].split(';')
+        enemies = []
+        for row in rows:
+            e = row.split(',')
+            if e[0] != 'npc' or int(e[14]) & 258 or int(e[9]) not in (37, 43):
+                continue
+            xyz = tuple(map(float, e[5:8]))
+            if abs(xyz[2] - pos[2]) < 100 and math.dist(pos, xyz) < 600:
+                enemies.append((math.dist(pos, xyz), xyz))
+        if not enemies:
+            return super().action(n)
+        d, (x, y, z) = min(enemies)
+        return f'gunshot 3 1 {x} {y} {z+34} {127 if d > 56 else 14} 37 0'
+
+    def catch_up(self):
+        for member in self.clients[1:]:
+            send(member, 'campaign jar_campaign_catchup')
+        self.defending = True
+
+
+def cast(p, target):
+    p.hold('look ' + target, .12)
+    p.hold('forcepush ' + target, .15)
+    p.pump(1.76)
+
+
+def move(p, x, y, radius=18, swing=False):
+    end = time.monotonic() + 7
+    p.hold(f'look {x} {y} {p.position()[2]+36}', .09)
+    while time.monotonic() < end:
+        assert int(p.latest[0][4]) > 0, ('controller down', p.position())
+        x0, y0, _ = p.position()
+        d = math.hypot(x-x0, y-y0)
+        if d <= radius:
+            p.pump(.14)
+            return
+        if swing:
+            p.hold(f'gunshot 3 1 {x} {y} {p.position()[2]+36} 127 0 0', .05)
+            continue
+        angle = math.atan2(y-y0, x-x0) - math.radians(float(p.latest[0][8]))
+        speed = 127 if d > 70 else min(127, max(36, d*1.25))
+        p.hold(f'move {round(math.cos(angle)*speed)} {round(-math.sin(angle)*speed)} 0', .05)
+    raise AssertionError((x, y, p.position()))
+
+
+def puzzle(p):
+    send(p.lead, 'setviewpos 194 -32 -1950 0')
+    p.pump(1.2)
+    for point in ('576 -384 -1973', '64 -384 -1973', '62 322 -1973'):
+        cast(p, point)
+    p.pump(6, 'Script scripts/kor1/steps executed')
+    print('Raised the steps', flush=True)
+    send(p.lead, 'setviewpos -396 -32 -2610 180')
+    p.pump(1.2)
+    for z in (-2720, -2592, -2464):
+        cast(p, f'-800 -240 {z}')
+    p.pump(5, 'Script scripts/kor1/reset_buttons')
+    assert 'Script scripts/kor1/spawn_gripped' not in p.log()
+    p.pump(.6)
+    cast(p, '-800 -240 -2592')
+    cast(p, '-800 176 -2464')
+    send(p.lead, 'campaign jar_campaign_save 1')
+    p.pump(9, 'Campaign checkpoint saved 1')
+    p.pump(.9)
+    send(p.lead, 'campaign jar_campaign_load 1')
+    p.pump(26, 'Campaign checkpoint restored 1')
+    p.pump(.7)
+    cast(p, '-800 176 -2720')
+    p.pump(6, 'Script scripts/kor1/spawn_gripped')
+    assert p.log().count('Script scripts/kor1/spawn_gripped') == 1
+    move(p, -975, -32)
+    print('Restored the partial combination and walked through', flush=True)
+
+
+def gate(p):
+    send(p.lead, 'setviewpos 328 -32 -3650 0')
+    p.pump(1.2)
+    assert p.position()[2] < -3600, p.position()
+    # Each link is narrow. Vary the height of the saber cut, checking
+    # the script for success rather than assuming a swing made contact.
+    for y, offset in ((192, -48), (-256, 48)):
+        move(p, 625, y + offset)
+        for attempt in range(4):
+            p.hold(f'gunshot 3 1 {628 if attempt < 2 else 618} {y} {-3650+attempt*14} 96 0 0', .95)
+            if 'Script scripts/kor1/grate_script' in p.log():
+                break
+            p.pump(.31)
+        p.pump(.62)
+    p.pump(8, 'Script scripts/kor1/grate_script')
+    print('Grating released', p.position(), flush=True)
+    move(p, 826, -28, 32)
+    move(p, 1172, -28, 27)
+    p.offset += len(p.log())
+    for y in (-64, 0):
+        move(p, 1402, y, 22)
+        for z in (-3640, -3632, -3652):
+            p.hold(f'gunshot 3 1 1456 {y} {z} 72 0 0', 1.7)
+            assert p.position()[0] < 1416
+            if 'Script scripts/kor1/exitdoor_fall' in p.log():
+                break
+            p.pump(.3)
+    p.pump(8, 'Script scripts/kor1/exitdoor_fall')
+    send(p.lead, 'campaign jar_campaign_save 2')
+    p.pump(8, 'Campaign checkpoint saved 2')
+    p.pump(18, r'exitdoor_door.*move\([\s\S]*Campaign scene idle')
+    p.offset += len(p.log())
+    send(p.lead, 'campaign jar_campaign_load 2')
+    p.pump(26, 'Campaign checkpoint restored 2')
+    p.pump(12, 'Campaign scene idle')
+    p.pump(.65)
+    assert 'Script scripts/kor1/exitdoor_fall' not in p.log()
+    print('Cut both chains and lowered the exit gate', flush=True)
+
+
+def climb(p):
+    for x, radius in ((1150, 20), (744, 24), (285, 15)):
+        move(p, x, -32, radius, True)
+        if x == 1150:
+            p.catch_up()
+    # Force jump up to the ledge. Hold jump before moving so the player
+    # clears the lip above the opening instead of pressing into the wall.
+    p.hold('look 285 270 -3600', .25)
+    p.hold('move 0 0 127', .55)
+    p.hold('move 127 0 127', 1.12)
+    p.pump(1)
+    assert p.position()[2] > -3380, p.position()
+    move(p, 271, 272, 26)
+    p.hold('look 278 900 -3190', .2)
+    p.hold('move 0 0 127', .36)
+    p.hold('move 127 0 127', .84)
+    p.pump(1)
+    assert p.position()[2] > -3130, p.position()
+    p.catch_up()
+    print('Reached the upper path', flush=True)
+    for x, y in [(340, 585), (432, 621), (574, 607), (665, 535), (804, 319), (874, 147), (901, -32)]:
+        move(p, x, y, 30, True)
+    for x, y in ((1190, -96), (1348, -32), (1570, -32)):
+        move(p, x, y, 39, True)
+    p.command = 'gunshot 3 1 2500 -32 -3140 127 0 0'
+    p.pump(10, 'Campaign exit kor2')
+    p.command = 'move 0 0 0'
+    p.pump(35, f'Campaign ready kor2, {len(p.clients)} places, 33 complete')
+    p.pump(30, 'KOR2_OBJ1')
+    p.pump(1)
+    assert p.log().count('Campaign travel kor2') == 1
+    for row in p.latest.values():
+        assert int(row[4]) > 0 and float(row[19].split(',')[2]) > -2800, row[19]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('game-data', 'build', 'package', 'results'):
+        parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--players', type=int, choices=range(1, 5), default=2)
+    parser.add_argument('--chambers', nargs='+', choices=('gate', 'puzzle'), default=['gate', 'puzzle'])
+    args = parser.parse_args()
+    args.results.mkdir(parents=True, exist_ok=False)
+    # Each chamber has a fresh fixture. The puzzle reload deliberately
+    # returns to normal server settings and cannot use developer placement.
+    root = args.results
+    report = {}
+    for name, visit in [('gate', gate), ('puzzle', puzzle)]:
+        if name not in args.chambers:
+            continue
+        args.results = root / name
+        with mission(args, 'kor1') as server:
+            # A companion can be downed while covering the runner.
+            # Check the controller on each move and the party on arrival.
+            p = GateParty(server, args.players, allow_down=True)
+            p.skip_to('KOR1_OBJ1')
+            visit(p)
+            if name == 'gate':
+                climb(p)
+            report[name] = dict(snapshots=p.frames, players=args.players)
+            (root / 'result.json').write_text(json.dumps(report, indent=2) + '\n')
+            print(name, report[name], flush=True)
+
+
+if __name__ == '__main__':
+    ensure_test_desktop()
+    main()

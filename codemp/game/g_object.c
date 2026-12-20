@@ -306,3 +306,9 @@ void G_StartObjectMoving( gentity_t *object, vec3_t dir, float speed, trType_t t
 	{//You're responsible for calling RunObject
 	}
 }
+
+#include "g_jar_campaign_world_private.h"
+const jarCWCallback_t JAR_CW_Callbacks_g_object[] = {
+	JAR_CW_BIND(1701, think, G_RunObject),
+	{0}
+};

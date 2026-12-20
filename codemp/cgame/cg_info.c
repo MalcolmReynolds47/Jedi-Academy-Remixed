@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // cg_info.c -- display information while data is being loading
 
 #include "cg_local.h"
+#include "game/jar_campaign_progression.h"
 
 #define MAX_LOADING_PLAYER_ICONS	16
 #define MAX_LOADING_ITEM_ICONS		26
@@ -135,14 +136,24 @@ void CG_DrawInformation( void ) {
 	int			y;
 	int			value, valueNOFP;
 	qhandle_t	levelshot;
+	const jarCampaignMap_t *chapter = NULL;
 	char		buf[1024];
 	int			iPropHeight = 18;	// I know, this is total crap, but as a post release asian-hack....  -Ste
 
 	info = CG_ConfigString( CS_SERVERINFO );
 	sysInfo = CG_ConfigString( CS_SYSTEMINFO );
 
+	if ( cgs.gametype == GT_FFA && !Q_stricmp( Info_ValueForKey( info, "jar_campaign" ), "1" ) ) {
+		chapter = JAR_CP_Map( JAR_CP_MapId( Info_ValueForKey( info, "mapname" ) ) );
+	}
+
 	s = Info_ValueForKey( info, "mapname" );
 	levelshot = trap->R_RegisterShaderNoMip( va( "levelshots/%s", s ) );
+	if ( !levelshot && chapter ) {
+		// The opening film shares the jungle's image. Prefer an installed
+		// map-specific image if a content pack supplies one.
+		levelshot = trap->R_RegisterShaderNoMip( chapter->levelshot );
+	}
 	if ( !levelshot ) {
 		levelshot = trap->R_RegisterShaderNoMip( "menu/art/unknownmap_mp" );
 	}
@@ -218,6 +229,17 @@ void CG_DrawInformation( void ) {
 	if ( s[0] == '1' ) {
 		CG_DrawProportionalString( 320, y, CG_GetStringEdString("MP_INGAME", "CHEATSAREENABLED"), UI_CENTER|UI_INFOFONT|UI_DROPSHADOW, colorWhite );
 		y += iPropHeight;
+	}
+
+	// Campaign uses FFA internally. Show the mission instead of match
+	// rules, frag limits and force restrictions while the chapter loads.
+	if ( chapter ) {
+		s = chapter->title;
+		if ( *chapter->titleKey && trap->SE_GetStringTextString( chapter->titleKey, buf, sizeof( buf ) ) && *buf ) {
+			s = buf;
+		}
+		CG_DrawProportionalString( 320, y, s, UI_CENTER|UI_INFOFONT|UI_DROPSHADOW, colorWhite );
+		return;
 	}
 
 	// game type

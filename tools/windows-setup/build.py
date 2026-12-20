@@ -53,8 +53,7 @@ def dependency(directory, name):
 
 
 def native_files(stage):
-    files = {name: stage / name for name in ("jar_sp.x86_64.exe", "jar_mp.x86_64.exe",
-                                              "OpenJK/jar_gamex86_64.dll")}
+    files = {name: stage / name for name in ("jar_mp.x86_64.exe", "OpenJK/jar_gamex86_64.dll")}
     for folder, names in (
         (SP, ("jar_sp.x86_64.exe", "rdjar-rend2_x86_64.dll", "rdjar-vanilla_x86_64.dll", "SDL2.dll")),
         (MP, ("jar_mp.x86_64.exe", "jar_server.x86_64.exe", "rdjar-mp-rend2_x86_64.dll",
@@ -72,6 +71,7 @@ def native_files(stage):
     for name in ("jar-mp-controls.cfg", "jar-server-example.cfg"):
         files[f"{MP}/{name}"] = ROOT / "assets/mp" / name
     files[f"{MP}/JAR-multiplayer.md"] = ROOT / "docs/JAR-multiplayer.md"
+    files[f"{MP}/JAR-campaign.md"] = ROOT / "docs/JAR-campaign.md"
     return files
 
 
@@ -104,6 +104,7 @@ def make_payload(stage, downloads, payload):
             manifest[name] = sha256(data).hexdigest()
         version = release_version()
         info = json.dumps({"Schema": 1, "Version": version, "BuildId": "release-" + version,
+                           "PlayerLauncher": "jar_mp.x86_64.exe",
                            "Configuration": "Release", "SourceTag": "v" + version}, indent=2).encode()
         archive.writestr("GameData/" + SP + "/build-info.json", info)
         manifest[SP + "/build-info.json"] = sha256(info).hexdigest()

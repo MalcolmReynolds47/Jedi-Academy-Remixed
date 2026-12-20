@@ -53,11 +53,11 @@ $jarAllowed += $jarMPDroidPack
 $jarMPRend2Files = @('Play-JA-R-Multiplayer-Rend2.cmd','JediAcademyRemixedMP/rdjar-mp-rend2_x86_64.dll')
 $jarAllowed += $jarMPRend2Files
 $jarAllowed += @('Play-JA-R-Multiplayer.cmd','Host-JA-R-Server.cmd','JediAcademyRemixed/docs/JAR-owner-acceptance-2026-10-10.md')
-foreach ($name in @('jar_mp.x86_64.exe','jar_server.x86_64.exe','jampgamex86_64.dll','cgamex86_64.dll','uix86_64.dll','rdjar-mp-vanilla_x86_64.dll','SDL2.dll','jar-sandbox-icons.pk3','jar-mp-controls.cfg','jar-server-example.cfg','JAR-multiplayer.md','Box3D-LICENSE.txt','Box3D-SOURCE.json',
+foreach ($name in @('jar_mp.x86_64.exe','jar_server.x86_64.exe','jampgamex86_64.dll','cgamex86_64.dll','uix86_64.dll','rdjar-mp-vanilla_x86_64.dll','SDL2.dll','jar-sandbox-icons.pk3','jar-mp-controls.cfg','jar-server-example.cfg','JAR-multiplayer.md','JAR-campaign.md','Box3D-LICENSE.txt','Box3D-SOURCE.json',
  'msvcp140.dll','msvcp140_1.dll','msvcp140_2.dll','msvcp140_atomic_wait.dll','msvcp140_codecvt_ids.dll','vcruntime140.dll','vcruntime140_1.dll','concrt140.dll')) {
     $jarAllowed += 'JediAcademyRemixedMP/' + $name
 }
-$jarRequired = @('JediAcademyRemixed/jar-appearance.pk3', 'jar_sp.x86_64.exe', 'OpenJK/jar_gamex86_64.dll', 'JAR-SHA256SUMS.txt',
+$jarRequired = @('JediAcademyRemixed/jar-appearance.pk3', 'OpenJK/jar_gamex86_64.dll', 'JAR-SHA256SUMS.txt',
     'JediAcademyRemixed/rdjar-rend2_x86_64.dll',
     'JediAcademyRemixed/jar_sp.x86_64.exe', 'JediAcademyRemixed/rdjar-vanilla_x86_64.dll',
     'JediAcademyRemixed/jar-sandbox-icons.pk3', 'JediAcademyRemixed/docs/JAR-sandbox-replacement.md',
@@ -178,8 +178,13 @@ $jarHashes['JAR-SHA256SUMS.txt'] = (Get-FileHash -LiteralPath (Join-Path $jarPay
 # Current catalogs require the same companion on both clients. Retain older
 # package deployment for rollback; inspect only the already hash-verified info.
 $jarBuildInfoPath = Join-Path $jarPayload 'JediAcademyRemixed/build-info.json'
+$jarUnified = $false
 if (Test-Path -LiteralPath $jarBuildInfoPath) {
     $jarPackageInfo = Get-Content -LiteralPath $jarBuildInfoPath -Raw | ConvertFrom-Json
+    if ($jarPackageInfo.PSObject.Properties['PlayerLauncher']) {
+        if ($jarPackageInfo.PlayerLauncher -cne 'jar_mp.x86_64.exe') { throw 'Unknown JA:R player launcher.' }
+        $jarUnified = $true
+    }
     if ([version]$jarPackageInfo.Version -ge [version]'1.44.0') {
         foreach ($jarMPRend2File in $jarMPRend2Files) {
             if (-not $jarEntries.ContainsKey($jarMPRend2File)) { throw "Missing MP Rend2 release file: $jarMPRend2File" }
@@ -194,6 +199,12 @@ if (Test-Path -LiteralPath $jarBuildInfoPath) {
         }
         if ($jarHashes[$jarLegacyPacks[0]] -ne $jarHashes[$jarLegacyPacks[1]]) { throw 'SP and MP legacy NPC assets differ' }
     }
+}
+
+# Older full packages still require both root launchers. Never remove
+# files from an earlier installation that are outside this manifest.
+if ($jarUnified -eq $jarEntries.ContainsKey('jar_sp.x86_64.exe')) {
+    throw 'The root launchers do not match the declared JA:R package layout.'
 }
 
 # Save everything that would change before the first replacement. Copies are
@@ -273,4 +284,4 @@ $receipt | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $receiptPath -Enco
 Write-Host "JA:R installed to: $jarGame"
 Write-Host "Verified $($jarRows.Count) files against the ZIP; updated $($jarChanges.Count) files."
 Write-Host "Installation receipt and backups: $jarRun"
-Write-Host "Launch: $(Join-Path $jarGame 'jar_sp.x86_64.exe')"
+Write-Host "Launch: $(Join-Path $jarGame 'jar_mp.x86_64.exe')"

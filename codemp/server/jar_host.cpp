@@ -11,12 +11,14 @@
 #include "qcommon/jar_mp_host_policy.h"
 #include "qcommon/jar_release.h"
 #include "server/jar_host_state.h"
+#include "server/jar_campaign_host.h"
 #include "qcommon/jar_sleep_state.h"
 #include "sys/jar_test_desktop.h"
 #include "ui/jar_map_bsp.h"
 
 #ifndef DEDICATED
 #include "client/client.h"
+#include "server/jar_campaign_index.h"
 #endif
 
 #include <algorithm>
@@ -180,6 +182,7 @@ char map[MapBytes];
 int wantedPort;
 bool accepting, quitting, resume;
 #include "server/jar_worlds.inc"
+#include "server/jar_campaign_server.inc"
 
 int Supervise() {
     Handle children[Slots];
@@ -190,6 +193,8 @@ int Supervise() {
             {
                 Lock state(100);
                 if (!state) { running = true; continue; }
+                if (state->settings.campaign && state->settings.capacity == 1 && !soloOwner.alive())
+                    state->shutdown = true;
                 Worker& world = state->worlds[i];
                 Tick now = GetTickCount64();
                 if (children[i].get() && !children[i].alive()) {
@@ -261,12 +266,20 @@ bool Bootstrap(int& argc, char** argv, int& exitCode) {
                 state->shutdown) return true;
         if (supervisor) {
             if (!Same(state->manager, self)) return true;
+            if (!PartyGate(state->settings, true)) {
+                Fail(state->worlds[0], PartyBusy, GetTickCount64());
+                return true;
+            }
+            if (state->settings.campaign && state->settings.capacity == 1 &&
+                    !Observe(state->controller, soloOwner)) return true;
         } else {
             if (!Observe(state->manager, manager)) return true;
             const Worker& world = state->worlds[workerSlot];
             if (!Same(world.process, self) || world.phase != Starting || world.launch || world.quit ||
                     world.map[MapBytes-1] || !mapPicker::SafeName(world.map)) return true;
             settings = state->settings;
+            if (settings.campaign && (workerSlot || !Mission(world.map) || settings.capacity < 1 ||
+                    settings.capacity > 4 || !PartyGate(settings, false))) return true;
             if (world.saveSettings) {
                 Q_strncpyz(settings.suffix, world.suffix, sizeof(settings.suffix));
                 settings.restore = world.restore;
@@ -287,13 +300,19 @@ bool Bootstrap(int& argc, char** argv, int& exitCode) {
 void Configure() {
     if (workerSlot < 0) return;
     char home[PathBytes];
-    std::snprintf(home, sizeof(home), "%s/hosts/%i/world-%i",
-        settings.home, settings.port, workerSlot+1);
+    if (settings.campaign) {
+        if (!CampaignHome(settings.home, settings.party, home))
+            Com_Error(ERR_FATAL, "Invalid campaign profile.");
+    } else {
+        std::snprintf(home, sizeof(home), "%s/hosts/%i/world-%i",
+            settings.home, settings.port, workerSlot+1);
+    }
     Cvar_Set("dedicated", "1");
     Cvar_Set("fs_basepath", settings.base);
     Cvar_Set("fs_homepath", home);
     Cvar_Set("fs_game", settings.game);
-    if (JAR_TestSilentRequested()) Cvar_Set("net_ip", "127.0.0.1");
+    if (JAR_TestSilentRequested() || (settings.campaign && settings.capacity == 1))
+        Cvar_Set("net_ip", "127.0.0.1");
     Cvar_SetValue("net_port", wantedPort);
     Cvar_Set("net_socksEnabled", "0");
 }
@@ -314,14 +333,27 @@ void ServerInfo(const char* key, const char* value) {
 void Init() {
     if (workerSlot < 0) return;
     if (NET_JAR_BoundPort() != wantedPort) { WorkerError(Port); return; }
-    if (!Playable(map)) { WorkerError(Map); return; }
+    if (settings.campaign ? !Mission(map) : !Playable(map)) { WorkerError(Map); return; }
     Cvar_SetValue("jar_worldResume", resume);
     Cvar_Set("jar_worldResumeStatus", "0");
     Cvar_Set("jar_worldHibernateStatus", "0");
     Cvar_SetValue("jar_worldIdleSeconds", settings.idleSeconds);
-    ServerInfo("jar_worldId", va("%i", workerSlot+1));
-    ServerInfo("jar_worldBasePort", va("%i", settings.port));
-    ServerInfo("jar_worldSession", channel.registry->session);
+    if (settings.campaign) {
+        ServerInfo("jar_campaign", "1");
+        Cvar_Set("jar_campaignParty", settings.party);
+        Cvar_SetValue("jar_campaignLoad", settings.load);
+        Cvar_SetValue("jar_campaignSlot", settings.slot);
+        Cvar_Get("jar_campaignHost", "-1", CVAR_ROM);
+        Cvar_Set("jar_campaignHost", "-1");
+    } else {
+        Cvar_Set("jar_campaign", "0");
+        Cvar_Set("jar_campaignParty", "");
+        Cvar_Set("jar_campaignLoad", "0");
+        Cvar_Set("jar_campaignSlot", "0");
+        ServerInfo("jar_worldId", va("%i", workerSlot+1));
+        ServerInfo("jar_worldBasePort", va("%i", settings.port));
+        ServerInfo("jar_worldSession", channel.registry->session);
+    }
     Cvar_Set("sv_hostname", settings.hostname);
     Cvar_SetValue("sv_maxclients", settings.capacity);
     Cvar_Set("sv_privateClients", "0");
@@ -332,13 +364,14 @@ void Init() {
     // Travel and first joins both put the player in the live session.
     // The retail first-login Force menu otherwise leaves them spectating.
     Cvar_Set("g_teamAutoJoin", "1");
+    if (settings.campaign) Cvar_Set("g_allowNPC", "1");
     // Keep the 1024-byte server info record valid with a long host name,
     // map path and world identity. The detailed build stays in the log.
     ServerInfo("version", "JA:R " JAR_RELEASE_STRING);
     ServerInfo("gamename", "Jedi Academy Remixed");
     Cvar_Set("g_allowVote", "0");
     Cvar_Set("g_autoMapCycle", "0");
-    Cvar_Set("jar_sandbox", "1");
+    Cvar_Set("jar_sandbox", settings.campaign ? "0" : "1");
     Cvar_SetValue("jar_hostCheats", settings.cheats);
     Cvar_SetValue("jar_sharedEditing", settings.shared);
     Cvar_SetValue("jar_cleanupDisconnect", settings.cleanup);
@@ -371,8 +404,25 @@ void Frame() {
         Cbuf_AddText("quit\n");
         return;
     }
-    if (!com_sv_running->integer || sv.state != SS_GAME || Q_stricmp(sv_mapname->string, map)) {
-        if (now - world.changed > 5000) WorkerError(Map);
+    if (!com_sv_running->integer || sv.state != SS_GAME) {
+        if (settings.campaign && world.phase == Ready) {
+            // A campaign can cross maps and replace game state without
+            // replacing the dedicated process, profile or participants.
+            world.phase = Starting;
+            world.changed = now;
+            accepting = false;
+        }
+        if (now - world.changed > (settings.campaign ? BootTimeout : 5000)) WorkerError(Map);
+        return;
+    }
+    if (settings.campaign) {
+        if (!Mission(sv_mapname->string)) { WorkerError(Map); return; }
+        if (Q_stricmp(world.map, sv_mapname->string)) {
+            Q_strncpyz(world.map, sv_mapname->string, sizeof(world.map));
+            world.changed = now;
+        }
+    } else if (Q_stricmp(sv_mapname->string, map)) {
+        WorkerError(Map);
         return;
     }
     if (world.phase == Starting) {
@@ -396,10 +446,11 @@ void Frame() {
                 unsigned(self.id), unsigned(GetCurrentThreadId()), static_cast<unsigned long long>(self.created),
                 unsigned(state->manager.id), unsigned(state->controller.id), state->session);
         }
-        Com_Printf("JA:R world %i ready on UDP %i (%s).\n", workerSlot+1, wantedPort, map);
+        Com_Printf("JA:R world %i ready on UDP %i (%s).\n", workerSlot+1, wantedPort, world.map);
     }
     world.heartbeat = now;
-    Service(*channel.registry, now);
+    if (settings.campaign) CampaignPlayers(*channel.registry, now);
+    else Service(*channel.registry, now);
 }
 
 #else // graphical host controls
@@ -418,6 +469,7 @@ const char* Message(Problem error) {
         case Map: return "The server could not load this map.";
         case Launch: return "Cannot launch the packaged dedicated server.";
         case Profile: return "The server profile is unavailable.";
+        case PartyBusy: return "That party is already active in another campaign.";
         case Restore: return "The saved world could not be restored.";
         case TimedOut: return "The world stopped responding.";
         default: return "The dedicated server exited.";
@@ -483,6 +535,8 @@ void RegisterController(Registry& state) {
     Status("Starting the independent server...");
 }
 
+void StartManager(const std::string& map, const Settings& settings);
+
 void StartHost() {
     if (!Available()) return;
     const int port = Number(Cmd_Argv(2), 65535);
@@ -492,10 +546,17 @@ void StartHost() {
         Status("Choose an installed map and a valid UDP port.");
         return;
     }
-    if (channel.registry) { Status("A server is already attached. Use jar_manager_attach to return."); return; }
     Settings settings = {};
     if (!ReadSettings(settings, port)) { Status("Check the server name, game folder and host settings."); return; }
-    if (!channel.open(port, true)) { Status("A manager already owns this port. Try jar_manager_attach."); return; }
+    StartManager(map, settings);
+}
+
+#include "server/jar_campaign_client.inc"
+
+void StartManager(const std::string& map, const Settings& settings) {
+    const int port = settings.port;
+    if (channel.registry) { Status("A server is already attached. Open Server options to rejoin."); return; }
+    if (!channel.open(port, true)) { Status("A local server uses this port. Open Server options to rejoin."); return; }
     if (!NET_JAR_ReleaseHostPort(port)) {
         Release();
         Status("The client could not free the requested server port.");
@@ -566,6 +627,9 @@ void Init() {
         "Save and unload empty secondary worlds after this many seconds. Zero keeps them running.");
     Cvar_Get("ui_jarManagerStatus", "", CVAR_TEMP);
     Cvar_Get("ui_jarManagerPort", "0", CVAR_TEMP);
+    for (int i = 0; i <= 9; ++i) Cvar_Get(va("ui_jarCampaignSlot%i", i), "", CVAR_TEMP);
+    Cmd_AddCommand("jar_campaign_index", CampaignIndex, "Read this party's ten campaign summaries");
+    Cmd_AddCommand("jar_manager_campaign", StartCampaign, "Start a campaign: map port players party load [slot]");
     Cmd_AddCommand("jar_manager_start", StartHost, "Start a separate JA:R server: map port");
     Cmd_AddCommand("jar_manager_attach", AttachHost, "Return to a local JA:R server by port");
     Cmd_AddCommand("jar_manager_stop", StopHost, "Stop your managed server and save its worlds");
@@ -630,6 +694,19 @@ bool JAR_HostAccepting() { return true; }
 #endif
 
 #if defined(_WIN64) && defined(DEDICATED)
+void JAR_HostEnterCampaign(client_t* peer) {
+    using namespace jar::host;
+    if (!settings.campaign || !peer) return;
+    // Resolve the organizer before the game imports the character. A
+    // recycled seat must never keep a departed organizer's permissions.
+    const int n = int(peer-svs.clients);
+    Lock state;
+    if (state && Controller(*channel.registry,*peer)) {
+        hostClient = n;
+        ownerJoined = true;
+    } else if (hostClient==n) hostClient = -1;
+    Cvar_SetValue("jar_campaignHost", hostClient);
+}
 bool JAR_HostExactPort() { return jar::host::workerSlot >= 0; }
 bool JAR_HostSeatAvailable(const netadr_s* from, int qport) {
     using namespace jar::host;
@@ -639,8 +716,19 @@ bool JAR_HostSeatAvailable(const netadr_s* from, int qport) {
     PublishPlayers(state->worlds[workerSlot]);
     return HasPlace(*channel.registry, workerSlot, unsigned(from->ipi), qport, GetTickCount64());
 }
+bool JAR_HostMapAllowed(const char* name) {
+    return !jar::host::settings.campaign || jar::host::Mission(name);
+}
+bool JAR_HostPeerAllowed(const netadr_s* from, int qport) {
+    using namespace jar::host;
+    if (!settings.campaign || settings.capacity > 1) return true;
+    Lock state;
+    return state && ControllerEndpoint(*channel.registry, *from, qport);
+}
 bool JAR_HostAdvertise() {
-    return jar::host::workerSlot < 0 || (jar::host::workerSlot == 0 && jar::host::accepting);
+    using namespace jar::host;
+    if (settings.campaign && settings.capacity == 1) return false;
+    return workerSlot < 0 || (workerSlot == 0 && accepting);
 }
 bool JAR_HostRequest(const char* command) {
     return jar::host::workerSlot >= 0 && jar::host::Request(command);
@@ -654,7 +742,10 @@ bool JAR_HostCommand(client_s* client) {
 #else
 bool JAR_HostExactPort() { return false; }
 bool JAR_HostSeatAvailable(const netadr_s*, int) { return true; }
+bool JAR_HostMapAllowed(const char*) { return true; }
+bool JAR_HostPeerAllowed(const netadr_s*, int) { return true; }
 bool JAR_HostAdvertise() { return true; }
+void JAR_HostEnterCampaign(client_s*) {}
 bool JAR_HostRequest(const char*) { return false; }
 void JAR_HostDepart(client_s*) {}
 bool JAR_HostCommand(client_s*) { return false; }

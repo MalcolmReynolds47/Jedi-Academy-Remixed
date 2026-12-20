@@ -1,5 +1,6 @@
 #include "client/client.h"	//FIXME!! EVIL - just include the definitions needed
 #include "tr_local.h"
+#include "rd-common/jar_clip_frames.h"
 #include "qcommon/matcomp.h"
 #include "qcommon/qcommon.h"
 #include "ghoul2/G2.h"
@@ -1105,6 +1106,8 @@ void G2_CreateMatrixFromQuaterion(mdxaBone_t *mat, vec4_t quat)
     mat->matrix[0][3]  = mat->matrix[1][3] = mat->matrix[2][3] = 0;
 }
 
+#include "rd-common/jar_clip_frames.inc"
+
 static int G2_GetBonePoolIndex(	const mdxaHeader_t *pMDXAHeader, int iFrame, int iBone)
 {
 	const int iOffsetToIndex = (iFrame * pMDXAHeader->numBones * 3) + (iBone * 3);
@@ -1119,6 +1122,13 @@ static int G2_GetBonePoolIndex(	const mdxaHeader_t *pMDXAHeader, int iFrame, int
 	const mdxaHeader_t *pMDXAHeader,
 	int iFrame)
 {
+	if (iFrame >= pMDXAHeader->numFrames || iFrame < 0) {
+		if (auto *pose = JAR_G2ClipPose(pMDXAHeader,iFrame,iBoneIndex)) {
+			MC_UnCompressQuat(mat,pose->Comp);
+			return;
+		}
+		iFrame = 0;
+	}
 	mdxaCompQuatBone_t *pCompBonePool =
 		(mdxaCompQuatBone_t *)((byte *)pMDXAHeader + pMDXAHeader->ofsCompBonePool);
 	MC_UnCompressQuat(
@@ -1512,6 +1522,7 @@ void G2_RagGetAnimMatrix(
 
 static void G2_TransformBone( int child, CBoneCache& BC )
 {
+	const int frameLimit = JAR_G2FrameLimit(BC.header);
 	SBoneCalc &TB = BC.mBones[child];
 	mdxaBone_t currentBone;
 	boneInfo_v& boneList = *BC.rootBoneList;
@@ -1568,7 +1579,7 @@ static void G2_TransformBone( int child, CBoneCache& BC )
 			G2_TimingModel(
 				bone,
 				BC.incomingTime,
-				BC.header->numFrames,
+				frameLimit,
 				TB.currentFrame,
 				TB.newFrame,
 				TB.backlerp);
@@ -1580,23 +1591,23 @@ static void G2_TransformBone( int child, CBoneCache& BC )
 	}
 
 	// figure out where the location of the bone animation data is
-	if ( !(TB.newFrame >= 0 && TB.newFrame < BC.header->numFrames) )
+	if ( !(TB.newFrame >= 0 && TB.newFrame < frameLimit) )
 	{
 		TB.newFrame = 0;
 	}
 
-	if ( !(TB.currentFrame >= 0 && TB.currentFrame < BC.header->numFrames) )
+	if ( !(TB.currentFrame >= 0 && TB.currentFrame < frameLimit) )
 	{
 		TB.currentFrame = 0;
 	}
 
 	// figure out where the location of the blended animation data is
-	if ( TB.blendFrame < 0.0 || TB.blendFrame >= (BC.header->numFrames + 1) )
+	if ( TB.blendFrame < 0.0 || TB.blendFrame >= (frameLimit + 1) )
 	{
 		TB.blendFrame = 0.0;
 	}
 
-	if ( !(TB.blendOldFrame >= 0 && TB.blendOldFrame < BC.header->numFrames) )
+	if ( !(TB.blendOldFrame >= 0 && TB.blendOldFrame < frameLimit) )
 	{
 		TB.blendOldFrame = 0;
 	}
@@ -4941,4 +4952,3 @@ qboolean R_LoadMDXA(model_t *mod, void *buffer, const char *mod_name, qboolean &
 
 	return qtrue;
 }
-

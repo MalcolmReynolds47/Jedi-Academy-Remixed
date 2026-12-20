@@ -24,6 +24,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 #include "g_local.h"
+#include "g_jar_campaign.h"
+#include "g_jar_campaign_world.h"
+#include "g_jar_scenes.h"
 #include "g_jar_navigation.h"
 #include "g_ICARUScb.h"
 #include "g_nav.h"
@@ -306,6 +309,7 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 //	Com_Printf("------ ICARUS Initialization ------\n");
 
 	trap->ICARUS_Init();
+	JAR_SceneInit();
 
 //	Com_Printf ("-----------------------------------\n");
 
@@ -327,6 +331,11 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 	navCalculatePaths	= ( trap->Nav_Load( mapname.string, ckSum.integer ) == qfalse );
 
 	// parse the key/value pairs and spawn gentities
+	JAR_CampaignBegin(mapname.string);
+	BG_CampaignClips(JAR_CampaignActive() ? mapname.string : NULL);
+	JAR_CampaignActorsReset();
+	JAR_CampaignEntitiesReset();
+	JAR_CW_Init();
 	G_SpawnEntitiesFromString(qfalse);
 	JAR_NavBegin(ckSum.integer);
 
@@ -451,6 +460,8 @@ void G_ShutdownGame( int restart ) {
 
 //	trap->Print ("==== ShutdownGame ====\n");
 
+	JAR_CampaignReleaseCheckpoint();
+	JAR_SceneShutdown();
 	JAR_NavEnd();
 	JAR_MP_Shutdown(); // Snapshot native actors before their client/model storage is freed.
 
@@ -1919,6 +1930,7 @@ can see the last frag.
 */
 qboolean g_endPDuel = qfalse;
 void CheckExitRules( void ) {
+	if (JAR_CampaignActive()) return;
  	int			i;
 	gclient_t	*cl;
 	char *sKillLimit;
@@ -3024,6 +3036,7 @@ void G_RunFrame( int levelTime ) {
 	level.framenum++;
 	level.previousTime = level.time;
 	level.time = levelTime;
+	if (JAR_CampaignActive() && JAR_CampaignHoldFrame()) return;
 
 	if (g_allowNPC.integer)
 	{
@@ -3155,7 +3168,11 @@ void G_RunFrame( int levelTime ) {
 			continue;
 		}
 
-		if ( ent->s.eType == ET_MOVER ) {
+		// Scripted campaign effects move like brushes, but clients must
+		// still see ET_FX throughout the trajectory to render the effect.
+		if ( ent->s.eType == ET_MOVER ||
+			(ent->s.eType == ET_FX && ent->reached && JAR_CampaignActive() &&
+			 (ent->s.pos.trType == TR_LINEAR_STOP || ent->s.pos.trType == TR_NONLINEAR_STOP)) ) {
 			G_RunMover( ent );
 			continue;
 		}
@@ -3168,7 +3185,7 @@ void G_RunFrame( int levelTime ) {
 				SetMoverState( ent, MOVER_POS1, level.time );
 				if ( ent->teammaster == ent || !ent->teammaster )
 				{
-					trap->AdjustAreaPortalState( (sharedEntity_t *)ent, qfalse );
+					JAR_CW_Portal(ent, qfalse);
 				}
 
 				//stop the looping sound
@@ -3343,6 +3360,9 @@ void G_RunFrame( int levelTime ) {
 	trap->PrecisionTimer_Start(&timer_ROFF);
 #endif
 	trap->ROFF_UpdateEntities();
+	JAR_CampaignEntityFrame();
+	JAR_SceneFrame();
+	JAR_CampaignFrame();
 #ifdef _G_FRAME_PERFANAL
 	iTimer_ROFF = trap->PrecisionTimer_End(timer_ROFF);
 #endif
@@ -3488,8 +3508,10 @@ static void G_ICARUS_Lerp2End( void ) {
 	Q3_Lerp2End( sharedMem->entID, sharedMem->taskID, sharedMem->duration );
 }
 static void G_ICARUS_Use( void ) {
-	T_G_ICARUS_USE *sharedMem = &gSharedBuffer.use;
-	Q3_Use( sharedMem->entID, sharedMem->target );
+	// A target can run another script while G_UseTargets2 is still walking
+	// the list. Nested ICARUS calls reuse gSharedBuffer, including the name.
+	const T_G_ICARUS_USE request = gSharedBuffer.use;
+	Q3_Use( request.entID, request.target );
 }
 static void G_ICARUS_Kill( void ) {
 	T_G_ICARUS_KILL *sharedMem = &gSharedBuffer.kill;

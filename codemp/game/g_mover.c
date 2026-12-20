@@ -25,6 +25,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "jar_mp_number.h"
 #include "g_jar_sandbox.h"
+#include "g_jar_campaign_world.h"
+#include "g_jar_campaign_puzzles.h"
 
 
 /*
@@ -237,7 +239,7 @@ void Reached_BinaryMover( gentity_t *ent )
 		// close areaportals
 		if ( ent->teammaster == ent || !ent->teammaster )
 		{
-			trap->AdjustAreaPortalState( (sharedEntity_t *)ent, qfalse );
+			JAR_CW_Portal(ent, qfalse);
 		}
 		G_UseTargets2( ent, ent->activator, ent->closetarget );
 	}
@@ -279,7 +281,7 @@ void Use_BinaryMover_Go( gentity_t *ent )
 
 		// open areaportal
 		if ( ent->teammaster == ent || !ent->teammaster ) {
-			trap->AdjustAreaPortalState( (sharedEntity_t *)ent, qtrue );
+			JAR_CW_Portal(ent, qtrue);
 		}
 		G_UseTargets( ent, ent->activator );
 		return;
@@ -2004,7 +2006,7 @@ void funcBBrushDieGo (gentity_t *self)
 	//FIXME: base numChunks off size?
 	G_Chunks( self->s.number, org, dir, self->r.absmin, self->r.absmax, 300, numChunks, chunkType, 0, (scale*self->mass) );
 
-	trap->AdjustAreaPortalState( (sharedEntity_t *)self, qtrue );
+	JAR_CW_Portal(self, qtrue);
 	self->think = G_FreeEntity;
 	self->nextthink = level.time + 50;
 	//G_FreeEntity( self );
@@ -2016,10 +2018,11 @@ void funcBBrushDie (gentity_t *self, gentity_t *inflictor, gentity_t *attacker, 
 
 	self->enemy = attacker;
 
-	if(self->delay)
+	const int campaignDelay = JAR_CampaignBlastDelay(self);
+	if (campaignDelay || self->delay)
 	{
 		self->think = funcBBrushDieGo;
-		self->nextthink = level.time + floor(self->delay * 1000.0f);
+		self->nextthink = level.time + (campaignDelay ? campaignDelay : floor(self->delay * 1000.0f));
 		return;
 	}
 
@@ -2668,7 +2671,7 @@ void use_wall( gentity_t *ent, gentity_t *other, gentity_t *activator )
 		ent->r.contents = CONTENTS_SOLID;
 		if ( !(ent->spawnflags&1) )
 		{//START_OFF doesn't effect area portals
-			trap->AdjustAreaPortalState( (sharedEntity_t *)ent, qfalse );
+			JAR_CW_Portal(ent, qfalse);
 		}
 	}
 	// Make it go away
@@ -2679,7 +2682,7 @@ void use_wall( gentity_t *ent, gentity_t *other, gentity_t *activator )
 		ent->s.eFlags |= EF_NODRAW;
 		if ( !(ent->spawnflags&1) )
 		{//START_OFF doesn't effect area portals
-			trap->AdjustAreaPortalState( (sharedEntity_t *)ent, qtrue );
+			JAR_CW_Portal(ent, qtrue);
 		}
 	}
 }
@@ -2721,3 +2724,37 @@ void SP_func_wall( gentity_t *ent )
 	trap->LinkEntity ((sharedEntity_t *)ent);
 
 }
+
+#include "g_jar_campaign_world_private.h"
+const jarCWCallback_t JAR_CW_Callbacks_g_mover[] = {
+	JAR_CW_BIND(501, think, ReturnToPos1),
+	JAR_CW_BIND(502, think, Think_BeginMoving),
+	JAR_CW_BIND(503, think, Think_MatchTeam),
+	JAR_CW_BIND(504, think, Think_SetupTrainTargets),
+	JAR_CW_BIND(505, think, Think_SpawnNewDoorTrigger),
+	JAR_CW_BIND(506, think, Use_BinaryMover_Go),
+	JAR_CW_BIND(507, think, funcBBrushDieGo),
+	JAR_CW_BIND(508, think, func_usable_think),
+	JAR_CW_BIND(509, think, func_wait_return_solid),
+	JAR_CW_BIND(510, reached, Reached_BinaryMover),
+	JAR_CW_BIND(511, reached, Reached_Train),
+	JAR_CW_BIND(512, blocked, Blocked_Door),
+	JAR_CW_BIND(513, touch, Touch_Button),
+	JAR_CW_BIND(514, touch, Touch_DoorTrigger),
+	JAR_CW_BIND(515, touch, Touch_Plat),
+	JAR_CW_BIND(516, touch, Touch_PlatCenterTrigger),
+	JAR_CW_BIND(517, touch, funcBBrushTouch),
+	JAR_CW_BIND(518, use, GlassUse),
+	JAR_CW_BIND(519, use, Use_BinaryMover),
+	JAR_CW_BIND(520, use, funcBBrushUse),
+	JAR_CW_BIND(521, use, func_static_use),
+	JAR_CW_BIND(522, use, func_usable_use),
+	JAR_CW_BIND(523, use, use_wall),
+	JAR_CW_BIND(524, pain, GlassPain),
+	JAR_CW_BIND(525, pain, funcBBrushPain),
+	JAR_CW_BIND(526, pain, func_usable_pain),
+	JAR_CW_BIND(527, die, GlassDie),
+	JAR_CW_BIND(528, die, funcBBrushDie),
+	JAR_CW_BIND(529, die, func_usable_die),
+	{0}
+};

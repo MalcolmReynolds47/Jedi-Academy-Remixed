@@ -1,0 +1,684 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Campaign entry, local party profiles and host-only checkpoint controls.
+// Only fixed numeric game commands and validated local profile tokens leave
+// this UI. The game server independently checks the controller for each edit.
+#include "game/jar_campaign_menu.h"
+
+enum { CAMP_SOLO, CAMP_HOST, CAMP_SAVE, CAMP_LOAD };
+enum { CAMP_SLOTS = 10, CAMP_RECENT = 5 };
+
+typedef struct {
+    char raw[96], label[112];
+    int id, completed, players;
+} jarCampaignSlot_t;
+
+static struct {
+    jarCampaignSlot_t slots[CAMP_SLOTS];
+    int mode, slot, serial, confirm, browser;
+    unsigned confirmTime, launchTime, slotTime;
+    qboolean launching, ready;
+    char party[17], recent[CAMP_RECENT][17];
+    char heading[112], autosave[128], title[108], detail[96], status[160], confirmKey[224];
+} campaign;
+
+static void CampaignLabel(menuDef_t *m, const char *id, const char *text, float scale) {
+    itemDef_t *i = Menu_FindItemByName(m,id);
+    if (!i) return;
+    if (trap->R_Font_StrLenPixels) {
+        const int width = (int)i->window.rectClient.w - (i->action ? 20 : 0);
+        while (scale > .48f && trap->R_Font_StrLenPixels(text,UI_JAR_Font(),scale) > width) scale -= .03f;
+    }
+    i->text = text;
+    i->textscale = scale;
+    memset(&i->textRect,0,sizeof(i->textRect));
+}
+
+static void CampaignNote(const char *message) {
+    Q_strncpyz(campaign.status,message,sizeof(campaign.status));
+}
+
+static void CampaignCancel(void) {
+    campaign.confirm = 0;
+    campaign.confirmKey[0] = 0;
+    campaign.status[0] = 0;
+}
+
+// Repeat the same action on the same party, slot contents and launch
+// settings. A different request, authority change or timeout disarms it.
+static qboolean CampaignConfirm(int action, const char *key, const char *prompt) {
+    const unsigned now = (unsigned)trap->Milliseconds();
+    if (campaign.confirm == action && now - campaign.confirmTime < 6000u &&
+        !strcmp(key,campaign.confirmKey)) {
+        CampaignCancel();
+        return qtrue;
+    }
+    campaign.confirm = action;
+    campaign.confirmTime = now;
+    Q_strncpyz(campaign.confirmKey,key,sizeof(campaign.confirmKey));
+    CampaignNote(prompt);
+    return qfalse;
+}
+
+static qboolean CampaignParty(const char *raw, char *out) {
+    int i;
+    out[0] = 0;
+    if (!raw || !*raw) return qfalse;
+    for (i=0; raw[i]; ++i) {
+        char c = raw[i];
+        if (i >= 16) return qfalse;
+        if (c >= 'A' && c <= 'Z') c += 'a'-'A';
+        if ((c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' && c != '_') return qfalse;
+    }
+    for (i=0; raw[i]; ++i) out[i] = raw[i] >= 'A' && raw[i] <= 'Z' ? raw[i] + 'a'-'A' : raw[i];
+    out[i] = 0;
+    return qtrue;
+}
+
+static void CampaignRemember(const char *key) {
+    char raw[80], other[17], next[CAMP_RECENT][17] = {{0}};
+    int count = 1;
+    Q_strncpyz(next[0],key,sizeof(next[0]));
+    for (int i=0; i<CAMP_RECENT && count<CAMP_RECENT; ++i) {
+        Value(va("ui_jarCampaignRecent%d",i),raw,sizeof(raw));
+        if (!CampaignParty(raw,other)) continue;
+        int j;
+        for (j=0; j<count; ++j) if (!strcmp(next[j],other)) break;
+        if (j==count) Q_strncpyz(next[count++],other,sizeof(other));
+    }
+    for (int i=0; i<CAMP_RECENT; ++i) trap->Cvar_Set(va("ui_jarCampaignRecent%d",i),next[i]);
+    memcpy(campaign.recent,next,sizeof(next));
+    Q_strncpyz(campaign.party,next[0],sizeof(campaign.party));
+    trap->Cvar_Set("ui_jarCampaignParty",campaign.party);
+}
+
+static qboolean CampaignReadSlot(int slot, jarCampaignSlot_t *s) {
+    char raw[100];
+    memset(s,0,sizeof(*s));
+    s->id = JAR_CP_INVALID;
+    Value(va("ui_jarCampaignSlot%d",slot),raw,sizeof(raw));
+    if (!*raw) return qfalse;
+    if (strlen(raw) >= sizeof(s->raw)) {
+        Q_strncpyz(s->raw,"invalid",sizeof(s->raw));
+        return qfalse;
+    }
+    Q_strncpyz(s->raw,raw,sizeof(s->raw));
+    char *count = strchr(raw,' ');
+    if (!count) return qfalse;
+    *count++ = 0;
+    char *players = strchr(count,' ');
+    if (!players) return qfalse;
+    *players++ = 0;
+    if (players[0] < '1' || players[0] > '4' || players[1] ||
+        count[0] < '0' || count[0] > '9' ||
+        (count[1] && (count[0]=='0' || count[1]<'0' || count[1]>'9' || count[2]))) return qfalse;
+    const int id = JAR_CP_MapId(raw);
+    const int done = atoi(count);
+    if (id < 0 || done > JAR_CP_COUNT) return qfalse;
+    s->id = id;
+    s->completed = done;
+    s->players = players[0]-'0';
+    return qtrue;
+}
+
+static void CampaignSummaries(void) {
+    char mask[12] = {0};
+    if (!Active()) Value("ui_jarCampaignOccupied",mask,sizeof(mask));
+    unsigned occupied = 0;
+    for (int i=0; mask[i]; ++i) {
+        if (i >= 4 || mask[i] < '0' || mask[i] > '9') {occupied = 0; break;}
+        occupied = 10u*occupied + (unsigned)(mask[i]-'0');
+    }
+    for (int n=0; n<CAMP_SLOTS; ++n) {
+        jarCampaignSlot_t *s = &campaign.slots[n];
+        CampaignReadSlot(n,s);
+        if (!*s->raw && (occupied & (1u << n))) Q_strncpyz(s->raw,"unavailable",sizeof(s->raw));
+        const char *slot = n ? va("Slot %d",n) : "Auto";
+        if (s->id >= 0)
+            Com_sprintf(s->label,sizeof(s->label),"%s   /   %s",slot,JAR_CP_Title(s->id));
+        else Com_sprintf(s->label,sizeof(s->label),"%s   /   %s",slot,*s->raw ? "Unavailable" : "Empty");
+    }
+    const jarCampaignSlot_t *s = &campaign.slots[0];
+    if (s->id >= 0) Com_sprintf(campaign.autosave,sizeof(campaign.autosave),"%s   /   %d map%s complete",
+                                JAR_CP_Title(s->id),s->completed,s->completed==1?"":"s");
+    else Q_strncpyz(campaign.autosave,*s->raw ? "Automatic checkpoint unavailable" :
+                    "No automatic checkpoint for this party",sizeof(campaign.autosave));
+}
+
+static void CampaignIndex(void) {
+    if (Active() || !*campaign.party) return;
+    trap->Cvar_Set("ui_jarCampaignOccupied","0");
+    for (int n=0; n<CAMP_SLOTS; ++n) trap->Cvar_Set(va("ui_jarCampaignSlot%d",n),"");
+    trap->Cmd_ExecuteText(EXEC_NOW,va("jar_campaign_index %s\n",campaign.party));
+    CampaignSummaries();
+    campaign.ready = qtrue;
+}
+
+static qboolean CampaignAuthority(jarCampaignMenu_t *row) {
+    char data[JAR_CM_ROW_BYTES+1];
+    if (!Active()) return qfalse;
+    Value("ui_jarMission",data,sizeof(data));
+    return JAR_CM_Parse(data,row) && row->host && !row->progress.ending;
+}
+
+static int CampaignAllowed(void) {
+    char flags[8];
+    Value("ui_jarCampaignActions",flags,sizeof(flags));
+    if (flags[0]=='1' && flags[1]>='0' && flags[1]<='5' && !flags[2]) return 10+flags[1]-'0';
+    return flags[0]>='0' && flags[0]<='9' && !flags[1] ? flags[0]-'0' : 0;
+}
+
+static void CampaignServerSlots(void) {
+    jarCampaignMenu_t row;
+    if (!CampaignAuthority(&row) || campaign.serial != row.serial) return;
+    campaign.ready = qfalse;
+    campaign.slotTime = (unsigned)trap->Milliseconds();
+    trap->Cvar_Set("ui_jarCampaignSlotsReady","0");
+    for (int n=0; n<CAMP_SLOTS; ++n) trap->Cvar_Set(va("ui_jarCampaignSlot%d",n),"");
+    trap->Cmd_ExecuteText(EXEC_INSERT,"cmd jar_campaign_slots\n");
+    CampaignNote("Reading party saves...");
+}
+
+static void CampaignButton(menuDef_t *m, const char *id, const char *label, int x, int y, int width, const char *action) {
+    Scale(Add(m,id,label,x,y,width,36,action),.75f);
+}
+
+static void CampaignFooter(menuDef_t *m, const char *back) {
+    itemDef_t *note = Add(m,"campNote","",32,400,576,23,NULL);
+    if (note) {note->text=campaign.status;note->textscale=.65f;Color(jarMuted,note->window.foreColor);}
+    Scale(Add(m,"back","Back",32,440,130,32,back),.72f);
+    m->onESC = String_Alloc(back);
+    Menu_PostParse(m);
+}
+
+static void CampaignBuild(void) {
+    if (Menus_FindByName("jarMPCampaign")) return;
+    trap->Cvar_Register(NULL,"ui_jarCampaignParty","default",CVAR_ARCHIVE);
+    trap->Cvar_Register(NULL,"ui_jarCampaignPort",XSTRING(JAR_DEFAULT_HOST_PORT),CVAR_ARCHIVE);
+    trap->Cvar_Register(NULL,"ui_jarCampaignPlayers","4",CVAR_ARCHIVE);
+    trap->Cvar_Register(NULL,"ui_jarPartyEdit","",0);
+    for (int i=0; i<CAMP_RECENT; ++i)
+        trap->Cvar_Register(NULL,va("ui_jarCampaignRecent%d",i),"",CVAR_ARCHIVE);
+    menuDef_t *m = Page("jarMPCampaign","CAMPAIGN","PLAY SOLO OR WITH FRIENDS");
+    if (!m) return;
+    Add(m,"checkpoint","",32,124,390,30,NULL);
+    CampaignButton(m,"parties","Switch party",436,115,172,"uiScript jarCampaignParties ;");
+    Scale(Add(m,"soloTab","SOLO",32,172,272,24,NULL),.68f);
+    Scale(Add(m,"partyTab","MULTIPLAYER",336,172,272,24,NULL),.68f);
+    CampaignButton(m,"new","New campaign",32,202,272,"uiScript jarCampaignNew ;");
+    CampaignButton(m,"continue","Continue",32,246,272,"uiScript jarCampaignContinue ;");
+    CampaignButton(m,"load","Load save",32,290,272,"uiScript jarCampaignSlots ;");
+    CampaignButton(m,"host","Host co-op",336,202,272,"uiScript jarCampaignHost ;");
+    CampaignButton(m,"join","Join co-op",336,246,272,"uiScript jarCampaignJoin ;");
+    CampaignButton(m,"customize","Customize character",336,290,272,"uiScript jarNative player ;");
+    Scale(Add(m,"hint","Solo and hosted games share the selected party's saves.",32,352,576,23,NULL),.66f);
+    Scale(Add(m,"manager","Server options",414,440,194,32,"uiScript jarManager ;"),.7f);
+    CampaignFooter(m,"uiScript jarCampaignBack ;");
+}
+
+static void CampaignParties(void) {
+    menuDef_t *m = Page("jarMPCampaignParties","CAMPAIGN PARTIES","SWITCH OR CREATE A PARTY");
+    if (!m || Menu_FindItemByName(m,"party")) return;
+    Field(m,"party","Party name   ","ui_jarPartyEdit",130,16,qfalse);
+    CampaignButton(m,"use","Use party",390,126,218,"uiScript jarCampaignParty use ;");
+    Scale(Add(m,"tokens","Use 1 to 16 letters, numbers, underscores or hyphens.",32,174,576,20,NULL),.67f);
+    Scale(Add(m,"recents","RECENT PARTIES",32,211,576,22,NULL),.66f);
+    for (int i=0; i<CAMP_RECENT; ++i) {
+        const char *action = va("uiScript jarCampaignParty %d ;",i);
+        CampaignButton(m,va("recent%d",i),"",32+(i%2)*304,236+(i/2)*46,272,action);
+    }
+    Scale(Add(m,"hint","A new name starts a separate save history. Existing parties stay intact.",32,372,576,20,NULL),.62f);
+    CampaignFooter(m,"uiScript jarCampaignBack ;");
+}
+
+static void CampaignHost(void) {
+    menuDef_t *m = Page("jarMPCampaignHost","HOST CO-OP","CAMPAIGN");
+    if (!m || Menu_FindItemByName(m,"port")) return;
+    Field(m,"port","UDP port   ","ui_jarCampaignPort",127,5,qtrue);
+    Scale(Add(m,"seats","PLAYER LIMIT",32,175,576,22,NULL),.65f);
+    for (int n=2; n<=4; ++n)
+        CampaignButton(m,va("seats%d",n),va("%d players",n),32+(n-2)*196,202,184,va("uiScript jarCampaignSeats %d ;",n));
+    Scale(Add(m,"checkpoint","",32,257,576,22,NULL),.67f);
+    CampaignButton(m,"new","New campaign",32,292,184,"uiScript jarCampaignNew ;");
+    CampaignButton(m,"continue","Continue",228,292,184,"uiScript jarCampaignContinue ;");
+    CampaignButton(m,"load","Load save",424,292,184,"uiScript jarCampaignSlots ;");
+    Scale(Add(m,"hint","The server keeps running when you leave. Stop it under Server options.",32,350,576,24,NULL),.62f);
+    Scale(Add(m,"manager","Server options",414,440,194,32,"uiScript jarManager ;"),.7f);
+    CampaignFooter(m,"uiScript jarCampaignBack ;");
+}
+
+static void CampaignJoin(void) {
+    menuDef_t *m = Page("jarMPCampaignJoin","JOIN CO-OP","CAMPAIGN  /  FIND A PARTY");
+    if (!m || Menu_FindItemByName(m,"lan")) return;
+    CampaignButton(m,"lan","Browse LAN",32,140,272,"uiScript jarCampaignBrowser lan ;");
+    CampaignButton(m,"internet","Browse Internet",336,140,272,"uiScript jarCampaignBrowser internet ;");
+    Scale(Add(m,"browserHint","Choose a JA:R Co-op Campaign server from the server browser.",32,191,576,22,NULL),.65f);
+    Field(m,"address","Host   ","ui_jarJoinAddress",243,128,qfalse);
+    Field(m,"port","UDP port   ","ui_jarJoinPort",290,5,qtrue);
+    CampaignButton(m,"join","Direct connect",390,286,218,"uiScript jarCampaignConnect ;");
+    Scale(Add(m,"hint","Enter the host and port, or paste an address that includes the port.",32,347,576,24,NULL),.65f);
+    CampaignFooter(m,"uiScript jarCampaignBack ;");
+}
+
+static void CampaignSlotsPage(void) {
+    menuDef_t *m = Page("jarMPCampaignSlots","CAMPAIGN SAVES","PARTY CHECKPOINTS");
+    if (!m || Menu_FindItemByName(m,"slot0")) return;
+    for (int i=0; i<CAMP_SLOTS; ++i) {
+        itemDef_t *b = Add(m,va("slot%d",i),"",32,116+28*i,330,25,va("uiScript jarCampaignSlot %d ;",i));
+        if (b) b->textaligny=4;
+    }
+    itemDef_t *shot = Add(m,"preview",NULL,398,118,180,180,NULL);
+    if (shot) shot->window.style=WINDOW_STYLE_SHADER;
+    Add(m,"map","",384,310,224,23,NULL);
+    Add(m,"summary","",384,342,224,23,NULL);
+    Scale(Add(m,"autohint","Slot 0 is automatic.",384,371,224,21,NULL),.62f);
+    Scale(Add(m,"refresh","Refresh",176,440,134,32,"uiScript jarCampaignRefresh ;"),.72f);
+    Add(m,"accept","",340,440,268,32,"uiScript jarCampaignAccept ;");
+    CampaignFooter(m,"uiScript jarCampaignBack ;");
+}
+
+static void CampaignHostPanel(void) {
+    menuDef_t *m = Page("jarMPCampaignControl","CAMPAIGN CONTROLS","PARTY");
+    if (!m || Menu_FindItemByName(m,"save")) return;
+    Scale(Add(m,"checkpoints","PARTY CHECKPOINTS",32,133,576,22,NULL),.66f);
+    CampaignButton(m,"save","Save in a slot",32,164,272,"uiScript jarCampaignSave ;");
+    CampaignButton(m,"load","Load checkpoint",336,164,272,"uiScript jarCampaignLoad ;");
+    CampaignButton(m,"restart","Restart checkpoint",32,212,272,"uiScript jarCampaignRestart ;");
+    CampaignButton(m,"mission","Restart mission",336,212,272,"uiScript jarCampaignMission ;");
+    Scale(Add(m,"decisions","PARTY ACTIONS",32,276,576,22,NULL),.66f);
+    CampaignButton(m,"skip","Skip scene",32,307,272,"uiScript jarCampaignSkip ;");
+    CampaignButton(m,"defaults","Accept remaining defaults",336,307,272,"uiScript jarCampaignDefaults ;");
+    Scale(Add(m,"empty","Scene and equipment controls appear when needed.",32,316,576,23,NULL),.65f);
+    Scale(Add(m,"notice","Changes apply to everyone in this party.",32,359,576,22,NULL),.65f);
+    CampaignFooter(m,"uiScript jarCampaignBack ;");
+}
+
+static void CampaignWidgets(menuDef_t *m) {
+    Scale(Add(m,"campControl","Campaign",440,333,168,34,"uiScript jarCampaignControl ;"),.75f);
+    VisibleControl(m,"campControl",qfalse);
+}
+
+static int CampaignSeats(void) {
+    char seats[8];
+    Value("ui_jarCampaignPlayers",seats,sizeof(seats));
+    return seats[0]>='2' && seats[0]<='4' && !seats[1] ? seats[0]-'0' : 0;
+}
+
+static void CampaignHome(void) {
+    char raw[80], key[17];
+    if (Active()) return;
+    CampaignBuild();
+    Value("ui_jarCampaignParty",raw,sizeof(raw));
+    if (!CampaignParty(raw,key)) Q_strncpyz(key,"default",sizeof(key));
+    CampaignRemember(key);
+    CampaignCancel();
+    campaign.mode = CAMP_SOLO;
+    campaign.browser = 0;
+    campaign.launching = qfalse;
+    CampaignIndex();
+    Open("jarMPCampaign");
+}
+
+static void CampaignBrowse(int mode) {
+    CampaignSlotsPage();
+    CampaignCancel();
+    campaign.mode = mode;
+    campaign.slot = mode == CAMP_SAVE ? 1 : 0;
+    if (mode == CAMP_SAVE || mode == CAMP_LOAD) CampaignServerSlots();
+    else CampaignIndex();
+    Open("jarMPCampaignSlots");
+}
+
+static void CampaignLaunch(int slot) {
+    char raw[80], key[17], portText[16], command[112], earlier[96];
+    const int index = slot < 0 ? 0 : slot;
+    if (Active() || campaign.launching || index >= CAMP_SLOTS || slot < -1 ||
+        (campaign.mode != CAMP_HOST && campaign.mode != CAMP_SOLO)) return;
+    if (ManagerPort()) {
+        CampaignNote("A server is running. Rejoin or stop it under Server options.");
+        return;
+    }
+    Value("ui_jarCampaignParty",raw,sizeof(raw));
+    if (!CampaignParty(raw,key) || strcmp(key,campaign.party)) {
+        CampaignCancel();
+        CampaignNote("The party changed. Reopen Campaign to refresh its saves.");
+        return;
+    }
+    Value("ui_jarCampaignPort",portText,sizeof(portText));
+    const int port = JAR_HostPort(portText);
+    const int players = campaign.mode == CAMP_HOST ? CampaignSeats() : 1;
+    if (!port || !players) {
+        CampaignCancel();
+        CampaignNote("Under Host co-op, choose a player limit and UDP port from 1 to 65535.");
+        return;
+    }
+    Q_strncpyz(earlier,campaign.slots[index].raw,sizeof(earlier));
+    CampaignIndex();
+    const jarCampaignSlot_t *s = &campaign.slots[index];
+    if (strcmp(earlier,s->raw)) {
+        CampaignCancel();
+        CampaignNote("The save changed. Review the updated slot before continuing.");
+        return;
+    }
+    if (slot >= 0 && s->id < 0) {
+        CampaignNote("This checkpoint is unavailable. Choose a different save.");
+        return;
+    }
+    const int map = slot >= 0 ? s->id : JAR_CP_YAVIN1;
+    Com_sprintf(command,sizeof(command),"jar_manager_campaign %s %d %d %s %d %d\n",
+                JAR_CP_MapName(map),port,players,key,slot>=0 ? 1 : 0,index);
+    if (slot < 0 && *s->raw) {
+        char context[224];
+        Com_sprintf(context,sizeof(context),"%s%s",command,s->raw);
+        if (!CampaignConfirm(1,context,"Click again to replace the automatic save. Manual slots stay intact.")) return;
+    }
+    CampaignCancel();
+    campaign.launching = qtrue;
+    campaign.launchTime = (unsigned)trap->Milliseconds();
+    trap->Cvar_Set("ui_jarManagerStatus","");
+    CampaignNote("Starting the campaign...");
+    trap->Cmd_ExecuteText(EXEC_APPEND,command);
+}
+
+static void CampaignSlotAction(void) {
+    const int n = campaign.slot;
+    if (n < 0 || n >= CAMP_SLOTS || !campaign.ready) return;
+    if (campaign.mode == CAMP_HOST || campaign.mode == CAMP_SOLO) {
+        CampaignLaunch(n);
+        return;
+    }
+    jarCampaignMenu_t row;
+    jarCampaignSlot_t s;
+    char ready[8], context[144];
+    if (!CampaignAuthority(&row) || row.serial != campaign.serial) return;
+    Value("ui_jarCampaignSlotsReady",ready,sizeof(ready));
+    if (strcmp(ready,"1")) return;
+    CampaignReadSlot(n,&s);
+    if (strcmp(s.raw,campaign.slots[n].raw)) {
+        CampaignCancel();
+        CampaignSummaries();
+        CampaignNote("The slot changed. Review it before continuing.");
+        return;
+    }
+    Com_sprintf(context,sizeof(context),"%d %d %s",row.serial,n,s.raw);
+    if (campaign.mode == CAMP_SAVE) {
+        if (n == 0) return;
+        if (*s.raw && !CampaignConfirm(2,context,"Click again to replace this manual save.")) return;
+        CampaignCancel();
+        CampaignServerSlots();
+        // EXEC_INSERT prepends. The server must see the save before the slot
+        // query so it returns the committed list instead of the old one.
+        trap->Cmd_ExecuteText(EXEC_INSERT,va("cmd jar_campaign_save %d\n",n));
+    } else if (campaign.mode == CAMP_LOAD && s.id >= 0) {
+        if (!CampaignConfirm(3,context,"Click again to load this checkpoint for the whole party.")) return;
+        trap->Cmd_ExecuteText(EXEC_INSERT,va("cmd jar_campaign_load %d\n",n));
+        Open("jarMPPause");
+    }
+}
+
+static void CampaignPaintSlots(menuDef_t *m) {
+    const qboolean active = campaign.mode == CAMP_SAVE || campaign.mode == CAMP_LOAD;
+    if (active && !campaign.ready) {
+        char ready[8];
+        Value("ui_jarCampaignSlotsReady",ready,sizeof(ready));
+        if (!strcmp(ready,"1")) {
+            CampaignSummaries();
+            campaign.ready = qtrue;
+            CampaignCancel();
+        } else if ((unsigned)trap->Milliseconds() - campaign.slotTime >= 6000u)
+            CampaignNote("The party has not returned its saves yet. Use Refresh to try again.");
+    }
+    const qboolean saving = campaign.mode == CAMP_SAVE;
+    const jarCampaignSlot_t *s = &campaign.slots[campaign.slot];
+    const qboolean populated = campaign.ready && s->id >= 0;
+    CampaignLabel(m,"jarTitle",saving ? "SAVE CAMPAIGN" : "LOAD CAMPAIGN",1.4f);
+    if (active) Q_strncpyz(campaign.heading,"Campaign   /   Party checkpoints",sizeof(campaign.heading));
+    else Com_sprintf(campaign.heading,sizeof(campaign.heading),"Party   /   %s   /   %s",campaign.party,
+                     campaign.mode == CAMP_HOST ? "Host co-op" : "Solo");
+    CampaignLabel(m,"jarSubtitle",campaign.heading,.73f);
+    for (int i=0; i<CAMP_SLOTS; ++i) {
+        const char *name = va("slot%d",i);
+        VisibleControl(m,name,campaign.ready);
+        if (!campaign.ready) continue;
+        itemDef_t *b = Menu_FindItemByName(m,name);
+        if (!b) continue;
+        const qboolean selected = i == campaign.slot;
+        Color(selected ? jarEdge : jarPanel,b->window.backColor);
+        Color(selected ? jarAccent : jarEdge,b->window.borderColor);
+        Color((saving && !i) || (!saving && campaign.slots[i].id < 0) ? jarMuted : jarText,b->window.foreColor);
+        b->window.borderSize = selected ? 2 : 1;
+        CampaignLabel(m,name,campaign.slots[i].label,.67f);
+    }
+    itemDef_t *shot = Menu_FindItemByName(m,"preview");
+    if (shot) {
+        const int id = populated ? s->id+1 : 0;
+        if (shot->asset != id) {
+            shot->asset = id;
+            shot->window.background = populated ? trap->R_RegisterShaderNoMip(JAR_CP_Map(s->id)->levelshot) : 0;
+        }
+        VisibleControl(m,"preview",shot->window.background != 0);
+    }
+    Q_strncpyz(campaign.title,populated ? JAR_CP_Title(s->id) :
+               !campaign.ready ? "Waiting for party..." : *s->raw ? "Unavailable" : "Empty slot",sizeof(campaign.title));
+    if (populated) Com_sprintf(campaign.detail,sizeof(campaign.detail),"%d map%s   /   %d player%s",
+                               s->completed,s->completed==1?"":"s",s->players,s->players==1?"":"s");
+    else campaign.detail[0] = 0;
+    CampaignLabel(m,"map",campaign.title,.75f);
+    CampaignLabel(m,"summary",campaign.detail,.65f);
+    VisibleControl(m,"accept",campaign.ready && (saving ? campaign.slot > 0 : populated));
+    CampaignLabel(m,"accept",campaign.confirm==2?"Confirm overwrite":campaign.confirm==3?"Confirm load":
+                  saving?"Save here":campaign.mode==CAMP_HOST?"Host from this save":"Load checkpoint",.73f);
+}
+
+static void CampaignRefresh(menuDef_t *m) {
+    if (!m || !m->window.name) return;
+    const char *page = m->window.name;
+    jarCampaignMenu_t row;
+    if (!Q_stricmp(page,"jarMPPause")) {
+        VisibleControl(m,"campControl",CampaignAuthority(&row));
+        return;
+    }
+    if (Q_stricmpn(page,"jarMPCampaign",13)) return;
+    const qboolean slots = !Q_stricmp(page,"jarMPCampaignSlots");
+    const qboolean control = !Q_stricmp(page,"jarMPCampaignControl");
+    if (control || (slots && (campaign.mode == CAMP_SAVE || campaign.mode == CAMP_LOAD))) {
+        if (!CampaignAuthority(&row) || row.serial != campaign.serial) {
+            CampaignCancel();
+            Open(Active() ? "jarMPPause" : "main");
+            return;
+        }
+    } else if (Active()) {
+        Open("jarMPPause");
+        return;
+    }
+    if (campaign.confirm && (unsigned)trap->Milliseconds() - campaign.confirmTime >= 6000u) CampaignCancel();
+    if (campaign.launching) {
+        char status[160];
+        Value("ui_jarManagerStatus",status,sizeof(status));
+        if (*status) CampaignNote(status);
+        if ((unsigned)trap->Milliseconds() - campaign.launchTime >= 3000u) campaign.launching = qfalse;
+    }
+    if (control) {
+        const int actions = CampaignAllowed();
+        VisibleControl(m,"skip",(actions & 1) != 0);
+        VisibleControl(m,"defaults",(actions & 2) != 0);
+        VisibleControl(m,"empty",!(actions & 3));
+        VisibleControl(m,"save",!(actions & 4));
+        VisibleControl(m,"load",!(actions & 4));
+        VisibleControl(m,"restart",!(actions & 4));
+        const qboolean restart = (actions & 8) && !(actions & 4);
+        if (!restart && campaign.confirm==5) CampaignCancel();
+        VisibleControl(m,"mission",restart);
+        CampaignLabel(m,"checkpoints",actions & 4 ? "Only the host manages saves." : "PARTY CHECKPOINTS",.66f);
+        CampaignLabel(m,"restart",campaign.confirm==4?"Confirm checkpoint":"Restart checkpoint",.75f);
+        CampaignLabel(m,"mission",campaign.confirm==5?"Confirm mission restart":"Restart mission",.75f);
+    } else if (slots) CampaignPaintSlots(m);
+    else if (!Q_stricmp(page,"jarMPCampaignParties")) {
+        for (int i=0; i<CAMP_RECENT; ++i) {
+            const char *name = va("recent%d",i);
+            VisibleControl(m,name,*campaign.recent[i]!=0);
+            CampaignLabel(m,name,campaign.recent[i],.75f);
+        }
+    } else if (!Q_stricmp(page,"jarMPCampaignJoin")) {
+        if (campaign.browser) {
+            // UI_UpdateCvars has now consumed the new source. Make the
+            // stock menu's UpdateFilter refresh even after a prior search.
+            campaign.browser = 0;
+            if (!Menus_FindByName("joinserver")) UI_LoadNonIngame();
+            if (Menus_FindByName("joinserver")) {
+                uiInfo.serverStatus.numDisplayServers = 0;
+                Open("joinserver");
+                return;
+            }
+            CampaignNote("Server browser unavailable. Use Direct connect.");
+        }
+    } else {
+        const qboolean host = !Q_stricmp(page,"jarMPCampaignHost");
+        Com_sprintf(campaign.heading,sizeof(campaign.heading),"Party   /   %s   /   %s",campaign.party,
+                    host ? "Independent server" : "Solo and co-op");
+        CampaignLabel(m,"jarSubtitle",campaign.heading,.73f);
+        CampaignLabel(m,"checkpoint",campaign.autosave,.7f);
+        CampaignLabel(m,"new",campaign.confirm==1?"Confirm new game":"New campaign",.74f);
+        // Keep the same three actions in place for a new or unavailable party.
+        itemDef_t *resume = Menu_FindItemByName(m,"continue");
+        if (resume) {
+            Color(jarMuted,m->disableColor);
+            resume->disabled = campaign.slots[0].id < 0 ? qtrue : qfalse;
+            if (resume->disabled)
+                resume->window.flags &= ~(WINDOW_HASFOCUS|WINDOW_MOUSEOVER);
+            Color(resume->disabled ? jarBackground : jarPanel,resume->window.backColor);
+        }
+        // A new client can rejoin a party server after the original host window closes.
+        VisibleControl(m,"manager",qtrue);
+        if (host) {
+            const int limit = CampaignSeats();
+            for (int n=2; n<=4; ++n) {
+                itemDef_t *b = Menu_FindItemByName(m,va("seats%d",n));
+                if (!b) continue;
+                Color(n==limit ? jarEdge : jarPanel,b->window.backColor);
+                Color(n==limit ? jarAccent : jarEdge,b->window.borderColor);
+            }
+        }
+    }
+    CampaignLabel(m,"campNote",campaign.status,.66f);
+}
+
+static qboolean CampaignActions(const char *name, char **args) {
+    if (Q_stricmpn(name,"jarCampaign",11)) return qfalse;
+    const menuDef_t *m = Menu_GetFocused();
+    const char *page = m && m->window.name ? m->window.name : "";
+    const qboolean slots = !Q_stricmp(page,"jarMPCampaignSlots");
+    const qboolean control = !Q_stricmp(page,"jarMPCampaignControl");
+    const qboolean host = !Q_stricmp(page,"jarMPCampaignHost");
+    const qboolean home = !Q_stricmp(page,"jarMPCampaign");
+    const char *arg;
+    if (!Q_stricmp(name,"jarCampaign")) {
+        CampaignHome();
+        return qtrue;
+    }
+    if (!Q_stricmp(name,"jarCampaignBack")) {
+        CampaignCancel();
+        campaign.browser = 0;
+        if (Active()) {
+            if (slots) Open("jarMPCampaignControl");
+            else Open("jarMPPause");
+        } else if (home) Open("main");
+        else if (slots && campaign.mode==CAMP_HOST) Open("jarMPCampaignHost");
+        else CampaignHome();
+        return qtrue;
+    }
+    if (Active()) {
+        jarCampaignMenu_t row;
+        if (!CampaignAuthority(&row)) return qtrue;
+        if (!Q_stricmp(name,"jarCampaignControl") && !Q_stricmp(page,"jarMPPause")) {
+            CampaignCancel();
+            campaign.serial = row.serial;
+            CampaignHostPanel();
+            Open("jarMPCampaignControl");
+            return qtrue;
+        }
+        if (row.serial != campaign.serial || (!control && !slots)) return qtrue;
+        if (control) {
+            if ((CampaignAllowed() & 4) && Q_stricmp(name,"jarCampaignSkip") && Q_stricmp(name,"jarCampaignDefaults")) return qtrue;
+            if (!Q_stricmp(name,"jarCampaignSave")) CampaignBrowse(CAMP_SAVE);
+            else if (!Q_stricmp(name,"jarCampaignLoad")) CampaignBrowse(CAMP_LOAD);
+            else if (!Q_stricmp(name,"jarCampaignRestart")) {
+                if (CampaignConfirm(4,va("%d",row.serial),"Click again to restart the automatic checkpoint for everyone.")) {
+                    trap->Cmd_ExecuteText(EXEC_INSERT,"cmd jar_campaign_load 0\n");
+                    Open("jarMPPause");
+                }
+            } else if (!Q_stricmp(name,"jarCampaignMission") && (CampaignAllowed() & 8)) {
+                if (CampaignConfirm(5,va("%d",row.serial),"Click again to restart for everyone and replace the autosave.")) {
+                    trap->Cmd_ExecuteText(EXEC_INSERT,"cmd jar_campaign_restart\n");
+                    Open("jarMPPause");
+                }
+            } else if (!Q_stricmp(name,"jarCampaignSkip") && (CampaignAllowed() & 1)) {
+                trap->Cmd_ExecuteText(EXEC_INSERT,"cmd jar_campaign_skip\n");
+                UI_JAR_Script("jarResume",args);
+            } else if (!Q_stricmp(name,"jarCampaignDefaults") && (CampaignAllowed() & 2)) {
+                trap->Cmd_ExecuteText(EXEC_INSERT,"cmd jar_campaign_defaults\n");
+                UI_JAR_Script("jarResume",args);
+            }
+            return qtrue;
+        }
+    } else if (control || (slots && (campaign.mode == CAMP_SAVE || campaign.mode == CAMP_LOAD))) return qtrue;
+    if (slots) {
+        if (!Q_stricmp(name,"jarCampaignRefresh")) {
+            CampaignCancel();
+            if (Active()) CampaignServerSlots();
+            else CampaignIndex();
+        } else if (!Q_stricmp(name,"jarCampaignSlot") && campaign.ready &&
+                   String_Parse(args,&arg) && arg[0]>='0' && arg[0]<='9' && !arg[1]) {
+            campaign.slot = arg[0]-'0';
+            CampaignCancel();
+        } else if (!Q_stricmp(name,"jarCampaignAccept")) CampaignSlotAction();
+        return qtrue;
+    }
+    if (Active()) return qtrue;
+    if (home || host) {
+        if (!Q_stricmp(name,"jarCampaignNew")) CampaignLaunch(-1);
+        else if (!Q_stricmp(name,"jarCampaignContinue")) CampaignLaunch(0);
+        else if (!Q_stricmp(name,"jarCampaignSlots")) CampaignBrowse(host ? CAMP_HOST : CAMP_SOLO);
+        else if (home && !Q_stricmp(name,"jarCampaignParties")) {
+            CampaignCancel();
+            trap->Cvar_Set("ui_jarPartyEdit",campaign.party);
+            CampaignParties();
+            Open("jarMPCampaignParties");
+        } else if (home && !Q_stricmp(name,"jarCampaignHost")) {
+            CampaignCancel();
+            if (!CampaignSeats()) trap->Cvar_Set("ui_jarCampaignPlayers","4");
+            campaign.mode = CAMP_HOST;
+            CampaignHost();
+            Open("jarMPCampaignHost");
+        } else if (home && !Q_stricmp(name,"jarCampaignJoin")) {
+            CampaignCancel();
+            CampaignJoin();
+            Open("jarMPCampaignJoin");
+        } else if (host && !Q_stricmp(name,"jarCampaignSeats") && String_Parse(args,&arg) &&
+                   arg[0]>='2' && arg[0]<='4' && !arg[1]) {
+            CampaignCancel();
+            trap->Cvar_Set("ui_jarCampaignPlayers",arg);
+        }
+    } else if (!Q_stricmp(page,"jarMPCampaignParties") && !Q_stricmp(name,"jarCampaignParty") &&
+               String_Parse(args,&arg)) {
+        char raw[80] = {0}, key[17];
+        if (!strcmp(arg,"use")) Value("ui_jarPartyEdit",raw,sizeof(raw));
+        else if (arg[0]>='0' && arg[0]<'0'+CAMP_RECENT && !arg[1])
+            Q_strncpyz(raw,campaign.recent[arg[0]-'0'],sizeof(raw));
+        if (!CampaignParty(raw,key)) CampaignNote("Choose a name using letters, numbers, underscores or hyphens.");
+        else {
+            CampaignRemember(key);
+            CampaignHome();
+        }
+    } else if (!Q_stricmp(page,"jarMPCampaignJoin")) {
+        if (!Q_stricmp(name,"jarCampaignConnect")) {
+            joinInfo[0]=0;
+            DirectConnect();
+            if (*joinInfo) CampaignNote(joinInfo);
+        } else if (!Q_stricmp(name,"jarCampaignBrowser") && String_Parse(args,&arg) &&
+                   (!strcmp(arg,"lan") || !strcmp(arg,"internet"))) {
+            trap->Cvar_Set("ui_netSource",!strcmp(arg,"lan") ? "0" : "1");
+            campaign.browser = 1;
+        }
+    }
+    return qtrue;
+}

@@ -78,6 +78,7 @@ class ICARUS_Instance;
 
 class CSequencer
 {
+	friend struct JARScriptArchive;
 //	typedef	map < int, CSequence * >			sequenceID_m;
 	typedef std::list < CSequence * >				sequence_l;
 	typedef std::map < CTaskGroup *, CSequence * >	taskSequence_m;

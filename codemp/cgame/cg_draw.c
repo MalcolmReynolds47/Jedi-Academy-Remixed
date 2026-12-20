@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // active (after loading) gameplay
 
 #include "cg_local.h"
+#include "cg_jar_scenes.h"
 
 #include "game/bg_saga.h"
 #include "game/jar_mp_emplaced.h"
@@ -1444,7 +1445,7 @@ void CG_DrawHUD(centity_t	*cent)
 
 		if (menuHUD)
 		{
-			if (cgs.gametype != GT_POWERDUEL)
+			if (cgs.gametype != GT_POWERDUEL && !CG_JARMissionActive())
 			{
 				focusItem = Menu_FindItemByName(menuHUD, "score_line");
 				if (focusItem)
@@ -3045,7 +3046,7 @@ static float CG_DrawEnemyInfo ( float y )
 		}
 		*/
 		//As of current, we don't want to draw the attacker. Instead, draw whoever is in first place.
-		if (cgs.duelWinner < 0 || cgs.duelWinner >= MAX_CLIENTS)
+		if (CG_JARMissionActive() || cgs.duelWinner < 0 || cgs.duelWinner >= MAX_CLIENTS)
 		{
 			return y;
 		}
@@ -8423,9 +8424,10 @@ void CG_DrawActive( stereoFrame_t stereoView ) {
 	}
 
 	// draw status bar and other floating elements
- 	CG_Draw2D();
-	CG_JAR_Draw();
+	extern qboolean CG_JARSecurityDraw(void);
+	if (!CG_JARSceneDraw() && !CG_JARSecurityDraw()) {
+		CG_Draw2D();
+		CG_JAR_Draw();
+	}
+	CG_JARMissionDraw();
 }
-
-
-

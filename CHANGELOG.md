@@ -1,3 +1,11 @@
+# JA:R 1.404.0
+
+- Start Campaign, Sandbox and traditional Multiplayer from one JA:R launcher.
+- Play the 34-map campaign privately or with up to three friends. Choose assignments, equipment and Force upgrades. Story decisions and objectives follow the party.
+- Revive teammates, catch up to the leader and resume a named party from automatic or manual checkpoints.
+- Keep the original engine available for older single-player saves with `--legacy-sp`.
+- Update multiplayer to protocol 1054 so campaign NPC saber and sound indices survive network transmission. Hosts and players need matching builds.
+
 # JA:R 1.403.1
 
 - Keep automated multiplayer sessions windowed and on software gamma, including restarts and long startup commands.

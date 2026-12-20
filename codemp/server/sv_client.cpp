@@ -221,6 +221,7 @@ void SV_DirectConnect( const netadr_t *from ) {
 		}
 	}
 
+	if (!JAR_HostPeerAllowed(from, qport)) return;
 	if (!JAR_HostSeatAvailable(from, qport)) {
 		NET_OutOfBandPrint(NS_SERVER, from, "print\n@@@SERVER_IS_FULL\n");
 		return;
@@ -590,6 +591,7 @@ void SV_ClientEnterWorld( client_t *client, usercmd_t *cmd ) {
 		memset(&client->lastUsercmd, '\0', sizeof(client->lastUsercmd));
 
 	// call the game begin function
+	JAR_HostEnterCampaign(client);
 	GVM_ClientBegin( client - svs.clients );
 
 	SV_BeginAutoRecordDemos();
@@ -1293,7 +1295,12 @@ static qboolean SV_ClientCommand( client_t *cl, msg_t *msg ) {
 		!Q_stricmp(Cmd_Argv(0), "jar_world_arrived") || !Q_stricmp(Cmd_Argv(0), "jar_world_cancel");
 	Com_DPrintf( "clientCommand: %s : %i : %s\n", cl->name, seq, travel ? Cmd_Argv(0) : s );
 	const bool jarRequest = JAR_MP_IsCommand(Cmd_Argv(0)) != 0 || JAR_HostRequest(Cmd_Argv(0));
-	if ( !jarRequest && !com_cl_running->integer &&
+	if (cl->state == CS_ACTIVE && JAR_MP_CampaignMenu(Cmd_Argv(0)) &&
+		Cvar_VariableIntegerValue("jar_campaign")) {
+		if (!JAR_MP_MenuReady(svs.time, &cl->campaignMenuSince, &cl->campaignMenuRequests))
+			clientOk = qfalse;
+	}
+	else if ( !jarRequest && !com_cl_running->integer &&
 		cl->state >= CS_ACTIVE &&
 		sv_floodProtect->integer )
 	{
@@ -1562,4 +1569,3 @@ void SV_ExecuteClientMessage( client_t *cl, msg_t *msg ) {
 //		Com_Printf( "WARNING: Junk at end of packet for client %i\n", cl - svs.clients );
 //	}
 }
-

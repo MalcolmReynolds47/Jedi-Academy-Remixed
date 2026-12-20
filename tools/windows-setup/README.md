@@ -1,8 +1,13 @@
 # Windows release ZIP
 
-The public setup contains the Windows engines, launchers, media builders and a private Python runtime. Setup generates the interface, effects, icons and models from the player's installed game files. An adjacent Jedi Outcast installation supplies optional legacy characters. The ZIP includes the original multiplayer maps Switchyard and Sky Relay. Setup also converts Construct and Flatgrass from a local Steam installation of Garry's Mod. It can import a previously converted JA:R maps ZIP or `jar-gmod-maps.pk3`. All conversion runs offline. Players on a pure server should use the same optional media as the host.
+The public setup contains the Windows engines, a single player launcher, media builders and a private Python runtime. Setup generates the interface, effects, icons and models from the player's installed game files. An adjacent Jedi Outcast installation supplies optional legacy characters. The ZIP includes the original multiplayer maps Switchyard and Sky Relay. Setup also converts Construct and Flatgrass from a local Steam installation of Garry's Mod. It can import a previously converted JA:R maps ZIP or `jar-gmod-maps.pk3`. All conversion runs offline. Players on a pure server should use the same optional media as the host.
 
 Extract the ZIP outside the game and open **Install JA-R.cmd**. Confirm the detected Steam library or paste the Jedi Academy or GameData folder. Setup verifies the native files, backs up changed files under `GameData/JA-R Backups` and verifies each replacement. A repeat run checks the game archives, builder inputs, and installed media hashes before reusing the existing textures and models.
+
+Start **GameData/jar_mp.x86_64.exe** for Campaign, Sandbox or Multiplayer.
+Both engine folders are required. The existing multiplayer command files and
+shortcuts still work. For internal compatibility checks on legacy saves,
+use the same launcher with `--legacy-sp` as the first argument.
 
 ## Installing Construct and Flatgrass
 

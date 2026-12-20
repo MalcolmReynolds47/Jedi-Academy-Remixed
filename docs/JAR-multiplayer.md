@@ -1,4 +1,11 @@
-# JA:R multiplayer sandbox
+# JA:R multiplayer
+
+## Campaign
+
+Choose **Campaign** to play privately or select **Host co-op** for two to
+four players. All players need the same build. You can resume a solo party
+as a hosted campaign on the same computer. The [campaign guide](JAR-campaign.md)
+covers joining, revivals and checkpoint recovery.
 
 ## Sleeping worlds
 
@@ -155,7 +162,7 @@ Choose **Arc Sling** in the Q tool list. Left-click a loose prop or actor, then 
 
 Spawn **Phase Warden** from **Q → NPCs**. Keep it in sight to hold it still while a teammate moves. If the last opposing lookout turns away, the Warden closes in and strikes.
 
-This release uses multiplayer protocol **1053**. Hosts and guests need matching builds. Play older demos in a client matching the protocol number in the demo's filename.
+This release uses multiplayer protocol **1054**. Hosts and guests need matching builds. Play older demos in a client matching the protocol number in the demo's filename.
 
 ## Player models and lightsabers
 

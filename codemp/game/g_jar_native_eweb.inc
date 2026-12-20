@@ -3,6 +3,7 @@
 #include "g_jar_sandbox.h"
 #include "g_jar_native_eweb.h"
 #include "jar_mp_emplaced.h"
+#include "g_jar_campaign_entities.h"
 
 static const char portableEWebModel[] = "models/map_objects/hoth/eweb_model.glm";
 enum { EWEB_MUZZLE, EWEB_TRAIL, EWEB_EXPLOSION, EWEB_SMOKE, EWEB_WALL, EWEB_FLESH };
@@ -105,12 +106,14 @@ static void EWebPositionPersistentUser(gentity_t *user, vec3_t destination)
 qboolean JAR_MP_NativeEWebSeat(gentity_t *gun, gentity_t *user)
 {
 	const playerState_t *ps = &user->client->ps;
+	const qboolean scripted = EWebNPCOperator(user);
+	const float range = scripted ? 128.0f : 80.0f;
 	const float facing = AngleSubtract(ps->viewangles[YAW], gun->s.angles[YAW] + gun->angle);
 	vec3_t destination;
 	if (ps->emplacedTime > level.time || ps->forceHandExtend != HANDEXTEND_NONE ||
 		ps->isJediMaster || ps->m_iVehicleNum || (ps->pm_flags & PMF_DUCKED) ||
-		(ps->eFlags & EF_JETPACK_ACTIVE) || fabsf(facing) > 41.4f ||
-		DistanceSquared(gun->r.currentOrigin, ps->origin) > 80.0f * 80.0f ||
+		(ps->eFlags & EF_JETPACK_ACTIVE) || (!scripted && fabsf(facing) > 41.4f) ||
+		DistanceSquared(gun->r.currentOrigin, ps->origin) > range * range ||
 		EWebTraceSeat(user, gun, qtrue, destination) != EWEB_SEAT_CLEAR)
 		return qfalse;
 	EWebPositionPersistentUser(user, destination);
@@ -142,7 +145,7 @@ static qboolean EWebPersistentAim(gentity_t *gun, gentity_t *user)
 	vec3_t yawAngles = { nextYaw, 0, 0 }, pitchAngles = { 0, 0, nextPitch };
 	vec3_t destination;
 	const qboolean moving = nextYaw != gun->angle || nextPitch != gun->s.boneAngles2[2];
-	if (moving)
+	if (moving || EWebNPCOperator(user))
 	{
 		if (!EWebRigAngle(gun, ewebYawBone, yawAngles) || !EWebRigAngle(gun, ewebPitchBone, pitchAngles))
 			return qfalse;
@@ -164,14 +167,27 @@ static qboolean EWebPersistentFire(gentity_t *gun, gentity_t *user)
 		VectorNormalize(direction) == 0.0f || !JAR_MP_EmplacedCanFire(gun))
 		return qfalse;
 	VectorMA(muzzle, -16.0f, direction, start);
+	// The gun rotates more slowly than the operator can turn. Avoid
+	// firing across the room or through another body during the sweep.
+	const qboolean scripted = EWebNPCOperator(user);
+	if (scripted)
+	{
+		vec3_t end;
+		trace_t tr;
+		if (!user->enemy) return qfalse;
+		VectorMA(start, Distance(start, user->enemy->r.currentOrigin) + 64.0f, direction, end);
+		trap->Trace(&tr, start, NULL, NULL, end, gun->s.number, MASK_SHOT, qfalse, 0, 0);
+		if (tr.startsolid || tr.allsolid || tr.entityNum != user->enemy->s.number) return qfalse;
+	}
 	// CanFire reserves space for the native missile before allocating any FX.
-	gentity_t *missile = CreateMissile(start, direction, 6000.0f, 10000, user, qfalse);
+	gentity_t *missile = CreateMissile(start, direction, scripted ? 2400.0f : 6000.0f, 10000, user, qfalse);
 	missile->classname = JAR_MP_EWEB_SHOT_CLASS;
 	missile->s.weapon = WP_TURRET;
 	missile->s.otherEntityNum2 = gun->soundPos1; // native missile trail effect override
 	missile->s.emplacedOwner = gun->soundPos2; // native missile impact effect override
 	missile->genericValue10 = gun->genericValue15; // stock flesh impact
-	missile->damage = 150;
+	// Retail campaign gunners use 40% shot speed and 10% player damage.
+	missile->damage = scripted ? 15 : 150;
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_HEAVY_WEAP_CLASS;
 	missile->methodOfDeath = MOD_TURBLAST;
 	missile->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
@@ -224,6 +240,7 @@ static void EWebPersistentThink(gentity_t *gun)
 	gentity_t *user = JAR_MP_NativeEmplacedUpdateSeat(gun);
 	if (!user)
 		return;
+	const qboolean target = !EWebNPCOperator(user) || JAR_CampaignEWebTarget(user);
 	const usercmd_t *cmd = &user->client->pers.cmd;
 	if ((level.time >= gun->genericValue8 && cmd->upmove > 0) || !EWebPersistentAim(gun, user))
 	{
@@ -232,7 +249,7 @@ static void EWebPersistentThink(gentity_t *gun)
 	}
 	if (level.time < gun->genericValue5)
 		return;
-	if ((cmd->buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK)) && gun->count > 0 && EWebPersistentFire(gun, user))
+	if (target && (cmd->buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK)) && gun->count > 0 && EWebPersistentFire(gun, user))
 	{
 		gun->s.otherEntityNum2 = --gun->count;
 		gun->genericValue5 = level.time + 150;

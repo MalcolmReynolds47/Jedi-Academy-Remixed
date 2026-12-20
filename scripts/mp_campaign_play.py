@@ -1,0 +1,128 @@
+"""Private dedicated campaign fixture with player input and snapshot capture."""
+import re
+import select
+import shutil
+import subprocess
+import time
+
+from mp_network_smoke import OOB, send
+from mp_scenario_server import scenario
+
+
+def mission(args, name, *, dark=False):
+    def prepare(mod):
+        for source in args.package.glob('*.pk3'):
+            target = mod / source.name
+            try:
+                target.hardlink_to(source.resolve())
+            except OSError:
+                shutil.copyfile(source, target)
+        (mod / 'campaign').mkdir()
+        writer = args.build / 'jar_mp_campaign_save_tests.exe'
+        entry = subprocess.check_output([str(writer.resolve()), '--mission-dark' if dark else '--mission', name], text=True)
+        expected = {'campaign/slot-0-a-commit.dat', 'campaign/slot-0-a.dat', 'campaign/slot-0.txt'}
+        for line in entry.splitlines():
+            path, data = line.split()
+            expected.remove(path)
+            (mod / path).write_bytes(bytes.fromhex(data))
+        assert not expected
+
+    return scenario(args.game_data, args.build, args.results / name, name, prepare=prepare,
+                    sv_maxclients=args.players, jar_sandbox=0, jar_campaign=1, jar_campaignHost=0,
+                    jar_campaignParty='test', jar_campaignLoad=1, jar_campaignSlot=0, developer=1)
+
+
+class Party:
+    def __init__(self, server, size, allow_down=False):
+        self.allow_down = allow_down
+        self.server = server
+        self.clients, self.frames, self.latest = [], [0] * size, {}
+        self.entering = set()
+        self.offset = 0
+        self.command = 'move 0 0 0'
+        self.controller = 0
+        self.last = 0
+        # A busy load can flush several queued host queries at once.
+        time.sleep(1.4)
+        for index in range(size):
+            self.clients.append(server.join(f'Crew{index}'))
+            self.clients[-1][2].request('watchlife')
+            self.clients[-1][2].request('arsenal')
+            self.pump(.32)
+        self.pump(.7)
+        self.lead = self.clients[0]
+
+    def log(self):
+        path = self.server.mod / 'qconsole.log'
+        return path.read_text(encoding='utf-8', errors='replace')[self.offset:]
+
+    def action(self, n):
+        return self.command if n == self.controller else 'move 0 0 0'
+
+    def pump(self, seconds, pattern=None):
+        end = time.monotonic() + seconds
+        poll = 0
+        while time.monotonic() < end:
+            now = time.monotonic()
+            assert self.server.proc.poll() is None, self.server.proc.poll()
+            if pattern and now >= poll:
+                if re.search(pattern, self.log(), re.I):
+                    return
+                poll = now + .08
+            if now - self.last >= .026:
+                for n, client in enumerate(self.clients):
+                    action = self.action(n)
+                    send(client, 'enter' if n in self.entering else action)
+                self.last = now
+            sockets = [c[1] for c in self.clients]
+            for sock in select.select(sockets, [], [], .009)[0]:
+                n = sockets.index(sock)
+                packet = sock.recv(65535)
+                if packet.startswith(OOB):
+                    continue
+                client = self.clients[n]
+                fields = client[2].request('read ' + packet.hex()).split()
+                if not fields:
+                    continue
+                if fields[0] == 'snapshot':
+                    self.frames[n] += 1
+                    self.entering.discard(n)
+                    self.latest[n] = fields
+                    assert self.allow_down or int(fields[4]) > 0, ('player down', n)
+                elif fields[0] == 'gamestate':
+                    self.entering.add(n)
+                    send(client, 'enter')
+                elif fields[0] == 'disconnect':
+                    raise AssertionError((n, fields))
+        if pattern:
+            assert re.search(pattern, self.log(), re.I), (pattern, self.log()[-280:])
+
+    def hold(self, action, seconds):
+        self.command = action
+        self.pump(seconds)
+        self.command = 'move 0 0 0'
+
+    def skip_to(self, cue):
+        end = time.monotonic() + 195
+        while cue not in self.log():
+            assert time.monotonic() < end, cue
+            self.pump(1)
+            if cue not in self.log():
+                send(self.lead, 'campaign jar_campaign_skip')
+                self.pump(.6)
+        self.pump(1)
+
+    def actors(self, npc_class):
+        rows = self.lead[2].request('arsenal').split()[3].split(';')
+        result = []
+        for row in rows:
+            fields = row.split(',')
+            if fields[0] != 'npc' or int(fields[9]) != npc_class:
+                continue
+            if int(fields[14]) & ((1 << 1) | (1 << 8)):  # EF_DEAD or EF_NODRAW
+                continue
+            result.append([float(v) for v in fields[5:8]])
+        return result
+
+    def position(self):
+        return [float(x) for x in self.latest[0][19].split(',')[:3]]

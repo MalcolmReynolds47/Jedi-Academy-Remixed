@@ -29,6 +29,7 @@ we need it...
 */
 
 #include "b_local.h"
+#include "g_jar_script_jump.h"
 #include "g_nav.h"
 #include "icarus/Q3_Interface.h"
 
@@ -821,15 +822,21 @@ void NPC_BSJump (void)
 		//FIXME: length of xy will change curve of parabola, need to account for this
 		//somewhere... PARA_WIDTH
 
-		z = (sqrt(apexHeight + z) - sqrt(apexHeight));
-
-		assert(z >= 0);
-
-//		Com_Printf("apex is %4.2f percent from p1: ", (xy-z)*0.5/xy*100.0f);
-
-		// Don't need to set apex xy if NPC is jumping directly up.
-		if ( xy > 0.0f )
+		if ( JAR_CampaignActor(NPCS.NPC) )
 		{
+			// Kyle jumps through a hole below a low beam. The usual arc
+			// hits its side and drops him onto the lip below the vent.
+			vec3_t vent;
+			if (!Q_stricmp(level.mapname, "maps/vjun2.bsp") && VALIDSTRING(NPCS.NPC->targetname) &&
+				!Q_stricmp(NPCS.NPC->targetname, "npc_tempKyle") &&
+				TAG_GetOrigin2(NULL, "nav_waterroomkyle4", vent) && VectorCompare(p1, vent))
+				apexHeight = 32.0f;
+			// p1 is the higher endpoint.
+			xy = JAR_JumpApexDistance(xy, apexHeight, z);
+		}
+		else if ( xy > 0.0f )
+		{
+			z = sqrt(apexHeight + z) - sqrt(apexHeight);
 			xy -= z;
 			xy *= 0.5;
 
@@ -1761,3 +1768,9 @@ void NPC_BSEmplaced( void )
 		}
 	}
 }
+
+#include "g_jar_campaign_world_private.h"
+const jarCWCallback_t JAR_CW_Callbacks_NPC_behavior[] = {
+	JAR_CW_BIND(1501, think, Disappear),
+	{0}
+};

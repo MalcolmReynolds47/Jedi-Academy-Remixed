@@ -1,0 +1,529 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Include once after g_local.h. The campaign manager supplies the isolated
+// fs_homepath and permits one writer per party. No client names or network
+// addresses enter the save format or the slot browser.
+#include "g_jar_campaign_save.h"
+#include <limits.h>
+#include <stdio.h>
+#include <string.h>
+
+enum {
+    JAR_CS_FORMAT = 1, JAR_CS_META_MAX = 12 * 1024,
+    JAR_CS_SEAL_BYTES = 64, JAR_CS_BLOCK = 16 * 1024,
+    JAR_CS_PATH = 48
+};
+
+typedef struct {
+    uint64_t generation;
+    int metaBytes, worldVersion, worldBytes;
+    uint32_t metaCRC, worldCRC;
+} jarCsSeal_t;
+
+typedef struct {
+    unsigned char *buf;
+    int size, used, writing;
+} jarCsStream_t;
+
+static int JAR_CS_Hex(char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+int JAR_CS_GuidValid(const char *guid) {
+    int i, nonzero = 0;
+    if (!guid) return 0;
+    for (i = 0; i < 32; ++i) {
+        if (!JAR_CS_Hex(guid[i])) return 0;
+        if (guid[i] != '0') nonzero = 1;
+    }
+    return nonzero && guid[32] == 0;
+}
+
+int JAR_CS_Find(const jarCampaignSave_t *save, const char *guid) {
+    int i;
+    if (!save || !JAR_CS_GuidValid(guid) || save->records < 0 || save->records > JAR_CS_RECORDS) return -1;
+    for (i = 0; i < save->records; ++i) {
+        if (JAR_CS_GuidValid(save->character[i].guid) &&
+            JAR_CP_Same(guid, save->character[i].guid)) return i;
+    }
+    return -1;
+}
+
+static int JAR_CS_Key(const char *party, int slot, char key[17]) {
+    int n;
+    if (!party || !party[0] || slot < 0 || slot >= JAR_CS_SLOTS) return 0;
+    memset(key, 0, 17);
+    for (n = 0; party[n]; ++n) {
+        char c = party[n];
+        if (n >= 16) return 0;
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if ((c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' && c != '_') return 0;
+        key[n] = c;
+    }
+    return 1;
+}
+
+static int JAR_CS_Asset(const char *s, int model) {
+    int i;
+    if (s[0] == '/') return 0;
+    for (i = 0; i < 64; ++i) {
+        const char c = s[i];
+        if (!c) return 1;
+        if (c == '.' && i && s[i-1] == '.') return 0;
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+            c == '_' || c == '-' || c == '+' || c == '.' || (model && (c == '/' || c == '|'))) continue;
+        return 0;
+    }
+    return 0;
+}
+
+static int JAR_CS_Blade(const char *s) {
+    int i;
+    if (!s[0]) return 1;
+    if (s[0] != '#') return s[0] >= '0' && s[0] <= '5' && !s[1];
+    for (i = 1; i <= 6; ++i) if (!JAR_CS_Hex(s[i])) return 0;
+    return !s[7];
+}
+
+static int JAR_CS_Range(const int *values, int count, int limit) {
+    int i;
+    for (i = 0; i < count; ++i) if (values[i] < 0 || values[i] > limit) return 0;
+    return 1;
+}
+
+static int JAR_CS_CharacterValid(const jarCampaignCharacter_t *c) {
+    int i;
+    if (!JAR_CS_GuidValid(c->guid) || !JAR_CS_Asset(c->model, 1)) return 0;
+    for (i = 0; i < 2; ++i) if (!JAR_CS_Asset(c->saber[i], 0) || !JAR_CS_Blade(c->blade[i])) return 0;
+    return JAR_CS_Range(c->rgba, 4, 255) && JAR_CS_Range(c->saberColor, 2, 5) &&
+           JAR_CS_Range(c->force, JAR_CS_FORCE, 3) && c->forceSide >= 0 && c->forceSide <= 2 &&
+           c->forceRank >= 0 && c->forceRank <= 7 && c->saberStyle >= 0 && c->saberStyle <= 7 &&
+           c->knownStyles >= 0 && c->knownStyles <= 255 &&
+           JAR_CS_Range(c->missionGear, 3, JAR_CS_AMMO-1) &&
+           c->missionSerial >= 0 && c->missionSerial <= JAR_CP_COUNT &&
+           c->maxHealth >= 0 && c->maxHealth <= 200 && c->health >= 0 && c->health <= 200 &&
+           c->armor >= 0 && c->armor <= 200 && JAR_CS_Range(c->ammo, JAR_CS_AMMO, 999) &&
+           c->weapon >= 0 && c->weapon < JAR_CS_AMMO &&
+           !(c->weapons >> JAR_CS_AMMO) && !(c->holdables >> 16);
+}
+
+static int JAR_CS_WorldValid(int version, int bytes) {
+    if (bytes == 0) return version == 0;
+    return version > 0 && bytes > 0 && bytes <= JAR_CS_WORLD_MAX;
+}
+
+static int JAR_CS_Valid(const jarCampaignSave_t *s) {
+    int i;
+    if (!s || !JAR_CP_Validate(&s->progress) || s->players < 1 || s->players > JAR_CS_PLAYERS ||
+        s->records < s->players || s->records > JAR_CS_RECORDS ||
+        !JAR_CS_WorldValid(s->worldVersion, s->worldBytes)) return 0;
+    for (i = 0; i < s->records; ++i) {
+        const jarCampaignCharacter_t *c = &s->character[i];
+        if (!JAR_CS_CharacterValid(c) || JAR_CS_Find(s, c->guid) != i) return 0;
+    }
+    return 1;
+}
+
+// Incremental CRC-32 for accidental corruption and interrupted writes.
+static uint32_t JAR_CS_CRC(uint32_t value, const void *src, int size) {
+    static uint32_t table[256];
+    static int ready;
+    int i;
+    const unsigned char *bytes = (const unsigned char *)src;
+    if (!ready) {
+        for (i = 0; i < 256; ++i) {
+            uint32_t v = (uint32_t)i;
+            int bit;
+            for (bit = 0; bit < 8; ++bit) v = (v >> 1) ^ ((v & 1) ? 0xedb88320u : 0u);
+            table[i] = v;
+        }
+        ready = 1;
+    }
+    value = ~value;
+    for (i = 0; i < size; ++i) value = table[(value ^ bytes[i]) & 255u] ^ (value >> 8);
+    return ~value;
+}
+
+static void JAR_CS_Put(unsigned char *p, uint32_t value) {
+    p[0] = (unsigned char)value;
+    p[1] = (unsigned char)(value >> 8);
+    p[2] = (unsigned char)(value >> 16);
+    p[3] = (unsigned char)(value >> 24);
+}
+
+static uint32_t JAR_CS_Get(const unsigned char *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static int JAR_CS_U32(jarCsStream_t *io, uint32_t *field) {
+    if (io->size - io->used < 4) return 0;
+    if (io->writing) JAR_CS_Put(io->buf + io->used, *field);
+    else *field = JAR_CS_Get(io->buf + io->used);
+    io->used += 4;
+    return 1;
+}
+
+static int JAR_CS_U64(jarCsStream_t *io, uint64_t *field) {
+    uint32_t low = (uint32_t)*field, high = (uint32_t)(*field >> 32);
+    if (!JAR_CS_U32(io, &low) || !JAR_CS_U32(io, &high)) return 0;
+    if (!io->writing) *field = low | ((uint64_t)high << 32);
+    return 1;
+}
+
+static int JAR_CS_Int(jarCsStream_t *io, int *field, int count) {
+    int i;
+    for (i = 0; i < count; ++i) {
+        uint32_t v = (uint32_t)field[i];
+        if (!JAR_CS_U32(io, &v) || v > INT_MAX) return 0;
+        if (!io->writing) field[i] = (int)v;
+    }
+    return 1;
+}
+
+static int JAR_CS_String(jarCsStream_t *io, char *field, int size) {
+    int n;
+    unsigned char *bytes;
+    if (io->size - io->used < size) return 0;
+    bytes = io->buf + io->used;
+    io->used += size;
+    if (io->writing) {
+        for (n = 0; n < size && field[n]; ++n) bytes[n] = (unsigned char)field[n];
+        if (n == size) return 0;
+        memset(bytes+n, 0, size-n);
+    } else {
+        for (n = 0; n < size && bytes[n]; ++n) field[n] = (char)bytes[n];
+        if (n == size) return 0;
+        field[n] = 0;
+        for (; n < size; ++n) if (bytes[n]) return 0;
+    }
+    return 1;
+}
+
+// All fields have explicit wire widths. Padding, stale string tails, inactive
+// records, local server roles and runtime pointers never enter the stream.
+static int JAR_CS_Metadata(jarCampaignSave_t *s, unsigned char *bytes, int size, int writing) {
+    jarCsStream_t io = {bytes, size, 0, writing};
+    jarCampaignProgress_t *p = &s->progress;
+    int i;
+    if (!JAR_CS_U64(&io, &p->completed) || !JAR_CS_Int(&io, &p->current, 1) ||
+        !JAR_CS_Int(&io, &p->tier, 1) || !JAR_CS_Int(&io, &p->side, 1) ||
+        !JAR_CS_Int(&io, &p->ending, 1) || !JAR_CS_Int(&io, &p->selecting, 1) ||
+        !JAR_CS_Int(&io, &s->players, 1) || !JAR_CS_Int(&io, &s->records, 1) ||
+        s->records < 1 || s->records > JAR_CS_RECORDS) return 0;
+    for (i = 0; i < s->records; ++i) {
+        jarCampaignCharacter_t *c = &s->character[i];
+        if (!JAR_CS_String(&io, c->guid, 33) || !JAR_CS_String(&io, c->model, 64) ||
+            !JAR_CS_String(&io, c->saber[0], 64) || !JAR_CS_String(&io, c->saber[1], 64) ||
+            !JAR_CS_String(&io, c->blade[0], 16) || !JAR_CS_String(&io, c->blade[1], 16) ||
+            !JAR_CS_Int(&io, c->rgba, 4) || !JAR_CS_Int(&io, c->saberColor, 2) ||
+            !JAR_CS_Int(&io, c->force, JAR_CS_FORCE) || !JAR_CS_Int(&io, &c->forceSide, 1) ||
+            !JAR_CS_Int(&io, &c->forceRank, 1) || !JAR_CS_Int(&io, &c->saberStyle, 1) ||
+            !JAR_CS_Int(&io, &c->knownStyles, 1) || !JAR_CS_Int(&io, c->missionGear, 3) ||
+            !JAR_CS_Int(&io, &c->missionSerial, 1) || !JAR_CS_Int(&io, &c->maxHealth, 1) ||
+            !JAR_CS_Int(&io, &c->health, 1) || !JAR_CS_Int(&io, &c->armor, 1) ||
+            !JAR_CS_Int(&io, c->ammo, JAR_CS_AMMO) || !JAR_CS_Int(&io, &c->weapon, 1) ||
+            !JAR_CS_U32(&io, &c->weapons) || !JAR_CS_U32(&io, &c->holdables)) return 0;
+    }
+    return io.used;
+}
+
+// Each generation has a body and a 64-byte commit record. Only publish that
+// record after closing, reopening and byte-comparing the complete body. The
+// other generation stays untouched throughout. The text index is advisory.
+static void JAR_CS_Paths(int slot, int bank, char *body, char *commit) {
+    const char tag = bank ? 'b' : 'a';
+    snprintf(body, JAR_CS_PATH, "campaign/slot-%d-%c.dat", slot, tag);
+    snprintf(commit, JAR_CS_PATH, "campaign/slot-%d-%c-commit.dat", slot, tag);
+}
+
+// A failed read does not imply an empty slot. A stopped write can leave
+// a body without a commit, or a summary without a usable generation.
+static int JAR_CS_Present(int slot) {
+    char files[5][JAR_CS_PATH];
+    int i;
+    if (slot < 0 || slot >= JAR_CS_SLOTS) return 0;
+    snprintf(files[0], JAR_CS_PATH, "campaign/slot-%d.txt", slot);
+    JAR_CS_Paths(slot, 0, files[1], files[2]);
+    JAR_CS_Paths(slot, 1, files[3], files[4]);
+    for (i = 0; i < 5; ++i) {
+        fileHandle_t file = 0;
+        trap->FS_Open(files[i], &file, FS_READ);
+        if (file) {
+            trap->FS_Close(file);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int JAR_CS_Store(const char *path, const void *first, int firstSize, const void *last, int lastSize) {
+    fileHandle_t file = 0;
+    int ok;
+    trap->FS_Open(path, &file, FS_WRITE);
+    if (!file) return 0;
+    ok = trap->FS_Write(first, firstSize, file) == firstSize &&
+         (!lastSize || trap->FS_Write(last, lastSize, file) == lastSize);
+    trap->FS_Close(file);
+    return ok;
+}
+
+static int JAR_CS_Compare(fileHandle_t file, const void *input, int size) {
+    const unsigned char *data = (const unsigned char *)input;
+    unsigned char chunk[JAR_CS_BLOCK];
+    while (size > 0) {
+        const int n = size < JAR_CS_BLOCK ? size : JAR_CS_BLOCK;
+        if (trap->FS_Read(chunk, n, file) != n || memcmp(chunk, data, n)) return 0;
+        size -= n;
+        data += n;
+    }
+    return 1;
+}
+
+static int JAR_CS_Matches(const char *path, const void *first, int firstSize, const void *last, int lastSize) {
+    fileHandle_t file = 0;
+    const int size = trap->FS_Open(path, &file, FS_READ);
+    int ok;
+    if (!file) return 0;
+    ok = size == firstSize + lastSize && JAR_CS_Compare(file, first, firstSize) &&
+         JAR_CS_Compare(file, last, lastSize);
+    trap->FS_Close(file);
+    return ok;
+}
+
+static void JAR_CS_EncodeSeal(unsigned char *bytes, const char *key, int slot, int bank, const jarCsSeal_t *seal) {
+    memset(bytes, 0, JAR_CS_SEAL_BYTES);
+    memcpy(bytes, "JACS", 4);
+    JAR_CS_Put(bytes+4, JAR_CS_FORMAT);
+    bytes[8] = (unsigned char)slot;
+    bytes[9] = (unsigned char)bank;
+    JAR_CS_Put(bytes+12, (uint32_t)seal->generation);
+    JAR_CS_Put(bytes+16, (uint32_t)(seal->generation >> 32));
+    JAR_CS_Put(bytes+20, (uint32_t)seal->metaBytes);
+    JAR_CS_Put(bytes+24, seal->metaCRC);
+    JAR_CS_Put(bytes+28, (uint32_t)seal->worldVersion);
+    JAR_CS_Put(bytes+32, (uint32_t)seal->worldBytes);
+    JAR_CS_Put(bytes+36, seal->worldCRC);
+    memcpy(bytes+40, key, 17);
+    JAR_CS_Put(bytes+60, JAR_CS_CRC(0, bytes, 60));
+}
+
+enum { JAR_CS_UNSEALED = -3, JAR_CS_FOREIGN = -2, JAR_CS_DAMAGED = -1, JAR_CS_EMPTY = 0, JAR_CS_READY = 1 };
+
+static int JAR_CS_Probe(const char *key, int slot, int bank, jarCsSeal_t *seal) {
+    char body[JAR_CS_PATH], path[JAR_CS_PATH];
+    unsigned char bytes[JAR_CS_SEAL_BYTES];
+    fileHandle_t file = 0;
+    int size, ok;
+    JAR_CS_Paths(slot, bank, body, path);
+    size = trap->FS_Open(path, &file, FS_READ);
+    if (!file) {
+        trap->FS_Open(body, &file, FS_READ);
+        if (!file) return JAR_CS_EMPTY;
+        trap->FS_Close(file);
+        return JAR_CS_UNSEALED;
+    }
+    ok = size == JAR_CS_SEAL_BYTES && trap->FS_Read(bytes, size, file) == size;
+    trap->FS_Close(file);
+    if (!ok || JAR_CS_Get(bytes+60) != JAR_CS_CRC(0, bytes, 60)) return JAR_CS_DAMAGED;
+    if (memcmp(bytes, "JACS", 4) || JAR_CS_Get(bytes+4) != JAR_CS_FORMAT || bytes[8] != slot ||
+        bytes[9] != bank || memcmp(bytes+40, key, 17)) return JAR_CS_FOREIGN;
+    if (JAR_CS_Get(bytes+20) > JAR_CS_META_MAX || !JAR_CS_Get(bytes+20) ||
+        JAR_CS_Get(bytes+28) > INT_MAX || JAR_CS_Get(bytes+32) > JAR_CS_WORLD_MAX) return JAR_CS_DAMAGED;
+    seal->generation = JAR_CS_Get(bytes+12) | ((uint64_t)JAR_CS_Get(bytes+16) << 32);
+    seal->metaBytes = (int)JAR_CS_Get(bytes+20);
+    seal->metaCRC = JAR_CS_Get(bytes+24);
+    seal->worldVersion = (int)JAR_CS_Get(bytes+28);
+    seal->worldBytes = (int)JAR_CS_Get(bytes+32);
+    seal->worldCRC = JAR_CS_Get(bytes+36);
+    if (!seal->generation || !JAR_CS_WorldValid(seal->worldVersion, seal->worldBytes)) return JAR_CS_DAMAGED;
+    return JAR_CS_READY;
+}
+
+static int JAR_CS_LoadBank(int slot, int bank, const jarCsSeal_t *seal, jarCampaignSave_t *s, void *world) {
+    char path[JAR_CS_PATH], commit[JAR_CS_PATH];
+    unsigned char meta[JAR_CS_META_MAX], chunk[JAR_CS_BLOCK];
+    fileHandle_t file = 0;
+    uint32_t crc = 0;
+    int size, done = 0, ok;
+    JAR_CS_Paths(slot, bank, path, commit);
+    size = trap->FS_Open(path, &file, FS_READ);
+    if (!file) return 0;
+    memset(s, 0, sizeof(*s));
+    s->worldVersion = seal->worldVersion;
+    s->worldBytes = seal->worldBytes;
+    s->generation = seal->generation;
+    ok = size == seal->metaBytes + seal->worldBytes &&
+         trap->FS_Read(meta, seal->metaBytes, file) == seal->metaBytes &&
+         JAR_CS_CRC(0, meta, seal->metaBytes) == seal->metaCRC &&
+         JAR_CS_Metadata(s, meta, seal->metaBytes, 0) == seal->metaBytes &&
+         JAR_CS_Valid(s);
+    while (ok && done < seal->worldBytes) {
+        const int left = seal->worldBytes - done;
+        const int n = left < JAR_CS_BLOCK ? left : JAR_CS_BLOCK;
+        if (trap->FS_Read(chunk, n, file) != n) {
+            ok = 0;
+            break;
+        }
+        crc = JAR_CS_CRC(crc, chunk, n);
+        if (world) memcpy((unsigned char *)world + done, chunk, n);
+        done += n;
+    }
+    trap->FS_Close(file);
+    if (ok && crc == seal->worldCRC) return 1;
+    if (world && done > 0) memset(world, 0, done);
+    return 0;
+}
+
+static int JAR_CS_Index(int slot, const jarCampaignSave_t *s, int publish) {
+    char path[JAR_CS_PATH], line[64];
+    const int size = snprintf(line, sizeof(line), "%s %d %d\n",
+                              JAR_CP_MapName(s->progress.current), JAR_CP_Count(&s->progress), s->players);
+    if (size <= 0 || size >= (int)sizeof(line)) return 0;
+    snprintf(path, sizeof(path), "campaign/slot-%d.txt", slot);
+    if (publish && !JAR_CS_Store(path, line, size, 0, 0)) return 0;
+    return JAR_CS_Matches(path, line, size, 0, 0);
+}
+
+// A short destination buffer cannot silently select an older checkpoint.
+// A foreign party, wrong-slot copy or newer format can never be overwritten
+// by this writer, even if the sibling generation still loads.
+static int JAR_CS_Select(const char *key, int slot, jarCampaignSave_t *out, void *world,
+                         int capacity, int *nextBank, uint64_t *nextGeneration) {
+    jarCsSeal_t seal[2];
+    int state[2], first, i;
+    int recovery = 0;
+    uint64_t highest = 0;
+    for (i = 0; i < 2; ++i) {
+        state[i] = JAR_CS_Probe(key, slot, i, &seal[i]);
+        if (nextBank && state[i] == JAR_CS_FOREIGN) return 0;
+        if (state[i] < 0) recovery = 1;
+        if (state[i] == JAR_CS_READY && seal[i].generation > highest) highest = seal[i].generation;
+    }
+    if (nextGeneration) {
+        if (highest == UINT64_MAX) return 0;
+        *nextGeneration = highest + 1;
+    }
+    first = state[1] == JAR_CS_READY && (state[0] != JAR_CS_READY || seal[1].generation > seal[0].generation);
+    for (i = 0; i < 2; ++i) {
+        const int bank = first ^ i;
+        const int fits = !world || (state[bank] == JAR_CS_READY && capacity >= seal[bank].worldBytes);
+        if (state[bank] != JAR_CS_READY) continue;
+        if (JAR_CS_LoadBank(slot, bank, &seal[bank], out, fits ? world : 0)) {
+            if (!fits) return 0;
+            out->recovered = recovery;
+            if (nextBank) *nextBank = 1 - bank;
+            return 1;
+        }
+        recovery = 1;
+    }
+    // First save, or an interrupted first attempt. Preserve any damaged
+    // generation and write into an empty or never-committed bank only.
+    if (nextBank) {
+        for (i = 0; i < 2; ++i) {
+            if (state[i] == JAR_CS_EMPTY || state[i] == JAR_CS_UNSEALED) {
+                *nextBank = i;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+int JAR_CS_Read(const char *party, int slot, jarCampaignSave_t *out, void *world, int capacity) {
+    char key[17];
+    jarCampaignSave_t candidate;
+    if (!out || capacity < 0 || (!world && capacity) || !JAR_CS_Key(party, slot, key)) return 0;
+    if (!JAR_CS_Select(key, slot, &candidate, world, capacity, 0, 0)) return 0;
+    candidate.indexPending = !JAR_CS_Index(slot, &candidate, 0);
+    *out = candidate;
+    return 1;
+}
+
+int JAR_CS_RefreshIndex(const char *party, int slot) {
+    jarCampaignSave_t s;
+    if (!JAR_CS_Read(party, slot, &s, 0, 0)) return 0;
+    return !s.indexPending || JAR_CS_Index(slot, &s, 1);
+}
+
+int JAR_CS_Write(const char *party, int slot, jarCampaignSave_t *s, const void *world) {
+    char key[17], body[JAR_CS_PATH], commit[JAR_CS_PATH];
+    unsigned char meta[JAR_CS_META_MAX], marker[JAR_CS_SEAL_BYTES];
+    jarCampaignSave_t previous;
+    jarCsSeal_t seal;
+    int bank;
+    if (!JAR_CS_Key(party, slot, key) || !JAR_CS_Valid(s) || (s->worldBytes && !world)) return 0;
+    if (!JAR_CS_Select(key, slot, &previous, 0, 0, &bank, &seal.generation)) return 0;
+    seal.metaBytes = JAR_CS_Metadata(s, meta, JAR_CS_META_MAX, 1);
+    if (!seal.metaBytes) return 0;
+    seal.metaCRC = JAR_CS_CRC(0, meta, seal.metaBytes);
+    seal.worldVersion = s->worldVersion;
+    seal.worldBytes = s->worldBytes;
+    seal.worldCRC = JAR_CS_CRC(0, world, s->worldBytes);
+    JAR_CS_EncodeSeal(marker, key, slot, bank, &seal);
+    JAR_CS_Paths(slot, bank, body, commit);
+    if (!JAR_CS_Store(body, meta, seal.metaBytes, world, seal.worldBytes) ||
+        !JAR_CS_Matches(body, meta, seal.metaBytes, world, seal.worldBytes) ||
+        !JAR_CS_Store(commit, marker, JAR_CS_SEAL_BYTES, 0, 0) ||
+        !JAR_CS_Matches(commit, marker, JAR_CS_SEAL_BYTES, 0, 0)) return 0;
+    s->generation = seal.generation;
+    s->recovered = 0;
+    s->indexPending = !JAR_CS_Index(slot, s, 1);
+    return 1;
+}
+
+// Keep the mission entry separate from the running world. Each public
+// generation has its own small companion containing entry equipment and
+// progress only. Binding it to the complete public seal prevents a stale
+// file from a previous campaign or a different slot being used on replay.
+static int JAR_CS_Arrival(const char *party, int slot, const jarCampaignSave_t *owner,
+                          jarCampaignSave_t *entry, int writing) {
+    char key[17], path[JAR_CS_PATH];
+    unsigned char meta[JAR_CS_META_MAX], header[JAR_CS_SEAL_BYTES + 4];
+    jarCsSeal_t seal;
+    int bank, size;
+    if (!entry || !owner || !owner->worldBytes || !JAR_CS_Key(party,slot,key)) return 0;
+    for (bank = 0; bank < 2; ++bank) {
+        if (JAR_CS_Probe(key,slot,bank,&seal) == JAR_CS_READY &&
+            seal.generation == owner->generation && seal.worldBytes == owner->worldBytes &&
+            seal.worldVersion == owner->worldVersion) break;
+    }
+    if (bank == 2) return 0;
+    JAR_CS_EncodeSeal(header,key,slot,bank,&seal);
+    snprintf(path,sizeof(path),"campaign/slot-%d-%c-entry.dat",slot,bank?'b':'a');
+    if (writing) {
+        if (entry->worldBytes || !JAR_CS_Valid(entry)) return 0;
+        size = JAR_CS_Metadata(entry,meta,sizeof(meta),1);
+        if (!size) return 0;
+        JAR_CS_Put(header+JAR_CS_SEAL_BYTES,JAR_CS_CRC(0,meta,size));
+        return JAR_CS_Store(path,header,sizeof(header),meta,size) &&
+               JAR_CS_Matches(path,header,sizeof(header),meta,size);
+    }
+    fileHandle_t file = 0;
+    unsigned char stored[sizeof(header)];
+    const int bytes = trap->FS_Open(path,&file,FS_READ);
+    if (!file) return 0;
+    size = bytes > (int)sizeof(stored) ? bytes - (int)sizeof(stored) : 0;
+    const int ok = size > 0 && size <= JAR_CS_META_MAX &&
+        trap->FS_Read(stored,sizeof(stored),file) == sizeof(stored) &&
+        !memcmp(header,stored,JAR_CS_SEAL_BYTES) &&
+        trap->FS_Read(meta,size,file) == size &&
+        JAR_CS_Get(stored+JAR_CS_SEAL_BYTES) == JAR_CS_CRC(0,meta,size);
+    trap->FS_Close(file);
+    if (!ok) return 0;
+    memset(entry,0,sizeof(*entry));
+    return JAR_CS_Metadata(entry,meta,size,0)==size && JAR_CS_Valid(entry);
+}
+
+// For a repeated, immediate wipe, pick the previous committed generation.
+// Ordinary loads always use JAR_CS_Read, including its damage recovery.
+static int JAR_CS_Previous(const char *party, int slot, jarCampaignSave_t *out,
+                           void *world, int capacity) {
+    char key[17];
+    jarCsSeal_t banks[2];
+    if (!out || capacity < 0 || (!world && capacity) || !JAR_CS_Key(party,slot,key)) return 0;
+    if (JAR_CS_Probe(key,slot,0,&banks[0]) != JAR_CS_READY ||
+        JAR_CS_Probe(key,slot,1,&banks[1]) != JAR_CS_READY ||
+        banks[0].generation == banks[1].generation) return 0;
+    const int older = banks[0].generation < banks[1].generation ? 0 : 1;
+    if (world && banks[older].worldBytes > capacity) return 0;
+    return JAR_CS_LoadBank(slot,older,&banks[older],out,world);
+}

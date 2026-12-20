@@ -1912,7 +1912,11 @@ void CG_FireWeapon( centity_t *cent, qboolean altFire ) {
 
 
 	// play a sound
-	if (ent->eType == ET_NPC && ent->NPC_class == CLASS_TUSKEN && ent->weapon == WP_DISRUPTOR)
+	if (ent->eType == ET_NPC && ent->NPC_class == CLASS_NOGHRI && ent->weapon == WP_BLASTER)
+	{
+		trap->S_StartSound(NULL, ent->number, CHAN_WEAPON, trap->S_RegisterSound("sound/weapons/noghri/fire.mp3"));
+	}
+	else if (ent->eType == ET_NPC && ent->NPC_class == CLASS_TUSKEN && ent->weapon == WP_DISRUPTOR)
 	{
 		trap->S_StartSound(NULL, ent->number, CHAN_WEAPON, trap->S_RegisterSound("sound/weapons/tusken_rifle/fire_gun.wav"));
 	}
@@ -2325,8 +2329,9 @@ Ghoul2 Insert Start
 static void *g2WeaponInstances[MAX_WEAPONS];
 static void *tuskenStaff;
 static void *tuskenRifle;
+static void *noghriStaff;
 
-static void *CG_TuskenWeapon(void **model, const char *path)
+static void *CG_ActorWeapon(void **model, const char *path)
 {
 	if (!*model)
 	{
@@ -2385,6 +2390,7 @@ void CG_ShutDownG2Weapons(void)
 	int i;
 	trap->G2API_CleanGhoul2Models(&tuskenStaff);
 	trap->G2API_CleanGhoul2Models(&tuskenRifle);
+	trap->G2API_CleanGhoul2Models(&noghriStaff);
 	for (i=0; i<MAX_WEAPONS; i++)
 	{
 		trap->G2API_CleanGhoul2Models(&g2WeaponInstances[i]);
@@ -2394,12 +2400,14 @@ void CG_ShutDownG2Weapons(void)
 void *CG_G2WeaponInstance(centity_t *cent, int weapon)
 {
 	clientInfo_t *ci = NULL;
+	if (cent && cent->currentState.eType == ET_NPC && cent->currentState.NPC_class == CLASS_NOGHRI && weapon == WP_BLASTER)
+		return CG_ActorWeapon(&noghriStaff, "models/weapons2/noghri_stick/noghri_stick_w.glm");
 	if (cent && cent->currentState.eType == ET_NPC && cent->currentState.NPC_class == CLASS_TUSKEN)
 	{
 		if (weapon == WP_MELEE)
-			return CG_TuskenWeapon(&tuskenStaff, "models/weapons2/tusken_staff/tusken_staff_w.glm");
+			return CG_ActorWeapon(&tuskenStaff, "models/weapons2/tusken_staff/tusken_staff_w.glm");
 		if (weapon == WP_DISRUPTOR)
-			return CG_TuskenWeapon(&tuskenRifle, "models/weapons2/tusken_rifle/tusken_rifle_w.glm");
+			return CG_ActorWeapon(&tuskenRifle, "models/weapons2/tusken_rifle/tusken_rifle_w.glm");
 	}
 
 	if (weapon != WP_SABER)
@@ -2443,6 +2451,17 @@ void CG_CopyG2WeaponInstance(centity_t *cent, int weaponNum, void *toGhoul2)
 {
 	//rww - the -1 is because there is no "weapon" for WP_NONE
 	assert(weaponNum < MAX_WEAPONS);
+	// A script can disarm an actor after its saber is already attached.
+	// WP_NONE has no replacement model to copy. Remove the previous
+	// weapon explicitly so existing clients match a late join.
+	if (weaponNum == WP_NONE && cent && cent->ghoul2weapon && toGhoul2 &&
+		cent->currentState.eType == ET_NPC && cent->currentState.NPC_class != CLASS_VEHICLE)
+	{
+		for (int slot = MAX_SABERS; slot > 0; --slot)
+			if (trap->G2API_HasGhoul2ModelOnIndex(&toGhoul2, slot))
+				trap->G2API_RemoveGhoul2Model(&toGhoul2, slot);
+		return;
+	}
 	if (CG_G2WeaponInstance(cent, weaponNum/*-1*/))
 	{
 		if (weaponNum == WP_SABER)

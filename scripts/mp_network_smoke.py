@@ -1441,8 +1441,10 @@ def open_wire_client(stack, port, executable, run, protocol, name, rejection_che
     sock.send(probe.packet('prime'))
     _, mapname, gamedir, slot, baselines, initial_music, initial_section, *room_light = await_state(sock, probe, 'gamestate')
     assert (mapname, gamedir) == (map_name, 'JediAcademyRemixedMP'), (mapname, gamedir)
-    # Flatgrass starts with BSP scenery and spawn points only.
-    if map_name not in (SECTION_MAP, 'gm_flatgrass'):
+    # Scenery-only maps and Academy briefings with delayed casts can
+    # legitimately start without any entity baselines.
+    if map_name not in (SECTION_MAP, 'gm_flatgrass', 'academy1', 'academy2',
+                        'academy3', 'academy5', 'academy6'):
         assert int(baselines) > 0
     state = dict(slot=int(slot), baselines=int(baselines), initial_music=wire_value(initial_music),
                  initial_section_resources=bsp_slots(initial_section))

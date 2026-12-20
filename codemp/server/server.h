@@ -164,6 +164,8 @@ typedef struct client_s {
 	int				downloadSendTime;	// time we last got an ack from the client
 
 	bool packedSnapshots; // Capability from the connection handshake.
+	char campaignGuest[33]; // Anonymous seat, lasts only across this connection's map loads.
+	unsigned campaignMenuSince, campaignMenuRequests;
 	int				deltaMessage;		// frame last client usercmd message
 	int				lastReliableTime;	// svs.time when reliable command was last received
 	int				lastPacketTime;		// svs.time when packet was last received

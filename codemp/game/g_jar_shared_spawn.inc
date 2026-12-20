@@ -14,8 +14,24 @@ static qboolean JAR_StartSpace(const gentity_t *player, const vec3_t at)
 		    other->client->pers.connected != CON_CONNECTED ||
 		    other->client->sess.sessionTeam == TEAM_SPECTATOR || other->health <= 0) continue;
 		const float *origin = other->client->ps.origin;
+		const float height = playerMaxs[2]-playerMins[2];
+		// A vehicle start can sit just above its mounted pilot. A teammate
+		// placed on the seat can settle into the pilot's dismount trace.
+		const float above = height + (JAR_CampaignActive() && other->client->ps.m_iVehicleNum ? STEPSIZE : 0);
 		if (fabsf(origin[0]-at[0]) < 32 && fabsf(origin[1]-at[1]) < 32 &&
-		    fabsf(origin[2]-at[2]) < playerMaxs[2]-playerMins[2]) return qfalse;
+		    at[2]-origin[2] > -height && at[2]-origin[2] < above) return qfalse;
+	}
+	// Keep a place for actors who enter on a delayed script cue. Their
+	// spawners have no collision yet, but blocking them stalls the mission.
+	if (JAR_CampaignActive()) {
+		for (int i=MAX_CLIENTS; i<level.num_entities; ++i) {
+			const gentity_t *cast = &g_entities[i];
+			if (!cast->inuse || !JAR_CampaignActor(cast) || !cast->NPC_type) continue;
+			if (cast->client && cast->health>0) continue;
+			const float *pt = cast->s.origin;
+			if (fabsf(pt[0]-at[0]) < 40 && fabsf(pt[1]-at[1]) < 40 && fabsf(pt[2]-at[2]) < 64)
+				return qfalse;
+		}
 	}
 	return !(trap->PointContents(at,player->s.number) & (CONTENTS_LAVA|CONTENTS_SLIME|CONTENTS_SOLID));
 }
@@ -25,6 +41,10 @@ static qboolean JAR_SharedStart(gentity_t *player, vec3_t origin, float yaw)
 	if (JAR_StartSpace(player,origin)) return qtrue;
 	// Check a small ring next to the authored start first. Accept a floor
 	// only on this side of any solid wall, with room for a standing player.
+	// Some missions start in a sloped chute. If there is no standing
+	// position, use the clear space just above that same slide.
+	vec3_t slope;
+	qboolean slide = qfalse;
 	for (int ring=1; ring<=8; ++ring) {
 		for (int i=0; i<8*ring; ++i) {
 			float angle = DEG2RAD(yaw+90+i*45.0f/ring);
@@ -41,13 +61,38 @@ static qboolean JAR_SharedStart(gentity_t *player, vec3_t origin, float yaw)
 			bottom[2] -= 112;
 			trap->Trace(&tr,top,playerMins,playerMaxs,bottom,player->s.number,
 			            MASK_PLAYERSOLID,qfalse,0,0);
-			if (tr.startsolid || tr.allsolid || tr.fraction >= 1 || tr.plane.normal[2] < .7f ||
+			if (tr.startsolid || tr.allsolid || tr.fraction >= 1 ||
 			    (tr.entityNum < ENTITYNUM_WORLD && g_entities[tr.entityNum].client)) continue;
 			tr.endpos[2] += .25f;
+			if (tr.plane.normal[2] < .7f) {
+				if (!slide && ring<=2 && tr.plane.normal[2]>.2f && JAR_CampaignActive() &&
+				    JAR_StartSpace(player,tr.endpos)) {
+					VectorCopy(tr.endpos,slope);
+					slide = qtrue;
+				}
+				continue;
+			}
 			if (!JAR_StartSpace(player,tr.endpos)) continue;
 			VectorCopy(tr.endpos,origin);
 			return qtrue;
 		}
 	}
-	return qfalse;
+	if (slide) VectorCopy(slope,origin);
+	return slide;
+}
+
+// During a cutscene a stand-in may walk right through a player. Reuse
+// party spawn checks before restoring collision, keeping the exact mark
+// whenever it is clear. A moving obstruction may clear on a later frame.
+qboolean JAR_CampaignRestoreBody(gentity_t *player)
+{
+	vec3_t at;
+	playerState_t *ps = &player->client->ps;
+	if (player->client->solidHack > level.time || ps->m_iVehicleNum) return qfalse;
+	VectorCopy(ps->origin,at);
+	if (!JAR_SharedStart(player,at,ps->viewangles[YAW])) return qfalse;
+	player->r.contents |= CONTENTS_BODY;
+	if (!VectorCompare(at,ps->origin)) JAR_CampaignPlace(player,at,ps->viewangles);
+	else trap->LinkEntity((sharedEntity_t *)player);
+	return qtrue;
 }

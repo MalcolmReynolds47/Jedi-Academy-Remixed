@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Included by the UI test after its native widget and I/O captures.
+static int campaignIndexes;
+static char campaignTestAuto[96] = "yavin1b 1 2";
+static void TestCampaignIndex(const char *s) {
+    ++campaignIndexes;
+    assert(!strcmp(s,"default\n") || !strcmp(s,"second_party\n"));
+    if (!strcmp(s,"default\n")) {
+        Set("ui_jarCampaignSlot0",campaignTestAuto);
+        Set("ui_jarCampaignOccupied","5");
+        Set("ui_jarCampaignSlot2","hoth2 11 3");
+        Set("ui_jarCampaignSlot5","bad;quit 5 1");
+        Set("ui_jarCampaignSlot6","academy1 35 2");
+        Set("ui_jarCampaignSlot7","academy2 13 0");
+        Set("ui_jarCampaignSlot8","kor2 33 5");
+        Set("ui_jarCampaignSlot9","kor2 33 4 two");
+    }
+}
+
+static void CampaignTestLayout(void) {
+    assert(focused);
+    for (int i=0; i<focused->itemCount; ++i) {
+        const itemDef_t *a = focused->items[i];
+        if (!(a->window.flags & WINDOW_VISIBLE)) continue;
+        const rectDef_t r = a->window.rect;
+        assert(r.x>=0 && r.y>=0 && r.x+r.w<=640 && r.y+r.h<=480);
+        if (a->text && *a->text) assert(MissionWidth(a->text,a->textscale)<=r.w);
+        if (!a->action) continue;
+        for (int n=0; n<i; ++n) {
+            const itemDef_t *b = focused->items[n];
+            if (!b->action || !(b->window.flags & WINDOW_VISIBLE)) continue;
+            const rectDef_t s = b->window.rect;
+            assert(r.x+r.w<=s.x || s.x+s.w<=r.x || r.y+r.h<=s.y || s.y+s.h<=r.y);
+        }
+    }
+}
+
+static void CampaignTestRun(const char *action, const char *arg) {
+    Run(action,arg);
+    UI_JAR_Refresh();
+    if (focused && !Q_stricmpn(focused->window.name,"jarMPCampaign",13)) CampaignTestLayout();
+}
+
+static void CampaignTestReply(void) {
+    Set("ui_jarCampaignSlot0","yavin1b 1 2");
+    Set("ui_jarCampaignSlot1","t1_sour 4 1");
+    Set("ui_jarCampaignSlotsReady","1");
+    UI_JAR_Refresh();
+    CampaignTestLayout();
+}
+
+static void TestCampaignFront(menuDef_t *pause) {
+    const uiImport_t original = imports;
+    const int previousClock = clockMs, previousCatcher = catcher;
+    int before = commands;
+    connection = CA_DISCONNECTED;
+    imports.R_Font_StrLenPixels = MissionTestWidth;
+    imports.R_RegisterShaderNoMip = MissionTestShader;
+    Set("ui_jarManagerPort","0");
+    Set("ui_jarCampaignParty","default");
+    Set("ui_jarCampaignPort","29070");
+    Set("ui_jarCampaignPlayers","4");
+    CampaignTestRun("jarCampaign","");
+    assert(!strcmp(focused->window.name,"jarMPCampaign") && campaignIndexes==1);
+    assert(MissionTestVisible("continue") && MissionTestVisible("manager"));
+    assert(strstr(campaign.autosave,"Jungle") && strstr(campaign.autosave,"1 map complete"));
+    CampaignTestRun("jarCampaignParties","");
+    assert(!strcmp(focused->window.name,"jarMPCampaignParties"));
+    Set("ui_jarPartyEdit","bad;quit");
+    CampaignTestRun("jarCampaignParty","use");
+    assert(*campaign.status && campaignIndexes==1 && commands==before);
+    Set("ui_jarPartyEdit","Second_Party");
+    CampaignTestRun("jarCampaignParty","use");
+    assert(!strcmp(campaign.party,"second_party") && !strcmp(campaign.recent[1],"default"));
+    assert(MissionTestVisible("continue") && !*campaign.slots[2].raw);
+    assert(Menu_FindItemByName(focused,"continue")->disabled);
+    CampaignTestRun("jarCampaignNew","");
+    assert(!strcmp(command,"jar_manager_campaign yavin1 29070 1 second_party 0 0\n"));
+    CampaignTestRun("jarCampaignNew","");
+    assert(commands==before+1);
+    CampaignTestRun("jarCampaign","");
+    CampaignTestRun("jarCampaignParties","");
+    CampaignTestRun("jarCampaignParty","1");
+    assert(!strcmp(campaign.party,"default") && MissionTestVisible("continue"));
+    assert(!Menu_FindItemByName(focused,"continue")->disabled);
+    before = commands;
+    CampaignTestRun("jarCampaignNew","");
+    assert(campaign.confirm==1 && commands==before);
+    clockMs += 6001;
+    CampaignTestRun("jarCampaignNew","");
+    assert(commands==before);
+    campaignTestAuto[0] = 0;
+    CampaignTestRun("jarCampaignNew","");
+    assert(!campaign.confirm && commands==before && MissionTestVisible("continue"));
+    assert(Menu_FindItemByName(focused,"continue")->disabled);
+    CampaignTestRun("jarCampaignNew","");
+    assert(campaign.confirm==1 && commands==before);
+    Q_strncpyz(campaignTestAuto,"academy1 2 2",sizeof(campaignTestAuto));
+    CampaignTestRun("jarCampaignNew","");
+    assert(!campaign.confirm && commands==before);
+    CampaignTestRun("jarCampaignNew","");
+    CampaignTestRun("jarCampaignNew","");
+    assert(commands==before+1 && !strcmp(command,"jar_manager_campaign yavin1 29070 1 default 0 0\n"));
+    CampaignTestRun("jarCampaign","");
+    CampaignTestRun("jarCampaignContinue","");
+    assert(!strcmp(command,"jar_manager_campaign academy1 29070 1 default 1 0\n"));
+    CampaignTestRun("jarCampaign","");
+    CampaignTestRun("jarCampaignSlots","");
+    assert(!strcmp(focused->window.name,"jarMPCampaignSlots"));
+    before = commands;
+    for (int n=5; n<=9; ++n) {
+        CampaignTestRun("jarCampaignSlot",va("%d",n));
+        assert(!MissionTestVisible("accept"));
+        CampaignTestRun("jarCampaignAccept","");
+        assert(commands==before);
+    }
+    CampaignTestRun("jarCampaignSlot","2");
+    CampaignTestRun("jarCampaignAccept","");
+    assert(!strcmp(command,"jar_manager_campaign hoth2 29070 1 default 1 2\n"));
+    CampaignTestRun("jarCampaign","");
+    CampaignTestRun("jarCampaignHost","");
+    CampaignTestRun("jarCampaignSeats","3");
+    Set("ui_jarCampaignPort","71234");
+    before = commands;
+    CampaignTestRun("jarCampaignContinue","");
+    assert(commands==before && *campaign.status);
+    Set("ui_jarCampaignPort","31234");
+    CampaignTestRun("jarCampaignNew","");
+    CampaignTestRun("jarCampaignSeats","2");
+    CampaignTestRun("jarCampaignNew","");
+    assert(commands==before && campaign.confirm==1);
+    CampaignTestRun("jarCampaignNew","");
+    assert(!strcmp(command,"jar_manager_campaign yavin1 31234 2 default 0 0\n"));
+    CampaignTestRun("jarCampaign","");
+    CampaignTestRun("jarCampaignHost","");
+    CampaignTestRun("jarCampaignSlots","");
+    CampaignTestRun("jarCampaignSlot","2");
+    CampaignTestRun("jarCampaignAccept","");
+    assert(!strcmp(command,"jar_manager_campaign hoth2 31234 2 default 1 2\n"));
+    CampaignTestRun("jarCampaign","");
+    Set("ui_jarManagerPort","31234");
+    before = commands;
+    CampaignTestRun("jarCampaignContinue","");
+    assert(commands==before && MissionTestVisible("manager"));
+    Set("ui_jarManagerPort","0");
+    // A detached controller can use either campaign page to return to the
+    // server without changing the independent Sandbox hosting preference.
+    Set("ui_jarHostPort","31070");
+    for (int host=0; host<2; ++host) {
+        if (host) CampaignTestRun("jarCampaignHost","");
+        menuDef_t *origin=focused;
+        assert(MissionTestVisible("manager"));
+        CampaignTestRun("jarManager","");
+        assert(focused==Menus_FindByName("jarMPManager"));
+        assert(MissionTestVisible("port") && MissionTestVisible("rejoin"));
+        assert(!MissionTestVisible("listen") && !MissionTestVisible("sleep"));
+        assert(!strcmp(Menu_FindItemByName(focused,"port")->cvar,"ui_jarCampaignPort"));
+        CampaignTestRun("jarManagerAttach","");
+        assert(!strcmp(command,"jar_manager_attach 31234\n") && !strcmp(V("ui_jarHostPort"),"31070"));
+        CampaignTestRun("jarManagerBack","");
+        assert(focused==origin);
+        if (host) CampaignTestRun("jarCampaignBack","");
+    }
+    assert(commands==before+2);
+    before=commands;
+    for (int source=0; source<2; ++source) {
+        CampaignTestRun("jarCampaign","");
+        CampaignTestRun("jarCampaignJoin","");
+        CampaignTestRun("jarCampaignBrowser",source?"internet":"lan");
+        assert(!strcmp(focused->window.name,"joinserver") && atoi(V("ui_netSource"))==source);
+    }
+    CampaignTestRun("jarCampaign","");
+    CampaignTestRun("jarCampaignJoin","");
+    Set("ui_jarJoinAddress","test.invalid;quit");
+    CampaignTestRun("jarCampaignConnect","");
+    assert(commands==before && *campaign.status);
+    Set("ui_jarJoinAddress","192.0.2.13:31321");
+    CampaignTestRun("jarCampaignConnect","");
+    assert(!strcmp(command,"connect 192.0.2.13:31321\n"));
+
+    // Only an active controller can inspect or change the current party.
+    connection = CA_ACTIVE;
+    focused = pause;
+    catcher = KEYCATCH_UI;
+    jarCampaignMenu_t row={0};
+    assert(JAR_CP_New(&row.progress));
+    row.serial=73; row.pending=-1;
+    MissionTestRow(&row);
+    assert(!MissionTestVisible("campControl"));
+    before=commands;
+    CampaignTestRun("jarCampaignControl","");
+    CampaignTestRun("jarCampaignDefaults","");
+    CampaignTestRun("jarCampaignSkip","");
+    assert(focused==pause && commands==before);
+    row.host=1;
+    MissionTestRow(&row);
+    CampaignTestLayout();
+    assert(MissionTestVisible("campControl") && MissionTestVisible("missions") && MissionTestVisible("jarLoadout"));
+    Set("ui_jarCampaignActions","0");
+    CampaignTestRun("jarCampaignControl","");
+    assert(!MissionTestVisible("skip") && !MissionTestVisible("defaults") && MissionTestVisible("empty"));
+    CampaignTestRun("jarCampaignSkip","");
+    assert(commands==before);
+    CampaignTestRun("jarCampaignSave","");
+    assert(!strcmp(command,"cmd jar_campaign_slots\n"));
+    assert(!MissionTestVisible("accept") && !MissionTestVisible("slot1"));
+    before=commands;
+    CampaignTestRun("jarCampaignAccept","");
+    assert(commands==before);
+    CampaignTestReply();
+    CampaignTestRun("jarCampaignSlot","0");
+    assert(!strcmp(campaign.detail,"1 map   /   2 players"));
+    CampaignTestRun("jarCampaignAccept","");
+    assert(commands==before);
+    CampaignTestRun("jarCampaignSlot","1");
+    assert(!strcmp(campaign.detail,"4 maps   /   1 player"));
+    CampaignTestRun("jarCampaignAccept","");
+    assert(campaign.confirm==2 && commands==before);
+    Set("ui_jarCampaignSlot1","t1_danger 4 2");
+    CampaignTestRun("jarCampaignAccept","");
+    assert(commands==before && !campaign.confirm);
+    CampaignTestRun("jarCampaignAccept","");
+    CampaignTestRun("jarCampaignAccept","");
+    assert(commands==before+2 && !strcmp(campaignSaved,"cmd jar_campaign_save 1\n"));
+    // EXEC_INSERT prepends, so the last command queued runs first.
+    assert(!strcmp(command,campaignSaved) && !campaign.ready);
+    CampaignTestReply();
+    Set("ui_jarCampaignSlot7","unavailable");
+    CampaignSummaries();
+    CampaignTestRun("jarCampaignSlot","7");
+    before=commands;
+    CampaignTestRun("jarCampaignAccept","");
+    assert(campaign.confirm==2 && commands==before);
+    assert(strstr(campaign.slots[7].label,"Unavailable"));
+    CampaignTestRun("jarCampaignSlot","8");
+    assert(!campaign.confirm);
+    CampaignTestRun("jarCampaignAccept","");
+    assert(!strcmp(campaignSaved,"cmd jar_campaign_save 8\n"));
+    assert(!strcmp(command,campaignSaved) && !campaign.ready);
+    CampaignTestRun("jarCampaignBack","");
+    CampaignTestRun("jarCampaignLoad","");
+    CampaignTestReply();
+    CampaignTestRun("jarCampaignSlot","1");
+    before=commands;
+    CampaignTestRun("jarCampaignAccept","");
+    assert(campaign.confirm==3 && commands==before);
+    row.host=0;
+    MissionTestRow(&row);
+    CampaignTestRun("jarCampaignAccept","");
+    assert(focused==pause && commands==before);
+    row.host=1;
+    MissionTestRow(&row);
+    CampaignTestRun("jarCampaignControl","");
+    CampaignTestRun("jarCampaignLoad","");
+    CampaignTestReply();
+    CampaignTestRun("jarCampaignSlot","1");
+    CampaignTestRun("jarCampaignAccept","");
+    CampaignTestRun("jarCampaignAccept","");
+    assert(!strcmp(command,"cmd jar_campaign_load 1\n") && focused==pause);
+    CampaignTestRun("jarCampaignControl","");
+    before=commands;
+    CampaignTestRun("jarCampaignRestart","");
+    assert(campaign.confirm==4 && commands==before);
+    CampaignTestRun("jarCampaignRestart","");
+    assert(!strcmp(command,"cmd jar_campaign_load 0\n"));
+    before = commands;
+    CampaignTestRun("jarCampaignControl","");
+    assert(!MissionTestVisible("mission"));
+    CampaignTestRun("jarCampaignMission","");
+    assert(!campaign.confirm && commands==before);
+    Set("ui_jarCampaignActions","8");
+    UI_JAR_Refresh();
+    assert(MissionTestVisible("mission"));
+    CampaignTestRun("jarCampaignMission","");
+    assert(campaign.confirm==5 && commands==before && strstr(campaign.status,"autosave"));
+    clockMs += 6001;
+    UI_JAR_Refresh();
+    assert(!campaign.confirm);
+    CampaignTestRun("jarCampaignMission","");
+    Set("ui_jarCampaignActions","12"); // substitute cannot restart the party
+    UI_JAR_Refresh();
+    assert(!MissionTestVisible("mission") && !campaign.confirm);
+    CampaignTestRun("jarCampaignMission","");
+    assert(commands==before);
+    Set("ui_jarCampaignActions","8");
+    UI_JAR_Refresh();
+    CampaignTestRun("jarCampaignMission","");
+    assert(campaign.confirm==5 && commands==before);
+    CampaignTestRun("jarCampaignMission","");
+    assert(focused==pause && commands==before+1 && !strcmp(command,"cmd jar_campaign_restart\n"));
+    Set("ui_jarCampaignActions","1");
+    CampaignTestRun("jarCampaignControl","");
+    assert(MissionTestVisible("skip") && !MissionTestVisible("defaults"));
+    CampaignTestRun("jarCampaignSkip","");
+    assert(!strcmp(command,"cmd jar_campaign_skip\n") && !focused);
+    focused = pause;
+    Set("ui_jarCampaignActions","2");
+    CampaignTestRun("jarCampaignControl","");
+    assert(MissionTestVisible("defaults") && !MissionTestVisible("skip"));
+    CampaignTestRun("jarCampaignDefaults","");
+    assert(!strcmp(command,"cmd jar_campaign_defaults\n") && !focused);
+    imports = original;
+    Set("ui_jarMission","");
+    Set("ui_jarCampaignActions","");
+    connection=CA_DISCONNECTED;
+    clockMs=previousClock;
+    catcher=previousCatcher;
+    puts("PASS: campaign party selection, launch, join, host controls, save slots, confirmations and permissions");
+}

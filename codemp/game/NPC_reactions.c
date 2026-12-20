@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //NPC_reactions.cpp
 #include "b_local.h"
+#include "g_jar_campaign_actors.h"
 #include "anims.h"
 #include "w_saber.h"
 
@@ -160,6 +161,17 @@ void NPC_SetPainEvent( gentity_t *self )
 	}
 }
 
+// A stray hit from a co-op guest should follow the same warning path
+// as the first player's hit. Keep ordinary MP and NPC-on-NPC hits intact.
+static qboolean NPC_PlayerHit(const gentity_t *self, const gentity_t *other)
+{
+	if (!other) return qfalse;
+	if (!other->s.number) return qtrue;
+	return other->s.number > 0 && other->s.number < level.maxclients &&
+		other->inuse && other->client && other->client->pers.connected == CON_CONNECTED &&
+		other->client->sess.sessionTeam != TEAM_SPECTATOR && JAR_CampaignActor(self);
+}
+
 /*
 -------------------------
 NPC_GetPainChance
@@ -254,7 +266,7 @@ void NPC_ChoosePainAnimation( gentity_t *self, gentity_t *other, vec3_t point, i
 			pain_chance = (200.0f-self->health)/100.0f + damage/50.0f;
 		}
 	}
-	else if ( self->client && self->client->playerTeam == NPCTEAM_PLAYER && other && !other->s.number )
+	else if ( self->client && self->client->playerTeam == NPCTEAM_PLAYER && NPC_PlayerHit(self, other) )
 	{//ally shot by player always complains
 		pain_chance = 1.1f;
 	}
@@ -449,7 +461,7 @@ void NPC_Pain(gentity_t *self, gentity_t *attacker, int damage)
 				}
 				return;
 			}
-			else if ( self->NPC && !other->s.number )//should be assumed, but...
+			else if ( self->NPC && NPC_PlayerHit(self, other) )
 			{//dammit, stop that!
 				if ( self->NPC->charmedTime )
 				{//mindtricked
@@ -623,7 +635,10 @@ void NPC_Touch(gentity_t *self, gentity_t *other, trace_t *trace)
 		{
 			if ( self->client->enemyTeam )
 			{//See if we bumped into an enemy
-				if ( other->client->playerTeam == self->client->enemyTeam )
+				// A Jedi ordered to fight the player still shares a faction
+				// with the other Jedi. Bumping one must not start a duel.
+				if ( other->client->playerTeam == self->client->enemyTeam &&
+					(!JAR_CampaignActor(self) || NPC_ValidEnemyFor(self, other)) )
 				{//bumped into an enemy
 					if( NPCS.NPCInfo->behaviorState != BS_HUNT_AND_KILL && !NPCS.NPCInfo->tempBehavior )
 					{//MCG - Begin: checking specific BS mode here, this is bad, a HACK
@@ -957,6 +972,16 @@ void NPC_Respond( gentity_t *self, int userNum )
 	}
 }
 
+static void NPC_RunUseScript(gentity_t *self)
+{
+	// The rescue droid disables its one-shot script only after Jaden's
+	// line. Held Use or another player could restart it every 125 ms.
+	if (JAR_CampaignActor(self) && VALIDSTRING(self->behaviorSet[BSET_USE]) &&
+		!Q_stricmp(self->behaviorSet[BSET_USE], "t1_surprise/droid"))
+		self->r.svFlags &= ~SVF_PLAYER_USABLE;
+	G_ActivateBehavior(self, BSET_USE);
+}
+
 /*
 -------------------------
 NPC_UseResponse
@@ -974,7 +999,7 @@ void NPC_UseResponse( gentity_t *self, gentity_t *user, qboolean useWhenDone )
 	{//not used by the player
 		if ( useWhenDone )
 		{
-			G_ActivateBehavior( self, BSET_USE );
+			NPC_RunUseScript(self);
 		}
 		return;
 	}
@@ -983,7 +1008,7 @@ void NPC_UseResponse( gentity_t *self, gentity_t *user, qboolean useWhenDone )
 	{//only those on the same team react
 		if ( useWhenDone )
 		{
-			G_ActivateBehavior( self, BSET_USE );
+			NPC_RunUseScript(self);
 		}
 		return;
 	}
@@ -1006,7 +1031,7 @@ void NPC_UseResponse( gentity_t *self, gentity_t *user, qboolean useWhenDone )
 
 	if ( useWhenDone )
 	{
-		G_ActivateBehavior( self, BSET_USE );
+		NPC_RunUseScript(self);
 	}
 	else
 	{

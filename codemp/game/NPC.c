@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // NPC.cpp - generic functions
 //
 #include "b_local.h"
+#include "g_jar_campaign_actors.h"
 #include "g_jar_sandbox.h"
 #include "anims.h"
 #include "say.h"
@@ -1321,15 +1322,60 @@ extern void Boba_FlyStop( gentity_t *self );
 extern void NPC_BSWampa_Default( void );
 extern qboolean Jedi_CultistDestroyer( gentity_t *self );
 #include "g_jar_npc_tactics.inc"
+#include "g_jar_campaign_bosses.inc"
 #include "g_jar_specialists.inc"
 #include "g_jar_phase_warden.inc"
+#include "g_jar_campaign_pilots.inc"
+
+// Yavin's training remotes launch through narrow slots and must reach
+// individual airborne marks before their scripts enable normal combat.
+// Turning at full flight speed can leave them circling the mark for tens
+// of seconds. The first release uses cinematic AI, unlike the others.
+static qboolean NPC_YavinTrainingRemote( void )
+{
+	gentity_t *actor = NPCS.NPC;
+	gentity_t *goal = NPCS.NPCInfo->goalEntity;
+	if ( actor->client->NPC_class != CLASS_REMOTE || !goal || goal != NPCS.NPCInfo->tempGoal ||
+		!actor->target || Q_stricmp(actor->target, "pit_counter") ||
+		Q_stricmp(level.mapname, "maps/yavin2.bsp") || !JAR_CampaignActor(actor) ||
+		!trap->ICARUS_TaskIDPending((sharedEntity_t *)actor, TID_MOVE_NAV) )
+		return qfalse;
+
+	// Leave the arrival check and completion of the movement task to
+	// UpdateGoal. Move by normal flight velocity, with collision enabled.
+	if ( !UpdateGoal() )
+	{
+		VectorClear(actor->client->ps.velocity);
+		return qtrue;
+	}
+
+	vec3_t dir;
+	const float *p = actor->r.currentOrigin;
+	VectorSubtract(goal->r.currentOrigin, p, dir);
+	// Leave the overhead launcher horizontally before descending.
+	if ( fabsf(dir[1]) > 60.0f )
+	{
+		dir[0] = dir[2] = 0.0f;
+	}
+	const float distance = VectorNormalize(dir);
+	const float speed = fminf(220.0f, 5.0f * distance);
+	VectorScale(dir, speed, actor->client->ps.velocity);
+	NPC_FacePosition(goal->r.currentOrigin, qtrue);
+	return qtrue;
+}
+
 void NPC_RunBehavior( int team, int bState )
 {
+	if ( NPC_YavinTrainingRemote() ) return;
+
 	if (NPCS.NPC->s.NPC_class == CLASS_VEHICLE &&
 		NPCS.NPC->m_pVehicle)
 	{ //vehicles don't do AI!
 		return;
 	}
+
+	if (bState == BS_DEFAULT && NPC_JARCampaignSupport())
+		return;
 
 	if (bState == BS_DEFAULT && NPC_RunPhaseWarden())
 		return;
@@ -1788,6 +1834,7 @@ void NPC_Think ( gentity_t *self)//, int msec )
 	gentity_t *player;
 
 	self->nextthink = level.time + FRAMETIME;
+	if (JAR_CampaignActorThink(self)) return;
 	if (JAR_MP_ActorThink(self, NULL)) return;
 
 	SetNPCGlobals( self );
@@ -1865,6 +1912,8 @@ void NPC_Think ( gentity_t *self)//, int msec )
 		}
 		i++;
 	}
+
+	if (JAR_CampaignPilotThink(self)) return;
 
 	if ( self->client->NPC_class == CLASS_VEHICLE)
 	{
@@ -2078,3 +2127,9 @@ void NPC_SetAnim(gentity_t *ent, int setAnimParts, int anim, int setAnimFlags)
 	}
 	*/
 }
+
+#include "g_jar_campaign_world_private.h"
+const jarCWCallback_t JAR_CW_Callbacks_NPC[] = {
+	JAR_CW_BIND(1301, think, NPC_RemoveBody),
+	{0}
+};

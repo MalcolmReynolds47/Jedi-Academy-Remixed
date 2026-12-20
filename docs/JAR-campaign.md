@@ -1,0 +1,87 @@
+# Playing the JA:R campaign
+
+Start **Campaign** from the JA:R main menu. One person can play privately.
+For co-op, each player needs a copy of Jedi Academy and a matching JA:R build.
+Up to four people can play together.
+
+## Start a party
+
+1. Open **Switch party**, enter a name and choose **Use party**. You can
+   return to a recent party here too. Names accept 1–16 letters, numbers,
+   underscores or hyphens. Capitalization makes no difference. A new name
+   gives your group a separate save history.
+2. Choose **Customize character** to change your appearance and lightsaber.
+3. For a private game, select **New campaign**, **Continue** or **Load save**
+   on the left. **Continue** uses the automatic checkpoint. Use a separate
+   party name before starting over if you want to keep that checkpoint.
+4. To play with friends, open **Host co-op**, choose a limit of two to four
+   players, and select the same starting options. Share your host address
+   and the UDP port shown there. The default is 29070.
+5. Guests choose **Join co-op**, then **Browse LAN**, **Browse Internet** or
+   **Direct connect**. For direct connections enter the host and port, or
+   paste the combined address. You can join during a mission.
+
+The host stores the party's progress. A private campaign can resume as a
+hosted game on the same computer. A hosted server keeps running when the
+owner disconnects. Use **Server options** to rejoin or stop it. When you
+rejoin, check the port matches the running party. Private solo sessions close
+when you leave.
+
+## Play together
+
+- **Current mission** on the pause menu shows the mission and objectives.
+  During selection, **Next mission** offers briefings. Complete at least four
+  of the five jobs in each group. Take the fifth before advancing if you want
+  to see every mission.
+- At **Campaign equipment**, choose your own loadout. When offered, pick two
+  different guns, a throwable and a Force upgrade. Click a numbered gun to
+  replace it. Choose **Ready**. **Update choices** lets you change a choice
+  while the party is still deciding. The game uses defaults for anyone still
+  waiting after 90 seconds. Training and story missions can supply their own
+  equipment. Dual sabers and staffs unlock after Bast Castle.
+- One player takes the leading role in scripted scenes. If that player falls
+  or leaves, another can take over. The host keeps story decisions while
+  connected. When the host is away, the acting leader can choose the next
+  mission and handle story decisions. Returning characters keep their own
+  equipment and powers. A party can remember up to 16 character records.
+- If you get separated, pause and choose **Catch up to leader**. It moves
+  only you. Both players must be alive, standing on foot, with room near
+  the leader. Wait for any cutscene to finish. You can use it again after
+  five seconds.
+- Hold **Use** next to a downed teammate for 1.25 seconds to revive them at
+  50 health. With a survivor still up, the downed player can regroup at
+  25 health after 20 seconds. A party wipe restarts from a checkpoint.
+- Ordinary enemies take about 20% more damage to defeat per extra standing
+  player. Mission protections, scripted damage and special encounters have
+  separate rules.
+
+## Save and recover
+
+Open **Campaign** from the pause menu as the host. **Save in a slot** writes
+one of nine manual checkpoints. **Load checkpoint** chooses a save for the
+whole group. **Restart checkpoint** goes back to the automatic save in slot 0.
+If the mission start is available, **Restart mission** returns everyone to
+that point and replaces the automatic save. Both restart buttons ask you to
+click again to confirm. Your manual saves stay intact.
+**Skip scene** and **Accept remaining defaults** appear when applicable.
+
+If the whole party falls again within three seconds of an automatic retry,
+the game tries the previous copy of that checkpoint, when available. After
+a manual save it can also try an automatic checkpoint on the same mission
+and story branch. If there is no safe retry, automatic attempts pause.
+The host can restart the mission or load another save from **Campaign**.
+
+Save while in control of your character. Some scenes and transitions have
+to finish first. Leave the automatic slot for the game. A manual checkpoint
+before a major choice is a convenient way to try another route.
+
+If the file list looks wrong, check the party name and use **Refresh**.
+An **Unavailable** slot contains data the game cannot currently load.
+Try another slot before saving over one you still need. The game checks
+both copies of each checkpoint and keeps a verified copy during the party's
+arrival. If the server cannot save the next mission, it holds the transition.
+Check the host has free disk space and access to its save folder, then
+select the mission again.
+
+Original single-player saves are separate. Keep those saves and the original
+game data when updating JA:R.
