@@ -228,12 +228,12 @@ static void NPC_DroidBlade(qboolean visible, vec3_t heading, float range)
 {
 	gentity_t *npc = NPCS.NPC;
 	playerState_t *ps = &NPCS.client->ps;
+	npc->NPC->droidCombat = qtrue;
 	if (ps->saberInFlight || ps->saberLockTime > level.time)
 		return;
 	if (!npc->enemy)
 	{
-		if (!ps->saberHolstered && !ps->weaponTime &&
-		    level.time - NPCS.NPCInfo->enemyLastSeenTime > 1800)
+		if (!ps->saberHolstered && !ps->weaponTime && TIMER_Done(npc, "inactiveDelay"))
 		{
 			WP_DeactivateSaber(npc, qfalse);
 			NPC_SetAnim(npc, SETANIM_BOTH, BOTH_TURNOFF, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
@@ -241,24 +241,31 @@ static void NPC_DroidBlade(qboolean visible, vec3_t heading, float range)
 		return;
 	}
 
-	if (ps->saberHolstered)
+	// G_SetEnemy may have ignited the saber already. The model still
+	// has to unfold before its first swing, just like NPC_BSSD_Default.
+	const qboolean wake = ps->saberHolstered || (TIMER_Done(npc, "inactiveDelay") &&
+		(ps->legsAnim == BOTH_STAND1 || ps->legsAnim == BOTH_TURNOFF));
+	TIMER_Set(npc, "inactiveDelay", Q_irand(2000, 4000));
+	if (wake)
 	{
-		WP_ActivateSaber(npc);
+		if (ps->saberHolstered) WP_ActivateSaber(npc);
 		NPC_SetAnim(npc, SETANIM_BOTH, BOTH_TURNON, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 		ps->weaponTime = ps->legsTimer;
 		return;
 	}
-	if (ps->weaponTime > 0 || ps->saberBlocked)
+	// Only the strong horizontal swing can continue while chasing.
+	if (ps->saberBlocked || (ps->weaponTime > 0 && ps->legsAnim != BOTH_A3__L__R))
 		return;
-	if (!visible || range > 56 || fabsf(npc->enemy->r.currentOrigin[2] - npc->r.currentOrigin[2]) > 48)
+	const qboolean inReach = visible && DistanceSquared(npc->r.currentOrigin, npc->enemy->r.currentOrigin) <= 64*64 &&
+		InFOV3(npc->enemy->r.currentOrigin, npc->r.currentOrigin, ps->viewangles, 90, 45);
+	if (!inReach || range >= npc->r.maxs[0] + npc->enemy->r.maxs[0] + 32)
 	{
 		NPC_SpecialistApproach(NPCS.NPCInfo->enemyLastSeenLocation, heading, range);
-		return;
+		if (NPCS.ucmd.forwardmove || NPCS.ucmd.rightmove)
+			TIMER_Set(npc, "bladeRecovery", ps->weaponTime);
 	}
 
-	vec3_t look;
-	AngleVectors(ps->viewangles, look, NULL, NULL);
-	if (!TIMER_Done(npc, "bladeRecovery") || DotProduct(heading, look) < 0.7f)
+	if (!inReach || ps->weaponTime > 0 || !TIMER_Done(npc, "bladeRecovery"))
 		return;
 	static const struct { int anim, move, style; } attacks[] = {
 		{BOTH_A2_TR_BL, LS_A_TR2BL, SS_MEDIUM}, {BOTH_A1_BL_TR, LS_A_BL2TR, SS_FAST},
@@ -273,7 +280,10 @@ static void NPC_DroidBlade(qboolean visible, vec3_t heading, float range)
 	            SETANIM_FLAG_HOLD | SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART);
 	ps->weaponTime = ps->torsoTimer = ps->legsTimer;
 	ps->weaponstate = WEAPON_FIRING;
-	TIMER_Set(npc, "bladeRecovery", ps->weaponTime + (training ? Q_irand(800, 1500) : Q_irand(250, 750)));
+	int delay = Q_irand(0, 1000);
+	if (NPCS.NPCInfo->rank <= RANK_CREWMAN)
+		delay += Q_irand(0, (3 - Com_Clampi(0, 3, g_npcspskill.integer)) * 2) * 500;
+	TIMER_Set(npc, "bladeRecovery", ps->weaponTime + delay);
 }
 
 static void NPC_TuskenStaff(qboolean visible, vec3_t heading, float range)
@@ -511,12 +521,14 @@ static qboolean NPC_RunJARSpecialist(void)
 
 	// A locked target alone should not disable the campaign burrow and bite.
 	const qboolean sandTrap = kind == CLASS_SAND_CREATURE && JAR_CampaignActor(npc) && NPC_KeepsScriptEnemy(npc);
+	const qboolean bladeTarget = kind == CLASS_SABER_DROID && NPC_KeepsScriptEnemy(npc) &&
+		NPC_SpecialistHostile(npc->enemy);
 	if (NPCS.client->leader || npc->next_roff_time > level.time || ps->m_iVehicleNum ||
 	    ps->emplacedIndex || info->controlledTime > level.time || info->charmedTime > level.time ||
 	    info->surrenderTime > level.time || npc->waterlevel > 1 ||
 	    (info->scriptFlags & (SCF_FORCED_MARCH | SCF_FIRE_WEAPON | SCF_ALT_FIRE |
 	                          SCF_LEAN_LEFT | SCF_LEAN_RIGHT)) ||
-	    ((info->scriptFlags & SCF_LOCKED_ENEMY) && !sandTrap) ||
+	    ((info->scriptFlags & SCF_LOCKED_ENEMY) && !sandTrap && !bladeTarget) ||
 	    (NPCS.client->playerTeam == NPCTEAM_NEUTRAL && !JAR_MP_NPCTargetTeamAssigned(npc)) ||
 	    (ps->pm_type != PM_NORMAL && !(kind == CLASS_ROCKETTROOPER && ps->pm_type == PM_JETPACK)) ||
 	    (ps->eFlags2 & EF2_HELD_BY_MONSTER) || ps->fd.forceGripBeingGripped > level.time ||
@@ -555,9 +567,9 @@ static qboolean NPC_RunJARSpecialist(void)
 	    (kind == CLASS_TUSKEN && ps->weapon != WP_MELEE && ps->weapon != WP_DISRUPTOR))
 		return qfalse;
 
-	if (!NPC_SpecialistHostile(npc->enemy) ||
+	if (!bladeTarget && (!NPC_SpecialistHostile(npc->enemy) ||
 	    DistanceSquared(npc->r.currentOrigin, npc->enemy->r.currentOrigin) >
-	        info->stats.visrange * info->stats.visrange * 2.25f)
+	        info->stats.visrange * info->stats.visrange * 2.25f))
 	{
 		if (npc->enemy) G_ClearEnemy(npc);
 		TIMER_Remove(npc, "staffStrike");
@@ -565,15 +577,20 @@ static qboolean NPC_RunJARSpecialist(void)
 			NPC_FindEnemy(!(info->scriptFlags & SCF_IGNORE_ALERTS));
 		if (npc->enemy && !NPC_SpecialistHostile(npc->enemy)) G_ClearEnemy(npc);
 	}
-	NPC_CheckPlayerDistance();
+	if (!bladeTarget) NPC_CheckPlayerDistance();
 	const qboolean visible = npc->enemy && NPC_Noticeable(npc->enemy) && NPC_ClearLOS4(npc->enemy);
 	if (visible)
 	{
 		info->enemyLastSeenTime = level.time;
 		VectorCopy(npc->enemy->r.currentOrigin, info->enemyLastSeenLocation);
 	}
-	else if (npc->enemy && (!info->enemyLastSeenTime || level.time - info->enemyLastSeenTime > 4500))
+	else if (!bladeTarget && npc->enemy && (!info->enemyLastSeenTime || level.time - info->enemyLastSeenTime > 4500))
 		G_ClearEnemy(npc);
+	if (bladeTarget && !visible && !info->enemyLastSeenTime)
+	{
+		NPC_CeaseOrderedAttack();
+		return qtrue;
+	}
 
 	if (kind == CLASS_ASSASSIN_DROID) NPC_AssassinShield(visible);
 	if (!npc->enemy || !NPC_SpecialistHostile(npc->enemy))
@@ -592,13 +609,16 @@ static qboolean NPC_RunJARSpecialist(void)
 	const float range = VectorNormalize(heading);
 	if (visible) CalcEntitySpot(npc->enemy, SPOT_CHEST, aim);
 	else VectorCopy(info->enemyLastSeenLocation, aim);
-	const qboolean facing = NPC_TacticalAim(aim);
-
 	if (kind == CLASS_SABER_DROID)
 	{
+		// Turn head to head. A weapon muzzle offset at melee range
+		// makes the blade pass to the side of a stationary opponent.
+		if (visible) NPC_FaceEnemy(qtrue);
+		else NPC_FacePosition(aim, qtrue);
 		NPC_DroidBlade(visible, heading, range);
 		return qtrue;
 	}
+	const qboolean facing = NPC_TacticalAim(aim);
 	if (kind == CLASS_TUSKEN && ps->weapon == WP_MELEE)
 	{
 		NPC_TuskenStaff(visible, heading, range);

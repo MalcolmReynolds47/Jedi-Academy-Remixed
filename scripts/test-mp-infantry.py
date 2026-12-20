@@ -22,7 +22,8 @@ CASES = {
     'rockettrooper2': (58, 660, 7700),
     'rockettrooper2officer': (58, 660, 7700),
     'saber_droid': (59, 43, 5400),
-    'saber_droid_training': (59, 43, 5400),
+    # Allow the full wake-up and a recruit's skill-dependent pause.
+    'saber_droid_training': (59, 43, 8500),
     'sand_creature': (60, 168, 6100),
     'sand_creature_fast': (60, 168, 6100),
     'tusken': (61, 82, 5500),
@@ -151,6 +152,19 @@ def combat(args, name):
             assert attacks
         elif npc_class == 59:
             assert any(int(s[15]) == 0 for s in states)
+            # The saber droid has a single full-body track. A player
+            # stance on the torso leaves only incidental blade contact.
+            swings = {127, 131, 209, 281}
+            strikes = [s for s in states if int(s[12]) in swings or int(s[13]) in swings]
+            assert strikes and all(s[12] == s[13] for s in strikes)
+            # The stationary target is on +X. Muzzle-based aim offsets
+            # rotate short melee swings away from this target.
+            assert max(abs((float(s[17]) + 180) % 360 - 180) for s in strikes) < 5
+            first = states.index(strikes[0])
+            assert any(s[12] == s[13] == '1324' for s in states[:first])
+            assert any(int(s[12]) not in swings for s in states[first:]) or minimum <= 0
+            hits = sum(a[1] - b[1] > 1 for a, b in zip(history, history[1:]))
+            assert hits >= 2 or minimum <= 0, (hits, minimum)
             assert minimum < 114, details
         elif npc_class == 60:
             assert any(int(s[14]) & 256 for s in states)

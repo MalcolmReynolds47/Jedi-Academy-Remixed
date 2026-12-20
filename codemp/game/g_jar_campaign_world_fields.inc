@@ -722,6 +722,7 @@ static int JAR_CW_NPCFields(jarCWContext_t *c, gNPC_t *n, gentity_t *goal)
 		memset(&n->squad, 0, sizeof(n->squad));
 		memset(&n->last_ucmd, 0, sizeof(n->last_ucmd));
 		memset(&n->turn, 0, sizeof(n->turn));
+		n->droidCombat = qfalse;
 	}
 	return c->io.ok;
 }

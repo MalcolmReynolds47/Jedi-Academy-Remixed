@@ -6714,6 +6714,54 @@ Generates weapon events and modifes the weapon counter
 */
 extern int PM_KickMoveForConditions(void);
 #include "bg_jar_fists.inc"
+#ifdef _GAME
+// The SP saber droid owns both animation tracks. Running the player
+// saber combo state machine here would replace its attack with a stance.
+static void PM_SaberDroidWeapon(void)
+{
+	playerState_t *ps = pm->ps;
+	if (ps->weaponTime > 0) ps->weaponTime -= pml.msec;
+	if (ps->saberBlocked) {
+		int anim = -1;
+		switch (ps->saberBlocked) {
+		case BLOCKED_PARRY_BROKEN:
+		case BLOCKED_ATK_BOUNCE:
+		case BLOCKED_BOUNCE_MOVE:
+			anim = Q_irand(BOTH_PAIN1, BOTH_PAIN3);
+			break;
+		case BLOCKED_UPPER_RIGHT: case BLOCKED_UPPER_RIGHT_PROJ:
+		case BLOCKED_LOWER_RIGHT: case BLOCKED_LOWER_RIGHT_PROJ:
+			anim = BOTH_P1_S1_TR;
+			break;
+		case BLOCKED_UPPER_LEFT: case BLOCKED_UPPER_LEFT_PROJ:
+		case BLOCKED_LOWER_LEFT: case BLOCKED_LOWER_LEFT_PROJ:
+			anim = BOTH_P1_S1_TL;
+			break;
+		case BLOCKED_TOP: case BLOCKED_TOP_PROJ:
+			anim = BOTH_P1_S1_T_;
+			break;
+		}
+		if (anim != -1) {
+			PM_SetAnim(SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+			if (anim == BOTH_P1_S1_TR || anim == BOTH_P1_S1_TL || anim == BOTH_P1_S1_T_)
+				ps->legsTimer += Q_irand(200, 1000);
+			ps->weaponTime = ps->torsoTimer = ps->legsTimer;
+		}
+		ps->saberBlocked = BLOCKED_NONE;
+		ps->saberMove = LS_READY;
+		ps->weaponstate = WEAPON_READY;
+	}
+	if (ps->weaponTime <= 0) {
+		ps->weaponTime = 0;
+		ps->saberMove = LS_READY;
+		ps->saberBlocking = saberMoveData[LS_READY].blocking;
+		ps->weaponstate = WEAPON_READY;
+		if (!ps->saberHolstered && ps->torsoTimer <= 0)
+			PM_StartTorsoAnim(PM_GetSaberStance());
+	}
+}
+#endif
+
 static void PM_Weapon( void )
 {
     int jarPunchCooldown=0;
@@ -7066,6 +7114,15 @@ static void PM_Weapon( void )
 
 	if (pm->ps->weapon == WP_SABER)
 	{
+#ifdef _GAME
+		if (pm_entSelf && pm_entSelf->s.NPC_class == CLASS_SABER_DROID && pm->ps->clientNum >= MAX_CLIENTS) {
+			gentity_t *actor = (gentity_t *)pm_entSelf;
+			if (actor->NPC && actor->NPC->droidCombat && !JAR_MP_ActorControlled(actor)) {
+				PM_SaberDroidWeapon();
+				return;
+			}
+		}
+#endif
 		//rww - we still need the item stuff, so we won't return immediately
 		PM_WeaponLightsaber();
 		killAfterItem = 1;

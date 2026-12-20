@@ -1,3 +1,7 @@
+# JA:R 1.413.0
+
+- Saber droids unfold before attacking and use their single-player swings, blocks and recovery times. Blade contact follows the active part of each swing.
+
 # JA:R 1.412.0
 
 - NPCs move and turn every server frame in multiplayer and co-op. They no longer lurch forward when a scripted freeze ends.

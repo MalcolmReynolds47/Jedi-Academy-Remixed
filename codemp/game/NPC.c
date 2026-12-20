@@ -1600,6 +1600,7 @@ void NPC_ExecuteBState ( gentity_t *self)//, int msec )
 	bState_t	bState;
 
 	memset(NPCS.NPCInfo->turn, 0, sizeof(NPCS.NPCInfo->turn));
+	NPCS.NPCInfo->droidCombat = qfalse;
 	NPC_HandleAIFlags();
 
 	//FIXME: these next three bits could be a function call, some sort of setup/cleanup func

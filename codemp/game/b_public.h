@@ -259,6 +259,7 @@ typedef struct
 	struct {
 		float target, degreesPerSecond, trackingRate;
 	} turn[2]; // PITCH, YAW
+	qboolean droidCombat;
 
 	//
 	//JWEIER ADDITIONS START

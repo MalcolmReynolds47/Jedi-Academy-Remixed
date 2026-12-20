@@ -1066,8 +1066,28 @@ static QINLINE void G_G2PlayerAngles( gentity_t *ent, matrix3_t legs, vec3_t leg
 	}
 }
 
+// SP SaberDroid_PowerLevelForSaberAnim. Only the active part of a
+// complete swing has attack power. Let ordinary blade traces determine
+// contact, blocks and misses, including against a different player.
+static int G_DroidBladePower(const gentity_t *ent)
+{
+	const playerState_t *ps = &ent->client->ps;
+	if (ps->legsAnim != ps->torsoAnim || ps->torsoTimer <= 0) return FORCE_LEVEL_0;
+	const int left = ps->torsoTimer;
+	const int elapsed = BG_AnimLength(ent->localAnimIndex, (animNumber_t)ps->torsoAnim) - left;
+	switch (ps->torsoAnim) {
+	case BOTH_A2_TR_BL: return elapsed >= 200 && left > 200 ? FORCE_LEVEL_2 : FORCE_LEVEL_0;
+	case BOTH_A1_BL_TR: return elapsed >= 200 && left > 300 ? FORCE_LEVEL_1 : FORCE_LEVEL_0;
+	case BOTH_A1__L__R: return elapsed >= 150 && left > 250 ? FORCE_LEVEL_1 : FORCE_LEVEL_0;
+	case BOTH_A3__L__R: return elapsed >= 300 && left > 200 ? FORCE_LEVEL_3 : FORCE_LEVEL_0;
+	default: return FORCE_LEVEL_0;
+	}
+}
+
 static QINLINE qboolean SaberAttacking( gentity_t *self )
 {
+	if (self->NPC && self->NPC->droidCombat && !JAR_MP_ActorControlled(self) && !G_DroidBladePower(self))
+		return qfalse;
 	if ( PM_SaberInParry(self->client->ps.saberMove) )
 		return qfalse;
 	if ( PM_SaberInBrokenParry(self->client->ps.saberMove) )
@@ -2990,6 +3010,8 @@ static QINLINE int G_PowerLevelForSaberAnim( gentity_t *ent, int saberNum, qbool
 	}
 	else
 	{
+		if (ent->NPC && ent->NPC->droidCombat && !JAR_MP_ActorControlled(ent))
+			return G_DroidBladePower(ent);
 		int anim = ent->client->ps.torsoAnim;
 		int	animTimer = ent->client->ps.torsoTimer;
 		int	animTimeElapsed = BG_AnimLength( ent->localAnimIndex, (animNumber_t)anim ) - animTimer;
