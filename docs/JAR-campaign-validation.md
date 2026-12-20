@@ -66,15 +66,20 @@ profiles, with results stored separately.
 
 | Script in `scripts` | Coverage |
 |---|---|
+| `test-mp-shell.py --case campaign_switch` | Start privately, continue with a guest, then reopen their shared save alone and check that the manual slot is unchanged |
+| `test-world-roundtrip.py --full-party` | Try to return as host while every seat is taken, then rejoin after a guest leaves |
 | `test-campaign-arrivals.py --all --swap --overwrite` | Both renderers, scene entry, controls and the confirmation before overwriting a manual save |
 | `test-campaign-checkpoints.py` | All 34 maps at each party size. Use `--maps` and `--players` to select cases |
 | `test-campaign-checkpoints.py --test-retry` | A failed write at the Yavin exit and a retry after storage becomes available |
 | `test-campaign-yavin.py` | Two players, ordinary controls and the uninterrupted opening missions |
 | `test-campaign-tier-one.py` | Repair parts, bombs, rescue, train and hangar |
 | `test-campaign-tier-two.py` | Weapon recovery, vehicles, force fields and shared disarms |
-| `test-campaign-tier3.py` | The five later assignments, including the conveyor trap |
+| `test-campaign-tier3.py --retry-trap` | The five later assignments, including a missed attempt and a reset of the conveyor trap |
+| `test-campaign-tier3.py --maps t3_byss --players 1` | Destroy the fighters and clear the hangar. Repeat with two, three and four players |
 | `test-campaign-riders.py` | Bike ambushes, enemy fire and pursuit after a reload |
-| `test-campaign-sabers.py` | Vjun, Taspir and Korriban encounters |
+| `test-campaign-sabers.py --maps vjun1 taspir2 kor1` | Vjun, Taspir and Korriban encounters |
+| `test-campaign-sabers.py --maps hoth3 --players 4` | Finish the Hoth duel and reach the Academy together |
+| `test-campaign-korriban.py --players 4` | Play both finale fights, reload during combat and verify each player's ending |
 | `test-campaign-kit-return.py --play` | Equipment, Academy promotions, player departure and return |
 | `test-campaign-restart.py --players 4 --reconnect` | Failure recovery and mission restarts with four players |
 | `test-mp-managed-campaign.py` | Party selection, saved games and an independent server |
