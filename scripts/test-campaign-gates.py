@@ -66,6 +66,29 @@ def move(p, x, y, radius=18, swing=False):
     raise AssertionError((x, y, p.position()))
 
 
+def save_combination(p):
+    # The other chamber can still be under attack. A guest may fall
+    # between the last snapshot and the host's save request.
+    deadline = time.monotonic() + 35
+    while time.monotonic() < deadline:
+        if any(int(p.latest[n][4]) <= 0 for n in range(len(p.clients))):
+            p.pump(.15)
+            continue
+        start = len(p.log())
+        send(p.lead, 'campaign jar_campaign_save 1')
+        end = time.monotonic() + 9
+        while time.monotonic() < end:
+            p.pump(.15)
+            reply = p.log()[start:]
+            if 'Campaign checkpoint saved 1,' in reply:
+                return
+            if 'Campaign manual save 1 blocked while player ' in reply:
+                break
+        else:
+            raise AssertionError(('No puzzle save response', p.log()[-280:]))
+    raise AssertionError(('Party did not recover for puzzle save', p.latest))
+
+
 def puzzle(p):
     send(p.lead, 'setviewpos 194 -32 -1950 0')
     p.pump(1.2)
@@ -82,8 +105,7 @@ def puzzle(p):
     p.pump(.6)
     cast(p, '-800 -240 -2592')
     cast(p, '-800 176 -2464')
-    send(p.lead, 'campaign jar_campaign_save 1')
-    p.pump(9, 'Campaign checkpoint saved 1')
+    save_combination(p)
     p.pump(.9)
     send(p.lead, 'campaign jar_campaign_load 1')
     p.pump(26, 'Campaign checkpoint restored 1')
