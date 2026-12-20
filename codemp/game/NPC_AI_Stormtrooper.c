@@ -490,287 +490,147 @@ void NPC_BSST_Sleep( void )
 	}
 }
 
-/*
--------------------------
-NPC_CheckEnemyStealth
--------------------------
-*/
+// Evaluate SP sight without changing the guard's state. A crouched
+// observer at the edge of the cone must not hide a running teammate.
+typedef enum { ST_UNSEEN, ST_SUSPICIOUS, ST_IDENTIFIED } stSight_t;
 
-qboolean NPC_CheckEnemyStealth( gentity_t *target )
+static stSight_t NPC_ST_Notice(gentity_t *target, float distance2, float range)
 {
-	float		target_dist, minDist = 40;//any closer than 40 and we definitely notice
-	float		maxViewDist;
-	qboolean	clearLOS;
+	const gentity_t *self = NPCS.NPC;
+	const gNPC_t *info = NPCS.NPCInfo;
+	const gclient_t *client = target->client;
+	const playerState_t *ps = &client->ps;
+	const qboolean lit = ps->weapon == WP_SABER && !ps->saberHolstered && !ps->saberInFlight;
+	const qboolean looking = (info->scriptFlags & SCF_LOOK_FOR_ENEMIES) != 0;
+	const qboolean crouched = (ps->pm_flags & PMF_DUCKED) != 0;
+	const qboolean close = looking && !crouched && distance2 < (lit ? 100*100 : 40*40);
+	if (!close && !InFOV(target, NPCS.NPC, info->stats.hfov, info->stats.vfov))
+		return ST_UNSEEN;
+	if (!NPC_ClearLOS4(target))
+		return ST_UNSEEN;
+	if (close || client->NPC_class == CLASS_ATST)
+		return ST_IDENTIFIED;
 
-	//In case we aquired one some other way
-	if ( NPCS.NPC->enemy != NULL )
-		return qtrue;
+	const float light = 1.0f;
+	if (light < MIN_LIGHT_THRESHOLD)
+		return ST_UNSEEN;
+	const float distance = sqrtf(distance2) / range;
+	if (distance < DISTANCE_THRESHOLD)
+		return looking ? ST_IDENTIFIED : ST_UNSEEN;
 
-	//Ignore notarget
-	if ( target->flags & FL_NOTARGET )
-		return qfalse;
+	vec3_t head;
+	VectorCopy(target->r.currentOrigin, head);
+	head[2] += target->r.maxs[2] - 4;
+	renderInfo_t *eyes = &self->client->renderInfo;
+	const float h = NPC_GetHFOVPercentage(head, eyes->eyePoint, eyes->eyeAngles, info->stats.hfov);
+	const float v = NPC_GetVFOVPercentage(head, eyes->eyePoint, eyes->eyeAngles, info->stats.vfov);
+	float rating = DISTANCE_SCALE * (1.0f - distance) + FOV_SCALE * (h*h*h + v*v) * 0.5f
+		+ LIGHT_SCALE * (light - 0.5f);
 
-	if ( target->health <= 0 )
+	const qboolean swamp = self->client->NPC_class == CLASS_SWAMPTROOPER;
+	const int contents = trap->PointContents(head, target->s.number);
+	if (contents & CONTENTS_WATER)
 	{
-		return qfalse;
-	}
-
-	if ( target->client->ps.weapon == WP_SABER && !target->client->ps.saberHolstered && !target->client->ps.saberInFlight )
-	{//if target has saber in hand and activated, we wake up even sooner even if not facing him
-		minDist = 100;
-	}
-
-	target_dist = DistanceSquared( target->r.currentOrigin, NPCS.NPC->r.currentOrigin );
-
-	//If the target is this close, then wake up regardless
-	if ( !(target->client->ps.pm_flags&PMF_DUCKED)
-		&& (NPCS.NPCInfo->scriptFlags&SCF_LOOK_FOR_ENEMIES)
-		&& (target_dist) < (minDist*minDist) )
-	{
-		G_SetEnemy( NPCS.NPC, target );
-		NPCS.NPCInfo->enemyLastSeenTime = level.time;
-		TIMER_Set( NPCS.NPC, "attackDelay", Q_irand( 500, 2500 ) );
-		return qtrue;
-	}
-
-	maxViewDist			= MAX_VIEW_DIST;
-
-	if ( NPCS.NPCInfo->stats.visrange > maxViewDist )
-	{//FIXME: should we always just set maxViewDist to this?
-		maxViewDist = NPCS.NPCInfo->stats.visrange;
-	}
-
-	if ( target_dist > (maxViewDist*maxViewDist) )
-	{//out of possible visRange
-		return qfalse;
-	}
-
-	//Check FOV first
-	if ( InFOV( target, NPCS.NPC, NPCS.NPCInfo->stats.hfov, NPCS.NPCInfo->stats.vfov ) == qfalse )
-		return qfalse;
-
-	//clearLOS = ( target->client->ps.leanofs ) ? NPC_ClearLOS5( target->client->renderInfo.eyePoint ) : NPC_ClearLOS4( target );
-	clearLOS = NPC_ClearLOS4( target );
-
-	//Now check for clear line of vision
-	if ( clearLOS )
-	{
-		vec3_t	targ_org;
-		int		target_crouching;
-		float	hAngle_perc, vAngle_perc, FOV_perc;
-		float	target_speed;
-		float	dist_rating, speed_rating, turning_rating;
-		float	light_level;
-		float	vis_rating, target_rating;
-		float	dist_influence, fov_influence, light_influence;
-		float	realize, cautious;
-		int		contents;
-
-		if ( target->client->NPC_class == CLASS_ATST )
-		{//can't miss 'em!
-			G_SetEnemy( NPCS.NPC, target );
-			TIMER_Set( NPCS.NPC, "attackDelay", Q_irand( 500, 2500 ) );
-			return qtrue;
-		}
-		VectorSet(targ_org, target->r.currentOrigin[0],target->r.currentOrigin[1],target->r.currentOrigin[2]+target->r.maxs[2]-4);
-		hAngle_perc			= NPC_GetHFOVPercentage( targ_org, NPCS.NPC->client->renderInfo.eyePoint, NPCS.NPC->client->renderInfo.eyeAngles, NPCS.NPCInfo->stats.hfov );
-		vAngle_perc			= NPC_GetVFOVPercentage( targ_org, NPCS.NPC->client->renderInfo.eyePoint, NPCS.NPC->client->renderInfo.eyeAngles, NPCS.NPCInfo->stats.vfov );
-
-		//Scale them vertically some, and horizontally pretty harshly
-		vAngle_perc *= vAngle_perc;//( vAngle_perc * vAngle_perc );
-		hAngle_perc *= ( hAngle_perc * hAngle_perc );
-
-		//Cap our vertical vision severely
-		//if ( vAngle_perc <= 0.3f ) // was 0.5f
-		//	return qfalse;
-
-		//Assess the player's current status
-		target_dist			= Distance( target->r.currentOrigin, NPCS.NPC->r.currentOrigin );
-
-		target_speed		= VectorLength( target->client->ps.velocity );
-		target_crouching	= ( target->client->pers.cmd.upmove < 0 );
-		dist_rating			= ( target_dist / maxViewDist );
-		speed_rating		= ( target_speed / MAX_VIEW_SPEED );
-		turning_rating		= 5.0f;//AngleDelta( target->client->ps.viewangles[PITCH], target->lastAngles[PITCH] )/180.0f + AngleDelta( target->client->ps.viewangles[YAW], target->lastAngles[YAW] )/180.0f;
-		light_level			= (255/MAX_LIGHT_INTENSITY); //( target->lightLevel / MAX_LIGHT_INTENSITY );
-		FOV_perc			= 1.0f - ( hAngle_perc + vAngle_perc ) * 0.5f;	//FIXME: Dunno about the average...
-		vis_rating			= 0.0f;
-
-		//Too dark
-		if ( light_level < MIN_LIGHT_THRESHOLD )
-			return qfalse;
-
-		//Too close?
-		if ( dist_rating < DISTANCE_THRESHOLD )
-		{
-			G_SetEnemy( NPCS.NPC, target );
-			TIMER_Set( NPCS.NPC, "attackDelay", Q_irand( 500, 2500 ) );
-			return qtrue;
-		}
-
-		//Out of range
-		if ( dist_rating > 1.0f )
-			return qfalse;
-
-		//Cap our speed checks
-		if ( speed_rating > 1.0f )
-			speed_rating = 1.0f;
-
-
-		//Calculate the distance, fov and light influences
-		//...Visibilty linearly wanes over distance
-		dist_influence	= DISTANCE_SCALE * ( ( 1.0f - dist_rating ) );
-		//...As the percentage out of the FOV increases, straight perception suffers on an exponential scale
-		fov_influence		= FOV_SCALE * ( 1.0f - FOV_perc );
-		//...Lack of light hides, abundance of light exposes
-		light_influence	= ( light_level - 0.5f ) * LIGHT_SCALE;
-
-		//Calculate our base rating
-		target_rating		= dist_influence + fov_influence + light_influence;
-
-		//Now award any final bonuses to this number
-		contents = trap->PointContents( targ_org, target->s.number );
-		if ( contents&CONTENTS_WATER )
-		{
-			int myContents = trap->PointContents( NPCS.NPC->client->renderInfo.eyePoint, NPCS.NPC->s.number );
-			if ( !(myContents&CONTENTS_WATER) )
-			{//I'm not in water
-				if ( NPCS.NPC->client->NPC_class == CLASS_SWAMPTROOPER )
-				{//these guys can see in in/through water pretty well
-					vis_rating = 0.10f;//10% bonus
-				}
-				else
-				{
-					vis_rating = 0.35f;//35% bonus
-				}
-			}
-			else
-			{//else, if we're both in water
-				if ( NPCS.NPC->client->NPC_class == CLASS_SWAMPTROOPER )
-				{//I can see him just fine
-				}
-				else
-				{
-					vis_rating = 0.15f;//15% bonus
-				}
-			}
-		}
+		if (trap->PointContents(eyes->eyePoint, self->s.number) & CONTENTS_WATER)
+			rating *= swamp ? 1.0f : 0.85f;
 		else
-		{//not in water
-			if ( contents&CONTENTS_FOG )
-			{
-				vis_rating = 0.15f;//15% bonus
-			}
-		}
-
-		target_rating *= (1.0f - vis_rating);
-
-		//...Motion draws the eye quickly
-		target_rating += speed_rating * SPEED_SCALE;
-		target_rating += turning_rating * TURNING_SCALE;
-		//FIXME: check to see if they're animating, too?  But can we do something as simple as frame != oldframe?
-
-		//...Smaller targets are harder to indentify
-		if ( target_crouching )
-		{
-			target_rating *= 0.9f;	//10% bonus
-		}
-
-		//If he's violated the threshold, then realize him
-		//float difficulty_scale = 1.0f + (2.0f-g_npcspskill.value);//if playing on easy, 20% harder to be seen...?
-		if ( NPCS.NPC->client->NPC_class == CLASS_SWAMPTROOPER )
-		{//swamptroopers can see much better
-			realize = (float)CAUTIOUS_THRESHOLD/**difficulty_scale*/;
-			cautious = (float)CAUTIOUS_THRESHOLD * 0.75f/**difficulty_scale*/;
-		}
-		else
-		{
-			realize = (float)REALIZE_THRESHOLD/**difficulty_scale*/;
-			cautious = (float)CAUTIOUS_THRESHOLD * 0.75f/**difficulty_scale*/;
-		}
-
-		if ( target_rating > realize && (NPCS.NPCInfo->scriptFlags&SCF_LOOK_FOR_ENEMIES) )
-		{
-			G_SetEnemy( NPCS.NPC, target );
-			NPCS.NPCInfo->enemyLastSeenTime = level.time;
-			TIMER_Set( NPCS.NPC, "attackDelay", Q_irand( 500, 2500 ) );
-			return qtrue;
-		}
-
-		//If he's above the caution threshold, then realize him in a few seconds unless he moves to cover
-		if ( target_rating > cautious && !(NPCS.NPCInfo->scriptFlags&SCF_IGNORE_ALERTS) )
-		{//FIXME: ambushing guys should never talk
-			if ( TIMER_Done( NPCS.NPC, "enemyLastVisible" ) )
-			{//If we haven't already, start the counter
-				int	lookTime = Q_irand( 4500, 8500 );
-				//NPCInfo->timeEnemyLastVisible = level.time + 2000;
-				TIMER_Set( NPCS.NPC, "enemyLastVisible", lookTime );
-				//TODO: Play a sound along the lines of, "Huh?  What was that?"
-				ST_Speech( NPCS.NPC, SPEECH_SIGHT, 0 );
-				NPC_TempLookTarget( NPCS.NPC, target->s.number, lookTime, lookTime );
-				//FIXME: set desired yaw and pitch towards this guy?
-			}
-			else if ( TIMER_Get( NPCS.NPC, "enemyLastVisible" ) <= level.time + 500 && (NPCS.NPCInfo->scriptFlags&SCF_LOOK_FOR_ENEMIES) )	//FIXME: Is this reliable?
-			{
-				if ( NPCS.NPCInfo->rank < RANK_LT && !Q_irand( 0, 2 ) )
-				{
-					int	interrogateTime = Q_irand( 2000, 4000 );
-					ST_Speech( NPCS.NPC, SPEECH_SUSPICIOUS, 0 );
-					TIMER_Set( NPCS.NPC, "interrogating", interrogateTime );
-					G_SetEnemy( NPCS.NPC, target );
-					NPCS.NPCInfo->enemyLastSeenTime = level.time;
-					TIMER_Set( NPCS.NPC, "attackDelay", interrogateTime );
-					TIMER_Set( NPCS.NPC, "stand", interrogateTime );
-				}
-				else
-				{
-					G_SetEnemy( NPCS.NPC, target );
-					NPCS.NPCInfo->enemyLastSeenTime = level.time;
-					//FIXME: ambush guys (like those popping out of water) shouldn't delay...
-					TIMER_Set( NPCS.NPC, "attackDelay", Q_irand( 500, 2500 ) );
-					TIMER_Set( NPCS.NPC, "stand", Q_irand( 500, 2500 ) );
-				}
-				return qtrue;
-			}
-
-			return qfalse;
-		}
+			rating *= swamp ? 0.90f : 0.65f;
 	}
+	else if (contents & CONTENTS_FOG)
+		rating *= 0.85f;
 
-	return qfalse;
+	const float turn = fabsf(AngleDelta(ps->viewangles[PITCH], client->previousView[PITCH])) +
+		fabsf(AngleDelta(ps->viewangles[YAW], client->previousView[YAW]));
+	rating += SPEED_SCALE * fminf(1.0f, VectorLength(ps->velocity) / MAX_VIEW_SPEED);
+	rating += TURNING_SCALE * turn / 180.0f;
+	if (crouched)
+		rating *= 0.9f;
+	if (looking && rating > (swamp ? CAUTIOUS_THRESHOLD : REALIZE_THRESHOLD))
+		return ST_IDENTIFIED;
+	if (!(info->scriptFlags & SCF_IGNORE_ALERTS) && rating > CAUTIOUS_THRESHOLD * 0.75f)
+		return ST_SUSPICIOUS;
+	return ST_UNSEEN;
 }
 
-qboolean NPC_CheckPlayerTeamStealth( void )
+qboolean NPC_ST_Identifies(gentity_t *target)
 {
-	/*
-	//NOTENOTE: For now, all stealh checks go against the player, since
-	//			he is the main focus.  Squad members and rivals do not
-	//			fall into this category and will be ignored.
+	// Switching targets during a fight uses the same sight test as patrol.
+	if (!NPC_Noticeable(target) || (target->s.eFlags & EF_NODRAW) || (target->flags & FL_DONT_SHOOT))
+		return qfalse;
+	const float d = DistanceSquared(target->r.currentOrigin, NPCS.NPC->r.currentOrigin);
+	const float range = fmaxf(MAX_VIEW_DIST, NPCS.NPCInfo->stats.visrange);
+	return d <= range*range && NPC_ST_Notice(target, d, range) == ST_IDENTIFIED;
+}
 
-	NPC_CheckEnemyStealth( &g_entities[0] );	//Change this pointer to assess other entities
-	*/
-	gentity_t *enemy;
-	int i;
+qboolean NPC_CheckPlayerTeamStealth(void)
+{
+	gentity_t *self = NPCS.NPC, *target = NULL;
+	gNPC_t *info = NPCS.NPCInfo;
+	if (self->enemy)
+		return qtrue;
 
-	for ( i = 0; i < level.num_entities; i++ )
+	// Resolve faction first, including FFA players and player-assigned teams.
+	// Only the most noticeable contact starts a timer or triggers a callout.
+	const float range = fmaxf(MAX_VIEW_DIST, info->stats.visrange);
+	float closest = range*range;
+	stSight_t priority = ST_UNSEEN;
+	for (int i = 0; i < level.num_entities; ++i)
 	{
-		enemy = &g_entities[i];
-
-		if (!enemy->inuse)
-		{
+		gentity_t *other = &g_entities[i];
+		if (!other->inuse || !other->client || !NPC_ValidEnemy(other) ||
+			(other->s.eFlags & EF_NODRAW) || (other->flags & FL_DONT_SHOOT))
 			continue;
-		}
-
-		if ( enemy && enemy->client && NPC_ValidEnemy( enemy ) && enemy->client->playerTeam == NPCS.NPC->client->enemyTeam )
+		const float d = DistanceSquared(other->r.currentOrigin, self->r.currentOrigin);
+		if (d > range*range || (priority == ST_IDENTIFIED && d >= closest) ||
+			!NPC_Noticeable(other) || !trap->InPVS(self->r.currentOrigin, other->r.currentOrigin))
+			continue;
+		const stSight_t notice = NPC_ST_Notice(other, d, range);
+		if (notice > priority || (notice == priority && notice && d < closest))
 		{
-			if ( NPC_CheckEnemyStealth( enemy ) )	//Change this pointer to assess other entities
-			{
-				return qtrue;
-			}
+			target = other;
+			closest = d;
+			priority = notice;
 		}
 	}
-	return qfalse;
+	if (!target)
+		return qfalse;
+
+	if (priority == ST_SUSPICIOUS)
+	{
+		if (TIMER_Done(self, "enemyLastVisible"))
+		{
+			const int wait = Q_irand(4500, 8500);
+			TIMER_Set(self, "enemyLastVisible", wait);
+			ST_Speech(self, SPEECH_SIGHT, 0);
+			NPC_TempLookTarget(self, target->s.number, wait, wait);
+			return qfalse;
+		}
+		if (TIMER_Get(self, "enemyLastVisible") > level.time + 500 ||
+			!(info->scriptFlags & SCF_LOOK_FOR_ENEMIES))
+			return qfalse;
+	}
+
+	G_SetEnemy(self, target);
+	if (self->enemy != target)
+		return qfalse;
+	info->enemyLastSeenTime = level.time;
+	if (priority == ST_SUSPICIOUS && info->rank < RANK_LT && !Q_irand(0, 2))
+	{
+		const int wait = Q_irand(2000, 4000);
+		ST_Speech(self, SPEECH_SUSPICIOUS, 0);
+		TIMER_Set(self, "interrogating", wait);
+		TIMER_Set(self, "attackDelay", wait);
+		TIMER_Set(self, "stand", wait);
+	}
+	else
+	{
+		TIMER_Set(self, "attackDelay", Q_irand(500, 2500));
+		if (priority == ST_SUSPICIOUS)
+			TIMER_Set(self, "stand", Q_irand(500, 2500));
+	}
+	return qtrue;
 }
+
 /*
 -------------------------
 NPC_ST_InvestigateEvent
@@ -787,12 +647,9 @@ static qboolean NPC_ST_InvestigateEvent( int eventID, qboolean extraSuspicious )
 		if ( level.alertEvents[eventID].level == AEL_DISCOVERED && (NPCS.NPCInfo->scriptFlags&SCF_LOOK_FOR_ENEMIES) )
 		{
 			NPCS.NPCInfo->lastAlertID = level.alertEvents[eventID].ID;
-			if ( !NPC_IsHostileAlertOwner(level.alertEvents[eventID].owner) )
-			{//not an enemy
+			if ( !NPC_IsHostileAlertOwner(level.alertEvents[eventID].owner) ||
+				!NPC_TargetVisible(level.alertEvents[eventID].owner) )
 				return qfalse;
-			}
-			//FIXME: what if can't actually see enemy, don't know where he is... should we make them just become very alert and start looking for him?  Or just let combat AI handle this... (act as if you lost him)
-			//ST_Speech( NPC, SPEECH_CHARGE, 0 );
 			G_SetEnemy( NPCS.NPC, level.alertEvents[eventID].owner );
 			NPCS.NPCInfo->enemyLastSeenTime = level.time;
 			TIMER_Set( NPCS.NPC, "attackDelay", Q_irand( 500, 2500 ) );
@@ -2541,7 +2398,7 @@ void NPC_BSST_Attack( void )
 	}
 
 	//can we see our target?
-	if ( NPC_ClearLOS4( NPCS.NPC->enemy ) )
+	if ( NPC_Noticeable(NPCS.NPC->enemy) && NPC_ClearLOS4( NPCS.NPC->enemy ) )
 	{
 		AI_GroupUpdateEnemyLastSeen( NPCS.NPCInfo->group, NPCS.NPC->enemy->r.currentOrigin );
 		NPCS.NPCInfo->enemyLastSeenTime = level.time;

@@ -6,15 +6,19 @@ enum {
 	JAR_AI_FLANK, JAR_AI_WITHDRAW, JAR_AI_ADVANCE, JAR_AI_GUARD
 };
 
-static void NPC_SquadReport(const vec3_t point, int at, int source)
+static void NPC_SquadReport(gNPC_t *ai, const vec3_t point, int at, int source)
 {
-	gNPC_t *ai = NPCS.NPCInfo;
 	if (at <= ai->squad.contactAt) return;
 	ai->squad.contactAt = at;
 	if (source == JAR_AI_REPORTED) ai->squad.reportedAt = at;
 	else ai->squad.heardAt = at;
 	VectorCopy(point, ai->squad.contact);
 	ai->squad.action = source;
+}
+
+void NPC_SquadAlert(gentity_t *listener, const vec3_t point)
+{
+	NPC_SquadReport(listener->NPC, point, level.time, JAR_AI_REPORTED);
 }
 
 static void NPC_SquadUpdate(void)
@@ -50,7 +54,7 @@ static void NPC_SquadUpdate(void)
 		    !ally->NPC->squad.sightAt || level.time-ally->NPC->squad.sightAt > 1000 ||
 		    ally->NPC->squad.sightAt != ally->NPC->enemyLastSeenTime ||
 		    !NPC_ClearLOS4(ally)) continue;
-		NPC_SquadReport(ally->NPC->enemyLastSeenLocation, ally->NPC->squad.sightAt, JAR_AI_REPORTED);
+		NPC_SquadReport(ai, ally->NPC->enemyLastSeenLocation, ally->NPC->squad.sightAt, JAR_AI_REPORTED);
 	}
 }
 
@@ -65,7 +69,7 @@ static void NPC_SquadListen(void)
 		alertEvent_t *event = &level.alertEvents[alert];
 		ai->lastAlertID = event->ID;
 		if (!event->owner || NPC_ValidEnemy(event->owner)) {
-			NPC_SquadReport(event->position,level.time,JAR_AI_INVESTIGATE);
+			NPC_SquadReport(ai, event->position,level.time,JAR_AI_INVESTIGATE);
 			return;
 		}
 	}
@@ -87,7 +91,7 @@ static void NPC_SquadListen(void)
 			runner = other;
 		}
 	}
-	if (runner) NPC_SquadReport(runner->r.currentOrigin,level.time,JAR_AI_INVESTIGATE);
+	if (runner) NPC_SquadReport(ai, runner->r.currentOrigin,level.time,JAR_AI_INVESTIGATE);
 }
 
 static qboolean NPC_SquadApproach(const vec3_t spot, float stop)

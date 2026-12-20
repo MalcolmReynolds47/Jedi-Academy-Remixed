@@ -283,7 +283,11 @@ extern qboolean NPC_SetCombatPoint( int combatPointID );
 extern qboolean NPC_ValidEnemy( gentity_t *ent );
 qboolean NPC_Noticeable(const gentity_t *ent);
 qboolean NPC_CheckPlayerDistance(void);
+qboolean NPC_CheckPlayerDistanceIf(qboolean (*visible)(gentity_t *));
+qboolean NPC_ST_Identifies(gentity_t *target);
 qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *ent);
+void NPC_SquadAlert(gentity_t *listener, const vec3_t point);
+qboolean NPC_TargetVisible(gentity_t *ent);
 qboolean NPC_KeepsScriptEnemy(const gentity_t *self);
 extern qboolean NPC_CheckEnemyExt( qboolean checkAlerts ); //checkAlerts = qfalse
 extern qboolean NPC_IsHostileAlertOwner(gentity_t *source);

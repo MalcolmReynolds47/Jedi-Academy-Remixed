@@ -15,6 +15,8 @@ CARDS = {name: int(num) for num, name in re.findall(
     r'\{(\d+),2,1,"([^"]+)"', (ROOT/'codemp/game/jar_mp_catalog.h').read_text())}
 CASES = {
     'stormtrooper': (44, 640, 5500),
+    'imperial': (14, 420, 9800),
+    'rodian': (40, 680, 12500),
     'assassin_droid': (56, 300, 6500),
     'hazardtrooper': (57, 640, 7100),
     'hazardtrooperofficer': (57, 570, 3600),
@@ -135,6 +137,13 @@ def combat(args, name):
             lateral = [float(rows[flank][6]) for _, _, rows, _ in history if flank in rows]
             assert max(lateral) - min(lateral) > 80, (min(lateral), max(lateral))
             assert attacks
+        elif name == 'imperial':
+            # An officer starts on patrol with the weapon put away.
+            assert any(int(s[2]) == 4 for s in states), details
+            assert any(shot[0] == 'missile' and int(shot[2]) == 4 for shot in attacks), attacks
+        elif name == 'rodian':
+            assert any(int(s[14]) & 1024 for s in states), details
+            assert any(shot[0] == 'sniper' and int(shot[3]) == actor for shot in attacks), attacks
         elif npc_class == 56:
             assert any(int(s[10]) & 4096 for s in states)
             assert any(int(s[11]) & 4096 for s in states)
@@ -210,7 +219,8 @@ def tactics(args, case):
         position(owner, (-850, 650, 24))
         point = {'cover': (1320, 222, 24), 'report': (1320, 222, 24),
                  'close': (104, 0, 24), 'switch': (795, 0, 24),
-                 'quiet': (760, 0, 24), 'sound': (-155, -247, 24)}[case]
+                 'quiet': (760, 0, 24), 'sound': (-155, -247, 24),
+                 'pair': (370, 270, 24)}[case]
         position(guest, point, 90 if case == 'sound' else 180)
         if case == 'sound':
             # Cross behind the sentry without entering its visual cone.
@@ -218,16 +228,26 @@ def tactics(args, case):
             for _ in range(25):
                 send(guest, 'move 0 0 0')
                 snapshot(guest)
-        if case == 'quiet':
+        if case == 'pair':
+            # A closer crouched player at the edge of the patrol's
+            # sight must not hide the player directly in front of it.
+            menu_command(owner, 'equip 69736479')
+            selected(owner, 5)
+            position(owner, (635, 0, 24))
+            send(owner, 'notarget')
+        if case in ('quiet', 'pair'):
             for _ in range(16):
                 send(guest, 'move 0 0 -127')
+                if case == 'pair':
+                    send(owner, 'move 0 0 0')
+                    snapshot(owner)
                 crouched = snapshot(guest)
             assert int(crouched[19].split(',')[3]) <= 16, crouched[19]
         if case == 'switch':
             send(owner, 'notarget')
         server.command('set d_npcfreeze 0')
         captured = []
-        for i in range(4):
+        for i in range(6 if case == 'quiet' else 4):
             now = int(snapshot(guest)[1])
             latest = []
             stop = now + (520 if i == 0 else 1040)
@@ -235,8 +255,13 @@ def tactics(args, case):
                 view = snapshot(guest)
                 now = int(view[1])
                 latest = units(guest)
-                send(guest, 'move 127 0 0' if case == 'sound' and i == 0 else
-                     'move 0 0 -127' if case == 'quiet' and i < 2 else 'move 0 0 0')
+                # A sentry can look away while we crouch. Stand for a
+                # second, then approach in the open until close enough
+                # to be noticed even during the edge of a patrol scan.
+                approach = case == 'quiet' and i >= 3 and (
+                    float(view[19].split(',')[0]) > float(latest[number][5]) + 30)
+                send(guest, 'move 127 0 0' if approach or (case == 'sound' and i == 0) else
+                     'move 0 0 -127' if case == 'pair' or (case == 'quiet' and i < 2) else 'move 0 0 0')
             snapshot(owner, lambda state: int(state[1]) > now - 90)
             send(owner, 'prime')
             report = server.command('jar_squad')
@@ -256,12 +281,15 @@ def tactics(args, case):
             assert re.search(fr'NPC {number} [^\n]* heard [1-9]', whole), whole
         elif case == 'switch':
             assert f'NPC {number} target 1 ' in captured[0] and f'NPC {number} target 0 ' in whole, whole
+        elif case == 'pair':
+            assert f'NPC {number} target 0 ' in captured[0], whole
         elif case == 'quiet':
-            assert f'NPC {number} target -1 ' in captured[0] and f'NPC {number} target 1 ' in whole, whole
+            assert all(f'NPC {number} target -1 ' in row for row in captured[:2]), whole
+            assert any(f'NPC {number} target 1 ' in row for row in captured[2:]), whole
         return dict(origin=origin, last=latest[number][5:8], decisions=captured)
 
 
-SCENES = ['close', 'switch', 'quiet', 'cover', 'report', 'sound']
+SCENES = ['close', 'switch', 'quiet', 'pair', 'cover', 'report', 'sound']
 
 
 def main():

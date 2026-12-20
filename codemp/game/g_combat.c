@@ -1873,6 +1873,18 @@ void G_AlertTeam( gentity_t *victim, gentity_t *attacker, float radius, float so
 			}
 
 			//FIXME: This can have a nasty cascading effect if setup wrong...
+			if (!NPC_ValidEnemyFor(check, attacker))
+				continue;
+			if (!NPC_ClearLOS2(check, attacker->r.currentOrigin))
+			{
+				// The warning is audible, but it cannot track someone
+				// through a wall. Search the last witnessed location.
+				if (victim->health > 0 && NPC_ClearLOS2(victim, attacker->r.currentOrigin))
+					NPC_SquadAlert(check, attacker->r.currentOrigin);
+				else
+					NPC_SquadAlert(check, victim->r.currentOrigin);
+				continue;
+			}
 			G_SetEnemy( check, attacker );
 		}
 	}

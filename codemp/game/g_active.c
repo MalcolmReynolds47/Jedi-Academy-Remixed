@@ -3060,6 +3060,8 @@ void ClientThink_real( gentity_t *ent ) {
 	if (pmove.jarManualNPCAmmo) {
 		memcpy(beforeAmmo, client->ps.ammo, sizeof(beforeAmmo));
 	}
+	client->previousView[PITCH] = client->ps.viewangles[PITCH];
+	client->previousView[YAW] = client->ps.viewangles[YAW];
 	Pmove (&pmove);
 	if (pmove.jarManualNPCAmmo) {
 		for (int pool = AMMO_BLASTER; pool <= AMMO_ROCKETS; ++pool) {

@@ -117,12 +117,22 @@ def soldiers(args):
             return rows
 
         original = expect('solo', 4)
+        # Let the guards reach the ground without acquiring a target.
+        # Population must not depend on the patrol's recognition delay.
+        send(party.lead, 'notarget')
+        party.pump(.2)
         server.command('set d_npcfreeze 0')
         party.pump(1.5)
         server.command('set d_npcfreeze 1')
+        send(party.lead, 'notarget')
+        party.pump(.2)
         for count in (6, 7, 8):
             party.join()
             full = expect('join', count)
+            # The new guards must not receive the players' locations.
+            report = server.command('jar_squad')
+            patrol = re.findall(r'NPC \d+ target (-?\d+) [^\n]*health 30/30 ', report)
+            assert patrol == ['-1'] * count, report
         # Strike from the outside of the most distant reinforcement. The
         # entire party looks away on departure so unseen support can retire.
         _, _, x, y, z = max((row for n, row in full.items() if n not in original), key=lambda row: row[2])

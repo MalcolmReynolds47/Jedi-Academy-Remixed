@@ -512,30 +512,24 @@ void G_SetEnemy( gentity_t *self, gentity_t *enemy )
 			}
 		}
 
-		//Stormtroopers don't fire right away!
-		G_AttackDelay( self, enemy );
-
-		//rwwFIXMEFIXME: Deal with this some other way.
-		/*
-		//FIXME: this is a disgusting hack that is supposed to make the Imperials start with their weapon holstered- need a better way
-		if ( self->client->ps.weapon == WP_NONE && !Q_strncmp( self->NPC_type, "imp", 3 ) && !(self->NPC->scriptFlags & SCF_FORCED_MARCH)  )
+		// Imperial officers and workers put their pistols away on
+		// patrol. Only draw a weapon they still own on first contact.
+		if (self->client->ps.weapon == WP_NONE &&
+			(self->client->NPC_class == CLASS_IMPERIAL || self->client->NPC_class == CLASS_IMPWORKER) &&
+			!(self->NPC->scriptFlags & (SCF_FORCED_MARCH | SCF_DONT_FIRE)) &&
+			self->NPC->surrenderTime <= level.time)
 		{
-			if ( self->client->ps.stats[STAT_WEAPONS] & ( 1 << WP_BLASTER ) )
+			const int weapons = self->client->ps.stats[STAT_WEAPONS];
+			const int draw = (weapons & (1 << WP_BLASTER)) ? WP_BLASTER :
+				(weapons & (1 << WP_BRYAR_PISTOL)) ? WP_BRYAR_PISTOL : WP_NONE;
+			if (draw != WP_NONE)
 			{
-				ChangeWeapon( self, WP_BLASTER );
-				self->client->ps.weapon = WP_BLASTER;
+				ChangeWeapon(self, draw);
 				self->client->ps.weaponstate = WEAPON_READY;
-				G_CreateG2AttachedWeaponModel( self, weaponData[WP_BLASTER].weaponMdl, self->handRBolt, 0 );
-			}
-			else if ( self->client->ps.stats[STAT_WEAPONS] & ( 1 << WP_BLASTER_PISTOL ) )
-			{
-				ChangeWeapon( self, WP_BLASTER_PISTOL );
-				self->client->ps.weapon = WP_BLASTER_PISTOL;
-				self->client->ps.weaponstate = WEAPON_READY;
-				G_CreateG2AttachedWeaponModel( self, weaponData[WP_BLASTER_PISTOL].weaponMdl, self->handRBolt, 0 );
+				self->s.weapon = draw;
 			}
 		}
-		*/
+		G_AttackDelay(self, enemy);
 		return;
 	}
 
@@ -2870,7 +2864,7 @@ NPC_ReserveCombatPoint
 qboolean NPC_ReserveCombatPoint( int combatPointID )
 {
 	//Make sure it's valid
-	if ( combatPointID > level.numCombatPoints )
+	if ( combatPointID < 0 || combatPointID >= level.numCombatPoints )
 		return qfalse;
 
 	//Make sure it's not already occupied
@@ -2891,14 +2885,12 @@ NPC_FreeCombatPoint
 
 qboolean NPC_FreeCombatPoint( int combatPointID, qboolean failed )
 {
+	if ( combatPointID < 0 || combatPointID >= level.numCombatPoints )
+		return qfalse;
 	if ( failed )
 	{//remember that this one failed for us
 		NPCS.NPCInfo->lastFailedCombatPoint = combatPointID;
 	}
-	//Make sure it's valid
-	if ( combatPointID > level.numCombatPoints )
-		return qfalse;
-
 	//Make sure it's currently occupied
 	if ( level.combatPoints[combatPointID].occupied == qfalse )
 		return qfalse;

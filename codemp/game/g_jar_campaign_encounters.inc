@@ -57,7 +57,7 @@ static void CampaignScaleBoss(gentity_t *actor, jarEncounter_t *fight, int playe
 			actor->health, maximum);
 }
 
-static qboolean CampaignFighter(const gentity_t *actor, qboolean triggered)
+static qboolean CampaignFighter(const gentity_t *actor, qboolean triggered, qboolean returning)
 {
 	const gentity_t *enemy = actor->enemy;
 	const gclient_t *client = actor->client;
@@ -70,13 +70,24 @@ static qboolean CampaignFighter(const gentity_t *actor, qboolean triggered)
 		(actor->NPC->scriptFlags & (SCF_FORCED_MARCH | SCF_DONT_FIRE | SCF_LOCKED_ENEMY)) ||
 		trap->ICARUS_IsRunning(actor->s.number))
 		return qfalse;
-	// Match nearby ambushes before they acquire a target, without
-	// revealing the players or adding to a companion's separate duel.
-	if (enemy ? (!Playing(enemy->s.number) || !Standing(enemy->s.number)) : !triggered)
+	// A patrol can spend several seconds investigating before it
+	// identifies anyone. Size that encounter on approach without
+	// revealing a player or adding to a companion's separate duel.
+	if (enemy && (!Playing(enemy->s.number) || !Standing(enemy->s.number)))
 		return qfalse;
-	for (i = 0; i < level.maxclients; ++i)
-		if (Standing(i) && DistanceSquared(actor->r.currentOrigin, level.clients[i].ps.origin) < 1536 * 1536)
+	const qboolean patrol = !enemy && !triggered;
+	// A returning party can be at the far edge of the same fight.
+	// Allow for a squad's spread when recalling surviving reserves.
+	const int range = returning ? 2048 : 1536;
+	if (patrol && !(actor->NPC->scriptFlags & SCF_LOOK_FOR_ENEMIES))
+		return qfalse;
+	for (i = 0; i < level.maxclients; ++i) {
+		if (!Standing(i) || DistanceSquared(actor->r.currentOrigin, level.clients[i].ps.origin) >= range * range)
+			continue;
+		if (!patrol || (NPC_ValidEnemyFor(actor, &g_entities[i]) &&
+			trap->InPVS(actor->r.currentOrigin, level.clients[i].ps.origin)))
 			break;
+	}
 	if (i == level.maxclients)
 		return qfalse;
 	// SP gives these two hostile tribes TEAM_FREE.
@@ -288,7 +299,8 @@ static void EncounterFrame(int players)
 		actor = &g_entities[i];
 		if (!id->source || !jarCWMap[id->source].ordinary || id->fight.reserve < 0 ||
 			!actor->inuse || !actor->NPC || !actor->client || actor->health <= 0 ||
-			!JAR_CampaignActor(actor) || CampaignBoss(actor) || !CampaignFighter(actor, jarCWMap[id->source].triggered))
+			!JAR_CampaignActor(actor) || CampaignBoss(actor) ||
+			!CampaignFighter(actor, jarCWMap[id->source].triggered, id->fight.reserve > 0))
 			continue;
 		if (!id->fight.pair) {
 			if (story.encounterSerial >= 0x7ffffffe)

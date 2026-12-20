@@ -1,3 +1,9 @@
+# JA:R 1.418.0
+
+- Soldiers and officers use single-player patrol, awareness, squad and combat decisions in all multiplayer modes.
+- Snipers charge and release aimed shots, cancelling them when a target takes cover.
+- Co-op sizes nearby patrols before they detect the party and recalls surviving guards when friends reconnect.
+
 # JA:R 1.417.0
 
 - Co-op, Sandbox and regular multiplayer use the same actor classes and starting weapons for single-player NPCs.

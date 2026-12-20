@@ -667,7 +667,8 @@ void NPC_ApplyScriptFlags (void)
 		NPCS.ucmd.upmove = 0;
 	}
 
-	if ( (NPCS.NPCInfo->scriptFlags & SCF_ALT_FIRE) && (NPCS.ucmd.buttons & BUTTON_ATTACK) )
+	if ( (NPCS.NPCInfo->scriptFlags & SCF_ALT_FIRE) && (NPCS.ucmd.buttons & BUTTON_ATTACK) &&
+		NPCS.client->ps.weapon != WP_DISRUPTOR )
 	{//Use altfire instead
 		NPCS.ucmd.buttons |= BUTTON_ALT_ATTACK;
 	}
@@ -1322,6 +1323,38 @@ extern void Boba_FlyStop( gentity_t *self );
 extern void NPC_BSWampa_Default( void );
 extern qboolean Jedi_CultistDestroyer( gentity_t *self );
 #include "g_jar_npc_tactics.inc"
+
+// SP's alternate disruptor trigger fires a sniper shot. MP uses that
+// trigger to toggle zoom, then holds and releases the primary trigger.
+static void NPC_SniperTrigger(void)
+{
+	playerState_t *ps = &NPCS.client->ps;
+	if (ps->weapon != WP_DISRUPTOR || NPCS.client->NPC_class == CLASS_TUSKEN)
+		return;
+	if (!(NPCS.NPCInfo->scriptFlags & SCF_ALT_FIRE))
+	{
+		if (ps->zoomMode == 1)
+			ps->zoomMode = ps->zoomLocked = 0;
+		return;
+	}
+	const qboolean charging = ps->weaponstate == WEAPON_CHARGING_ALT;
+	if ((NPCS.NPCInfo->scriptFlags & SCF_DONT_FIRE) ||
+		(charging && (!NPCS.NPC->enemy || !NPC_ClearLOS4(NPCS.NPC->enemy) ||
+			!NPC_Noticeable(NPCS.NPC->enemy) || (NPCS.NPC->enemy->flags & FL_DONT_SHOOT))))
+	{
+		NPC_CeaseOrderedAttack();
+		ps->zoomMode = ps->zoomLocked = 0;
+		return;
+	}
+	ps->zoomMode = ps->zoomLocked = charging || (NPCS.ucmd.buttons & BUTTON_ATTACK);
+	if (ps->zoomMode)
+	{
+		NPCS.ucmd.forwardmove = NPCS.ucmd.rightmove = 0;
+		VectorClear(ps->moveDir);
+		if (!charging && NPCS.NPCInfo->attackHoldTime <= level.time)
+			NPCS.NPCInfo->attackHoldTime = level.time + Q_irand(650, 950);
+	}
+}
 #include "g_jar_campaign_bosses.inc"
 #include "g_jar_specialists.inc"
 #include "g_jar_phase_warden.inc"
@@ -1519,7 +1552,10 @@ void NPC_RunBehavior( int team, int bState )
 			{
 				return;
 			}
-			NPC_BehaviorSet_Stormtrooper( bState );
+			if (bState == BS_DEFAULT)
+				NPC_Infantry();
+			else
+				NPC_BehaviorSet_Stormtrooper( bState );
 			break;
 
 		case NPCTEAM_NEUTRAL:
@@ -1723,6 +1759,7 @@ void NPC_ExecuteBState ( gentity_t *self)//, int msec )
 
 	NPC_CheckAttackHold();
 	NPC_ApplyScriptFlags();
+	NPC_SniperTrigger();
 
 	//cliff and wall avoidance
 	NPC_AvoidWallsAndCliffs();

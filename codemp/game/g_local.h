@@ -716,6 +716,7 @@ struct gclient_s {
 
 	int			idleHealth, idleArmor;	// stop idling when damage changes either balance
 	vec3_t		idleViewAngles;	//stop idling if viewangles change
+	vec2_t		previousView;	// pitch and yaw before the latest movement command
 
 	int			forcePowerSoundDebounce; //if > level.time, don't do certain sound events again (drain sound, absorb sound, etc)
 

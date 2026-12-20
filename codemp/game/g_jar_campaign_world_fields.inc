@@ -569,6 +569,10 @@ static int JAR_CW_PlayerFields(jarCWContext_t *c, gclient_t *client)
 	CW_VECTOR(client->oldOrigin);
 	CW_VECTOR(client->lastHeadAngles);
 	CW_VECTOR(client->idleViewAngles);
+	if (c->apply) {
+		client->previousView[PITCH] = p->viewangles[PITCH];
+		client->previousView[YAW] = p->viewangles[YAW];
+	}
 	CW_VECTOR(client->hiddenDir);
 	CW_VECTOR(client->pushVec);
 	CW_FLOAT(client->hiddenDist);

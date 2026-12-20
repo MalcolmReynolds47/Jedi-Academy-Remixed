@@ -172,6 +172,66 @@ static qboolean NPC_TacticalAim(const vec3_t target)
 
 #include "g_jar_squad.inc"
 
+// Let the native stormtrooper controller choose its behavior, including
+// patrol perception, reaction time, ducking, squad commands and fire mode.
+// Supplement it with reports and local steering where no authored route
+// is available. Neither an alert nor a radio contact is a visible target.
+static void NPC_Infantry(void)
+{
+	gentity_t *npc = NPCS.NPC;
+	gNPC_t *info = NPCS.NPCInfo;
+	const playerState_t *ps = &npc->client->ps;
+	const qboolean patrol = JAR_MP_AutonomousNPC(npc) && npc->localAnimIndex <= 1 &&
+		JAR_MP_NPCWeaponIndex(ps->weapon) >= 0 && (info->scriptFlags & SCF_LOOK_FOR_ENEMIES) &&
+		!(info->scriptFlags & (SCF_IGNORE_ALERTS | SCF_DONT_FIRE | SCF_FORCED_MARCH | SCF_FIRE_WEAPON |
+			SCF_LOCKED_ENEMY)) && !(ps->eFlags2 & EF2_HELD_BY_MONSTER) &&
+		info->charmedTime <= level.time && info->confusionTime <= level.time &&
+		info->surrenderTime <= level.time && info->controlledTime <= level.time &&
+		!ps->m_iVehicleNum && ps->pm_type == PM_NORMAL && !trap->ICARUS_IsRunning(npc->s.number) &&
+		!trap->ICARUS_TaskIDPending((sharedEntity_t *)npc, TID_MOVE_NAV) &&
+		!trap->ICARUS_TaskIDPending((sharedEntity_t *)npc, TID_ANGLE_FACE);
+	if (patrol)
+	{
+		NPC_CheckPlayerDistanceIf(NPC_ST_Identifies);
+		NPC_SquadUpdate();
+	}
+	NPC_BSST_Default();
+	if (!patrol || npc->painDebounceTime > level.time || PM_InKnockDown(&npc->client->ps) ||
+		ps->fd.forceGripBeingGripped > level.time || npc->next_roff_time > level.time)
+		return;
+	if (!npc->enemy)
+	{
+		if (!info->goalEntity && !NPCS.ucmd.forwardmove && !NPCS.ucmd.rightmove)
+			NPC_SquadSearch();
+		return;
+	}
+	if (!NPC_ValidEnemy(npc->enemy))
+		return;
+	const qboolean visible = NPC_Noticeable(npc->enemy) && NPC_ClearLOS4(npc->enemy);
+	if (visible)
+	{
+		VectorCopy(npc->enemy->r.currentOrigin, info->enemyLastSeenLocation);
+		info->enemyLastSeenTime = info->squad.sightAt = level.time;
+		info->squad.contactAt = 0;
+	}
+	if (!(info->scriptFlags & SCF_CHASE_ENEMIES) || ps->groundEntityNum == ENTITYNUM_NONE ||
+		!TIMER_Done(npc, "flee") || !TIMER_Done(npc, "interrogating") || NPCS.ucmd.upmove > 0 ||
+		(!visible && (!info->squad.sightAt || level.time - info->squad.sightAt > 5000)))
+		return;
+	vec3_t aim, heading;
+	VectorCopy(info->enemyLastSeenLocation, aim);
+	VectorSubtract(aim, npc->r.currentOrigin, heading);
+	heading[2] = 0;
+	const float distance = VectorNormalize(heading);
+	if (distance < 1 || (distance >= 160 && (NPCS.ucmd.forwardmove || NPCS.ucmd.rightmove)))
+		return;
+	const qboolean clearShot = visible && NPC_ShotEntity(npc->enemy, NULL) == npc->enemy->s.number;
+	if (NPC_SquadManeuver(aim, heading, distance, visible, clearShot))
+		return;
+	if (!info->goalEntity && !level.numCombatPoints && distance > (clearShot ? 448 : 56))
+		NPC_SquadApproach(aim, clearShot ? 448 : 56);
+}
+
 static qboolean NPC_SandboxTactics(qboolean holdPosition)
 {
 	gentity_t *npc = NPCS.NPC;
@@ -191,6 +251,8 @@ static qboolean NPC_SandboxTactics(qboolean holdPosition)
 		return qfalse;
 
 	gentity_t *leader = holdPosition ? NULL : JAR_MP_NPCLeader(npc);
+	if (!holdPosition && !leader)
+		return qfalse;
 	const qboolean firearm = JAR_MP_NPCWeaponIndex(ps->weapon) >= 0;
 	const qboolean meleeGuard = holdPosition && (ps->weapon == WP_SABER || ps->weapon == WP_MELEE || ps->weapon == WP_STUN_BATON);
 	if (!firearm && !leader && !meleeGuard)

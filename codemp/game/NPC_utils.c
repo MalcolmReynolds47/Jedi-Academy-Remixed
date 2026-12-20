@@ -1160,6 +1160,11 @@ NPC_CheckPlayerDistance
 
 qboolean NPC_CheckPlayerDistance(void)
 {
+	return NPC_CheckPlayerDistanceIf(NPC_TargetVisible);
+}
+
+qboolean NPC_CheckPlayerDistanceIf(qboolean (*visible)(gentity_t *))
+{
 	gentity_t *self = NPCS.NPC;
 	gNPC_t *ai = NPCS.NPCInfo;
 	if (!NPC_ValidEnemy(self->enemy) || !JAR_MP_AutonomousNPC(self) ||
@@ -1183,7 +1188,7 @@ qboolean NPC_CheckPlayerDistance(void)
 		    player->client->pers.connected != CON_CONNECTED)
 			continue;
 		float d = DistanceSquared(self->r.currentOrigin,player->r.currentOrigin);
-		if (d >= best || !NPC_TargetVisible(player)) continue;
+		if (d >= best || !visible(player)) continue;
 		best = d;
 		choice = player;
 	}
