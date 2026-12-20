@@ -267,6 +267,9 @@ qboolean SNDDMA_Init(int sampleFrequencyInKHz)
 	dma.samplebits = obtained.format & 0xFF;  // first byte of format is bits.
 	dma.channels = obtained.channels;
 	dma.samples = tmp;
+#ifdef JAR_MP
+	dma.callbackFrames = obtained.samples;
+#endif
 	dma.submission_chunk = 1;
 	dma.speed = obtained.freq;
 	dmasize = (dma.samples * (dma.samplebits/8));

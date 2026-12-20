@@ -1,3 +1,7 @@
+# JA:R 1.419.4
+
+- Cutscene dialogue uses single-player audio samples for mouth movement, including when a guest joins mid-sentence. The sound still starts at the correct point in the line.
+
 # JA:R 1.419.3
 
 - Saber fighters use single-player attack choices based on the blade's position, their training and whether the opponent has fallen.

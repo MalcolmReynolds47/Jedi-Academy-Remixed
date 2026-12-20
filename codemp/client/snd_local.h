@@ -100,6 +100,7 @@ typedef struct sfx_s {
 typedef struct dma_s {
 	int			channels;
 	int			samples;				// mono samples in buffer
+	int			callbackFrames;			// SDL frames advanced per device callback
 	int			submission_chunk;		// don't mix less than this #
 	int			samplebits;
 	int			speed;

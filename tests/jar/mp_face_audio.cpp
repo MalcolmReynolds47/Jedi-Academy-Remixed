@@ -5,6 +5,7 @@
 #include <cassert>
 #include <cstdio>
 #include <vector>
+dma_t dma{};
 int s_soundtime=1;
 int s_entityWavVol[MAX_GENTITIES]={},s_entityWavVol_back[MAX_GENTITIES]={};
 static float jarVoiceEnergy[MAX_GENTITIES]={};
@@ -63,6 +64,29 @@ static void CheckSpeechPoses() {
    voice.sceneSamples = 0;
   }
   assert(poses == 31);
+  // A late joiner hears the requested sample immediately, while face
+  // analysis uses the same callback positions as a full playback.
+  for (const int block : {256, 512, 1024, 2048}) {
+   dma.speed = 44100;
+   dma.callbackFrames = block;
+   for (int seek = 1; seek < 10240; seek += 31) {
+    const int nearest = ((seek + block / 2) / block) * block;
+    voice.sceneSamples = seek;
+    for (int advance : {0, block, block * 2}) {
+     const int expected = reference::S_CheckAmplitude(&original, nearest + advance);
+     const float energy = jarVoiceEnergy[voice.entnum];
+     assert(S_CheckAmplitude(&voice, advance) == expected);
+     assert(jarVoiceEnergy[voice.entnum] == energy);
+     assert(voice.sceneSamples == seek);
+    }
+   }
+  }
+  // Do not step off the clip or retime unusual high-latency devices.
+  assert(S_ScenePoseSample(16383, 16383, 16384) == 16383);
+  dma.callbackFrames = 4096;
+  assert(S_ScenePoseSample(670, 670, 16384) == 670);
+  dma = {};
+  voice.sceneSamples = 0;
  }
 }
 

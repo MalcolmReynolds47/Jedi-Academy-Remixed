@@ -8,6 +8,20 @@ float S_JAR_VoiceEnergy(int entity){
 #endif
  return jarVoiceEnergy[entity];
 }
+// A local voice always starts on an audio callback. Joining a line
+// partway through must not change which parts of the waveform drive
+// each mouth pose. Snap the analysis to the closest callback in the
+// original clip while keeping the audible seek sample-accurate.
+static int S_ScenePoseSample(int sample, int seek, int length)
+{
+	const int block = dma.callbackFrames;
+	if (seek <= 0 || block <= 1 || block > dma.speed / 20)
+		return sample;
+	const int phase = seek % block;
+	const long long aligned = (long long)sample - phase + (phase * 2 >= block ? block : 0);
+	return aligned >= 0 && aligned < length ? int(aligned) : sample;
+}
+
 static int next_amplitude = 0;
 static int S_CheckAmplitude(channel_t	*ch, const unsigned int s_oldpaintedtime )
 {
@@ -34,7 +48,7 @@ static int S_CheckAmplitude(channel_t	*ch, const unsigned int s_oldpaintedtime )
 		//if (ch->startSample != START_SAMPLE_IMMEDIATE)
 		//{
 			// figure out where we are in the sample right now.
-			offset = int(std::max(0LL,elapsed));
+			offset = S_ScenePoseSample(int(std::max(0LL,elapsed)), ch->sceneSamples, sound->iSoundLengthInSamples);
 			if(sound->eSoundCompressionMethod==ct_16){if(!current_pos_s){jarVoiceEnergy[ch->entnum]=0;return 0;}current_pos_s += offset;}
 //			current_pos_c += offset;
 		//}
