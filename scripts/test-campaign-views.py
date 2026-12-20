@@ -1,4 +1,4 @@
-"""Check a late join, shared cinematic time and host-only skips on two private clients."""
+"""Check a late join, shared cinematic time and a two-player guest skip."""
 import json
 import math
 import re
@@ -31,10 +31,13 @@ def run(args):
                 client.screenshot('joined')
             guest.do('cmd jar_campaign_catchup')
             guest.wait('Catch up when the mission resumes.', 6)
-            guest.do('cmd jar_campaign_skip')
-            guest.wait('Only the campaign host can do that.', 6)
             fields, roster = server_status(lab.port)
             assert roster == ['Control', 'Guest'] and fields.get('mapname') == 'yavin1', (roster, fields)
+            guest.wait(' : jar_skipvote 0 2 0 0', 6)
+            guest.do('+use')
+            guest.do('-use')
+            guest.wait(' : jar_skipvote 1 2 1 1', 6)
+            owner.wait(' : jar_skipvote 1 2 0 1', 6)
 
             # A skip follows the authored replacement, which can itself
             # have another skippable scene. Do not issue skips on map two.
@@ -117,7 +120,7 @@ def run(args):
             assert math.dist(leader, before) > 96 and math.dist(leader, after) < 96, (leader, before, after)
             assert math.dist(before, after) > 48, (before, after)
             guest.screenshot('regrouped')
-            report = dict(lateJoin=True, guestSkipDenied=True, guestCatchUp=True,
+            report = dict(lateJoin=True, guestUsePassed=True, guestCatchUp=True,
                           leader=leader, beforeRegroup=before, afterRegroup=after,
                           lockedDuringMovie=True, cooldown=True, sharedMovies=len(movies),
                           sharedViewCues=len(cameras), sharedSpeech=len(voices), destination='yavin1b')

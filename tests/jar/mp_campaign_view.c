@@ -299,6 +299,12 @@ int main(void)
 	assert(started == 1 && drawn == 1 && seek == 5000);
 	assert(Command("jar_scene 0 0 2 123 8000 0 0 0 0 0 0 0 0 0 0 0 0 0"));
 	assert(CG_JARSceneDraw() && started == 1 && drawn == 2 && !stopped);
+	assert(Command("jar_skipvote 0 3 0 0") && CG_JARSceneDraw() && captions == 4);
+	cg.time += 3300;
+	assert(CG_JARSceneDraw() && captions == 4);
+	assert(Command("jar_skipvote 1 3 1 0") && CG_JARSceneDraw() && captions == 5);
+	assert(Command("jar_skipvote 2 3 1 1") && CG_JARSceneDraw() && captions == 6);
+	assert(Command("jar_skipvote 0 0 0 0") && jarClientScene.voteState == 1);
 	CG_JARSceneReset();
 	assert(cleaned == 1 && stopped == 1 && !CG_JARSceneView() && !CG_JARSceneDraw());
 	assert(Command("jar_scene 0 0 999 123 8000 0 0 0 0 0 0 0 0 0 0 0 0 0"));

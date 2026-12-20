@@ -56,6 +56,27 @@ typedef struct {
 } jarSceneState_t;
 
 static jarSceneState_t jarScene;
+
+// Votes and playback speed belong to the connected party. Keep both
+// outside the serialized scene, including on restores in the same map.
+static unsigned jarSceneGeneration;
+static int jarSceneAdvanceUntil;
+unsigned JAR_SceneGeneration(void) { return jarSceneGeneration; }
+qboolean JAR_SceneAdvancing(void) { return jarSceneAdvanceUntil != 0 ? qtrue : qfalse; }
+
+void JAR_SceneCancelAdvance(void)
+{
+	if (jarSceneAdvanceUntil)
+		trap->Cvar_Set(JAR_SCENE_FAST, "0");
+	jarSceneAdvanceUntil = 0;
+}
+
+static void JAR_SceneBoundary(void)
+{
+	++jarSceneGeneration;
+	jarScene.skipping = qfalse;
+	JAR_SceneCancelAdvance();
+}
 static jarCameraPath_t jarCameraPath;
 static jarSceneActor_t jarActor[MAX_GENTITIES];
 
@@ -140,6 +161,7 @@ static void JAR_SceneMovie(const char *name)
 		Com_Printf("Campaign movie %s is unavailable, continuing the script.\n", jarSceneMovie[id]);
 		return;
 	}
+	JAR_SceneBoundary();
 	jarScene.movie = id;
 	jarScene.movieStart = level.time;
 	jarScene.movieLength = jarScene.durations[id];
@@ -152,6 +174,7 @@ static void JAR_SceneMovieEnd(void)
 	if (!jarScene.movie)
 		return;
 	jarScene.pauseMsec += level.time - jarScene.movieStart;
+	JAR_SceneBoundary();
 	jarScene.movie = jarScene.movieStart = jarScene.movieLength = 0;
 	trap->Cvar_Set(JAR_SCENE_PAUSE_MS, va("%d", jarScene.pauseMsec));
 	trap->Cvar_Set(JAR_SCENE_PAUSED, "0");
@@ -292,6 +315,7 @@ static void JAR_CameraEnable(void)
 	camera->r.svFlags = SVF_BROADCAST | SVF_PORTAL;
 	camera->r.contents = 0;
 	jarScene.cameraNum = camera->s.number;
+	JAR_SceneBoundary();
 	jarScene.flags |= JAR_SCENE_VIEW;
 	++jarScene.shot;
 	jarScene.follow[0] = jarScene.track[0] = '\0';
@@ -311,6 +335,8 @@ static void JAR_CameraEnable(void)
 
 static void JAR_CameraDisable(void)
 {
+	if (jarScene.flags & JAR_SCENE_VIEW)
+		JAR_SceneBoundary();
 	JAR_CameraDestroy();
 	jarScene.flags &= ~JAR_SCENE_VIEW;
 	jarScene.skip[0] = '\0';
@@ -676,6 +702,7 @@ static void JAR_SceneTimeScale(float value)
 
 void JAR_SceneShutdown(void)
 {
+	JAR_SceneBoundary();
 	JAR_SceneTimeScale(1.0f);
 	if (jarScene.movie)
 		JAR_SceneMovieEnd();
@@ -683,7 +710,7 @@ void JAR_SceneShutdown(void)
 
 void JAR_SceneInit(void)
 {
-	static vmCvar_t paused, pausedMsec;
+	static vmCvar_t paused, pausedMsec, advance;
 	jarPathCount = jarKeyCount = 0;
 	memset(&jarScene, 0, sizeof(jarScene));
 	memset(&jarCameraPath, 0, sizeof(jarCameraPath));
@@ -693,6 +720,9 @@ void JAR_SceneInit(void)
 	jarScene.lastFrame = level.time;
 	trap->Cvar_Register(&paused, JAR_SCENE_PAUSED, "0", CVAR_ROM);
 	trap->Cvar_Register(&pausedMsec, JAR_SCENE_PAUSE_MS, "0", CVAR_ROM);
+	trap->Cvar_Register(&advance, JAR_SCENE_FAST, "0", CVAR_ROM);
+	JAR_SceneBoundary();
+	trap->Cvar_Set(JAR_SCENE_FAST, "0");
 	trap->Cvar_Set(JAR_SCENE_PAUSED, "0");
 	trap->Cvar_Set(JAR_SCENE_PAUSE_MS, "0");
 }
@@ -794,6 +824,7 @@ void JAR_SceneForget(int n)
 	if (n == jarScene.skipOwner)
 		jarScene.skipOwner = ENTITYNUM_NONE;
 	if (n == jarScene.cameraNum) {
+		JAR_SceneBoundary();
 		jarScene.cameraNum = ENTITYNUM_NONE;
 		jarScene.flags &= ~JAR_SCENE_VIEW;
 		jarScene.dirty = qtrue;
@@ -841,21 +872,31 @@ void JAR_SceneInput(gentity_t *ent, usercmd_t *cmd)
 
 qboolean JAR_SceneCanSkip(void)
 {
-	return JAR_SceneActive() && (jarScene.movie || (jarScene.skip[0] && jarScene.skipOwner >= 0 &&
-		jarScene.skipOwner < level.num_entities && g_entities[jarScene.skipOwner].inuse));
+	return JAR_SceneActive() && !jarScene.skipping && !jarSceneAdvanceUntil ? qtrue : qfalse;
+}
+
+static qboolean JAR_SceneHasEnding(void)
+{
+	return jarScene.skip[0] && jarScene.skipOwner >= 0 && jarScene.skipOwner < level.num_entities &&
+		g_entities[jarScene.skipOwner].inuse ? qtrue : qfalse;
 }
 
 qboolean JAR_SceneSkip(void)
 {
-	if (!JAR_SceneActive())
+	if (!JAR_SceneCanSkip())
 		return qfalse;
 	if (jarScene.movie) {
 		JAR_SceneMovieEnd();
 		return qtrue;
 	}
-	if (!jarScene.skip[0] || jarScene.skipOwner >= level.num_entities)
-		return qfalse;
-	jarScene.skipping = qtrue;
+	if (JAR_SceneHasEnding())
+		jarScene.skipping = qtrue;
+	else {
+		// Unscripted exits still have to run every task, trigger and move.
+		// Bound a broken or interactive camera and restore control on expiry.
+		jarSceneAdvanceUntil = level.time + 180000;
+		trap->Cvar_Set(JAR_SCENE_FAST, "1");
+	}
 	return qtrue;
 }
 
@@ -900,6 +941,14 @@ void JAR_SceneFrame(void)
 		return;
 	if (jarScene.movie && level.time - jarScene.movieStart >= jarScene.movieLength)
 		JAR_SceneMovieEnd();
+	if (jarSceneAdvanceUntil) {
+		if (!JAR_SceneActive() || level.time >= jarSceneAdvanceUntil)
+			JAR_SceneBoundary();
+		else if (JAR_SceneHasEnding()) {
+			JAR_SceneCancelAdvance();
+			jarScene.skipping = qtrue;
+		}
+	}
 	if (jarScene.skipping)
 		JAR_SceneApplySkip();
 	JAR_CameraUpdate();

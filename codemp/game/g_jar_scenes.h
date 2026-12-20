@@ -16,6 +16,9 @@ qboolean JAR_SceneActive(void);
 qboolean JAR_SceneTravelLocked(void);
 qboolean JAR_SceneSkip(void);
 qboolean JAR_SceneCanSkip(void);
+unsigned JAR_SceneGeneration(void);
+qboolean JAR_SceneAdvancing(void);
+void JAR_SceneCancelAdvance(void);
 int JAR_SceneSave(void *out, int capacity);
 qboolean JAR_SceneLoad(const void *src, int bytes, const int *slotMap, int numSlots, qboolean validateOnly);
 

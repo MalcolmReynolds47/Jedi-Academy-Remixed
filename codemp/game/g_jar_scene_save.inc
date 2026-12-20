@@ -389,6 +389,7 @@ static qboolean JAR_SceneRestoreState(jarSceneSnapshot_t *snap)
 	if (jarScene.combatMusic && !snap->state.combatMusic)
 		trap->SetConfigstring(CS_MUSIC, jarScene.oldMusic);
 	jarScene = snap->state;
+	JAR_SceneBoundary();
 	jarCameraPath = snap->path;
 	JAR_SceneTimeScale(snap->scale);
 	if (jarScene.combatMusic)

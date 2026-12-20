@@ -102,13 +102,17 @@ class Party:
         self.pump(seconds)
         self.command = 'move 0 0 0'
 
+    def vote_skip(self):
+        for player in self.clients[:(len(self.clients)+1)//2]:
+            send(player, 'campaign jar_campaign_skip')
+
     def skip_to(self, cue):
         end = time.monotonic() + 195
         while cue not in self.log():
             assert time.monotonic() < end, cue
             self.pump(1)
             if cue not in self.log():
-                send(self.lead, 'campaign jar_campaign_skip')
+                self.vote_skip()
                 self.pump(.6)
         self.pump(1)
 

@@ -253,7 +253,7 @@ def journey(p):
     approach(-15580, -9232, 50)
     p.wait_for('SET_CINEMATIC_SKIPSCRIPT.+midgame_skip', 4, start)
     p.wait_for('Campaign scene active', 3, start)
-    p.command(0, 'campaign jar_campaign_skip')
+    p.vote_skip()
     p.wait_for('SET_OBJECTIVE_SHOW T2_TRIP_OBJ2', 10, start)
     p.idle()
     p.advance(1)
@@ -367,7 +367,7 @@ def ride(p):
     p.wait_for('midgame executed|SET_CINEMATIC_SKIPSCRIPT.+midgame_skip', 5, start)
     p.wait_for('Campaign scene active', 5, start)
     if p.case == 'skip':
-        p.command(0, 'campaign jar_campaign_skip')
+        p.vote_skip()
     p.wait_for('SET_OBJECTIVE_SHOW T2_TRIP_OBJ2', 15 if p.case == 'skip' else 68, start)
     p.idle(18)
     p.advance(.8)
@@ -526,10 +526,10 @@ def exercise(args, case):
             p.join()
         p.advance(8, 'Campaign scene active')
         if name in ('t2_dpred', 't2_wedge'):
-            p.command(0, 'campaign jar_campaign_skip')
+            p.vote_skip()
             if name == 't2_wedge':
                 p.advance(.75)
-                p.command(0, 'campaign jar_campaign_skip')
+                p.vote_skip()
         p.idle(95)
         if case != 'journey':
             for i in p.slots.values():

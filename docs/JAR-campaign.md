@@ -60,6 +60,16 @@ stop the server from this menu while the party is full.
   player. Mission protections, scripted damage and special encounters have
   separate rules.
 
+## Skip a cutscene
+
+Press **Use** once during a movie or camera scene. Anyone in the party
+can vote. The top of the screen shows how many players have voted and
+how many more votes are needed. Half the active party, rounded up, passes the vote.
+One of two players can skip, as can two of three or two of four. The
+tally updates when someone joins or leaves. Release Use before voting
+in another scene. If the mission has no skip script, the scene advances
+quickly until the next return to play.
+
 ## Save and recover
 
 Open **Campaign** from the pause menu as the host. **Save in a slot** writes
@@ -68,7 +78,7 @@ whole group. **Restart checkpoint** goes back to the automatic save in slot 0.
 If the mission start is available, **Restart mission** returns everyone to
 that point and replaces the automatic save. Both restart buttons ask you to
 click again to confirm. Your manual saves stay intact.
-**Skip scene** and **Accept remaining defaults** appear when applicable.
+**Vote to skip** and **Accept remaining defaults** appear when applicable.
 
 If the whole party falls again within three seconds of an automatic retry,
 the game tries the previous copy of that checkpoint, when available. After

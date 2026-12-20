@@ -390,6 +390,7 @@ static int NetworkProbe(){
      if(sequence>clc.serverCommandSequence){
       clc.serverCommandSequence=sequence;Q_strncpyz(clc.serverCommands[sequence&(MAX_RELIABLE_COMMANDS-1)],text,MAX_STRING_CHARS);
       if(!strncmp(text,"jarstatus ",10))std::cerr<<text<<std::endl;
+      if(!strncmp(text,"jar_skipvote ",13))std::cerr<<text<<std::endl;
       if(!strncmp(text,"jar_mission \"",13)||!strncmp(text,"jar_loadout \"",13))std::cerr<<text<<std::endl;
       if(!strcmp(text,"cp \"Forward crossing\""))++forwardCrossings;
       if(!strcmp(text,"cp \"Reverse crossing\""))++reverseCrossings;

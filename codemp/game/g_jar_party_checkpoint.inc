@@ -370,7 +370,10 @@ qboolean JAR_CampaignHoldFrame(void) {
         for (int n=0; n<level.maxclients; ++n)
             if (Playing(n)) { AssignLead(n); break; }
     }
-    if (!JAR_CampaignLeader() || story.changing) return qtrue;
+    if (!JAR_CampaignLeader() || story.changing) {
+        JAR_SceneCancelAdvance();
+        return qtrue;
+    }
     if (story.resumeEmpty) {
         story.resumeEmpty = qfalse;
         if (story.earlyFailure) {

@@ -16,6 +16,7 @@ qboolean JAR_CampaignActive(void);
 qboolean JAR_CampaignWaiting(void);
 qboolean JAR_CampaignRestoring(void);
 qboolean JAR_CampaignHoldFrame(void);
+void JAR_CampaignVoteInput(gentity_t *player, usercmd_t *cmd, qboolean fresh);
 qboolean JAR_CampaignReviveInput(gentity_t *player, usercmd_t *cmd);
 qboolean JAR_CampaignProtect(gentity_t *target,gentity_t *attacker,int mod);
 int JAR_CampaignScaleHit(gentity_t *target,gentity_t *attacker,int damage,int flags);

@@ -123,7 +123,8 @@ def exercise(args, name, size):
                 # scene cannot queue every skip on the same server frame.
                 for _ in range(5):
                     start = frames[host[0]]
-                    send(host, 'campaign jar_campaign_skip')
+                    for voter in list(clients.values())[:(len(clients)+1)//2]:
+                        send(voter, 'campaign jar_campaign_skip')
                     deadline = clock() + 12
                     while frames[host[0]] - start < 28 and clock() < deadline:
                         pump(.1)

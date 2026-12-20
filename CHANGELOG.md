@@ -1,3 +1,8 @@
+# JA:R 1.409.0
+
+- Press Use during a campaign cutscene to vote to skip. The tally follows the current party. One vote passes for one or two players and two votes pass for three or four.
+- Scenes with a skip script use the mission's own ending. Other camera scenes advance through their script so objectives and actors still update.
+
 # JA:R 1.408.0
 
 - The Yavin training droid challenges the nearest student even when the story leader is still back at the entrance.

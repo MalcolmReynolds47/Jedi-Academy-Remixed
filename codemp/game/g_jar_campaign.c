@@ -58,6 +58,8 @@ static qboolean Playing(int n) {
         !(g_entities[n].r.svFlags & SVF_BOT);
 }
 
+#include "g_jar_scene_vote.inc"
+
 static int PartySize(void) {
     int count = 0;
     for (int n=0; n<level.maxclients; ++n) if (Playing(n)) ++count;
@@ -251,6 +253,7 @@ static qboolean ReadCheckpoint(int slot) {
 void JAR_CampaignBegin(const char *map) {
     JAR_CampaignReleaseCheckpoint();
     memset(&story,0,sizeof(story));
+    memset(&sceneVote,0,sizeof(sceneVote));
     story.lead = story.shownRoster = story.host = story.start = story.pending = story.gear = story.departure = -1;
     story.saberOwner = -1;
     story.restoreSlot = story.saveSlot = story.loadSlot = -1;
@@ -432,6 +435,7 @@ static void ReturnPersonal(gentity_t *player) {
 void JAR_CampaignJoin(gentity_t *player) {
     int n = player->s.number;
     if (!story.active || !Playing(n)) return;
+    sceneVote.dirty = qtrue;
     ResetLife(n);
     if (!story.restoring) ReturnPersonal(player);
     SceneBody(n,JAR_SceneActive());
@@ -455,6 +459,7 @@ void JAR_CampaignJoin(gentity_t *player) {
 
 void JAR_CampaignLeave(int n) {
     if (!story.active || n < 0 || n >= level.maxclients) return;
+    SceneVoterLeft(n);
     Export(n);
     if (story.started && !story.restoring && !story.changing && Standing(n)) {
         const playerState_t *ps = &g_entities[n].client->ps;
@@ -683,12 +688,17 @@ qboolean JAR_CampaignCommand(gentity_t *ent, const char *cmd) {
     if (!story.active || Q_stricmpn(cmd,"jar_campaign_",13)) return qfalse;
     int n = ent->s.number;
     if (!Playing(n)) return qtrue;
+    if (!Q_stricmp(cmd,"jar_campaign_skip")) {
+        if (trap->Argc()==1 && !SceneVoteCast(n))
+            trap->SendServerCommand(n,"print \"No vote is open for this scene.\n\"");
+        return qtrue;
+    }
     if (!Q_stricmp(cmd,"jar_campaign_goals")) { SendObjectives(n); return qtrue; }
     if (!Q_stricmp(cmd,"jar_campaign_catchup") && trap->Argc()==1) {
         trap->SendServerCommand(n,va("print \"%s\n\"",CatchUp(ent)));
         return qtrue;
     }
-    if (n != Decision() || (n != Host() && Q_stricmp(cmd,"jar_campaign_skip") &&
+    if (n != Decision() || (n != Host() &&
                             Q_stricmp(cmd,"jar_campaign_choose") && Q_stricmp(cmd,"jar_campaign_defaults"))) {
         trap->SendServerCommand(n,"print \"Only the campaign host can do that.\n\"");
         return qtrue;
@@ -716,8 +726,6 @@ qboolean JAR_CampaignCommand(gentity_t *ent, const char *cmd) {
             story.loadSlot<0 && story.saveSlot<0) story.loadSlot = slot;
     } else if (!Q_stricmp(cmd,"jar_campaign_restart") && trap->Argc()==1) {
         RestartChapter(n);
-    } else if (!Q_stricmp(cmd,"jar_campaign_skip")) {
-        if (!JAR_SceneSkip()) trap->SendServerCommand(n,"print \"No skip is available for this scene.\n\"");
     } else if (!Q_stricmp(cmd,"jar_campaign_choose") && trap->Argc()==3) {
         jarCampaignMenu_t row = Menu(n);
         int target = Number(2);
@@ -760,6 +768,7 @@ void JAR_CampaignFrame(void) {
         story.host = Host();
         UpdateMenu();
     }
+    SceneVoteFrame();
     const int actions = JAR_SceneCanSkip() | (story.gear>=0 ? 2 : 0) | (RestartAvailable() ? 8 : 0);
     // A guest can load first and briefly lead during the setup window.
     // Publish the actual roles even when no scene or equipment flag changed.

@@ -19,6 +19,8 @@ int JAR_CampaignObjectiveStatus(const char *key) { assert(!strcmp(key, "LIGHTSID
 qboolean BG_SabersOff(playerState_t *ps) { return ps->saberHolstered == 2 ? qtrue : qfalse; }
 
 #include "game/g_jar_scenes.inc"
+static qboolean Playing(int n) { return n >= 0 && n < level.maxclients && g_entities[n].inuse; }
+#include "game/g_jar_scene_vote.inc"
 #include "game/g_jar_script_jump.h"
 
 gentity_t g_entities[MAX_GENTITIES];
@@ -26,7 +28,7 @@ level_locals_t level;
 static gameImport_t imports;
 gameImport_t *trap = &imports;
 static gclient_t clients[3];
-static int filmHold, filmPausedMs, commands, to, lastComplete, runner, lastReset, removals;
+static int advancing, filmHold, filmPausedMs, commands, to, lastComplete, runner, lastReset, removals;
 static char message[1024], scriptName[MAX_QPATH];
 static unsigned char blob[8192];
 static int length, pos;
@@ -103,6 +105,8 @@ static void Set(const char *name, const char *value)
 		filmHold = atoi(value);
 	else if (!strcmp(name, JAR_SCENE_PAUSE_MS))
 		filmPausedMs = atoi(value);
+	else if (!strcmp(name, JAR_SCENE_FAST))
+		advancing = atoi(value);
 	else
 		assert(0);
 }
@@ -418,14 +422,15 @@ static void RoffAndSkip(void)
 	blob[48] = 2;
 	assert(!JAR_LoadCameraPath("maps/camera"));
 	assert(!JAR_LoadCameraPath("../bad"));
-	assert(!JAR_SceneSkip());
+	assert(JAR_SceneSkip() && advancing && !JAR_SceneCanSkip());
 	g_entities[2].s.number = 2;
 	jarScene.skipOwner = 2;
 	g_entities[2].inuse = qtrue;
 	Q_strncpyz(jarScene.skip, "mission/outro_skip", sizeof(jarScene.skip));
-	assert(JAR_SceneSkip());
+	assert(!JAR_SceneSkip());
 	assert(JAR_SceneActive());
 	JAR_SceneFrame();
+	assert(!advancing);
 	assert(!JAR_SceneActive() && lastReset == 2 && runner == 1 && !strcmp(scriptName, "scripts/mission/outro_skip"));
 }
 
@@ -474,6 +479,72 @@ static void HandOffOrders(void)
 	assert(follower.leader == original && orders.goalEntity == original);
 }
 
+static void Vote(void)
+{
+	usercmd_t cmd = {0};
+	Setup();
+	level.maxclients = 4;
+	g_entities[3].inuse = qtrue;
+	cmd.buttons = BUTTON_USE;
+	JAR_CampaignVoteInput(&g_entities[1], &cmd, qtrue);
+	JAR_CameraEnable();
+	JAR_CampaignVoteInput(&g_entities[1], &cmd, qtrue);
+	SceneVoteFrame();
+	assert(!cmd.buttons && !strcmp(message, "jar_skipvote 0 4 0 0"));
+	cmd.buttons = BUTTON_USE | BUTTON_TALK;
+	JAR_CampaignVoteInput(&g_entities[2], &cmd, qtrue);
+	assert(!sceneVote.voted[2]);
+	assert(SceneVoteCast(3) && SceneVoteCast(3) && !SceneVoteCast(4));
+	SceneVoteFrame();
+	assert(!strcmp(message, "jar_skipvote 1 4 1 0") && !advancing);
+	SceneVoterLeft(3);
+	g_entities[3].inuse = qfalse;
+	SceneVoteFrame();
+	assert(!strcmp(message, "jar_skipvote 0 3 0 0"));
+	assert(SceneVoteCast(0));
+	SceneVoteFrame();
+	assert(!advancing);
+	cmd.buttons = 0;
+	JAR_CampaignVoteInput(&g_entities[1], &cmd, qtrue);
+	cmd.buttons = BUTTON_USE;
+	JAR_CampaignVoteInput(&g_entities[1], &cmd, qtrue);
+	SceneVoteFrame();
+	assert(advancing && !strcmp(message, "jar_skipvote 2 3 0 2"));
+	JAR_CameraDisable();
+	assert(!advancing);
+	cmd.buttons = BUTTON_USE;
+	JAR_CampaignVoteInput(&g_entities[1], &cmd, qfalse);
+	assert(!cmd.buttons);
+	JAR_CameraEnable();
+	cmd.buttons = BUTTON_USE;
+	JAR_CampaignVoteInput(&g_entities[1], &cmd, qtrue);
+	SceneVoteFrame();
+	assert(!sceneVote.votes);
+	assert(SceneVoteCast(1));
+	g_entities[3].inuse = qtrue;
+	SceneVoteFrame();
+	assert(!advancing && sceneVote.players == 4);
+	assert(SceneVoteCast(3));
+	SceneVoteFrame();
+	assert(advancing && sceneVote.votes == 2);
+	JAR_CameraDisable();
+	JAR_CameraEnable();
+	assert(SceneVoteCast(1));
+	level.maxclients = 2;
+	SceneVoteFrame();
+	assert(advancing && sceneVote.votes == 1 && sceneVote.players == 2);
+	level.time += 180001;
+	JAR_SceneFrame();
+	SceneVoteFrame();
+	assert(!advancing && !sceneVote.votes);
+	level.maxclients = 1;
+	assert(SceneVoteCast(0));
+	SceneVoteFrame();
+	assert(advancing);
+	JAR_CameraDisable();
+	assert(!advancing && !SceneVoteCast(0));
+}
+
 int main(void)
 {
 	int count;
@@ -486,6 +557,7 @@ int main(void)
 	RoffAndSkip();
 	Checkpoint();
 	HandOffOrders();
+	Vote();
 	campaign = qfalse;
 	count = commands;
 	JAR_SceneFrame();

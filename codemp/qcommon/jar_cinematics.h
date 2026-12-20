@@ -17,6 +17,7 @@
 #define JAR_SCENE_CAMERA_OP "__jar_camera"
 #define JAR_SCENE_PAUSED "jar_scenePaused"
 #define JAR_SCENE_PAUSE_MS "jar_scenePauseMsec"
+#define JAR_SCENE_FAST "jar_sceneFastForward"
 #define JAR_SCENE_VIEW 1
 #define JAR_SCENE_LOCK 2
 #define JAR_SCENE_NOGUNS 4

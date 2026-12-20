@@ -56,7 +56,7 @@ class Crew(Party):
     def start(self, cue):
         if 'STAMP' in cue:
             self.pump(10, 'Campaign scene active')
-            send(self.lead, 'campaign jar_campaign_skip')
+            self.vote_skip()
         self.pump(130, cue)
         self.pump(.65)
         self.note('intro', positions=[self.locate(n) for n in range(len(self.clients))],

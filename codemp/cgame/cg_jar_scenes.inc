@@ -10,6 +10,7 @@ typedef struct {
 	vec4_t fadeFrom, fadeTo;
 	float shake;
 	int speechStart, speechDuration, lineCount;
+	int votes, players, voted, voteState, promptUntil;
 	char lines[12][256];
 	qboolean cameraFound, received;
 } jarClientScene_t;
@@ -108,6 +109,28 @@ static void CG_JARSubtitleLines(const char *text)
 qboolean CG_JARSceneCommand(const char *cmd)
 {
 	int argc = trap->Cmd_Argc();
+	if (!strcmp(cmd, "jar_skipvote")) {
+		int votes, players, state;
+		if (argc != 5)
+			return qtrue;
+		votes = CG_JARSceneInt(1, MAX_CLIENTS);
+		players = CG_JARSceneInt(2, MAX_CLIENTS);
+		state = CG_JARSceneInt(4, 2);
+		if (votes > players)
+			return qtrue;
+		// Keep even an immediate one-person result legible after the cut.
+		if (!players && jarClientScene.voteState) {
+			jarClientScene.voteState = 1;
+			jarClientScene.promptUntil = cg.time + 900;
+			return qtrue;
+		}
+		jarClientScene.votes = votes;
+		jarClientScene.players = players;
+		jarClientScene.voted = CG_JARSceneInt(3, 1);
+		jarClientScene.voteState = state;
+		jarClientScene.promptUntil = cg.time + (state ? 900 : 3200);
+		return qtrue;
+	}
 	if (!strcmp(cmd, "jar_scene")) {
 		int i, movie, start;
 		if (argc != 19)
@@ -287,6 +310,36 @@ static void CG_JARSubtitleDraw(qboolean view)
 	}
 }
 
+static void CG_JARSceneVote(void)
+{
+	const jarClientScene_t *s = &jarClientScene;
+	const vec4_t shade = {0, 0, 0, 0.76f};
+	const float scale = 0.72f;
+	char prompt[96], action[36];
+	int width, key;
+	if (!s->players || (s->voteState != 2 && (s->voteState || !s->votes) && cg.time >= s->promptUntil))
+		return;
+	if (!s->voteState && !s->movie && !(s->flags & JAR_SCENE_VIEW))
+		return;
+	if (s->voteState) {
+		Com_sprintf(prompt, sizeof(prompt), "Skipping    %d/%d voted", s->votes, s->players);
+	} else {
+		key = trap->Key_GetKey ? trap->Key_GetKey("+use") : -1;
+		if (s->voted)
+			Q_strncpyz(action, "Voted", sizeof(action));
+		else if (key >= 33 && key <= 126 && key != '^')
+			Com_sprintf(action, sizeof(action), "[%c] Use to skip", key >= 'a' && key <= 'z' ? key - 32 : key);
+		else
+			Q_strncpyz(action, "Press Use to skip", sizeof(action));
+		Com_sprintf(prompt, sizeof(prompt), "%s    %d/%d voted    %d%s needed", action,
+			s->votes, s->players, (s->players + 1) / 2 - s->votes, s->votes ? " more" : "");
+	}
+	width = CG_Text_Width(prompt, scale, FONT_MEDIUM);
+	CG_FillRect(SCREEN_WIDTH - width - 24, 10, width + 14, 22, shade);
+	CG_Text_Paint(SCREEN_WIDTH - width - 17, 13, scale, colorWhite, prompt,
+		0, 0, ITEM_TEXTSTYLE_SHADOWED, FONT_MEDIUM);
+}
+
 qboolean CG_JARSceneDraw(void)
 {
 	qboolean view = (jarClientScene.flags & JAR_SCENE_VIEW) ? qtrue : qfalse;
@@ -296,6 +349,12 @@ qboolean CG_JARSceneDraw(void)
 	float t;
 	if (jarClientScene.movie) {
 		CG_JARMovieDraw();
+		CG_JARSceneVote();
+		return qtrue;
+	}
+	if (jarClientScene.voteState == 2) {
+		CG_FillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, black);
+		CG_JARSceneVote();
 		return qtrue;
 	}
 	if (view) {
@@ -314,6 +373,7 @@ qboolean CG_JARSceneDraw(void)
 		CG_FillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, fade);
 	if (fade[3] < 0.95f)
 		CG_JARSubtitleDraw(view);
+	CG_JARSceneVote();
 	return view || fade[3] >= 0.95f || (jarClientScene.flags & JAR_SCENE_NOHUD) ? qtrue : qfalse;
 }
 

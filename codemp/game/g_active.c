@@ -3641,6 +3641,7 @@ void ClientThink( int clientNum, usercmd_t *ucmd ) {
 	{
 		ent->client->pers.cmd = *ucmd;
 	}
+	JAR_CampaignVoteInput(ent, &ent->client->pers.cmd, qtrue);
 	JAR_SceneInput(ent, &ent->client->pers.cmd);
 	JAR_CampaignReviveInput(ent, &ent->client->pers.cmd);
 	JAR_CampaignCameraCommand(ent, &ent->client->pers.cmd);
@@ -3706,6 +3707,7 @@ void G_RunClient( gentity_t *ent ) {
 	// force client updates if they're not sending packets at roughly 4hz
 	if ( !(ent->r.svFlags & SVF_BOT) && g_forceClientUpdateRate.integer && ent->client->lastCmdTime < level.time - g_forceClientUpdateRate.integer ) {
 		trap->GetUsercmd( ent-g_entities, &ent->client->pers.cmd );
+		JAR_CampaignVoteInput(ent, &ent->client->pers.cmd, qfalse);
 		JAR_SceneInput(ent, &ent->client->pers.cmd);
 		JAR_MP_ReceivePhysgunInput(ent,&ent->client->pers.cmd,qfalse);
 

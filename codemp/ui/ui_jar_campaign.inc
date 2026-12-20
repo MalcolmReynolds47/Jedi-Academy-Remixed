@@ -299,7 +299,7 @@ static void CampaignHostPanel(void) {
     CampaignButton(m,"restart","Restart checkpoint",32,212,272,"uiScript jarCampaignRestart ;");
     CampaignButton(m,"mission","Restart mission",336,212,272,"uiScript jarCampaignMission ;");
     Scale(Add(m,"decisions","PARTY ACTIONS",32,276,576,22,NULL),.66f);
-    CampaignButton(m,"skip","Skip scene",32,307,272,"uiScript jarCampaignSkip ;");
+    CampaignButton(m,"skip","Vote to skip",32,307,272,"uiScript jarCampaignSkip ;");
     CampaignButton(m,"defaults","Accept remaining defaults",336,307,272,"uiScript jarCampaignDefaults ;");
     Scale(Add(m,"empty","Scene and equipment controls appear when needed.",32,316,576,23,NULL),.65f);
     Scale(Add(m,"notice","Changes apply to everyone in this party.",32,359,576,22,NULL),.65f);

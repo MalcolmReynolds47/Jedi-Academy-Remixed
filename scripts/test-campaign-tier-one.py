@@ -45,6 +45,11 @@ class Party:
     def command(self, index, text):
         send(self.clients[index], text)
 
+    def vote_skip(self):
+        active = list(self.slots.values())
+        for i in active[:(len(active)+1)//2]:
+            self.command(i, 'campaign jar_campaign_skip')
+
     def advance(self, seconds, until=None, actions=None):
         finish = time.monotonic() + seconds
         # A checkpoint write can stall even a loopback client. Keep sending
@@ -213,7 +218,7 @@ def bakura(p):
         # The first four land together. The fifth is committed before
         # the second disarm's automatic checkpoint. Three are pending.
         p.advance(7, 'Campaign event SET_OBJECTIVE_SHOW T1_FATAL_OBJ3')
-        p.command(0, 'campaign jar_campaign_skip')
+        p.vote_skip()
         p.advance(.15)
         assert 'SET_OBJECTIVE_SHOW T1_FATAL_OBJ5' not in p.log()
         p.restore(int(p.case == 'manual'))
@@ -477,7 +482,7 @@ def exercise(args, case):
             result = {}
         else:
             if name in ('t1_sour', 't1_rail'):
-                p.command(0, 'campaign jar_campaign_skip')
+                p.vote_skip()
             p.advance(90, 'Campaign scene idle')
             for i in range(len(p.clients)):
                 p.command(i, 'notarget')

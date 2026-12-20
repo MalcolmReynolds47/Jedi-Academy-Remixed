@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "server.h"
 #include "server/jar_host.h"
+#include "qcommon/jar_cinematics.h"
 
 #include "ghoul2/ghoul2_shared.h"
 #include "sv_gameapi.h"
@@ -1191,6 +1192,7 @@ void SV_Frame( int msec ) {
 	if (com_dedicated->integer) SV_BotFrame( sv.time );
 
 	// run the game simulation in chunks
+	int extraSteps = 0, advanceStart = 0;
 	while ( sv.timeResidual >= frameMsec ) {
 		sv.timeResidual -= frameMsec;
 		svs.time += frameMsec;
@@ -1198,6 +1200,21 @@ void SV_Frame( int msec ) {
 
 		// let everything in the world think and move
 		GVM_RunFrame( sv.time );
+		// A voted skip with no replacement script runs ordinary simulation
+		// ticks between packets. Keep network time, timeout and rate limits
+		// on the real clock. Recheck after every tick to stop at the exit.
+		while (sv.state == SS_GAME && extraSteps < 15 && Cvar_VariableIntegerValue(JAR_SCENE_FAST) &&
+			Cvar_VariableIntegerValue("jar_campaign") && !Cvar_VariableIntegerValue(JAR_SCENE_PAUSED)) {
+			extern unsigned int jarScriptTimeOffset;
+			if (!extraSteps)
+				advanceStart = Sys_Milliseconds();
+			else if (Sys_Milliseconds() - advanceStart >= 10)
+				break;
+			++extraSteps;
+			sv.time += frameMsec;
+			jarScriptTimeOffset += frameMsec;
+			GVM_RunFrame(sv.time);
+		}
 	}
 
 	//rww - RAGDOLL_BEGIN
