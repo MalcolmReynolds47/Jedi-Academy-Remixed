@@ -1,4 +1,4 @@
-"""Test Vjun, Taspir and Korriban encounters with a native MP server.
+"""Test Hoth, Vjun, Taspir and Korriban encounters with a native MP server.
 
 The fixture loads a synthetic mission checkpoint and positions the leader near
 the encounter. All interactions use ordinary networked player inputs. No map
@@ -13,6 +13,67 @@ from pathlib import Path
 from jar_test_desktop import ensure_test_desktop
 from mp_campaign_play import Party, mission
 from mp_network_smoke import send
+
+
+class HothParty(Party):
+    def __init__(self, server, size):
+        self.moves = {}
+        super().__init__(server, size, allow_down=True)
+
+    def duel(self):
+        # Only the approach is positioned. Walk through the second trigger
+        # so the level spawns the duel and its cinematic doubles in order.
+        send(self.lead, 'setviewpos 8450 -1390 -150 270')
+        self.pump(8, 'spawn_bossintrojaden executed by NPC npc_alora')
+        self.pump(.9)
+        self.hold('look 8460 -1740 -143', .18)
+        self.hold('move 127 0 0', .94)
+        self.pump(10, 'endbattle1 executed')
+        self.pump(70, 'SET_PAINSCRIPT.*hoth3/preOutro')
+        self.pump(6, 'Campaign scene idle')
+        for tick in range(800):
+            if 'scripts/hoth3/outro executed' in self.log().lower():
+                break
+            self.moves.clear()
+            assert any(int(row[4]) > 0 for row in self.latest.values()), 'Party wiped in the duel'
+            for n, row in self.latest.items():
+                if int(row[4]) <= 0:
+                    continue
+                targets = [v for v in self.actors(37, viewer=n) if v[0] > 7950]
+                if not targets:
+                    continue
+                pos = tuple(map(float, row[19].split(',')[:3]))
+                x, y, z = min(targets, key=lambda v: math.dist(v, pos))
+                d = math.dist((x, y, z), pos)
+                forward = 127 if d > 68 else 60 if d > 48 else -40 if d < 33 else 0
+                right = 0 if d > 76 else (72 if tick % 48 < 24 else -72) * (-1 if n % 2 else 1)
+                self.moves[n] = f'gunshot 3 1 {x} {y} {z+33} {forward} {right} 0'
+            self.pump(.09)
+        else:
+            raise AssertionError('The fight did not trigger the ending scene')
+        self.moves.clear()
+
+    def action(self, n):
+        return self.moves.get(n, super().action(n))
+
+
+def hoth(args):
+    with mission(args, 'hoth3') as server:
+        party = HothParty(server, args.players)
+        party.pump(1)
+        party.duel()
+        party.pump(95, 'Campaign ready academy3,')
+        before = party.frames.copy()
+        party.pump(2)
+        log = party.log()
+        assert 'scripts/hoth3/preoutro executed' in log.lower()
+        assert log.lower().count('scripts/hoth3/outro executed') == 1
+        for actor in ('npc_aloraend1', 'npc_jadenend1'):
+            assert re.search(actor + r'\(\d+\): sound\("CHAN_VOICE_GLOBAL"', log, re.I), actor
+        assert not re.search('invalid affect|Campaign failed|MOD_TELEFRAG', log, re.I)
+        assert log.count('Campaign exit academy3') == 1
+        assert not party.entering and all(b > a for a, b in zip(before, party.frames))
+        return dict(snapshots=party.frames, dialogue=True, destination='academy3')
 
 
 def decide(party, side):
@@ -148,13 +209,13 @@ def main():
     for name in ('game-data', 'build', 'package', 'results'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--players', type=int, choices=range(1, 5), default=2)
-    parser.add_argument('--maps', nargs='+', choices=('kor1', 'taspir2', 'vjun1'), default=['kor1', 'taspir2'])
+    parser.add_argument('--maps', nargs='+', choices=('kor1', 'taspir2', 'vjun1', 'hoth3'), default=['kor1', 'taspir2'])
     parser.add_argument('--sides', nargs='+', choices=('light', 'dark'), default=['light', 'dark'])
     args = parser.parse_args()
     args.results.mkdir(parents=True, exist_ok=True)
     summary = {}
     for name in args.maps:
-        summary[name] = {'kor1': korriban, 'taspir2': taspir, 'vjun1': vjun1}[name](args)
+        summary[name] = {'kor1': korriban, 'taspir2': taspir, 'vjun1': vjun1, 'hoth3': hoth}[name](args)
         assert all(n > 0 for n in summary[name]['snapshots'])
     (args.results / 'result.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
     print(summary)

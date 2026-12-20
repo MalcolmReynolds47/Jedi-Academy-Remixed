@@ -112,8 +112,9 @@ class Party:
                 self.pump(.6)
         self.pump(1)
 
-    def actors(self, npc_class):
-        rows = self.lead[2].request('arsenal').split()[3].split(';')
+    def actors(self, npc_class, viewer=None):
+        client = self.lead if viewer is None else self.clients[viewer]
+        rows = client[2].request('arsenal').split()[3].split(';')
         result = []
         for row in rows:
             fields = row.split(',')
