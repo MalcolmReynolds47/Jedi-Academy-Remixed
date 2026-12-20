@@ -199,7 +199,7 @@ def verify_generation(folder, bank, generation):
     return seal
 
 
-def manual_save(control, profile, report, overwrite):
+def manual_save(control, guest, profile, report, args):
     # Deliberately choose a nondefault slot on the actual Save page.
     from PIL import ImageChops
     from mp_listen_context_players import ContextWindow, VK_ESCAPE
@@ -241,7 +241,7 @@ def manual_save(control, profile, report, overwrite):
     report['preview_pixels'] = sum(diff.histogram()[24:])
     assert report['preview_pixels'] > 1500, 'The Save page still shows an empty slot after the commit'
     report['save_slot'] = 3
-    if not overwrite:
+    if not args.overwrite:
         return
 
     # Confirming an occupied slot takes two clicks. The first click must
@@ -253,6 +253,39 @@ def manual_save(control, profile, report, overwrite):
     control.screenshot('overwrite-confirmation')
     assert not second.exists() and first == verify_generation(folder, 'a', 1)
     assert ' : jar_campaign_slots ' not in control.text()[offset:]
+    if args.regroup:
+        def both_see(roles):
+            return all((state(p.text()) or {}).get('roles') == roles for p in (control, guest))
+
+        # The low nibble is the standing host and leader. The guest goes
+        # from present to down and back while the host keeps this page open.
+        assert both_see(0x17)
+        guest.do('kill')
+        until(lambda: both_see(0x97), 'Guest did not fall', 7)
+        control.do('wait 10')
+        control.screenshot('blocked-save')
+        window.click(485, 455)
+        control.do('wait 8')
+        assert not second.exists() and first == verify_generation(folder, 'a', 1)
+        assert ' : jar_campaign_slots ' not in control.text()[offset:]
+
+        # Model a request already on the wire when someone fell. The server
+        # must decline it and send the unchanged slot list back to the menu.
+        offset = len(control.text())
+        control.do('cmd jar_campaign_save 3')
+        assert slots(control, offset)[9:12] == expected
+        assert 'Revive downed players or wait for them to regroup before saving.' in control.text()[offset:]
+        assert not second.exists() and first == verify_generation(folder, 'a', 1)
+        until(lambda: both_see(0x17), 'Guest did not regroup', 26)
+        control.do('wait 10')
+        control.screenshot('after-regroup')
+        assert not second.exists() and first == verify_generation(folder, 'a', 1)
+        offset = len(control.text())
+        window.click(485, 455)
+        control.screenshot('confirm-again')
+        assert not second.exists() and first == verify_generation(folder, 'a', 1)
+        assert ' : jar_campaign_slots ' not in control.text()[offset:]
+        report['regroup_before_overwrite'] = True
     window.click(485, 455)
     assert slots(control, offset)[9:12] == expected
     assert first == verify_generation(folder, 'a', 1)
@@ -351,7 +384,7 @@ def worker(args):
                 if level not in BRIEFINGS:
                     gameplay(players, level, map_id, report, args)
                     if args.save:
-                        manual_save(control, profile, report, args.overwrite)
+                        manual_save(control, guest, profile, report, args)
                 else:
                     first = report['arrival'][0]
                     assert first['locked'] or first['choosing'], 'Briefing has no scene or decision'
@@ -412,6 +445,8 @@ def supervise(args, level):
             command.append('--save')
         if args.overwrite:
             command.append('--overwrite')
+        if args.regroup:
+            command.append('--regroup')
         result = guard.isolated_run(command)
     finally:
         stop.set()
@@ -448,10 +483,12 @@ def main():
     parser.add_argument('--swap', action='store_true', help='Put Rend2 on the controller and Classic on the guest')
     parser.add_argument('--save', action='store_true', help='Select empty slot 3 in the host UI on playable maps')
     parser.add_argument('--overwrite', action='store_true', help='Also confirm a second generation in slot 3')
+    parser.add_argument('--regroup', action='store_true', help='Down the guest during overwrite confirmation and retry after regrouping')
     parser.add_argument('--no-skip', action='store_true', help='Let playable introductions run to completion')
     parser.add_argument('--timeout', type=int, default=60, help='Seconds to wait for control after the arrival')
     parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
+    args.overwrite = args.overwrite or args.regroup
     args.save = args.save or args.overwrite
     args.maps = catalog() if args.all else args.maps
     if len(args.maps) != len(set(args.maps)) or args.timeout < 1:

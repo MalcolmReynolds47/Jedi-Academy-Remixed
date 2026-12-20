@@ -69,6 +69,7 @@ profiles, with results stored separately.
 | `test-mp-shell.py --case campaign_switch` | Start privately, continue with a guest, then reopen their shared save alone and check that the manual slot is unchanged |
 | `test-world-roundtrip.py --full-party` | Try to return as host while every seat is taken, then rejoin after a guest leaves |
 | `test-campaign-arrivals.py --all --swap --overwrite` | Both renderers, scene entry, controls and the confirmation before overwriting a manual save |
+| `test-campaign-arrivals.py --maps taspir2 --regroup` | Keep the host's save page open while a guest falls. Verify the previous slot survives and a fresh confirmation works after regrouping |
 | `test-campaign-checkpoints.py` | All 34 maps at each party size. Use `--maps` and `--players` to select cases |
 | `test-campaign-checkpoints.py --test-retry` | A failed write at the Yavin exit and a retry after storage becomes available |
 | `test-campaign-yavin.py --players 4` | Walk the opening missions without skips or cheats. Choose one to four players and verify that everyone receives the same mission board |
