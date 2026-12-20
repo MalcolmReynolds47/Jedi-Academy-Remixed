@@ -138,6 +138,14 @@ class Party:
             x, y, z = point
             target = None
             for dx, dy, yaw in [(69, 0, 180), (0, -69, 90), (-69, 0, 0), (0, 69, 270)]:
+                # The previous fighter can see a guard who has walked into
+                # our next setup position. Never displace them with setviewpos.
+                nearby = [self.origins[j] for j in self.slots.values() if j != i]
+                for j in self.slots.values():
+                    nearby.extend(loc for _, loc in self.actors(j).values())
+                if any(abs(z+5-pz) < 72 and (x+dx-px)**2 + (y+dy-py)**2 < 50**2
+                       for px, py, pz in nearby):
+                    continue
                 self.position(i, f'{x+dx} {y+dy} {z+5} {yaw}')
                 actors = self.actors(i)
                 if target is None:
@@ -151,7 +159,9 @@ class Party:
                     if target not in actors:
                         break
                     x, y, z = actors[target][1]
-                    self.advance(.22, actions={i: f'gunshot 3 1 {x} {y} {z+11}'})
+                    px, py, _ = self.origins[i]
+                    forward = 44 if (x-px)**2 + (y-py)**2 > 70**2 else 0
+                    self.advance(.22, actions={i: f'gunshot 3 1 {x} {y} {z+11} {forward} 0 0'})
                     if attack % 4 == 3:
                         self.advance(.07)
                 if target not in self.actors(i):
