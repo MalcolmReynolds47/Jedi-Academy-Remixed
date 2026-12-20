@@ -90,6 +90,9 @@ def save_combination(p):
 
 
 def puzzle(p):
+    # The puzzle tests Force input and partial checkpoint progress. Hold
+    # the guard wave here and let it fight normally in the gate chamber.
+    p.server.command('set d_npcfreeze 1')
     send(p.lead, 'setviewpos 194 -32 -1950 0')
     p.pump(1.2)
     for point in ('576 -384 -1973', '64 -384 -1973', '62 322 -1973'):
@@ -116,6 +119,16 @@ def puzzle(p):
     send(p.lead, 'campaign jar_campaign_load 1')
     p.pump(26, 'Campaign checkpoint restored 1')
     p.pump(.7)
+    # Wait for the restored player to have enough Force and a free hand.
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        power = int(p.lead[2].request('campaignstats').split()[4])
+        weapon_time = int(p.lead[2].request('pose').split()[5])
+        if power >= 20 and weapon_time == 0:
+            break
+        p.pump(.1)
+    else:
+        raise AssertionError(('Not ready to push', power, weapon_time))
     cast(p, '-800 176 -2720')
     p.pump(6, 'Script scripts/kor1/spawn_gripped')
     assert p.log().count('Script scripts/kor1/spawn_gripped') == 1
