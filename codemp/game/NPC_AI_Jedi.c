@@ -85,7 +85,6 @@ extern qboolean PM_InKnockDown( playerState_t *ps );
 extern qboolean BG_InRoll( playerState_t *ps, int anim );
 extern qboolean BG_CrouchAnim( int anim );
 
-extern qboolean NPC_SomeoneLookingAtMe(gentity_t *ent);
 
 extern int WP_GetVelocityForForceJump( gentity_t *self, vec3_t jumpVel, usercmd_t *ucmd );
 
@@ -5431,86 +5430,56 @@ qboolean Jedi_CheckDanger( void )
 	return qfalse;
 }
 
+static qboolean Jedi_PatrolTarget(gentity_t *other)
+{
+	if (!other->client || !NPC_ValidEnemy(other) || !NPC_Noticeable(other) ||
+		(other->flags & FL_DONT_SHOOT) || (other->s.eFlags & EF_NODRAW))
+		return qfalse;
+	if (!other->NPC && (other->client->pers.connected != CON_CONNECTED ||
+		(other->client->ps.pm_flags & PMF_FOLLOW)))
+		return qfalse;
+	return trap->InPVS(NPCS.NPC->r.currentOrigin, other->r.currentOrigin);
+}
+
 qboolean Jedi_CheckAmbushPlayer( void )
 {
-	int i = 0;
-	gentity_t *player;
-	float target_dist;
-	float zDiff;
-
-	for ( i = 0; i < MAX_CLIENTS; i++ )
+	gentity_t *self = NPCS.NPC, *target = NULL;
+	const qboolean cloaked = self->client->ps.powerups[PW_CLOAKED] != 0;
+	float best = Q3_INFINITE;
+	for (int i = 0; i < level.maxclients; ++i)
 	{
-		player = &g_entities[i];
-
-		if ( !player || !player->client )
-		{
+		gentity_t *player = &g_entities[i];
+		if (!Jedi_PatrolTarget(player))
 			continue;
-		}
 
-		if ( !NPC_ValidEnemy( player ) )
+		// Being spotted can break the ambush. Check the current observer,
+		// so another player's gaze cannot trigger a drop on a hidden target.
+		const float dz = self->r.currentOrigin[2] - player->r.currentOrigin[2];
+		const float horizontal = DistanceHorizontalSquared(player->r.currentOrigin, self->r.currentOrigin);
+		if (cloaked || player->s.weapon == WP_NONE || !InFOV(self, player, 30, 30))
 		{
-			continue;
+			if (dz <= 0 || dz > 512 || horizontal > 384*384)
+				continue;
+			if (horizontal > 64*64 && !InFOV(player, self, cloaked ? 30 : 45, 90))
+				continue;
 		}
-
-//		if ( NPC->client->ps.powerups[PW_CLOAKED] || g_crosshairEntNum != NPC->s.number )
-		if (NPCS.NPC->client->ps.powerups[PW_CLOAKED] || !NPC_SomeoneLookingAtMe(NPCS.NPC)) //rwwFIXMEFIXME: Need to pay attention to who is under crosshair for each player or something.
-		{//if I'm not cloaked and the player's crosshair is on me, I will wake up, otherwise do this stuff down here...
-			if ( !trap->InPVS( player->r.currentOrigin, NPCS.NPC->r.currentOrigin ) )
-			{//must be in same room
-				continue;
-			}
-			else
-			{
-				if ( !NPCS.NPC->client->ps.powerups[PW_CLOAKED] )
-				{
-					NPC_SetLookTarget( NPCS.NPC, 0, 0 );
-				}
-			}
-			zDiff = NPCS.NPC->r.currentOrigin[2]-player->r.currentOrigin[2];
-			if ( zDiff <= 0 || zDiff > 512 )
-			{//never ambush if they're above me or way way below me
-				continue;
-			}
-
-			//If the target is this close, then wake up regardless
-			if ( (target_dist = DistanceHorizontalSquared( player->r.currentOrigin, NPCS.NPC->r.currentOrigin )) > 4096 )
-			{//closer than 64 - always ambush
-				if ( target_dist > 147456 )
-				{//> 384, not close enough to ambush
-					continue;
-				}
-				//Check FOV first
-				if ( NPCS.NPC->client->ps.powerups[PW_CLOAKED] )
-				{
-					if ( InFOV( player, NPCS.NPC, 30, 90 ) == qfalse )
-					{
-						continue;
-					}
-				}
-				else
-				{
-					if ( InFOV( player, NPCS.NPC, 45, 90 ) == qfalse )
-					{
-						continue;
-					}
-				}
-			}
-
-			if ( !NPC_ClearLOS4( player ) )
-			{
-				continue;
-			}
+		const float distance = horizontal + dz*dz;
+		if (distance < best && NPC_ClearLOS4(player))
+		{
+			best = distance;
+			target = player;
 		}
-
-		//Got him, return true;
-		G_SetEnemy( NPCS.NPC, player );
-		NPCS.NPCInfo->enemyLastSeenTime = level.time;
-		TIMER_Set( NPCS.NPC, "attackDelay", Q_irand( 500, 2500 ) );
-		return qtrue;
 	}
-
-	//Didn't get anyone.
-	return qfalse;
+	if (!target)
+		return qfalse;
+	if (!cloaked)
+		NPC_SetLookTarget(self, target->s.number, 0);
+	G_SetEnemy(self, target);
+	if (self->enemy != target)
+		return qfalse;
+	NPCS.NPCInfo->enemyLastSeenTime = level.time;
+	TIMER_Set(self, "attackDelay", Q_irand(500, 2500));
+	return qtrue;
 }
 
 void Jedi_Ambush( gentity_t *self )
@@ -5541,6 +5510,58 @@ Jedi_Patrol
 -------------------------
 */
 
+static qboolean Jedi_IncomingBlade(const gentity_t *enemy)
+{
+	const playerState_t *ps = &enemy->client->ps;
+	if (!ps->saberInFlight || ps->saberHolstered || ps->saberEntityNum < MAX_CLIENTS ||
+		ps->saberEntityNum >= level.num_entities)
+		return qfalse;
+	const gentity_t *saber = &g_entities[ps->saberEntityNum];
+	if (!saber->inuse)
+		return qfalse;
+	vec3_t toward, travel;
+	VectorSubtract(NPCS.NPC->r.currentOrigin, saber->r.currentOrigin, toward);
+	if (VectorNormalize(toward) >= 200)
+		return qfalse;
+	VectorCopy(saber->s.pos.trDelta, travel);
+	VectorNormalize(travel);
+	return DotProduct(travel, toward) > 0.5f;
+}
+
+// Preserve the SP progression from noticing a player to challenging
+// them. The same thresholds apply to every human seat on the server.
+static void Jedi_WatchPlayer(gentity_t *target, float distance)
+{
+	gentity_t *self = NPCS.NPC;
+	gNPC_t *info = NPCS.NPCInfo;
+	const qboolean advance = TIMER_Done(self, "watchTime");
+	if (advance)
+	{
+		if (TIMER_Get(self, "watchTime") == -1)
+		{
+			TIMER_Set(self, "watchTime", Q_irand(3000, 5000));
+			return;
+		}
+		if (!info->investigateCount)
+			G_AddVoiceEvent(self, Q_irand(EV_JDETECTED1, EV_JDETECTED3), 3000);
+		++info->investigateCount;
+		TIMER_Set(self, "watchTime", Q_irand(4000, 10000));
+	}
+	if (distance < 440*440 || info->investigateCount >= 2)
+	{
+		NPC_FaceEntity(target, qtrue);
+		if (distance < 330*330 && !self->client->ps.saberInFlight)
+			WP_ActivateSaber(self);
+	}
+	else if (distance < 550*550 || info->investigateCount == 1)
+	{
+		if (advance)
+			NPC_FaceEntity(target, qtrue);
+	}
+	else
+		NPC_SetLookTarget(self, target->s.number, 0);
+}
+
 static void Jedi_Patrol( void )
 {
 	NPCS.NPC->client->ps.saberBlocked = BLOCKED_NONE;
@@ -5560,126 +5581,43 @@ static void Jedi_Patrol( void )
 	}
 	else if ( NPCS.NPCInfo->scriptFlags&SCF_LOOK_FOR_ENEMIES )//NPCInfo->scriptFlags & SCF_CHASE_ENEMIES )
 	{//look for enemies
-		gentity_t *best_enemy = NULL;
-		float	best_enemy_dist = Q3_INFINITE;
-		int i;
-		for ( i = 0; i < ENTITYNUM_WORLD; i++ )
+		gentity_t *self = NPCS.NPC, *target = NULL;
+		float closest = Q3_INFINITE;
+		qboolean incoming = qfalse;
+		for (int i = 0; i < level.num_entities; ++i)
 		{
 			gentity_t *enemy = &g_entities[i];
-			float	enemy_dist;
-			if ( enemy && enemy->client && NPC_ValidEnemy( enemy ) && enemy->client->playerTeam == NPCS.NPC->client->enemyTeam )
-			{
-				if ( trap->InPVS( NPCS.NPC->r.currentOrigin, enemy->r.currentOrigin ) )
-				{//we could potentially see him
-					enemy_dist = DistanceSquared( NPCS.NPC->r.currentOrigin, enemy->r.currentOrigin );
-					if ( enemy->s.eType == ET_PLAYER || enemy_dist < best_enemy_dist )
-					{
-						//if the enemy is close enough, or threw his saber, take him as the enemy
-						//FIXME: what if he throws a thermal detonator?
-						if ( enemy_dist < (220*220) || ( NPCS.NPCInfo->investigateCount>= 3 && !NPCS.NPC->client->ps.saberHolstered ) )
-						{
-							G_SetEnemy( NPCS.NPC, enemy );
-							//NPCInfo->behaviorState = BS_HUNT_AND_KILL;//should be auto now
-							NPCS.NPCInfo->stats.aggression = 3;
-							break;
-						}
-						else if ( enemy->client->ps.saberInFlight && !enemy->client->ps.saberHolstered )
-						{//threw his saber, see if it's heading toward me and close enough to consider a threat
-							float	saberDist;
-							vec3_t	saberDir2Me;
-							vec3_t	saberMoveDir;
-							gentity_t *saber = &g_entities[enemy->client->ps.saberEntityNum];
-							VectorSubtract( NPCS.NPC->r.currentOrigin, saber->r.currentOrigin, saberDir2Me );
-							saberDist = VectorNormalize( saberDir2Me );
-							VectorCopy( saber->s.pos.trDelta, saberMoveDir );
-							VectorNormalize( saberMoveDir );
-							if ( DotProduct( saberMoveDir, saberDir2Me ) > 0.5 )
-							{//it's heading towards me
-								if ( saberDist < 200 )
-								{//incoming!
-									G_SetEnemy( NPCS.NPC, enemy );
-									//NPCInfo->behaviorState = BS_HUNT_AND_KILL;//should be auto now
-									NPCS.NPCInfo->stats.aggression = 3;
-									break;
-								}
-							}
-						}
-						best_enemy_dist = enemy_dist;
-						best_enemy = enemy;
-					}
-				}
-			}
+			if (!Jedi_PatrolTarget(enemy))
+				continue;
+			const float distance = DistanceSquared(self->r.currentOrigin, enemy->r.currentOrigin);
+			const qboolean blade = Jedi_IncomingBlade(enemy);
+			if ((incoming && !blade) || (incoming == blade && distance >= closest))
+				continue;
+			// Check visibility during selection. An occluded actor must
+			// neither draw aggro through a wall nor mask a visible one.
+			if (!NPC_ClearLOS4(enemy))
+				continue;
+			target = enemy;
+			closest = distance;
+			incoming = blade;
 		}
-		if ( !NPCS.NPC->enemy )
-		{//still not mad
-			if ( !best_enemy )
-			{
-				//Com_Printf( "(%d) drop agg - no enemy (patrol)\n", level.time );
-				Jedi_AggressionErosion(-1);
-				//FIXME: what about alerts?  But not if ignore alerts
-			}
-			else
-			{//have one to consider
-				if ( NPC_ClearLOS4( best_enemy ) )
-				{//we have a clear (of architecture) LOS to him
-					if ( best_enemy->s.number )
-					{//just attack
-						G_SetEnemy( NPCS.NPC, best_enemy );
-						NPCS.NPCInfo->stats.aggression = 3;
-					}
-					else if ( NPCS.NPC->client->NPC_class != CLASS_BOBAFETT )
-					{//the player, toy with him
-						//get progressively more interested over time
-						if ( TIMER_Done( NPCS.NPC, "watchTime" ) )
-						{//we want to pick him up in stages
-							if ( TIMER_Get( NPCS.NPC, "watchTime" ) == -1 )
-							{//this is the first time, we'll ignore him for a couple seconds
-								TIMER_Set( NPCS.NPC, "watchTime", Q_irand( 3000, 5000 ) );
-								goto finish;
-							}
-							else
-							{//okay, we've ignored him, now start to notice him
-								if ( !NPCS.NPCInfo->investigateCount )
-								{
-									G_AddVoiceEvent( NPCS.NPC, Q_irand( EV_JDETECTED1, EV_JDETECTED3 ), 3000 );
-								}
-								NPCS.NPCInfo->investigateCount++;
-								TIMER_Set( NPCS.NPC, "watchTime", Q_irand( 4000, 10000 ) );
-							}
-						}
-						//while we're waiting, do what we need to do
-						if ( best_enemy_dist < (440*440) || NPCS.NPCInfo->investigateCount >= 2 )
-						{//stage three: keep facing him
-							NPC_FaceEntity( best_enemy, qtrue );
-							if ( best_enemy_dist < (330*330) )
-							{//stage four: turn on the saber
-								if ( !NPCS.NPC->client->ps.saberInFlight )
-								{
-									WP_ActivateSaber(NPCS.NPC);
-								}
-							}
-						}
-						else if ( best_enemy_dist < (550*550) || NPCS.NPCInfo->investigateCount == 1 )
-						{//stage two: stop and face him every now and then
-							if ( TIMER_Done( NPCS.NPC, "watchTime" ) )
-							{
-								NPC_FaceEntity( best_enemy, qtrue );
-							}
-						}
-						else
-						{//stage one: look at him.
-							NPC_SetLookTarget( NPCS.NPC, best_enemy->s.number, 0 );
-						}
-					}
-				}
-				else if ( TIMER_Done( NPCS.NPC, "watchTime" ) )
-				{//haven't seen him in a bit, clear the lookTarget
-					NPC_ClearLookTarget( NPCS.NPC );
-				}
-			}
+
+		if (!target)
+		{
+			Jedi_AggressionErosion(-1);
+			if (TIMER_Done(self, "watchTime"))
+				NPC_ClearLookTarget(self);
 		}
+		else if (incoming || closest < 220*220 || target->NPC ||
+			(NPCS.NPCInfo->investigateCount >= 3 && !self->client->ps.saberHolstered))
+		{
+			G_SetEnemy(self, target);
+			if (self->enemy == target)
+				NPCS.NPCInfo->stats.aggression = 3;
+		}
+		else if (self->client->NPC_class != CLASS_BOBAFETT)
+			Jedi_WatchPlayer(target, closest);
 	}
-finish:
 	//If we have somewhere to go, then do that
 	if ( UpdateGoal() )
 	{

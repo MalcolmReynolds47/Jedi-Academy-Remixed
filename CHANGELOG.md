@@ -1,3 +1,7 @@
+# JA:R 1.414.0
+
+- Jedi on patrol now watch and challenge visible players in every slot. They react to incoming sabers and choose visible targets for ceiling ambushes.
+
 # JA:R 1.413.0
 
 - Saber droids unfold before attacking and use their single-player swings, blocks and recovery times. Blade contact follows the active part of each swing.
