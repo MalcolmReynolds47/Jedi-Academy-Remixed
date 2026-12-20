@@ -1,11 +1,11 @@
 # Jedi Academy Remixed (JA:R)
 
-Jedi Academy Remixed adds a multiplayer sandbox to *Star Wars Jedi Knight: Jedi Academy*. Build inside a running match and populate it with NPCs, props, and vehicles. JA:R is built on [OpenJK](https://github.com/JACoders/OpenJK).
+JA:R brings the *Jedi Academy* campaign, a building sandbox, and classic multiplayer into one [OpenJK](https://github.com/JACoders/OpenJK) client.
 
-**[Download JA:R for Windows (ZIP)](https://github.com/MalcolmReynolds47/Jedi-Academy-Remixed/releases/latest/download/JA-R-Windows-x64.zip)**. Close Jedi Academy, extract the entire ZIP outside the game folder, and open **Install JA-R.cmd**. Press Enter to confirm the detected Steam folder or paste your game folder. When setup finishes, run `jar_mp.x86_64.exe` in GameData for multiplayer or `jar_sp.x86_64.exe` for single-player.
+- **Campaign** plays solo or with up to three friends. Share checkpoints, revive teammates, and keep your own character, equipment, and Force powers. A solo save can become a co-op game.
+- **Sandbox** lets you place NPCs, props, and vehicles with **Q**. Use the Toolgun to add welds, ropes, hinges, and thrusters. Duplicate an assembly and press **Z** to undo the whole copy.
+- **Multiplayer** lets you host or join matches, including duels, free-for-all, and capture the flag.
 
-- Open the spawn menu with **Q** to place characters, vehicles, and props.
-- Use the **Toolgun** to weld props together, hang them from ropes, or add hinges and thrusters to make moving parts.
-- Duplicate a finished build with its attachments intact. Press **Z** to undo the whole copy in one step.
+Each player needs Jedi Academy and the same JA:R version. Extract the Windows setup ZIP outside the game folder, open **Install JA-R.cmd**, and run **GameData/jar_mp.x86_64.exe**. Choose **Campaign â†’ New campaign** to play alone, **Host co-op** to start a party, or **Join co-op** to connect.
 
-[Project website](https://malcolmreynolds.fyi/) · [GPLv2 license](LICENSE.txt)
+[Setup instructions](tools/windows-setup/START-HERE.txt) Â· [Campaign guide](docs/JAR-campaign.md) Â· [Sandbox controls](README-JAR.md) Â· [GPLv2 license](LICENSE.txt)
