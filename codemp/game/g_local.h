@@ -569,6 +569,7 @@ typedef struct renderInfo_s
 	vec3_t		targetHeadBobAngles;//head bob angles will try to get to targetHeadBobAngles
 	int			lookingDebounceTime;//When we can stop using head looking angle behavior
 	float		legsYaw;//yaw angle your legs are actually rendering at
+	int			legsYawTime, legsYawTeleport;
 
 	//for tracking legitimate bolt indecies
 	void		*lastG2; //if it doesn't match ent->ghoul2, the bolts are considered invalid.

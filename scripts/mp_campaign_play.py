@@ -5,8 +5,22 @@ import shutil
 import subprocess
 import time
 
-from mp_network_smoke import OOB, send
+from mp_network_smoke import OOB, section_map_data, send
 from mp_scenario_server import scenario
+
+
+def arena(mod, name, actors):
+    # Include the OPAQUE flag used by the campaign's solid world brushes.
+    # Give the initial gamestate a static entity baseline before the
+    # delayed NPC spawners run. Keep it outside the combat area.
+    entities = ['{ "classname" "info_player_start" "origin" "0 0 24" }',
+                '{ "classname" "misc_model_breakable" "model" "models/map_objects/imp_mine/crate.md3" '
+                '"spawnflags" "9" "health" "50" "origin" "4000 500 32" }']
+    for kind, keys, x, y in actors:
+        entities.append(f'{{ "classname" "NPC_{kind}" "origin" "{x} {y} 36" "angle" "180" {keys} }}')
+    path = mod / 'maps' / f'{name}.bsp'
+    path.parent.mkdir(parents=True)
+    path.write_bytes(section_map_data(extra_entities=entities, opaque_floor=True))
 
 
 def mission(args, name, *, dark=False, fixture=None, **settings):

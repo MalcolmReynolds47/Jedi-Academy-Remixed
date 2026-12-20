@@ -7640,13 +7640,12 @@ void CG_G2Animated( centity_t *cent )
 	}
 
 #ifdef SMOOTH_G2ANIM_LERPANGLES
-	if ((cent->lerpAngles[YAW] > 0 && cent->smoothYaw < 0) ||
-		(cent->lerpAngles[YAW] < 0 && cent->smoothYaw > 0))
-	{ //keep it from snapping around on the threshold
-		cent->smoothYaw = -cent->smoothYaw;
+	// Snapshot interpolation already follows the shortest arc. A second
+	// sign-based filter could reverse a walking actor as yaw crossed zero.
+	if (cent->currentState.NPC_class == CLASS_VEHICLE) {
+		cent->lerpAngles[YAW] = LerpAngle(cent->smoothYaw, cent->lerpAngles[YAW], angSmoothFactor);
+		cent->smoothYaw = cent->lerpAngles[YAW];
 	}
-	cent->lerpAngles[YAW] = cent->smoothYaw+(cent->lerpAngles[YAW]-cent->smoothYaw)*angSmoothFactor;
-	cent->smoothYaw = cent->lerpAngles[YAW];
 #endif
 
 	//now just render as a player
@@ -8573,7 +8572,11 @@ void CG_Player( centity_t *cent ) {
 		VectorClear(cent->modelScale);
 	}
 
-	if ((cg_smoothClients.integer || cent->currentState.heldByClient) && (cent->currentState.groundEntityNum >= ENTITYNUM_WORLD || cent->currentState.eType == ET_TERRAIN) &&
+	// Grounded NPCs now have a fresh origin each server frame. Applying
+	// another client-frame filter adds lag and uneven steps at high FPS.
+	const qboolean filterOrigin = cg_smoothClients.integer &&
+		(cent->currentState.eType != ET_NPC || cent->currentState.NPC_class == CLASS_VEHICLE);
+	if ((filterOrigin || cent->currentState.heldByClient) && (cent->currentState.groundEntityNum >= ENTITYNUM_WORLD || cent->currentState.eType == ET_TERRAIN) &&
 		!(cent->currentState.eFlags2 & EF2_HYPERSPACE) && cg.predictedPlayerState.m_iVehicleNum != cent->currentState.number)
 	{ //always smooth when being thrown
 		vec3_t			posDif;

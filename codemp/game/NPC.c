@@ -858,12 +858,12 @@ Fills in a default ucmd to keep current angles facing
 */
 void NPC_KeepCurrentFacing(void)
 {
-	if(!NPCS.ucmd.angles[YAW])
+	if(!NPCS.ucmd.angles[YAW] && !NPCS.NPCInfo->turn[YAW].degreesPerSecond)
 	{
 		NPCS.ucmd.angles[YAW] = ANGLE2SHORT( NPCS.client->ps.viewangles[YAW] ) - NPCS.client->ps.delta_angles[YAW];
 	}
 
-	if(!NPCS.ucmd.angles[PITCH])
+	if(!NPCS.ucmd.angles[PITCH] && !NPCS.NPCInfo->turn[PITCH].degreesPerSecond)
 	{
 		NPCS.ucmd.angles[PITCH] = ANGLE2SHORT( NPCS.client->ps.viewangles[PITCH] ) - NPCS.client->ps.delta_angles[PITCH];
 	}
@@ -1563,6 +1563,28 @@ void NPC_RunBehavior( int team, int bState )
 	}
 }
 
+// For a moving target, carry its last observed angular motion between
+// decisions. Do not query its new position, change targeting, or follow a
+// hidden enemy. Scripted marks and turns away from the enemy stay fixed.
+static void NPC_TrackTurn(gentity_t *self)
+{
+	gNPC_t *info = self->NPC;
+	const gentity_t *other = self->enemy;
+	if (!other || !other->inuse || !other->client || !info->turn[YAW].degreesPerSecond ||
+	    info->enemyLastSeenTime != level.time ||
+	    trap->ICARUS_TaskIDPending((sharedEntity_t *)self, TID_ANGLE_FACE)) return;
+	vec3_t offset, velocity, projected, start, end;
+	VectorSubtract(other->r.currentOrigin, self->r.currentOrigin, offset);
+	VectorSubtract(other->client->ps.velocity, self->client->ps.velocity, velocity);
+	VectorMA(offset, FRAMETIME * .001f, velocity, projected);
+	if (VectorLengthSquared(offset) < 32*32 || DotProduct(offset, projected) <= 0) return;
+	vectoangles(offset, start);
+	if (fabsf(AngleDelta(info->turn[YAW].target, start[YAW])) > 15) return;
+	vectoangles(projected, end);
+	for (int axis = PITCH; axis <= YAW; ++axis)
+		info->turn[axis].trackingRate = AngleDelta(end[axis], start[axis]) / FRAMETIME;
+}
+
 /*
 ===============
 NPC_ExecuteBState
@@ -1577,6 +1599,7 @@ void NPC_ExecuteBState ( gentity_t *self)//, int msec )
 {
 	bState_t	bState;
 
+	memset(NPCS.NPCInfo->turn, 0, sizeof(NPCS.NPCInfo->turn));
 	NPC_HandleAIFlags();
 
 	//FIXME: these next three bits could be a function call, some sort of setup/cleanup func
@@ -1708,16 +1731,18 @@ void NPC_ExecuteBState ( gentity_t *self)//, int msec )
 	JAR_MP_NPCFireCommand(NPCS.NPC, &NPCS.ucmd);
 
 	// run the bot through the server like it was a real client
-//=== Save the ucmd for the second no-think Pmove ============================
+	NPC_CheckAttackScript(nativeButtons);
+	NPC_KeepCurrentFacing();
+	NPC_TrackTurn(self);
+	// Repeat the finished steering command, including a deliberate zero yaw.
+	// A single decision must not issue a second attack or one-shot action.
 	NPCS.ucmd.serverTime = level.time - JAR_NPC_COMMAND_TIME_OFFSET;
 	memcpy( &NPCS.NPCInfo->last_ucmd, &NPCS.ucmd, sizeof( usercmd_t ) );
+	NPCS.NPCInfo->last_ucmd.generic_cmd = 0;
 	if ( !NPCS.NPCInfo->attackHoldTime )
 	{
 		NPCS.NPCInfo->last_ucmd.buttons &= ~(BUTTON_ATTACK|BUTTON_ALT_ATTACK);//so we don't fire twice in one think
 	}
-//============================================================================
-	NPC_CheckAttackScript(nativeButtons);
-	NPC_KeepCurrentFacing();
 
 	if ( !NPCS.NPC->next_roff_time || NPCS.NPC->next_roff_time < level.time )
 	{//If we were following a roff, we don't do normal pmoves.
@@ -1817,6 +1842,13 @@ void G_DroidSounds( gentity_t *self )
 	}
 }
 
+static void NPC_HoldPose(usercmd_t *cmd, const playerState_t *ps)
+{
+	cmd->weapon = ps->weapon;
+	for (int axis=0; axis<3; ++axis)
+		cmd->angles[axis] = ANGLE2SHORT(ps->viewangles[axis]) - ps->delta_angles[axis];
+}
+
 /*
 ===============
 NPC_Think
@@ -1879,7 +1911,10 @@ void NPC_Think ( gentity_t *self)//, int msec )
 	// see if NPC ai is frozen
 	if ( d_npcfreeze.value || (NPCS.NPC->r.svFlags&SVF_ICARUS_FREEZE) )
 	{
-		NPC_UpdateAngles( qtrue, qtrue );
+		// Consume the elapsed command time while frozen. Never bank a
+		// second of movement to execute when a script releases the actor.
+		NPCS.ucmd.serverTime = level.time - JAR_NPC_COMMAND_TIME_OFFSET;
+		NPC_HoldPose(&NPCS.ucmd, &self->client->ps);
 		ClientThink(self->s.number, &NPCS.ucmd);
 		//VectorCopy(self->s.origin, self->s.origin2 );
 		VectorCopy(self->r.currentOrigin, self->client->ps.origin);
@@ -1937,6 +1972,16 @@ void NPC_Think ( gentity_t *self)//, int msec )
 	{//droid in a vehicle?
 		G_DroidSounds( self );
 	}
+	else if (!self->next_roff_time || self->next_roff_time < level.time)
+	{
+		// Pmove and model facing advance every server frame. Decisions,
+		// shots, navigation and script actions retain their own timers.
+		self->nextthink = level.time + 1;
+		const int now = level.time - JAR_NPC_COMMAND_TIME_OFFSET;
+		const int previous = level.previousTime - JAR_NPC_COMMAND_TIME_OFFSET;
+		if (self->client->ps.commandTime < previous || self->client->ps.commandTime >= now)
+			self->client->ps.commandTime = previous;
+	}
 
 	if ( NPCS.NPCInfo->nextBStateThink <= level.time
 		&& !NPCS.NPC->s.m_iVehicleNum )//NPCs sitting in Vehicles do NOTHING
@@ -1949,14 +1994,12 @@ void NPC_Think ( gentity_t *self)//, int msec )
 			return;
 		}
 
-		if ( NPCS.NPC->s.weapon == WP_SABER && g_npcspskill.integer >= 2 && NPCS.NPCInfo->rank > RANK_LT_JG )
-		{//Jedi think faster on hard difficulty, except low-rank (reborn)
-			NPCS.NPCInfo->nextBStateThink = level.time + FRAMETIME/2;
-		}
-		else
-		{//Maybe even 200 ms?
-			NPCS.NPCInfo->nextBStateThink = level.time + FRAMETIME;
-		}
+		// At 30 or 60 Hz a deadline falls between ticks. Carry that small
+		// remainder forward without catching up on suspended decisions.
+		const int interval = (NPCS.NPC->s.weapon == WP_SABER && g_npcspskill.integer >= 2 &&
+			NPCS.NPCInfo->rank > RANK_LT_JG) ? FRAMETIME/2 : FRAMETIME;
+		const int next = NPCS.NPCInfo->nextBStateThink + interval;
+		NPCS.NPCInfo->nextBStateThink = next > level.time ? next : level.time + interval;
 
 		//nextthink is set before this so something in here can override it
 		if (self->s.NPC_class != CLASS_VEHICLE ||
@@ -1977,13 +2020,15 @@ void NPC_Think ( gentity_t *self)//, int msec )
 	else
 	{
 		VectorCopy( oldMoveDir, self->client->ps.moveDir );
-		//or use client->pers.lastCommand?
+		// Restored checkpoints intentionally have no cached command. Hold
+		// the saved pose until the next decision instead of facing zero.
+		if (!NPCS.NPCInfo->last_ucmd.serverTime)
+			NPC_HoldPose(&NPCS.NPCInfo->last_ucmd, &self->client->ps);
 		NPCS.NPCInfo->last_ucmd.serverTime = level.time - JAR_NPC_COMMAND_TIME_OFFSET;
 		if ( !NPCS.NPC->next_roff_time || NPCS.NPC->next_roff_time < level.time )
 		{//If we were following a roff, we don't do normal pmoves.
-			//FIXME: firing angles (no aim offset) or regular angles?
-			NPC_UpdateAngles(qtrue, qtrue);
 			memcpy( &NPCS.ucmd, &NPCS.NPCInfo->last_ucmd, sizeof( usercmd_t ) );
+			NPC_ContinueTurn();
 			ClientThink(NPCS.NPC->s.number, &NPCS.ucmd);
 		}
 		else

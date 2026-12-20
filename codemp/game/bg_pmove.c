@@ -3430,6 +3430,17 @@ static void PM_WalkMove( void ) {
 	else
 	{
 		accelerate = pm_accelerate;
+#ifdef _GAME
+		// Below stop friction each step consumes the actor's entire
+		// previous impulse. Preserve the 50 ms ICARUS walking pace on
+		// shorter movement steps, including fixed pmove substeps.
+		if (wishspeed > 0 && wishspeed * accelerate <= pm_stopspeed * pm_friction &&
+			JAR_CampaignScriptWalk(pm->ps))
+		{
+			wishspeed *= accelerate * (FRAMETIME / 2) * 0.001f;
+			accelerate = 1.0f / pml.frametime;
+		}
+#endif
 	}
 
 	PM_GelGroundSpeed(&wishspeed, &accelerate);
@@ -9141,6 +9152,36 @@ qboolean BG_InRoll2( entityState_t *es )
 }
 
 
+// SP's CG_PlayerLegsYawFromMovement, shared by rendering and saber
+// collision. Scale the five and ten degree limits at 60 Hz by elapsed
+// time so the hips follow the same path at different display rates.
+static void BG_NPCLegsYaw(const entityState_t *actor, const vec3_t velocity,
+                         float facing, int direction, int msec, float *yaw, qboolean *turning)
+{
+	float offset = 0, rate = .6f;
+	if (BG_SpinningSaberAnim(actor->legsAnim)) {
+		*yaw = facing;
+		*turning = qfalse;
+		return;
+	}
+	if (actor->groundEntityNum != ENTITYNUM_NONE && (velocity[0] || velocity[1])) {
+		vec3_t travel;
+		vectoangles(velocity, travel);
+		const float relative = AngleDelta(travel[YAW], facing);
+		if (fabsf(relative) <= 150) {
+			offset = Com_Clamp(-60, 60, relative);
+			if (direction >= 3 && direction <= 5) offset = -offset;
+			rate = .3f;
+		}
+	}
+	const float delta = AngleDelta(facing + offset, *yaw);
+	const float limit = rate * msec;
+	const float fraction = 1.0f - powf(.5f, .06f * msec);
+	*yaw += Com_Clamp(-limit, limit, delta * fraction);
+	*yaw = facing + Com_Clamp(-60, 60, AngleDelta(*yaw, facing));
+	*turning = fabsf(delta) > .1f;
+}
+
 extern qboolean BG_SaberLockBreakAnim( int anim ); //bg_panimate.c
 void BG_G2PlayerAngles(void *ghoul2, int motionBolt, entityState_t *cent, int time, vec3_t cent_lerpOrigin,
 					   vec3_t cent_lerpAngles, matrix3_t legs, vec3_t legsAngles, qboolean *tYawing,
@@ -9303,7 +9344,13 @@ void BG_G2PlayerAngles(void *ghoul2, int motionBolt, entityState_t *cent, int ti
 
 	VectorSubtract(cent_lerpOrigin, velPos, velAng);
 
-	if (!VectorCompare(velAng, vec3_origin))
+	const qboolean npcLegs = cent->eType == ET_NPC && cent->NPC_class != CLASS_VEHICLE &&
+		!(cent->eFlags & EF_DEAD) && !cent->heldByClient && !emplaced;
+	if (npcLegs)
+	{
+		BG_NPCLegsYaw(cent, velocity, headAngles[YAW], dir, frametime, lYawAngle, lYawing);
+	}
+	else if (!VectorCompare(velAng, vec3_origin))
 	{
 		vectoangles(velAng, velAng);
 
@@ -9359,7 +9406,7 @@ void BG_G2PlayerAngles(void *ghoul2, int motionBolt, entityState_t *cent, int ti
 	{ //swing instantly on vehicles
 		*lYawAngle = legsAngles[YAW];
 	}
-	else
+	else if (!npcLegs)
 	{
 		BG_SwingAngles( legsAngles[YAW], /*40*/0, 90, 0.65f, lYawAngle, lYawing, frametime );
 	}

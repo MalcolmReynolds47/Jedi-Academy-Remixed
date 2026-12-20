@@ -87,7 +87,16 @@ def run(args):
         for client in (guest, host):
             lab.close(client)
     server_text = (server.results / 'qconsole.log').read_text(errors='replace')
-    actor = int(re.search(r'\((\d+)\): sound\("CHAN_VOICE", "\S+/01luk013\.mp3"', server_text, re.I)[1])
+    cue = re.search(r'\((\d+)\): sound\("CHAN_VOICE", "\S+/01luk013\.mp3".*?\[(\d+)\]', server_text, re.I)
+    actor, start = map(int, cue.groups())
+    # The dialogue waits for the actor to walk down the ramp. A correct
+    # playback rate alone won't catch ground friction delaying the next cue.
+    after = server_text[cue.end():]
+    stop = re.search(rf'\({actor}\): set\( "SET_ANIM_BOTH", "BOTH_STAND4".*?\[(\d+)\]', after)
+    following = re.search(rf'\({actor}\): sound\("CHAN_VOICE", "\S+/01luk014\.mp3".*?\[(\d+)\]', after, re.I)
+    walk = int(stop[1]) - start
+    gap = int(following[1]) - start
+    assert 8500 <= walk <= 9350 and 10000 <= gap <= 11400, (walk, gap)
     results = [measure(log, actor, animation) for log in logs]
     assert results[0]['start'] == results[1]['start']
     assert '01LUK011' not in re.findall(r' : jar_speech \d+ \d+ (\w+)', logs[1])

@@ -1,3 +1,8 @@
+# JA:R 1.412.0
+
+- NPCs move and turn every server frame in multiplayer and co-op. They no longer lurch forward when a scripted freeze ends.
+- Walking, strafing and stopping now use the single-player leg rotation rules for both rendering and saber contact.
+
 # JA:R 1.411.1
 
 - Guests joining or catching up prefer open ground behind the leader so they leave doorways clear.

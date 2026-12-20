@@ -193,6 +193,36 @@ void CalcEntitySpot ( const gentity_t *ent, const spot_t spot, vec3_t point )
 
 //===================================================================================
 
+// Keep just the resolved target and turn rate between behavior decisions.
+// Integrating from the current angle lets Pmove, knockback and scripted
+// rotations interrupt a turn. No aim error or AI is rerolled here.
+static qboolean NPC_TurnAxis(int axis, float target, float rate)
+{
+	const playerState_t *ps = &NPCS.client->ps;
+	const float current = ps->viewangles[axis];
+	const float error = AngleDelta(target, current);
+	const float seconds = Com_Clamp(1, FRAMETIME, level.time - level.previousTime) * .001f;
+	const float step = rate * seconds;
+	const float angle = current + Com_Clamp(-step, step, error);
+	NPCS.NPCInfo->turn[axis].target = target;
+	NPCS.NPCInfo->turn[axis].degreesPerSecond = rate;
+	NPCS.ucmd.angles[axis] = ANGLE2SHORT(angle) - ps->delta_angles[axis];
+	return fabsf(error) <= MIN_ANGLE_ERROR;
+}
+
+void NPC_ContinueTurn(void)
+{
+	for (int axis = PITCH; axis <= YAW; ++axis) {
+		const float rate = NPCS.NPCInfo->turn[axis].degreesPerSecond;
+		if (rate > 0) {
+			const int dt = level.time - NPCS.NPCInfo->enemyLastSeenTime < FRAMETIME ?
+				level.time - level.previousTime : 0;
+			const float target = NPCS.NPCInfo->turn[axis].target + dt * NPCS.NPCInfo->turn[axis].trackingRate;
+			NPC_TurnAxis(axis, target, rate);
+		}
+	}
+}
+
 /*
 qboolean NPC_UpdateAngles ( qboolean doPitch, qboolean doYaw )
 
@@ -206,8 +236,6 @@ qboolean NPC_UpdateAngles ( qboolean doPitch, qboolean doYaw )
 {
 #if 1
 
-	float		error;
-	float		decay;
 	float		targetPitch = 0;
 	float		targetYaw = 0;
 	float		yawSpeed;
@@ -260,79 +288,12 @@ qboolean NPC_UpdateAngles ( qboolean doPitch, qboolean doYaw )
 
 		tFVal = atof(buf);
 
-		yawSpeed *= 1.0f/tFVal;
+		if (tFVal > 0) yawSpeed /= tFVal;
 	}
 
-	if( doYaw )
-	{
-		// decay yaw error
-		error = AngleDelta ( NPCS.NPC->client->ps.viewangles[YAW], targetYaw );
-		if( fabs(error) > MIN_ANGLE_ERROR )
-		{
-			if ( error )
-			{
-				exact = qfalse;
-
-				decay = 60.0 + yawSpeed * 3;
-				decay *= 50.0f / 1000.0f;//msec
-
-				if ( error < 0.0 )
-				{
-					error += decay;
-					if ( error > 0.0 )
-					{
-						error = 0.0;
-					}
-				}
-				else
-				{
-					error -= decay;
-					if ( error < 0.0 )
-					{
-						error = 0.0;
-					}
-				}
-			}
-		}
-
-		NPCS.ucmd.angles[YAW] = ANGLE2SHORT( targetYaw + error ) - NPCS.client->ps.delta_angles[YAW];
-	}
-
-	//FIXME: have a pitchSpeed?
-	if( doPitch )
-	{
-		// decay pitch error
-		error = AngleDelta ( NPCS.NPC->client->ps.viewangles[PITCH], targetPitch );
-		if ( fabs(error) > MIN_ANGLE_ERROR )
-		{
-			if ( error )
-			{
-				exact = qfalse;
-
-				decay = 60.0 + yawSpeed * 3;
-				decay *= 50.0f / 1000.0f;//msec
-
-				if ( error < 0.0 )
-				{
-					error += decay;
-					if ( error > 0.0 )
-					{
-						error = 0.0;
-					}
-				}
-				else
-				{
-					error -= decay;
-					if ( error < 0.0 )
-					{
-						error = 0.0;
-					}
-				}
-			}
-		}
-
-		NPCS.ucmd.angles[PITCH] = ANGLE2SHORT( targetPitch + error ) - NPCS.client->ps.delta_angles[PITCH];
-	}
+	const float rate = 60.0f + yawSpeed * 3.0f;
+	if (doYaw && !NPC_TurnAxis(YAW, targetYaw, rate)) exact = qfalse;
+	if (doPitch && !NPC_TurnAxis(PITCH, targetPitch, rate)) exact = qfalse;
 
 	NPCS.ucmd.angles[ROLL] = ANGLE2SHORT ( NPCS.NPC->client->ps.viewangles[ROLL] ) - NPCS.client->ps.delta_angles[ROLL];
 
@@ -628,8 +589,6 @@ qboolean NPC_UpdateFiringAngles ( qboolean doPitch, qboolean doYaw )
 
 #else
 
-	float		error, diff;
-	float		decay;
 	float		targetPitch = 0;
 	float		targetYaw = 0;
 	qboolean	exact = qtrue;
@@ -669,80 +628,12 @@ qboolean NPC_UpdateFiringAngles ( qboolean doPitch, qboolean doYaw )
 		NPCS.NPCInfo->aimErrorDebounceTime = level.time + Q_irand(250, 2000);
 	}
 
-	if(doYaw)
-	{
-		// decay yaw diff
-		diff = AngleDelta ( NPCS.NPC->client->ps.viewangles[YAW], targetYaw );
-
-		if ( diff)
-		{
-			exact = qfalse;
-
-			decay = 60.0 + 80.0;
-			decay *= 50.0f / 1000.0f;//msec
-			if ( diff < 0.0 )
-			{
-				diff += decay;
-				if ( diff > 0.0 )
-				{
-					diff = 0.0;
-				}
-			}
-			else
-			{
-				diff -= decay;
-				if ( diff < 0.0 )
-				{
-					diff = 0.0;
-				}
-			}
-		}
-
-		// add yaw error based on NPCInfo->aim value
-		error = NPCS.NPCInfo->lastAimErrorYaw;
-
-		/*
-		if(Q_irand(0, 1))
-		{
-			error *= -1;
-		}
-		*/
-
-		NPCS.ucmd.angles[YAW] = ANGLE2SHORT( targetYaw + diff + error ) - NPCS.client->ps.delta_angles[YAW];
-	}
-
-	if(doPitch)
-	{
-		// decay pitch diff
-		diff = AngleDelta ( NPCS.NPC->client->ps.viewangles[PITCH], targetPitch );
-		if ( diff)
-		{
-			exact = qfalse;
-
-			decay = 60.0 + 80.0;
-			decay *= 50.0f / 1000.0f;//msec
-			if ( diff < 0.0 )
-			{
-				diff += decay;
-				if ( diff > 0.0 )
-				{
-					diff = 0.0;
-				}
-			}
-			else
-			{
-				diff -= decay;
-				if ( diff < 0.0 )
-				{
-					diff = 0.0;
-				}
-			}
-		}
-
-		error = NPCS.NPCInfo->lastAimErrorPitch;
-
-		NPCS.ucmd.angles[PITCH] = ANGLE2SHORT( targetPitch + diff + error ) - NPCS.client->ps.delta_angles[PITCH];
-	}
+	// Aim error offsets the destination once. Adding it to the stepped
+	// angle instead would make accuracy depend on the server frame rate.
+	if (doYaw && !NPC_TurnAxis(YAW, targetYaw + NPCS.NPCInfo->lastAimErrorYaw, 140.0f))
+		exact = qfalse;
+	if (doPitch && !NPC_TurnAxis(PITCH, targetPitch + NPCS.NPCInfo->lastAimErrorPitch, 140.0f))
+		exact = qfalse;
 
 	NPCS.ucmd.angles[ROLL] = ANGLE2SHORT ( NPCS.NPC->client->ps.viewangles[ROLL] ) - NPCS.client->ps.delta_angles[ROLL];
 

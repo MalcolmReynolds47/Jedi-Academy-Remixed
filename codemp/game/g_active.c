@@ -1405,60 +1405,37 @@ void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
 	}
 }
 
-void NPC_Accelerate( gentity_t *ent, qboolean fullWalkAcc, qboolean fullRunAcc )
+static void NPC_Accelerate(gentity_t *ent, int msec)
 {
-	if ( !ent->client || !ent->NPC )
-	{
-		return;
+	gNPC_t *npc = ent->NPC;
+	if (!ent->client || !npc) return;
+	const int acceleration = npc->stats.acceleration;
+	if (acceleration > 0 && npc->desiredSpeed <= npc->stats.walkSpeed &&
+	    npc->desiredSpeed > npc->currentSpeed) {
+		// Acceleration is specified per 50 ms. Retain the fractional
+		// part across ticks even at irregular frame durations.
+		const int period = FRAMETIME / 2;
+		const int phase = (ent->client->ps.commandTime % period + period) % period;
+		const int step = (phase + msec) * acceleration / period - phase * acceleration / period;
+		npc->currentSpeed += step;
+		if (npc->currentSpeed > npc->desiredSpeed) npc->currentSpeed = npc->desiredSpeed;
+	} else {
+		// Running and stopping are immediate.
+		npc->currentSpeed = npc->desiredSpeed;
 	}
+}
 
-	if ( !ent->NPC->stats.acceleration )
-	{//No acceleration means just start and stop
-		ent->NPC->currentSpeed = ent->NPC->desiredSpeed;
-	}
-	//FIXME:  in cinematics always accel/decel?
-	else if ( ent->NPC->desiredSpeed <= ent->NPC->stats.walkSpeed )
-	{//Only accelerate if at walkSpeeds
-		if ( ent->NPC->desiredSpeed > ent->NPC->currentSpeed + ent->NPC->stats.acceleration )
-		{
-			//ent->client->ps.friction = 0;
-			ent->NPC->currentSpeed += ent->NPC->stats.acceleration;
-		}
-		else if ( ent->NPC->desiredSpeed > ent->NPC->currentSpeed )
-		{
-			//ent->client->ps.friction = 0;
-			ent->NPC->currentSpeed = ent->NPC->desiredSpeed;
-		}
-		else if ( fullWalkAcc && ent->NPC->desiredSpeed < ent->NPC->currentSpeed - ent->NPC->stats.acceleration )
-		{//decelerate even when walking
-			ent->NPC->currentSpeed -= ent->NPC->stats.acceleration;
-		}
-		else if ( ent->NPC->desiredSpeed < ent->NPC->currentSpeed )
-		{//stop on a dime
-			ent->NPC->currentSpeed = ent->NPC->desiredSpeed;
-		}
-	}
-	else//  if ( ent->NPC->desiredSpeed > ent->NPC->stats.walkSpeed )
-	{//Only decelerate if at runSpeeds
-		if ( fullRunAcc && ent->NPC->desiredSpeed > ent->NPC->currentSpeed + ent->NPC->stats.acceleration )
-		{//Accelerate to runspeed
-			//ent->client->ps.friction = 0;
-			ent->NPC->currentSpeed += ent->NPC->stats.acceleration;
-		}
-		else if ( ent->NPC->desiredSpeed > ent->NPC->currentSpeed )
-		{//accelerate instantly
-			//ent->client->ps.friction = 0;
-			ent->NPC->currentSpeed = ent->NPC->desiredSpeed;
-		}
-		else if ( fullRunAcc && ent->NPC->desiredSpeed < ent->NPC->currentSpeed - ent->NPC->stats.acceleration )
-		{
-			ent->NPC->currentSpeed -= ent->NPC->stats.acceleration;
-		}
-		else if ( ent->NPC->desiredSpeed < ent->NPC->currentSpeed )
-		{
-			ent->NPC->currentSpeed = ent->NPC->desiredSpeed;
-		}
-	}
+static qboolean NPC_FrameMotion(const gentity_t *ent)
+{
+	return ent->s.eType == ET_NPC && ent->health > 0 &&
+		ent->client->NPC_class != CLASS_VEHICLE && !ent->client->ps.m_iVehicleNum;
+}
+
+static int NPC_SampleTime(const gentity_t *ent)
+{
+	// The command clock is offset, but the origin is current. A
+	// snapshot evaluated at its own time must yield that exact pose.
+	return NPC_FrameMotion(ent) ? level.time : ent->client->ps.commandTime;
 }
 
 // ICARUS already selects the authored walk speed in ClientThink_real.
@@ -2070,7 +2047,9 @@ void ClientThink_real( gentity_t *ent ) {
 		trap->Cvar_Set("pmove_msec", "33");
 	}
 
-	if ( pmove_fixed.integer || client->pers.pmoveFixed ) {
+	// NPC commands already end on the authoritative server frame.
+	// Keep fixed Pmove substeps without rounding the endpoint ahead.
+	if ( (pmove_fixed.integer || client->pers.pmoveFixed) && !NPC_FrameMotion(ent) ) {
 		ucmd->serverTime = ((ucmd->serverTime + pmove_msec.integer-1) / pmove_msec.integer) * pmove_msec.integer;
 		//if (ucmd->serverTime - client->ps.commandTime <= 0)
 		//	return;
@@ -2278,7 +2257,7 @@ void ClientThink_real( gentity_t *ent ) {
 					ent->NPC->desiredSpeed = 0;
 				}
 
-				NPC_Accelerate( ent, qfalse, qfalse );
+				NPC_Accelerate(ent, NPC_FrameMotion(ent) ? msec : FRAMETIME / 2);
 
 				if ( ent->NPC->currentSpeed <= 24 && ent->NPC->desiredSpeed < ent->NPC->currentSpeed )
 				{//No-one walks this slow
@@ -3398,7 +3377,7 @@ void ClientThink_real( gentity_t *ent ) {
 		ent->eventTime = level.time;
 	}
 	if (g_smoothClients.integer) {
-		BG_PlayerStateToEntityStateExtraPolate( &ent->client->ps, &ent->s, ent->client->ps.commandTime, qfalse );
+		BG_PlayerStateToEntityStateExtraPolate( &ent->client->ps, &ent->s, NPC_SampleTime(ent), qfalse );
 		//rww - 12-03-02 - Don't snap the origin of players! It screws prediction all up.
 	}
 	else {
@@ -3854,7 +3833,7 @@ void ClientEndFrame( gentity_t *ent ) {
 
 	// set the latest infor
 	if (g_smoothClients.integer) {
-		BG_PlayerStateToEntityStateExtraPolate( &ent->client->ps, &ent->s, ent->client->ps.commandTime, qfalse );
+		BG_PlayerStateToEntityStateExtraPolate( &ent->client->ps, &ent->s, NPC_SampleTime(ent), qfalse );
 		//rww - 12-03-02 - Don't snap the origin of players! It screws prediction all up.
 	}
 	else {

@@ -199,6 +199,7 @@ extern int	teamStrength[TEAM_NUM_TEAMS];
 extern int	teamCounter[TEAM_NUM_TEAMS];
 extern void CalcEntitySpot ( const gentity_t *ent, const spot_t spot, vec3_t point );
 extern qboolean NPC_UpdateAngles ( qboolean doPitch, qboolean doYaw );
+extern void NPC_ContinueTurn(void);
 extern void NPC_UpdateShootAngles (vec3_t angles, qboolean doPitch, qboolean doYaw );
 extern qboolean NPC_UpdateFiringAngles ( qboolean doPitch, qboolean doYaw );
 extern void SetTeamNumbers (void);

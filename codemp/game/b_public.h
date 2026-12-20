@@ -253,9 +253,12 @@ typedef struct
 	int			movementSpeech;	//what to say when you first successfully move
 	float		movementSpeechChance;//how likely you are to say it
 
-	//Testing physics at 20fps
+	// Decisions supply commands and per-axis turn targets between thinks.
 	int			nextBStateThink;
 	usercmd_t	last_ucmd;
+	struct {
+		float target, degreesPerSecond, trackingRate;
+	} turn[2]; // PITCH, YAW
 
 	//
 	//JWEIER ADDITIONS START

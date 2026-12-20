@@ -958,10 +958,28 @@ static QINLINE void G_G2PlayerAngles( gentity_t *ent, matrix3_t legs, vec3_t leg
 			emplaced = &g_entities[ent->client->ps.emplacedIndex].s;
 		}
 
-		BG_G2PlayerAngles(ent->ghoul2, ent->client->renderInfo.motionBolt, &ent->s, level.time, lerpOrg, lerpAng, legs,
-			legsAngles, &tYawing, &tPitching, &lYawing, &tYawAngle, &tPitchAngle, &lYawAngle, FRAMETIME, turAngles,
+		// Carry the NPC's pose between saber samples. Start fresh on a
+		// teleport or after the actor has been out of view.
+		renderInfo_t *ri = &ent->client->renderInfo;
+		const qboolean npc = ent->s.eType == ET_NPC && ent->client->NPC_class != CLASS_VEHICLE;
+		const int teleport = ent->s.eFlags & EF_TELEPORT_BIT;
+		int elapsed = FRAMETIME;
+		if (npc && ri->legsYawTime && ri->legsYawTime <= level.time &&
+		    level.time - ri->legsYawTime <= FRAMETIME && ri->legsYawTeleport == teleport) {
+			elapsed = level.time - ri->legsYawTime;
+			lYawAngle = ri->legsYaw;
+			tPitchAngle = ri->torsoAngles[PITCH];
+		}
+		BG_G2PlayerAngles(ent->ghoul2, ri->motionBolt, &ent->s, level.time, lerpOrg, lerpAng, legs,
+			legsAngles, &tYawing, &tPitching, &lYawing, &tYawAngle, &tPitchAngle, &lYawAngle, elapsed, turAngles,
 			ent->modelScale, ciLegs, ciTorso, &ent->client->corrTime, lookAngles, ent->client->lastHeadAngles,
 			ent->client->lookTime, emplaced, NULL);
+		if (npc) {
+			ri->legsYawTime = level.time;
+			ri->legsYawTeleport = teleport;
+			ri->legsYaw = legsAngles[YAW];
+			ri->torsoAngles[PITCH] = tPitchAngle;
+		}
 
 		if (ent->client->ps.heldByClient && ent->client->ps.heldByClient <= MAX_CLIENTS)
 		{ //then put our arm in this client's hand
