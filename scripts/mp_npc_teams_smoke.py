@@ -1,7 +1,7 @@
 """Observe a native NPC switching from hostile players to a hostile NPC."""
 import math
 
-from mp_arsenal_smoke import frame, menu_command
+from mp_arsenal_smoke import frame, menu_command, selected
 from mp_network_smoke import aim, await_state, position_wire_client, send, snapshot
 from mp_npc_ammo_smoke import ammo_state, edit
 from mp_npc_fire_mode_smoke import EMPLACED, PRIMARY, assign, inspect, refused
@@ -84,6 +84,10 @@ def prepare(clients, rcon):
     for client in clients:
         send(client, 'god')
         frame(client)
+        # Watch the NPC shoot without automatically deflecting its bolts
+        # back into the actor we still need to inspect and give orders.
+        menu_command(client, 'equip 69736479')
+        selected(client, 5)
     actor, token, _ = spawn_shooter(clients[0], (0, 0, 24))
     equip_shooter(clients[0], actor, token, EMPLACED)
     assign(clients[0], token, EMPLACED, PRIMARY)
