@@ -24,8 +24,9 @@ CASES = {
     'rockettrooper2': (58, 660, 7700),
     'rockettrooper2officer': (58, 660, 7700),
     'saber_droid': (59, 43, 5400),
-    # Allow the full wake-up and a recruit's skill-dependent pause.
-    'saber_droid_training': (59, 43, 8500),
+    # A recruit can pause for up to four seconds after each swing.
+    # Observe three complete attempts after the wake-up animation.
+    'saber_droid_training': (59, 43, 15800),
     'sand_creature': (60, 168, 6100),
     'sand_creature_fast': (60, 168, 6100),
     'tusken': (61, 82, 5500),
