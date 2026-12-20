@@ -254,7 +254,7 @@ class Party:
         # Wait inside the falling tree's clearance volume, then step off.
         # Rosh must reach his mark before the later scene can move him.
         self.action(0, IDLE, .85)
-        self.walk(0, (1024, -3858, 32))
+        self.walk(0, (944, -3752, 22), (968, -3870, 32), (1017, -3894, 18))
         self.event('Campaign event SET_OBJECTIVE_SUCCEEDED YAVIN1_OBJ2', 20)
         self.event('Campaign event SET_OBJECTIVE_SHOW YAVIN1_OBJ1')
         self.action(0, IDLE, 2)
