@@ -1,3 +1,9 @@
+# JA:R 1.411.0
+
+- Host co-op leaves room for four players. Friends can drop in and out without a player-count setting.
+- Ordinary enemies keep their solo health. Larger parties face extra fighters where the map has room. Defeated reinforcements stay defeated after a reload.
+- Boss health and damage adjust with the party. A wounded boss keeps the same fraction of health. The dark-side final opponent now targets the party.
+
 # JA:R 1.410.1
 
 - Joining during a Zonju cutscene keeps the moving swoop aligned with its rider.

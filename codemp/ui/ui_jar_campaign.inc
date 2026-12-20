@@ -208,7 +208,6 @@ static void CampaignBuild(void) {
     if (Menus_FindByName("jarMPCampaign")) return;
     trap->Cvar_Register(NULL,"ui_jarCampaignParty","default",CVAR_ARCHIVE);
     trap->Cvar_Register(NULL,"ui_jarCampaignPort",XSTRING(JAR_DEFAULT_HOST_PORT),CVAR_ARCHIVE);
-    trap->Cvar_Register(NULL,"ui_jarCampaignPlayers","4",CVAR_ARCHIVE);
     trap->Cvar_Register(NULL,"ui_jarPartyEdit","",0);
     for (int i=0; i<CAMP_RECENT; ++i)
         trap->Cvar_Register(NULL,va("ui_jarCampaignRecent%d",i),"",CVAR_ARCHIVE);
@@ -248,9 +247,8 @@ static void CampaignHost(void) {
     menuDef_t *m = Page("jarMPCampaignHost","HOST CO-OP","CAMPAIGN");
     if (!m || Menu_FindItemByName(m,"port")) return;
     Field(m,"port","UDP port   ","ui_jarCampaignPort",127,5,qtrue);
-    Scale(Add(m,"seats","PLAYER LIMIT",32,175,576,22,NULL),.65f);
-    for (int n=2; n<=4; ++n)
-        CampaignButton(m,va("seats%d",n),va("%d players",n),32+(n-2)*196,202,184,va("uiScript jarCampaignSeats %d ;",n));
+    Scale(Add(m,"partySize","UP TO FOUR PLAYERS",32,175,576,22,NULL),.65f);
+    Scale(Add(m,"dropIn","Friends can join mid-mission. Fights adapt as players join or leave.",32,205,576,22,NULL),.65f);
     Scale(Add(m,"checkpoint","",32,257,576,22,NULL),.67f);
     CampaignButton(m,"new","New campaign",32,292,184,"uiScript jarCampaignNew ;");
     CampaignButton(m,"continue","Continue",228,292,184,"uiScript jarCampaignContinue ;");
@@ -311,12 +309,6 @@ static void CampaignWidgets(menuDef_t *m) {
     VisibleControl(m,"campControl",qfalse);
 }
 
-static int CampaignSeats(void) {
-    char seats[8];
-    Value("ui_jarCampaignPlayers",seats,sizeof(seats));
-    return seats[0]>='2' && seats[0]<='4' && !seats[1] ? seats[0]-'0' : 0;
-}
-
 static void CampaignHome(void) {
     char raw[80], key[17];
     if (Active()) return;
@@ -359,10 +351,10 @@ static void CampaignLaunch(int slot) {
     }
     Value("ui_jarCampaignPort",portText,sizeof(portText));
     const int port = JAR_HostPort(portText);
-    const int players = campaign.mode == CAMP_HOST ? CampaignSeats() : 1;
-    if (!port || !players) {
+    const int players = campaign.mode == CAMP_HOST ? 4 : 1;
+    if (!port) {
         CampaignCancel();
-        CampaignNote("Under Host co-op, choose a player limit and UDP port from 1 to 65535.");
+        CampaignNote("Under Host co-op, choose a UDP port from 1 to 65535.");
         return;
     }
     Q_strncpyz(earlier,campaign.slots[index].raw,sizeof(earlier));
@@ -570,15 +562,6 @@ static void CampaignRefresh(menuDef_t *m) {
         }
         // A new client can rejoin a party server after the original host window closes.
         VisibleControl(m,"manager",qtrue);
-        if (host) {
-            const int limit = CampaignSeats();
-            for (int n=2; n<=4; ++n) {
-                itemDef_t *b = Menu_FindItemByName(m,va("seats%d",n));
-                if (!b) continue;
-                Color(n==limit ? jarEdge : jarPanel,b->window.backColor);
-                Color(n==limit ? jarAccent : jarEdge,b->window.borderColor);
-            }
-        }
     }
     CampaignLabel(m,"campNote",blocked && campaign.ready ? campaignRevive : campaign.status,.66f);
 }
@@ -666,7 +649,6 @@ static qboolean CampaignActions(const char *name, char **args) {
             Open("jarMPCampaignParties");
         } else if (home && !Q_stricmp(name,"jarCampaignHost")) {
             CampaignCancel();
-            if (!CampaignSeats()) trap->Cvar_Set("ui_jarCampaignPlayers","4");
             campaign.mode = CAMP_HOST;
             CampaignHost();
             Open("jarMPCampaignHost");
@@ -674,10 +656,6 @@ static qboolean CampaignActions(const char *name, char **args) {
             CampaignCancel();
             CampaignJoin();
             Open("jarMPCampaignJoin");
-        } else if (host && !Q_stricmp(name,"jarCampaignSeats") && String_Parse(args,&arg) &&
-                   arg[0]>='2' && arg[0]<='4' && !arg[1]) {
-            CampaignCancel();
-            trap->Cvar_Set("ui_jarCampaignPlayers",arg);
         }
     } else if (!Q_stricmp(page,"jarMPCampaignParties") && !Q_stricmp(name,"jarCampaignParty") &&
                String_Parse(args,&arg)) {

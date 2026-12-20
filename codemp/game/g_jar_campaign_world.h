@@ -3,7 +3,7 @@
 #ifndef G_JAR_CAMPAIGN_WORLD_H
 #define G_JAR_CAMPAIGN_WORLD_H
 
-#define JAR_CW_VERSION 1
+#define JAR_CW_VERSION 2
 
 void JAR_CW_Init(void);
 void JAR_CW_MapSpawn(gentity_t *entity, qboolean worldScript);

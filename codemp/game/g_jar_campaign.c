@@ -25,6 +25,7 @@ typedef struct {
     int current, lead, host, start, enterAt, failure, statusUntil, serial, pending;
     int gear, gearDeadline, departure, checkpoint, actions, saberOwner, shownRoster;
     int record[MAX_CLIENTS], down[MAX_CLIENTS], rescuer[MAX_CLIENTS], since[MAX_CLIENTS];
+    int encounterAt, encounterPlayers, encounterSerial, encounterCursor;
     int renewAt[MAX_CLIENTS], hintAt[MAX_CLIENTS], followAt[MAX_CLIENTS];
     qboolean sceneBody[MAX_CLIENTS];
     int autoAt, autoAttempts, saveSlot, restoreSlot, retrySlot, savedAt, loadSlot, nextSlots;
@@ -742,6 +743,8 @@ qboolean JAR_CampaignConsole(const char *cmd) {
     return qtrue;
 }
 
+static void EncounterFrame(int players);
+
 void JAR_CampaignFrame(void) {
     if (!story.active || story.changing) return;
     if (!JAR_CampaignLeader()) {
@@ -783,6 +786,9 @@ void JAR_CampaignFrame(void) {
         trap->Print("Campaign scene %s\n",story.scene ? "active":"idle");
     }
     PartyFrame();
+    if (!story.restoring && !story.changing && !story.failure && story.gear < 0 &&
+        !story.save.progress.selecting && !story.save.progress.ending && !JAR_SceneActive())
+        EncounterFrame(PartySize());
     CheckpointFrame();
     // Refresh after callbacks so a skip can end the shot this frame.
     // Retry blocked returns until there is a clear standing position.
@@ -815,3 +821,5 @@ const jarCWCallback_t JAR_CW_Callbacks_g_jar_campaign[] = {
 };
 
 #include "g_jar_campaign_world.inc"
+#include "g_jar_campaign_balance.inc"
+#include "g_jar_campaign_encounters.inc"

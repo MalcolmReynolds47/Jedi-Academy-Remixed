@@ -257,6 +257,55 @@ static qboolean ScriptLoad(const void *data, int bytes, const int *map, int coun
 }
 
 #include "game/g_jar_campaign_world.inc"
+#include "game/g_jar_campaign_balance.inc"
+
+static void campaignDifficulty(void)
+{
+	int i, p, hp = 421, max = 500;
+	jarEncounter_t boss = {0};
+	jarCWMap_t wave = {0};
+	level.numSpawnVars = 2;
+	level.spawnVars[0][0] = "classname";
+	level.spawnVars[0][1] = "NPC_Stormtrooper";
+	level.spawnVars[1][0] = "targetname";
+	level.spawnVars[1][1] = "enter_room";
+	CHECK(JAR_CW_OrdinarySpawner(&wave) && wave.triggered);
+	level.spawnVars[1][0] = "NPC_targetname";
+	CHECK(!JAR_CW_OrdinarySpawner(&wave));
+	level.spawnVars[1][0] = "deathscript";
+	CHECK(!JAR_CW_OrdinarySpawner(&wave));
+	level.spawnVars[1][0] = "spawnflags";
+	level.spawnVars[1][1] = "33";
+	CHECK(!JAR_CW_OrdinarySpawner(&wave));
+	level.numSpawnVars = 0;
+	for (i = 0; i < 100; ++i) {
+		for (p = 1; p <= 4; ++p) {
+			int pair, count = 0;
+			max = CampaignBossMaximum(&boss, p, max, &hp);
+			CHECK(max == 500 + (p - 1) * 175);
+			CHECK(hp == (421 * max + 250) / 500);
+			CHECK(CampaignBossDamage(50, p) == 50 + (p - 1) * 5);
+			for (pair = 1; pair <= 12; ++pair) {
+				count += CampaignWantsPartner(pair, p);
+				CHECK(CampaignWantsPartner(pair, p) == CampaignWantsPartner(-pair, p));
+			}
+			CHECK(count == 4 * (p - 1));
+		}
+	}
+	CHECK(CampaignBossDamage(10000, 4) == 10000);
+	hp = 205;
+	max = CampaignBossMaximum(&boss, 1, max, &hp);
+	CHECK(hp == 100 && max == 500);
+	hp = 2;
+	max = CampaignBossMaximum(&boss, 4, max, &hp);
+	CHECK(max == 1025 && hp == 4);
+	max = CampaignBossMaximum(&boss, 1, max, &hp);
+	CHECK(max == 500 && hp == 2);
+	hp = 1;
+	CHECK(CampaignBossMaximum(&boss, 4, max, &hp) == 1025 && hp == 1);
+	hp = 0;
+	CHECK(CampaignBossMaximum(&boss, 4, max, &hp) == max && !hp);
+}
 
 static gentity_t *door, *spawner, *wall, *pickup, *rail, *counter;
 static gentity_t *mapEntity(char *name, char *model)
@@ -378,6 +427,8 @@ static void changeWorld(void)
 	key->r.linked = qtrue;
 	actor = NPC_Spawn_Do(spawner);
 	oldActor = actor->s.number;
+	jarCWIdentity[oldActor].fight.baseHealth = 250;
+	jarCWIdentity[oldActor].fight.fraction = 515789;
 	actor->s.weapon = actor->client->ps.weapon = WP_BLASTER;
 	actor->health = actor->client->ps.stats[STAT_HEALTH] = 63;
 	actor->client->ps.stats[STAT_ARMOR] = 27;
@@ -463,6 +514,8 @@ static void verifyWorld(int restoredTime)
 	CHECK(pickup->s.eFlags & EF_NODRAW);
 	CHECK(!pickup->r.linked && !pickup->touch && pickup->nextthink == restoredTime + 5000);
 	CHECK(actor && actor->s.number != oldActor && actor->think == Think && actor->health == 63);
+	CHECK(jarCWIdentity[actor->s.number].fight.baseHealth == 250);
+	CHECK(jarCWIdentity[actor->s.number].fight.fraction == 515789);
 	CHECK(actor->client->ps.stats[STAT_ARMOR] == 27 && actor->client->ps.ammo[1] == 61);
 	CHECK(actor->client->ps.velocity[1] == -160 && actor->client->ps.torsoTimer == 300);
 	CHECK(actor->client->ps.fd.forcePowerDuration[1] == restoredTime + 1200);
@@ -495,6 +548,7 @@ static void verifyWorld(int restoredTime)
 
 int main(void)
 {
+	campaignDifficulty();
 	int n, map[] = {1, 0}, duplicate[] = {1, 1};
 	unsigned char *bytes;
 	imports.Print = Print;

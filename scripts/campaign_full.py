@@ -27,7 +27,7 @@ def full_party(lab, report):
         while True:
             fields, actual = server_status(port)
             if fields and sorted(names) == actual:
-                assert fields['jar_campaign'] == '1' and fields['sv_maxclients'] == '2'
+                assert fields['jar_campaign'] == '1' and fields['sv_maxclients'] == '4'
                 assert 'jar_worldId' not in fields
                 return
             if time.monotonic() > deadline:
@@ -49,8 +49,10 @@ def full_party(lab, report):
     owner.close()
     party('Partner')
     second = connect('Visitor')
-    party('Partner', 'Visitor')
-    for player in (first, second):
+    third = connect('Third')
+    fourth = connect('Fourth')
+    party('Partner', 'Visitor', 'Third', 'Fourth')
+    for player in (first, second, third, fourth):
         signal(player, 'cmd jar_campaign_save 2', 'Only the campaign host can do that.')
 
     # The local Rejoin control must stay usable while all places are occupied.
@@ -67,10 +69,10 @@ def full_party(lab, report):
     report['full_notice_seconds'] = round(time.monotonic()-start, 3)
     fresh.live_shot('full')
     assert 'Server is full.' not in fresh.p.text()
-    party('Partner', 'Visitor')
+    party('Partner', 'Visitor', 'Third', 'Fourth')
     assert 'Campaign checkpoint saved 2' not in log.read_text(errors='replace')
     second.close()
-    party('Partner')
+    party('Partner', 'Third', 'Fourth')
     start = time.monotonic()
     fresh.live_click(493, 180)
     fresh.p.wait('JA:R host: Server ready. Connecting...', 5)
@@ -78,7 +80,7 @@ def full_party(lab, report):
     fresh.p.wait('SHELL_MAP_ENTERED', 45)
     report['loaded_seconds'] = round(time.monotonic()-start, 3)
     fresh.w.sync_mouse = True
-    party('Partner', 'Return')
+    party('Partner', 'Return', 'Third', 'Fourth')
     checkpoint(fresh.p, 2)
     signal(first, 'cmd jar_campaign_save 3', 'Only the campaign host can do that.')
     assert 'Campaign checkpoint saved 3' not in log.read_text(errors='replace')

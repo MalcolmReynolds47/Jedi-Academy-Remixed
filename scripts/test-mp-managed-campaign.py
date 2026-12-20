@@ -162,8 +162,8 @@ def run(args):
             if args.players == 1:
                 check_solo(test, owner)
             else:
-                check_hosted(test, owner, args.players)
-            report.update(mission=name, capacity=args.players, independent=True)
+                check_hosted(test, owner, 4)
+            report.update(mission=name, capacity=1 if args.players == 1 else 4, independent=True)
         (test.results / 'result.json').write_text(json.dumps(report, indent=2) + '\n')
         print(report, flush=True)
 

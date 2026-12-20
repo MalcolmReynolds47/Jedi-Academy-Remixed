@@ -38,11 +38,11 @@ void JAR_CW_WriteCast(gentity_t *actor, const jarCWCast_t *saved)
 		m->cameraGroup = group && !strcmp(group, saved->cameraGroup) ? group : G_NewString(saved->cameraGroup);
 }
 
-gentity_t *JAR_CW_NewActor(const char *type, const jarCWCast_t *cast, int spawnflags,
-	const vec3_t origin, const vec3_t angles, qboolean vehicle, qboolean begin)
+static gentity_t *JAR_CW_SpawnActor(const char *type, const jarCWCast_t *cast, int spawnflags,
+	const vec3_t origin, const vec3_t angles, qboolean vehicle)
 {
 	gentity_t *spawner, *actor;
-	if (!JAR_CW_Recreating() || !VALIDSTRING(type))
+	if (!VALIDSTRING(type))
 		return NULL;
 	spawner = G_TrySpawn();
 	if (!spawner)
@@ -63,10 +63,35 @@ gentity_t *JAR_CW_NewActor(const char *type, const jarCWCast_t *cast, int spawnf
 		return NULL;
 	actor->spawnflags = spawnflags;
 	JAR_CW_WriteCast(actor, cast);
+	return actor;
+}
+
+gentity_t *JAR_CW_NewActor(const char *type, const jarCWCast_t *cast, int spawnflags,
+	const vec3_t origin, const vec3_t angles, qboolean vehicle, qboolean begin)
+{
+	gentity_t *actor;
+	if (!JAR_CW_Recreating())
+		return NULL;
+	actor = JAR_CW_SpawnActor(type, cast, spawnflags, origin, angles, vehicle);
+	if (!actor)
+		return NULL;
 	if (begin)
 		NPC_Begin(actor);
 	if (!actor->inuse || !actor->client || !actor->NPC)
 		return NULL;
 	JAR_CW_WriteCast(actor, cast);
 	return actor;
+}
+
+// Use the original's resolved NPC definition only. Never inherit a
+// trigger, objective, AI script or item from its map spawner.
+gentity_t *JAR_CW_Reinforcement(const char *type, const vec3_t origin, const vec3_t angles)
+{
+	jarCWCast_t cast = {0};
+	gentity_t *actor;
+	cast.authored = qtrue;
+	actor = JAR_CW_SpawnActor(type, &cast, 0, origin, angles, qfalse);
+	if (actor)
+		NPC_Begin(actor);
+	return actor && actor->inuse && actor->client && actor->NPC ? actor : NULL;
 }

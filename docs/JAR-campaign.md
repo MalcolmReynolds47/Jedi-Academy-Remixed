@@ -14,9 +14,9 @@ Up to four people can play together.
 3. For a private game, select **New campaign**, **Continue** or **Load save**
    on the left. **Continue** uses the automatic checkpoint. Use a separate
    party name before starting over if you want to keep that checkpoint.
-4. To play with friends, open **Host co-op**, choose a limit of two to four
-   players, and select the same starting options. Share your host address
-   and the UDP port shown there. The default is 29070.
+4. To play with friends, open **Host co-op** and select the same starting
+   options. You can start alone and have up to three friends join later.
+   Share your host address and the UDP port shown there. The default is 29070.
 5. Guests choose **Join co-op**, then **Browse LAN**, **Browse Internet** or
    **Direct connect**. For direct connections enter the host and port, or
    paste the combined address. You can join during a mission.
@@ -56,9 +56,23 @@ stop the server from this menu while the party is full.
 - Hold **Use** next to a downed teammate for 1.25 seconds to revive them at
   50 health. With a survivor still up, the downed player can regroup at
   25 health after 20 seconds. A party wipe restarts from a checkpoint.
-- Ordinary enemies take about 20% more damage to defeat per extra standing
-  player. Mission protections, scripted damage and special encounters have
-  separate rules.
+
+## How fights adapt
+
+The campaign counts players in the mission, including downed teammates.
+Spectators and bots do not count. A save records who was playing. You
+can load it with a different party size.
+
+Ordinary enemies keep their solo health. Each extra player adds about
+one reinforcement per three eligible enemies. A full party can face up
+to twice the original squad. The game checks for space and keeps scripted
+roles, keys and objectives with their original actors. When someone leaves,
+surplus fighters can withdraw out of sight. A defeated fighter stays down.
+
+Each additional player adds 35% of the boss's original maximum health and
+10% of its original attack damage against players. A wounded boss stays at
+the same percentage of health when the party changes. Scripted defeats
+and phase changes still work at the last health point.
 
 ## Skip a cutscene
 

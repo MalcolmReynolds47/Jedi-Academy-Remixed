@@ -66,7 +66,9 @@ void StartCampaign() {
     }
     settings.campaign = true;
     settings.port = port;
-    settings.capacity = players;
+    // Older launch commands supply 2 or 3 for a hosted game. Only the
+    // private solo flag matters now. The server counts active players.
+    settings.capacity = players == 1 ? 1 : 4;
     settings.load = *Cmd_Argv(5) == '1';
     if (!settings.load && map != "yavin1") {
         Status("Start a new campaign on Yavin 4 or load an existing party.");

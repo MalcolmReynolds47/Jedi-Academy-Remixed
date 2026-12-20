@@ -40,6 +40,7 @@ void JAR_CW_ReadCast(gentity_t *actor, jarCWCast_t *out);
 void JAR_CW_WriteCast(gentity_t *actor, const jarCWCast_t *saved);
 gentity_t *JAR_CW_NewActor(const char *type, const jarCWCast_t *cast, int spawnflags,
 	const vec3_t origin, const vec3_t angles, qboolean vehicle, qboolean begin);
+gentity_t *JAR_CW_Reinforcement(const char *type, const vec3_t origin, const vec3_t angles);
 int JAR_CW_Timers(jarCheckpointStream_t *s, gentity_t *ent, int *total, qboolean apply);
 int JAR_CW_Rails(jarCheckpointStream_t *s, const int *slots, unsigned offset, qboolean apply);
 void JAR_CW_CloseMonitors(void);

@@ -189,8 +189,6 @@ def pages(lab,report):
     c.click('hostcoop',463,220)
     c.click('empty-host-continue',316,309)
     c.verify_titles({'hostcoop':['empty-host-continue']})
-    c.click('camp-host-3',315,221)
-    c.check(ui_jarCampaignPlayers=3)
     c.click('campaign-afterhost',98,456)
     c.click('home',98,456)
     c.click('sandbox',143,234)
@@ -253,9 +251,8 @@ def duplicate_host(lab,report):
     owner=Control(lab,report,network=True,home=lab.host,settings=settings)
     owner.click('campaign',129,174)
     owner.click('hostcoop',442,214)
-    owner.click('pair',135,218)
     owner.final_click('start',135,309)
-    mode=dict(jar_campaign=1,jar_sandbox=0,sv_maxclients=2)
+    mode=dict(jar_campaign=1,jar_sandbox=0,sv_maxclients=4)
     original=wait_status(lab,[owner.name],**mode)
     save=lab.host/'campaign'/('party-'+report['party'])/lab.mod.name/'campaign/slot-0.txt'
     deadline=time.monotonic()+15
@@ -310,9 +307,8 @@ def recovery(lab, report, hosted_campaign):
     if hosted_campaign:
         owner.click('campaign',129,174)
         owner.click('hostcoop',442,214)
-        owner.click('pair',135,218)
         owner.final_click('start',135,309)
-        mode = dict(jar_campaign=1,jar_sandbox=0,sv_maxclients=2)
+        mode = dict(jar_campaign=1,jar_sandbox=0,sv_maxclients=4)
     else:
         owner.click('sandbox',131,233)
         owner.click('setup',126,233)
@@ -516,15 +512,13 @@ def coop(lab,report,*,resume=False):
     if resume:
         c.check(ui_jarCampaignSlot0=report['privateEntry'])
     c.click('hostcoop',442,214)
-    c.click('two-players',135,218)
-    c.check(ui_jarCampaignPlayers=2)
     if resume:
         c.final_click('continue-from-private',305,309)
     else:
         c.final_click('start',135,309)
-    wait_status(lab,[c.name],jar_campaign=1,jar_sandbox=0,sv_maxclients=2)
+    wait_status(lab,[c.name],jar_campaign=1,jar_sandbox=0,sv_maxclients=4)
     guest=direct_join(lab,report,'Guest','campaign')
-    wait_status(lab,[c.name,guest.name],jar_campaign=1,jar_sandbox=0,sv_maxclients=2)
+    wait_status(lab,[c.name,guest.name],jar_campaign=1,jar_sandbox=0,sv_maxclients=4)
     c.esc('host-controls')
     guest.esc('guest-controls')
     c.click('campaign-panel',504,351)

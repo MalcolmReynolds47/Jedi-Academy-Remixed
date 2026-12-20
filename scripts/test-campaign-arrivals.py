@@ -377,7 +377,7 @@ def worker(args):
                 until(lambda: party_ready(states(players), map_id), 'Mission, roles and scene mismatch')
                 fields, names = server_status(lab.port)
                 assert fields.get('mapname') == level and names == list(ROLE), (level, names)
-                expected = f'Campaign ready {level}, 2 places, {completed} complete'
+                expected = f'Campaign ready {level}, 4 places, {completed} complete'
                 assert expected in (profile/'qconsole.log').read_text(encoding='utf8', errors='replace')
                 arrival(players, map_id, report)
                 check_slots(control, map_id, report)

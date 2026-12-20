@@ -9,7 +9,7 @@ from mp_network_smoke import OOB, send
 from mp_scenario_server import scenario
 
 
-def mission(args, name, *, dark=False):
+def mission(args, name, *, dark=False, fixture=None, **settings):
     def prepare(mod):
         for source in args.package.glob('*.pk3'):
             target = mod / source.name
@@ -26,10 +26,12 @@ def mission(args, name, *, dark=False):
             expected.remove(path)
             (mod / path).write_bytes(bytes.fromhex(data))
         assert not expected
+        if fixture:
+            fixture(mod)
 
     return scenario(args.game_data, args.build, args.results / name, name, prepare=prepare,
                     sv_maxclients=args.players, jar_sandbox=0, jar_campaign=1, jar_campaignHost=0,
-                    jar_campaignParty='test', jar_campaignLoad=1, jar_campaignSlot=0, developer=1)
+                    jar_campaignParty='test', jar_campaignLoad=1, jar_campaignSlot=0, developer=1, **settings)
 
 
 class Party:

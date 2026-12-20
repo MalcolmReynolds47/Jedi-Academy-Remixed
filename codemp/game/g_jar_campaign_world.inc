@@ -14,9 +14,17 @@
 enum { CW_SKIP, CW_MAP, CW_NPC, CW_ITEM, CW_AUX };
 typedef struct {
 	int slot, children, portals;
+	qboolean ordinary, triggered;
 } jarCWMap_t;
+// Only the original can call its partner. A negative pair identifies
+// that partner, even if its original dies or an entity slot is reused.
+typedef struct {
+	int pair, reserve; // 0 available, -1 deployed or defeated, >0 withdrawn HP
+	int baseHealth, fraction; // boss maximum and unrounded share in millionths
+} jarEncounter_t;
 typedef struct {
 	int ordinal, source, child;
+	jarEncounter_t fight;
 } jarCWIdentity_t;
 typedef struct {
 	int old, kind, ordinal, source, child, type, item, goal, saber;
@@ -28,6 +36,7 @@ typedef struct {
 	qboolean vehicle, begun, bmodel;
 	vec3_t origin, angles;
 	jarCWCast_t cast;
+	jarEncounter_t fight;
 } jarCWHeader_t;
 typedef struct {
 	jarCheckpointStream_t io;
@@ -75,6 +84,31 @@ static void JAR_CW_Hash(const char *s)
 	} while (*s++);
 }
 
+// Inspect original BSP keys before ICARUS copies the trigger's name to
+// the actor. Recompute for every map load, including version 1 restores.
+// NPC_targetname, scripts, keys, death targets and other special fields
+// deliberately fall outside this list.
+static qboolean JAR_CW_OrdinarySpawner(jarCWMap_t *entry)
+{
+	int i;
+	qboolean npc = qfalse;
+	for (i = 0; i < level.numSpawnVars; ++i) {
+		const char *key = level.spawnVars[i][0], *value = level.spawnVars[i][1];
+		if (!Q_stricmp(key, "classname"))
+			npc = !Q_stricmpn(value, "NPC_", 4);
+		else if (!Q_stricmp(key, "targetname"))
+			entry->triggered = VALIDSTRING(value);
+		else if (!Q_stricmp(key, "spawnflags")) {
+			if (atoi(value) & (SFB_CINEMATIC | SFB_NOTSOLID | SFB_STARTINSOLID))
+				return qfalse;
+		} else if (Q_stricmp(key, "origin") && Q_stricmp(key, "angle") && Q_stricmp(key, "angles") &&
+			Q_stricmp(key, "NPC_type") && Q_stricmp(key, "nodelay") &&
+			Q_stricmp(key, "health"))
+			return qfalse;
+	}
+	return npc;
+}
+
 void JAR_CW_MapSpawn(gentity_t *entity, qboolean worldScript)
 {
 	int i, n;
@@ -91,6 +125,7 @@ void JAR_CW_MapSpawn(gentity_t *entity, qboolean worldScript)
 	jarCWMap[jarCWCount].slot = n;
 	JAR_CW_Hash(worldScript ? "world-script" : "bsp-record");
 	if (!worldScript) {
+		jarCWMap[jarCWCount].ordinary = JAR_CW_OrdinarySpawner(&jarCWMap[jarCWCount]);
 		for (i = 0; i < level.numSpawnVars; ++i) {
 			JAR_CW_Hash(level.spawnVars[i][0]);
 			JAR_CW_Hash(level.spawnVars[i][1]);
@@ -244,6 +279,7 @@ static int JAR_CW_Header(jarCWContext_t *c, jarCWIndex_t *r, jarCWHeader_t *h, g
 		r->ordinal = id->ordinal;
 		r->source = id->source;
 		r->child = id->child;
+		h->fight = id->fight;
 		r->type = e->s.eType;
 		r->item = JAR_CW_Item(e->item);
 		r->goal = r->saber = -1;
@@ -292,6 +328,17 @@ static int JAR_CW_Header(jarCWContext_t *c, jarCWIndex_t *r, jarCWHeader_t *h, g
 	}
 	if (r->kind == CW_NPC) {
 		const char *p;
+		if (!c->io.src || JAR_CKGet32(c->io.src + 4) >= 2) {
+			CW_N(h->fight.pair, -0x7ffffffe, 0x7ffffffe);
+			CW_N(h->fight.reserve, -1, 1000000);
+			CW_N(h->fight.baseHealth, 0, 1000000);
+			CW_N(h->fight.fraction, 0, 1000000);
+			if ((h->fight.pair <= 0 && h->fight.reserve) ||
+				(h->fight.pair && (h->fight.baseHealth || !cast->authored)) ||
+				(h->fight.pair < 0 && r->source) ||
+				(h->fight.pair > 0 && !jarCWMap[r->source].ordinary))
+				return 0;
+		}
 		CW_N(r->goal, -1, ENTITYNUM_WORLD - 1);
 		CW_N(r->saber, -1, ENTITYNUM_WORLD - 1);
 		CW_BIT(h->vehicle);
@@ -574,7 +621,8 @@ static int JAR_CW_Prepare(jarCWPlan_t *plan, const void *data, int length, const
 	jarCheckpointStream_t *s = &c->io;
 	int i, previous = -1;
 	c->slots = plan->slots;
-	if (!JAR_CKOpen(s, data, length, JAR_CW_MAGIC, JAR_CW_VERSION) ||
+	if ((!JAR_CKOpen(s, data, length, JAR_CW_MAGIC, JAR_CW_VERSION) &&
+		!JAR_CKOpen(s, data, length, JAR_CW_MAGIC, 1)) ||
 		!JAR_CW_Map(c) || !JAR_CW_PreparePlayers(plan, clientMap, clientCount))
 		return 0;
 	for (i = 1; i <= jarCWCount; ++i) {
@@ -678,6 +726,7 @@ static int JAR_CW_Construct(jarCWPlan_t *plan)
 				plan->slots[r->saber] = JAR_CW_Saber(e);
 			jarCWIdentity[e->s.number].source = r->source;
 			jarCWIdentity[e->s.number].child = r->child;
+			jarCWIdentity[e->s.number].fight = h.fight;
 		} else if (!e && r->kind != CW_MAP) {
 			e = G_TrySpawn();
 		}

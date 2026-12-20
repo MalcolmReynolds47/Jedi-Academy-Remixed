@@ -59,7 +59,7 @@ static void TestCampaignFront(menuDef_t *pause) {
     Set("ui_jarManagerPort","0");
     Set("ui_jarCampaignParty","default");
     Set("ui_jarCampaignPort","29070");
-    Set("ui_jarCampaignPlayers","4");
+    Set("ui_jarCampaignPlayers","2"); // Ignore the old archived limit.
     CampaignTestRun("jarCampaign","");
     assert(!strcmp(focused->window.name,"jarMPCampaign") && campaignIndexes==1);
     assert(MissionTestVisible("continue") && MissionTestVisible("manager"));
@@ -119,24 +119,22 @@ static void TestCampaignFront(menuDef_t *pause) {
     assert(!strcmp(command,"jar_manager_campaign hoth2 29070 1 default 1 2\n"));
     CampaignTestRun("jarCampaign","");
     CampaignTestRun("jarCampaignHost","");
-    CampaignTestRun("jarCampaignSeats","3");
+    assert(!Menu_FindItemByName(focused,"seats2") && MissionTestVisible("dropIn"));
     Set("ui_jarCampaignPort","71234");
     before = commands;
     CampaignTestRun("jarCampaignContinue","");
     assert(commands==before && *campaign.status);
     Set("ui_jarCampaignPort","31234");
     CampaignTestRun("jarCampaignNew","");
-    CampaignTestRun("jarCampaignSeats","2");
-    CampaignTestRun("jarCampaignNew","");
     assert(commands==before && campaign.confirm==1);
     CampaignTestRun("jarCampaignNew","");
-    assert(!strcmp(command,"jar_manager_campaign yavin1 31234 2 default 0 0\n"));
+    assert(!strcmp(command,"jar_manager_campaign yavin1 31234 4 default 0 0\n"));
     CampaignTestRun("jarCampaign","");
     CampaignTestRun("jarCampaignHost","");
     CampaignTestRun("jarCampaignSlots","");
     CampaignTestRun("jarCampaignSlot","2");
     CampaignTestRun("jarCampaignAccept","");
-    assert(!strcmp(command,"jar_manager_campaign hoth2 31234 2 default 1 2\n"));
+    assert(!strcmp(command,"jar_manager_campaign hoth2 31234 4 default 1 2\n"));
     CampaignTestRun("jarCampaign","");
     Set("ui_jarManagerPort","31234");
     before = commands;

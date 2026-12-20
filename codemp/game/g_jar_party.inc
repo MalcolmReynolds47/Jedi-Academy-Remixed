@@ -102,23 +102,6 @@ qboolean JAR_CampaignProtect(gentity_t *target,gentity_t *attacker,int mod) {
         (attacker->s.number != Decision() || !Standing(attacker->s.number));
 }
 
-int JAR_CampaignScaleHit(gentity_t *target,gentity_t *attacker,int damage,int flags) {
-    // Each extra fighter adds 20% effective durability to rank-and-file
-    // enemies. Never alter scripted kills, damage thresholds or boss phases.
-    if (!story.active || damage <= 1 || damage >= 1000 || (flags & DAMAGE_NO_PROTECTION) ||
-        !target || !target->NPC || !target->client || !JAR_CampaignActor(target) ||
-        target->client->playerTeam != NPCTEAM_ENEMY || target->client->NPC_class == CLASS_VEHICLE ||
-        target->flags & (FL_UNDYING | FL_GODMODE) || target->maxHealth > 250 ||
-        // NPC_Begin sets maxHealth only for actors with a network health bar.
-        target->client->ps.stats[STAT_MAX_HEALTH] > 250 ||
-        VALIDSTRING(target->behaviorSet[BSET_PAIN]) ||
-        !attacker || !Standing(attacker->s.number) || JAR_SceneActive()) return damage;
-    int extra = 0;
-    for (int i=0; i<level.maxclients; ++i)
-        if (i!=attacker->s.number && Standing(i)) ++extra;
-    return (damage*10 + 5+extra)/(10+2*extra);
-}
-
 static void ClearRescue(int n) {
     story.rescuer[n] = -1;
     story.since[n] = story.renewAt[n] = 0;
