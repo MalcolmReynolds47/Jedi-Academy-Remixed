@@ -407,7 +407,10 @@ class Party:
         self.event('Script scripts/yavin2/needForcePush')
         self.walk(0, (-1408, -3232, 30))
         self.action(0, 'forcepush -1416 -3044 60', .13)
-        self.event('target_scriptrunner breakable_wall_script used by player')
+        # The actor named 'player' can change after a death. Assert what
+        # the push did, even if another student now holds the story role.
+        self.event('Script scripts/tutorial/break_wall executed by target_scriptrunner breakable_wall_script')
+        self.event(r'breakable_wall_script\(\d+\): kill\( "breakable_wall" \)')
         self.action(0, IDLE, 1.4)
         self.action(0, 'look -1408 -2944 64', .15)
         self.action(0, 'move 127 0 0', 1.45)
