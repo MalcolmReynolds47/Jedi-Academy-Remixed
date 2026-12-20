@@ -1403,6 +1403,10 @@ void NPC_RunBehavior( int team, int bState )
 	{//jedi
 		NPC_BehaviorSet_Jedi( bState );
 	}
+	else if ( NPCS.NPC->client->NPC_class == CLASS_HOWLER )
+	{// The stock Howler belongs to TEAM_FREE, outside the enemy branch.
+		NPC_BehaviorSet_Howler(bState);
+	}
 	else if ( NPCS.NPC->client->NPC_class == CLASS_WAMPA )
 	{//wampa
 		NPC_BSWampa_Default();
@@ -1470,9 +1474,6 @@ void NPC_RunBehavior( int team, int bState )
 				return;
 			case CLASS_MINEMONSTER:
 				NPC_BehaviorSet_MineMonster( bState );
-				return;
-			case CLASS_HOWLER:
-				NPC_BehaviorSet_Howler( bState );
 				return;
 			case CLASS_MARK1:
 				NPC_BehaviorSet_Mark1( bState );

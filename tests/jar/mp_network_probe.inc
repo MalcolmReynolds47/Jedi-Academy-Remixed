@@ -165,6 +165,9 @@ static int NetworkProbe(){
    std::cout<<"seat "<<latestPlayer.m_iVehicleNum<<' '<<latestPlayer.emplacedIndex;
    for(float coord:latestPlayer.origin)std::cout<<' '<<coord;
    std::cout<<std::endl;
+  }else if(action=="pose"){
+   std::cout<<"pose "<<latestPlayer.legsAnim<<' '<<latestPlayer.torsoAnim<<' '
+            <<latestPlayer.legsTimer<<' '<<latestPlayer.torsoTimer<<' '<<latestPlayer.weaponTime<<std::endl;
   }else if(action=="arsenal"){
    inspectArsenal = true;
    std::cout << "arsenal " << latestPlayer.weapon << ' ' << latestPlayer.stats[STAT_WEAPONS] << ' ' << (arsenalFrame.empty()?"-":arsenalFrame) << std::endl;

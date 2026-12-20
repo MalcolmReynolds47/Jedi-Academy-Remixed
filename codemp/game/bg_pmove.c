@@ -3729,6 +3729,12 @@ PM_CrashLand
 Check for hard landings that generate sound events
 =================
 */
+static qboolean PM_HowlerPounce(void)
+{
+	return pm_entSelf && pm_entSelf->s.NPC_class == CLASS_HOWLER &&
+		pm->ps->clientNum >= MAX_CLIENTS && pm->ps->legsAnim == BOTH_ATTACK1 && pm->ps->legsTimer > 0;
+}
+
 static void PM_CrashLand( void ) {
 	float		delta;
 	float		dist;
@@ -3819,7 +3825,8 @@ static void PM_CrashLand( void ) {
 		PM_SetAnim(SETANIM_BOTH, fjAnim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD);
 	}
 	// decide which landing animation to use
-	else if (!BG_InRoll(pm->ps, pm->ps->legsAnim) && pm->ps->inAirAnim && !pm->ps->m_iVehicleNum)
+	else if (!BG_InRoll(pm->ps, pm->ps->legsAnim) && pm->ps->inAirAnim &&
+		!pm->ps->m_iVehicleNum && !PM_HowlerPounce())
 	{ //only play a land animation if we transitioned into an in-air animation while off the ground
 		if (!BG_SaberInSpecial(pm->ps->saberMove))
 		{
@@ -4190,8 +4197,11 @@ static void PM_GroundTrace( void ) {
 		if ( pm->debugLevel ) {
 			Com_Printf("%i:kickoff\n", c_pmove);
 		}
-		// go into jump animation
-		if ( pm->cmd.forwardmove >= 0 ) {
+		// The Howler's pounce includes takeoff and landing. Keep the
+		// full-body attack playing through the trace's contact window.
+		if (PM_HowlerPounce())
+			pm->ps->pm_flags &= ~PMF_BACKWARDS_JUMP;
+		else if ( pm->cmd.forwardmove >= 0 ) {
 			PM_ForceLegsAnim( BOTH_JUMP1 );
 			pm->ps->pm_flags &= ~PMF_BACKWARDS_JUMP;
 		} else {
@@ -7910,6 +7920,11 @@ static void PM_DropTimers( void ) {
 		if ( pm->ps->torsoTimer < 0 ) {
 			pm->ps->torsoTimer = 0;
 		}
+		// An unarmed actor has no ready stance to end the looping
+		// sonic reaction. Release the pose without extending weaponTime.
+		if (!pm->ps->torsoTimer && (pm->ps->torsoAnim == BOTH_SONICPAIN_START ||
+			pm->ps->torsoAnim == BOTH_SONICPAIN_HOLD))
+			PM_StartTorsoAnim(BOTH_SONICPAIN_END);
 	}
 }
 

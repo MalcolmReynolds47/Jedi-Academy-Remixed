@@ -7431,6 +7431,13 @@ void UpdateClientRenderinfo(gentity_t *self, vec3_t renderOrigin, vec3_t renderA
 				ri->footRBolt = -1;
 				ri->footLBolt = -1;
 				ri->motionBolt = -1;
+				if (self->client->NPC_class == CLASS_HOWLER)
+				{
+					// On this rig the attack endpoints are the base
+					// and tip of the tongue instead of two hands.
+					ri->handLBolt = trap->G2API_AddBolt(self->ghoul2, 0, "Tongue01");
+					ri->handRBolt = trap->G2API_AddBolt(self->ghoul2, 0, "Tongue08");
+				}
 			}
 
 			ri->lastG2 = self->ghoul2;

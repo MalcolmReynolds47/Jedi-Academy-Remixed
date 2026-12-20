@@ -22,213 +22,458 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "b_local.h"
 
-// These define the working combat range for these suckers
-#define MIN_DISTANCE		54
-#define MIN_DISTANCE_SQR	( MIN_DISTANCE * MIN_DISTANCE )
+// Port of the creature behavior in code/game/AI_Howler.cpp. Use MP
+// collision, player factions and animation timers for all contact.
+#define MIN_DISTANCE 54
+#define MAX_DISTANCE 128
+#define HOWLER_RETREAT_DIST 300
+#define HOWLER_PANIC_HEALTH 10
 
-#define MAX_DISTANCE		128
-#define MAX_DISTANCE_SQR	( MAX_DISTANCE * MAX_DISTANCE )
+enum { HOWLER_CLEAR, HOWLER_WAIT, HOWLER_FLEE, HOWLER_BERSERK };
+extern qboolean PM_InKnockDown(playerState_t *ps);
 
-#define LSTATE_CLEAR		0
-#define LSTATE_WAITING		1
-
-/*
--------------------------
-NPC_Howler_Precache
--------------------------
-*/
-void NPC_Howler_Precache( void )
+void NPC_Howler_Precache(void)
 {
-}
-
-
-/*
--------------------------
-Howler_Idle
--------------------------
-*/
-void Howler_Idle( void ) {
-}
-
-
-/*
--------------------------
-Howler_Patrol
--------------------------
-*/
-void Howler_Patrol( void )
-{
-	vec3_t dif;
-
-	NPCS.NPCInfo->localState = LSTATE_CLEAR;
-
-	//If we have somewhere to go, then do that
-	if ( UpdateGoal() )
+	G_EffectIndex("howler/sonic");
+	G_SoundIndex("sound/chars/howler/howl.mp3");
+	for (int i = 1; i <= 2; ++i)
+		G_SoundIndex(va("sound/chars/howler/idle_hiss%d.mp3", i));
+	for (int i = 1; i <= 5; ++i)
 	{
-		NPCS.ucmd.buttons &= ~BUTTON_WALKING;
-		NPC_MoveToGoal( qtrue );
+		G_SoundIndex(va("sound/chars/howler/howl_talk%d.mp3", i));
+		G_SoundIndex(va("sound/chars/howler/howl_yell%d.mp3", i));
+	}
+}
+
+static void Howler_Voice(gentity_t *self)
+{
+	if (!TIMER_Done(self, "speaking"))
+		return;
+	const int state = self->NPC->localState;
+	const char *line;
+	if (!TIMER_Done(self, "standing") || !TIMER_Done(self, "retreating") ||
+		(!self->enemy && !Q_irand(0, 3)))
+		line = va("sound/chars/howler/idle_hiss%d.mp3", Q_irand(1, 2));
+	else if (!self->enemy || !TIMER_Done(self, "walking") || state == HOWLER_FLEE)
+		line = va("sound/chars/howler/howl_talk%d.mp3", Q_irand(1, 5));
+	else
+		line = va("sound/chars/howler/howl_yell%d.mp3", Q_irand(1, 5));
+	G_Sound(self, CHAN_VOICE, G_SoundIndex(line));
+	const qboolean urgent = state == HOWLER_BERSERK || state == HOWLER_FLEE;
+	TIMER_Set(self, "speaking", !self->enemy ? Q_irand(4000, 12000) :
+		urgent ? Q_irand(1000, 4000) : Q_irand(3000, 8000));
+}
+
+static qboolean Howler_Bolt(gentity_t *self, int bolt, vec3_t point)
+{
+	mdxaBone_t matrix;
+	vec3_t angles = {0, self->client->ps.viewangles[YAW], 0};
+	if (!self->ghoul2 || self->client->renderInfo.lastG2 != self->ghoul2 || bolt < 0 ||
+		!trap->G2API_GetBoltMatrix(self->ghoul2, 0, bolt, &matrix, angles,
+			self->r.currentOrigin, level.time, NULL, self->modelScale))
+		return qfalse;
+	BG_GiveMeVectorFromMatrix(&matrix, ORIGIN, point);
+	return qtrue;
+}
+
+static qboolean Howler_Victim(gentity_t *victim)
+{
+	return victim && victim->client && victim->client->NPC_class != CLASS_HOWLER &&
+		!(victim->flags & FL_DONT_SHOOT) && victim->takedamage && NPC_ValidEnemy(victim);
+}
+
+static void Howler_Strike(gentity_t *self, int damage, qboolean tongue)
+{
+	vec3_t start, end, dir;
+	trace_t hit;
+	if (tongue)
+	{
+		renderInfo_t *rig = &self->client->renderInfo;
+		if (!Howler_Bolt(self, rig->handLBolt, start) || !Howler_Bolt(self, rig->handRBolt, end))
+			return;
+		VectorSubtract(end, start, dir);
+		if (VectorNormalize(dir) < 1)
+			return;
+		VectorMA(end, 16, dir, end);
 	}
 	else
 	{
-		if ( TIMER_Done( NPCS.NPC, "patrolTime" ))
+		VectorCopy(self->r.currentOrigin, start);
+		AngleVectors(self->client->ps.viewangles, dir, NULL, NULL);
+		VectorMA(start, MIN_DISTANCE * 2, dir, end);
+	}
+	trap->Trace(&hit, start, NULL, NULL, end, self->s.number, MASK_SHOT, qfalse, 0, 0);
+	if (hit.entityNum >= ENTITYNUM_WORLD || !Howler_Victim(&g_entities[hit.entityNum]))
+		return;
+	G_Damage(&g_entities[hit.entityNum], self, self, dir, hit.endpos, damage, DAMAGE_NO_KNOCKBACK, MOD_MELEE);
+}
+
+static void Howler_SonicPain(gentity_t *victim)
+{
+	playerState_t *ps = &victim->client->ps;
+	if (victim->health <= 0 || victim->client->NPC_class == CLASS_RANCOR ||
+		victim->client->NPC_class == CLASS_ATST || ps->m_iVehicleNum ||
+		ps->saberLockTime > level.time || PM_InKnockDown(ps) ||
+		!BG_HasAnimation(victim->localAnimIndex, BOTH_SONICPAIN_START))
+		return;
+	const qboolean reacting = ps->torsoAnim == BOTH_SONICPAIN_START || ps->torsoAnim == BOTH_SONICPAIN_HOLD;
+	if (reacting && ps->torsoTimer > 100)
+		return;
+	const int anim = reacting ? BOTH_SONICPAIN_HOLD : BOTH_SONICPAIN_START;
+	NPC_SetAnim(victim, SETANIM_LEGS, anim, SETANIM_FLAG_NORMAL);
+	NPC_SetAnim(victim, SETANIM_TORSO, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
+	if (ps->torsoAnim == anim)
+	{
+		ps->torsoTimer += 100;
+		ps->weaponTime = ps->torsoTimer;
+	}
+}
+
+static void Howler_Howl(gentity_t *self)
+{
+	const float radius = (self->spawnflags & 1) ? 256 : 128;
+	vec3_t mouth, mins, maxs;
+	if (!Howler_Bolt(self, self->client->renderInfo.handLBolt, mouth))
+		VectorCopy(self->r.currentOrigin, mouth);
+
+	if (!self->count)
+	{
+		vec3_t forward;
+		AngleVectors(self->client->ps.viewangles, forward, NULL, NULL);
+		G_PlayEffectID(G_EffectIndex("howler/sonic"), mouth, forward);
+		G_Sound(self, CHAN_VOICE, G_SoundIndex("sound/chars/howler/howl.mp3"));
+		AddSoundEvent(self, self->r.currentOrigin, 512, AEL_DANGER, qfalse);
+		self->count = 1;
+	}
+	for (int i = 0; i < 3; ++i)
+	{
+		mins[i] = mouth[i] - radius;
+		maxs[i] = mouth[i] + radius;
+	}
+	// Deal with each exposed character, including late joiners. A wall
+	// between the mouth and a listener blocks the pulse.
+	int nearby[MAX_GENTITIES];
+	const int count = trap->EntitiesInBox(mins, maxs, nearby, ARRAY_LEN(nearby));
+	for (int i = 0; i < count; ++i)
+	{
+		gentity_t *victim = &g_entities[nearby[i]];
+		if (!Howler_Victim(victim))
+			continue;
+		const float distance = DistanceSquared(mouth, victim->r.currentOrigin);
+		if (distance > radius * radius || !NPC_ClearLOS3(mouth, victim))
+			continue;
+		if (distance < radius * radius * .25f && Q_irand(0, Com_Clampi(0, 3, g_npcspskill.integer)))
+			G_Damage(victim, self, self, NULL, mouth, 1, DAMAGE_NO_KNOCKBACK, MOD_MELEE);
+		if (victim->inuse && victim->client)
+			Howler_SonicPain(victim);
+	}
+}
+
+static void Howler_Contact(gentity_t *self)
+{
+	const playerState_t *ps = &self->client->ps;
+	const int left = ps->legsTimer;
+	const int elapsed = BG_AnimLength(self->localAnimIndex, (animNumber_t)ps->legsAnim) - left;
+	const int damage = self->NPC->localState == HOWLER_BERSERK ? 5 : 2;
+	if (self->NPC->scriptFlags & SCF_DONT_FIRE)
+		return;
+	switch (ps->legsAnim)
+	{
+	case BOTH_ATTACK1:
+	case BOTH_MELEE1:
+		if (elapsed >= 800 && left > 650)
+			Howler_Strike(self, damage, qfalse);
+		break;
+	case BOTH_ATTACK2:
+	case BOTH_MELEE2:
+		if (elapsed >= 550 && left > 350)
+			Howler_Strike(self, damage, qtrue);
+		break;
+	case BOTH_GESTURE1:
+		if (elapsed >= 950 && left > 1800)
+			Howler_Howl(self);
+		break;
+	default:
+		if (left > 0)
+			TIMER_Remove(self, "attacking");
+		break;
+	}
+}
+
+static void Howler_Attack(gentity_t *self, float distance, qboolean opening)
+{
+	playerState_t *ps = &self->client->ps;
+	if (self->NPC->scriptFlags & SCF_DONT_FIRE)
+		return;
+	int anim = BOTH_GESTURE1;
+	if (distance <= MIN_DISTANCE && self->enemy && self->enemy->client &&
+		PM_InKnockDown(&self->enemy->client->ps))
+		anim = BOTH_ATTACK2;
+	else if (!opening && Q_irand(0, 4))
+	{
+		if (distance > MIN_DISTANCE && Q_irand(0, 1))
 		{
-			TIMER_Set( NPCS.NPC, "patrolTime", Q_flrand(-1.0f, 1.0f) * 5000 + 5000 );
-		}
-	}
-
-	//rwwFIXMEFIXME: Care about all clients, not just client 0
-	//OJK: clientnum 0
-	VectorSubtract( g_entities[0].r.currentOrigin, NPCS.NPC->r.currentOrigin, dif );
-
-	if ( VectorLengthSquared( dif ) < 256 * 256 )
-	{
-		G_SetEnemy( NPCS.NPC, &g_entities[0] );
-	}
-
-	if ( NPC_CheckEnemyExt( qtrue ) == qfalse )
-	{
-		Howler_Idle();
-		return;
-	}
-}
-
-/*
--------------------------
-Howler_Move
--------------------------
-*/
-void Howler_Move( qboolean visible )
-{
-	if ( NPCS.NPCInfo->localState != LSTATE_WAITING )
-	{
-		NPCS.NPCInfo->goalEntity = NPCS.NPC->enemy;
-		NPC_MoveToGoal( qtrue );
-		NPCS.NPCInfo->goalRadius = MAX_DISTANCE;	// just get us within combat range
-	}
-}
-
-//---------------------------------------------------------
-void Howler_TryDamage( gentity_t *enemy, int damage )
-{
-	vec3_t	end, dir;
-	trace_t	tr;
-
-	if ( !enemy )
-	{
-		return;
-	}
-
-	AngleVectors( NPCS.NPC->client->ps.viewangles, dir, NULL, NULL );
-	VectorMA( NPCS.NPC->r.currentOrigin, MIN_DISTANCE, dir, end );
-
-	// Should probably trace from the mouth, but, ah well.
-	trap->Trace( &tr, NPCS.NPC->r.currentOrigin, vec3_origin, vec3_origin, end, NPCS.NPC->s.number, MASK_SHOT, qfalse, 0, 0 );
-
-	if ( tr.entityNum != ENTITYNUM_WORLD )
-	{
-		G_Damage( &g_entities[tr.entityNum], NPCS.NPC, NPCS.NPC, dir, tr.endpos, damage, DAMAGE_NO_KNOCKBACK, MOD_MELEE );
-	}
-}
-
-//------------------------------
-void Howler_Attack( void )
-{
-	if ( !TIMER_Exists( NPCS.NPC, "attacking" ))
-	{
-		// Going to do ATTACK1
-		TIMER_Set( NPCS.NPC, "attacking", 1700 + Q_flrand(0.0f, 1.0f) * 200 );
-		NPC_SetAnim( NPCS.NPC, SETANIM_BOTH, BOTH_ATTACK1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
-
-		TIMER_Set( NPCS.NPC, "attack_dmg", 200 ); // level two damage
-	}
-
-	// Need to do delayed damage since the attack animations encapsulate multiple mini-attacks
-	if ( TIMER_Done2( NPCS.NPC, "attack_dmg", qtrue ))
-	{
-		Howler_TryDamage( NPCS.NPC->enemy, 5 );
-	}
-
-	// Just using this to remove the attacking flag at the right time
-	TIMER_Done2( NPCS.NPC, "attacking", qtrue );
-}
-
-//----------------------------------
-void Howler_Combat( void )
-{
-	float distance;
-	qboolean advance;
-
-	// If we cannot see our target or we have somewhere to go, then do that
-	if ( !NPC_ClearLOS4( NPCS.NPC->enemy ) || UpdateGoal( ))
-	{
-		NPCS.NPCInfo->combatMove = qtrue;
-		NPCS.NPCInfo->goalEntity = NPCS.NPC->enemy;
-		NPCS.NPCInfo->goalRadius = MAX_DISTANCE;	// just get us within combat range
-
-		NPC_MoveToGoal( qtrue );
-		return;
-	}
-
-	// Sometimes I have problems with facing the enemy I'm attacking, so force the issue so I don't look dumb
-	NPC_FaceEnemy( qtrue );
-
-	distance	= DistanceHorizontalSquared( NPCS.NPC->r.currentOrigin, NPCS.NPC->enemy->r.currentOrigin );
-	advance = (qboolean)( distance > MIN_DISTANCE_SQR ? qtrue : qfalse  );
-
-	if (( advance || NPCS.NPCInfo->localState == LSTATE_WAITING ) && TIMER_Done( NPCS.NPC, "attacking" )) // waiting monsters can't attack
-	{
-		if ( TIMER_Done2( NPCS.NPC, "takingPain", qtrue ))
-		{
-			NPCS.NPCInfo->localState = LSTATE_CLEAR;
+			vec3_t forward, yaw = {0, ps->viewangles[YAW], 0};
+			AngleVectors(yaw, forward, NULL, NULL);
+			VectorScale(forward, distance * 3, ps->velocity);
+			ps->velocity[2] = 200;
+			ps->groundEntityNum = ENTITYNUM_NONE;
+			anim = BOTH_ATTACK1;
 		}
 		else
-		{
-			Howler_Move( qtrue );
-		}
+			anim = BOTH_ATTACK2;
 	}
+	self->count = 0;
+	NPC_SetAnim(self, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
+	const int pause = self->NPC->localState == HOWLER_BERSERK ? 0 : Q_irand(0, 1500);
+	TIMER_Set(self, "attacking", ps->legsTimer + pause);
+	TIMER_Remove(self, "standing");
+	TIMER_Remove(self, "walking");
+	TIMER_Set(self, "running", ps->legsTimer + 5000);
+}
+
+void NPC_Howler_Pain(gentity_t *self, gentity_t *attacker, int damage)
+{
+	if (!self || !self->NPC || !self->client || self->health <= 0 ||
+		self->NPC->localState == HOWLER_BERSERK)
+		return;
+	gNPC_t *info = self->NPC;
+	info->stats.aggression += damage;
+	info->localState = HOWLER_WAIT;
+	TIMER_Remove(self, "attacking");
+	TIMER_Remove(self, "standing");
+	TIMER_Remove(self, "walking");
+	TIMER_Remove(self, "retreating");
+	TIMER_Remove(self, "running");
+	if (self->count && self->client->ps.legsAnim == BOTH_GESTURE1)
+		G_MuteSound(self->s.number, CHAN_VOICE);
+	self->count = 0;
+	NPC_SetAnim(self, SETANIM_BOTH, BOTH_PAIN1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+	const int pain = self->client->ps.legsTimer;
+	TIMER_Set(self, "takingPain", pain);
+	if (self->health > HOWLER_PANIC_HEALTH)
+	{
+		if (Q_irand(0, self->client->ps.stats[STAT_MAX_HEALTH]) > self->health)
+			TIMER_Set(self, "retreating", Q_irand(1000, 5000));
+		else
+			TIMER_Set(self, "running", pain + Q_irand(3000, 6000));
+	}
+	else if (Q_irand(0, 1))
+		info->localState = HOWLER_BERSERK;
 	else
 	{
-		Howler_Attack();
+		info->localState = HOWLER_FLEE;
+		TIMER_Set(self, "flee", Q_irand(10000, 30000));
 	}
 }
 
-/*
--------------------------
-NPC_Howler_Pain
--------------------------
-*/
-void NPC_Howler_Pain( gentity_t *self, gentity_t *attacker, int damage )
+static qboolean Howler_BackAway(gentity_t *self)
 {
-	if ( damage >= 10 )
-	{
-		TIMER_Remove( self, "attacking" );
-		TIMER_Set( self, "takingPain", 2900 );
-
-		VectorCopy( self->NPC->lastPathAngles, self->s.angles );
-
-		NPC_SetAnim( self, SETANIM_BOTH, BOTH_PAIN1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
-
-		if ( self->NPC )
-		{
-			self->NPC->localState = LSTATE_WAITING;
-		}
-	}
+	vec3_t forward, end, floor;
+	trace_t tr;
+	vec3_t yaw = {0, self->client->ps.viewangles[YAW], 0};
+	AngleVectors(yaw, forward, NULL, NULL);
+	VectorMA(self->r.currentOrigin, -32, forward, end);
+	trap->Trace(&tr, self->r.currentOrigin, self->r.mins, self->r.maxs, end,
+		self->s.number, self->clipmask, qfalse, 0, 0);
+	if (tr.startsolid || tr.fraction < 1)
+		return qfalse;
+	VectorCopy(end, floor);
+	floor[2] -= 64;
+	trap->Trace(&tr, end, self->r.mins, self->r.maxs, floor, self->s.number,
+		self->clipmask, qfalse, 0, 0);
+	if (tr.startsolid || tr.fraction == 1 || tr.plane.normal[2] < .7f)
+		return qfalse;
+	NPCS.ucmd.buttons |= BUTTON_WALKING;
+	NPCS.ucmd.forwardmove = -127;
+	return qtrue;
 }
 
-
-/*
--------------------------
-NPC_BSHowler_Default
--------------------------
-*/
-void NPC_BSHowler_Default( void )
+static void Howler_Gait(gentity_t *self)
 {
-	if ( NPCS.NPC->enemy )
-		Howler_Combat();
-	else if ( NPCS.NPCInfo->scriptFlags & SCF_LOOK_FOR_ENEMIES )
-		Howler_Patrol();
+	// A resting animal starts cautiously. Once moving it normally
+	// alternates walking and running, pausing only away from its prey.
+	const usercmd_t *last = &self->NPC->last_ucmd;
+	if (self->NPC->localState == HOWLER_BERSERK || !TIMER_Done(self, "standing"))
+		return;
+	if (!last->forwardmove && !last->rightmove)
+	{
+		if (!TIMER_Done(self, "running") || !TIMER_Done(self, "walking"))
+			return;
+		if (Q_irand(0, 2))
+			TIMER_Set(self, "walking", Q_irand(4000, 8000));
+		else
+			TIMER_Set(self, "running", Q_irand(2500, 5000));
+		return;
+	}
+	const qboolean walking = (last->buttons & BUTTON_WALKING) != 0;
+	if (!TIMER_Done(self, walking ? "walking" : "running"))
+		return;
+	if (!Q_irand(0, walking ? 5 : 8) && (!self->enemy ||
+		DistanceSquared(self->enemy->r.currentOrigin, self->r.currentOrigin) >= MAX_DISTANCE * MAX_DISTANCE))
+		TIMER_Set(self, "standing", Q_irand(2000, 6000));
+	else if (walking)
+		TIMER_Set(self, "running", Q_irand(4000, 20000));
 	else
-		Howler_Idle();
+		TIMER_Set(self, "walking", Q_irand(3000, 10000));
+}
 
-	NPC_UpdateAngles( qtrue, qtrue );
+static void Howler_Move(gentity_t *self)
+{
+	playerState_t *ps = &self->client->ps;
+	gNPC_t *info = self->NPC;
+	if (ps->groundEntityNum == ENTITYNUM_NONE)
+		return;
+	Howler_Gait(self);
+	if (!TIMER_Done(self, "standing") && info->localState != HOWLER_BERSERK)
+	{
+		if (self->enemy)
+			NPC_FaceEnemy(qtrue);
+		return;
+	}
+	if (!TIMER_Done(self, "walking") && info->localState != HOWLER_BERSERK)
+		NPCS.ucmd.buttons |= BUTTON_WALKING;
+	if (NPC_MoveToGoal(qtrue) && VectorLengthSquared(ps->moveDir))
+	{
+		// A quadruped turns into the route instead of strafing.
+		info->lockedDesiredYaw = info->desiredYaw = info->lastPathAngles[YAW];
+		NPC_UpdateAngles(qfalse, qtrue);
+		NPCS.ucmd.rightmove = 0;
+		// Wait for the body to turn if the next corner is behind us.
+		NPCS.ucmd.forwardmove = fabsf(AngleDelta(info->desiredYaw, ps->viewangles[YAW])) < 75 ? 127 : 0;
+		VectorClear(ps->moveDir);
+	}
+	else if (info->goalEntity)
+		NPC_FaceEntity(info->goalEntity, qfalse);
+}
+
+static qboolean Howler_Acquire(gentity_t *self)
+{
+	if (!(self->NPC->scriptFlags & SCF_LOOK_FOR_ENEMIES) || self->NPC->confusionTime > level.time)
+		return qfalse;
+	// SP also notices a player within 256 units from behind. In MP,
+	// consider all nearby opponents and respect cover and stealth.
+	gentity_t *target = NULL;
+	float closest = 256*256;
+	for (int i = 0; i < level.maxclients; ++i)
+	{
+		gentity_t *other = &g_entities[i];
+		if (!Howler_Victim(other) || !NPC_Noticeable(other))
+			continue;
+		const float distance = DistanceSquared(other->r.currentOrigin, self->r.currentOrigin);
+		if (distance < closest && NPC_ClearLOS4(other))
+		{
+			closest = distance;
+			target = other;
+		}
+	}
+	if (target)
+		G_SetEnemy(self, target);
+	else
+		NPC_CheckEnemyExt(!(self->NPC->scriptFlags & SCF_IGNORE_ALERTS));
+	return self->enemy && NPC_ValidEnemy(self->enemy);
+}
+
+void NPC_BSHowler_Default(void)
+{
+	gentity_t *self = NPCS.NPC;
+	gNPC_t *info = self->NPC;
+	playerState_t *ps = &self->client->ps;
+	if (!TIMER_Done(self, "attacking"))
+	{
+		Howler_Contact(self);
+		NPC_UpdateAngles(qfalse, qtrue);
+		return;
+	}
+	if (!TIMER_Done(self, "takingPain"))
+		return;
+	if (info->localState == HOWLER_WAIT)
+		info->localState = HOWLER_CLEAR;
+	if (info->stats.aggression > 0 && TIMER_Done(self, "aggressionDecay"))
+	{
+		--info->stats.aggression;
+		TIMER_Set(self, "aggressionDecay", self->enemy ? 500 : 200);
+	}
+
+	if (!NPC_ValidEnemy(self->enemy) && !NPC_KeepsScriptEnemy(self))
+	{
+		if (self->enemy)
+		{
+			if (info->goalEntity == self->enemy)
+				info->goalEntity = NULL;
+			G_ClearEnemy(self);
+		}
+		if (!Howler_Acquire(self))
+		{
+			if (UpdateGoal())
+				Howler_Move(self);
+			else
+				NPC_UpdateAngles(qtrue, qtrue);
+			Howler_Voice(self);
+			return;
+		}
+		if (NPC_ClearLOS4(self->enemy) && ps->groundEntityNum != ENTITYNUM_NONE &&
+			!(info->scriptFlags & SCF_DONT_FIRE))
+		{
+			NPC_FaceEnemy(qtrue);
+			Howler_Attack(self, 0, qtrue);
+			return;
+		}
+	}
+	if (!NPC_KeepsScriptEnemy(self))
+		NPC_CheckPlayerDistance();
+	if (!self->enemy)
+		return;
+	const float distance = sqrtf(DistanceHorizontalSquared(self->r.currentOrigin, self->enemy->r.currentOrigin));
+	const qboolean visible = NPC_ClearLOS4(self->enemy);
+	if (info->localState == HOWLER_FLEE)
+	{
+		// SP ends panic when steering can no longer find an escape,
+		// then counterattacks if the threat is still in sight. MP's
+		// general flee behavior can follow the old pursuit goal instead.
+		if (!TIMER_Done(self, "flee") && visible && distance < HOWLER_RETREAT_DIST)
+		{
+			NPC_FaceEnemy(qtrue);
+			if (Howler_BackAway(self))
+			{
+				NPCS.ucmd.buttons &= ~BUTTON_WALKING;
+				return;
+			}
+		}
+		TIMER_Remove(self, "flee");
+		info->localState = visible ? HOWLER_BERSERK : HOWLER_CLEAR;
+		if (!visible)
+			TIMER_Set(self, "standing", Q_irand(3000, 10000));
+	}
+	if (info->stats.aggression >= Q_irand(75, 125))
+		info->localState = HOWLER_BERSERK;
+	if (info->localState != HOWLER_BERSERK && !TIMER_Done(self, "retreating"))
+	{
+		NPC_FaceEnemy(qtrue);
+		if (distance < HOWLER_RETREAT_DIST)
+			info->stats.aggression += Howler_BackAway(self) ? 1 : 2;
+		return;
+	}
+	if (ps->groundEntityNum == ENTITYNUM_NONE)
+	{
+		if ((ps->legsAnim == BOTH_JUMP1 || ps->legsAnim == BOTH_INAIR1) &&
+			!(info->scriptFlags & SCF_DONT_FIRE))
+			Howler_Strike(self, 10, qfalse);
+		return;
+	}
+	const qboolean down = self->enemy->client && PM_InKnockDown(&self->enemy->client->ps);
+	if (!visible || distance > (down ? MIN_DISTANCE : MAX_DISTANCE))
+	{
+		if (info->scriptFlags & SCF_CHASE_ENEMIES)
+		{
+			info->goalEntity = self->enemy;
+			info->goalRadius = down ? MIN_DISTANCE : MAX_DISTANCE;
+			Howler_Move(self);
+		}
+		else
+			NPC_FaceEnemy(qtrue);
+	}
+	else if (NPC_FaceEnemy(qtrue))
+		Howler_Attack(self, distance, qfalse);
+	Howler_Voice(self);
 }

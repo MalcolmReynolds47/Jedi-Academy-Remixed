@@ -144,7 +144,8 @@ class Party:
         finally:
             self.command[n] = IDLE
 
-    def walk(self, n, *points):
+    def walk(self, n, *points, defend=False):
+        deadline = self.pose[n].time + 120000
         for x, y, radius in points:
             p = self.pose[n]
             start = p.time
@@ -155,8 +156,14 @@ class Party:
                 d = math.hypot(dx, dy)
                 if d < radius:
                     break
-                if p.hp <= 0 or p.time - start > 8000:
+                if p.hp <= 0 or p.time - start > 8000 or (defend and p.time > deadline):
                     raise AssertionError(('walk blocked', n, x, y, radius, p))
+                if defend:
+                    nearby = self.enemies(n, HOWLER)
+                    if nearby and nearby[0][0] < 155:
+                        self.fight(n, HOWLER, reach=205)
+                        start += self.pose[n].time - p.time
+                        continue
                 angle = math.atan2(dy, dx) - math.radians(p.yaw)
                 speed = 127 if d >= 70 else min(127, max(36, d * 1.25))
                 f = round(speed * math.cos(angle))
@@ -176,7 +183,7 @@ class Party:
             targets.append((math.dist(self.pose[n].pos, xyz), int(row[1]), xyz))
         return sorted(targets)
 
-    def fight(self, n, kind, timeout=45):
+    def fight(self, n, kind, timeout=45, *, reach=math.inf):
         started = self.pose[n].time
         approach = None
         side = 127
@@ -190,6 +197,8 @@ class Party:
             if self.pose[n].hp <= 0:
                 raise AssertionError(('down during fight', n, kind, self.pose[n]))
             distance, _, (x, y, z) = targets[0]
+            if distance > reach:
+                return
             aim = f'{x} {y} {z + 10}'
             # A trooper can take cover across the ridge. If holding forward
             # leaves us in the same place, release the throw and flank on foot.
@@ -249,20 +258,19 @@ class Party:
         self.event('Campaign event SET_OBJECTIVE_SUCCEEDED YAVIN1_OBJ2', 20)
         self.event('Campaign event SET_OBJECTIVE_SHOW YAVIN1_OBJ1')
         self.action(0, IDLE, 2)
-        self.walk(0, (920, -3710, 45), *river)
 
-        # The guest can do the fighting, and those kills must advance the
-        # same three-part gate as the leader's saber cut.
+        # The Howlers can pursue all the way to the river. Have the
+        # guest head out first and defend against either ambush, so
+        # guest kills still test the same gate as the host's saber cut.
         fighter = self.nearest_guest(jungle[0])
         if fighter:
-            self.walk(0, (112, -2660, 30))
-            self.walk(fighter, *jungle, (931, -3710, 28), *river)
-        self.walk(fighter, (222, -2912, 35), (225, -3144, 32))
+            self.walk(fighter, *jungle)
+        self.walk(fighter, (931, -3710, 28), *river, (222, -2912, 35), (225, -3144, 32), defend=True)
         self.fight(fighter, HOWLER)
         for actor in ('howler1', 'howler2'):
             self.event(rf'Kill: {fighter} \d+ \d+: Student{fighter} killed .* \({actor}\) by MOD_SABER')
         if fighter:
-            self.walk(0, (244, -2685, 32), (222, -2912, 35))
+            self.walk(0, (920, -3710, 45), *river, (222, -2912, 35))
         else:
             self.walk(0, (251, -2960, 35))
         self.walk(0, (35, -2818, 35), (-336, -2868, 30), (-598, -2814, 28),
@@ -448,6 +456,16 @@ class Party:
         self.regroup(-992, -720)
 
     def lever(self, runner):
+        # The guest can inherit the story role while facing back toward
+        # the pit. A companion behind that player then stands between
+        # them and the lever room. Have the companion sidestep first.
+        for i, pose in enumerate(self.pose):
+            x, y = pose.pos[:2]
+            if i != runner and abs(x + 992) < 31 and -720 < y < -590:
+                side = min((-1, 1), key=lambda d: sum(
+                    j != i and abs(p.pos[0] + 992 - 48*d) < 40 and abs(p.pos[1] - y) < 32
+                    for j, p in enumerate(self.pose)))
+                self.walk(i, (-992 + side*56, y, 9))
         # Step past the front row of students before aiming. At level
         # one a teammate directly between the caster and the switch
         # can intercept the pull.
@@ -521,6 +539,9 @@ class Party:
         self.action(runner, f'gunshot {SABER} 0 -215 4864 65 127 0 0', 1.45)
         self.action(runner, IDLE, .22)
         self.event('Script scripts/tutorial/rd_script')
+        # Finish the stride to the exit waypoint. The door closes at
+        # (-304, 4784). Force Speed can end just before the waypoint.
+        self.walk(runner, (-224, 4864, 18))
         if self.pose[runner].pos[1] < 4840:
             raise AssertionError(('missed timed gate', self.pose[runner]))
         self.walk(runner, (-270, 5020, 38), (-348, 5180, 31), (-324, 5300, 22))

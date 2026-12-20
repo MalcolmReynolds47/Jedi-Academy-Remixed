@@ -1,3 +1,7 @@
+# JA:R 1.415.0
+
+- Howlers listen for nearby players, stalk prey, retreat when wounded and use their single-player tongue strikes, pounces and sonic attacks. Cover blocks the sonic attack.
+
 # JA:R 1.414.0
 
 - Jedi on patrol now watch and challenge visible players in every slot. They react to incoming sabers and choose visible targets for ceiling ambushes.
