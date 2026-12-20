@@ -1,3 +1,8 @@
+# JA:R 1.417.0
+
+- Co-op, Sandbox and regular multiplayer use the same actor classes and starting weapons for single-player NPCs.
+- Regular multiplayer spawners activate specialist behavior for autonomous NPCs. Players retain control of possessed actors.
+
 # JA:R 1.416.0
 
 - NPCs follow their single-player walk and run speeds across server tick rates. Allies brake before reaching their follow distance.

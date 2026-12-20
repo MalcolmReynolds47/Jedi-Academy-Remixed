@@ -506,7 +506,7 @@ static void WP_FireBlaster( gentity_t *ent, qboolean altFire )
 	AngleVectors( angs, dir, NULL, NULL );
 
 	// FIXME: if temp_org does not have clear trace to inside the bbox, don't shoot!
-	if (!JAR_CampaignNoghriFire(ent, muzzle, dir)) WP_FireBlasterMissile( ent, muzzle, dir, altFire );
+	if (!JAR_NoghriFire(ent, muzzle, dir)) WP_FireBlasterMissile( ent, muzzle, dir, altFire );
 }
 
 

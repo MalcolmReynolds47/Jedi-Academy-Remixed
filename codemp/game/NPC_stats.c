@@ -76,6 +76,7 @@ stringID_table_t ClassTable[] =
 	{"CLASS_GALAK_MECH", CLASS_GALAKMECH},		// droid
 	ENUM2STRING(CLASS_MINEMONSTER),
 	ENUM2STRING(CLASS_MONMOTHA),
+	{"CLASS_MONMOTHMA", CLASS_MONMOTHA},
 	ENUM2STRING(CLASS_MORGANKATARN),
 	{ "CLASS_MORGAN", CLASS_MORGANKATARN }, // Retail morgankatarn.npc alias.
 	ENUM2STRING(CLASS_MOUSE),			// droid
@@ -112,6 +113,10 @@ stringID_table_t ClassTable[] =
 	ENUM2STRING(CLASS_SABER_DROID),
 	ENUM2STRING(CLASS_SAND_CREATURE),
 	ENUM2STRING(CLASS_TUSKEN),
+	ENUM2STRING(CLASS_NOGHRI),
+	ENUM2STRING(CLASS_SABOTEUR),
+	{"CLASS_ALORA", CLASS_REBORN},
+	{"CLASS_PLAYER", CLASS_JEDI},
 	{"",	-1}
 };
 
@@ -232,6 +237,7 @@ char	*ClassNames[CLASS_NUM_CLASSES] =
 	"sand_creature",
 	"tusken",
 	"noghri",
+	"saboteur",
 };
 
 
@@ -845,7 +851,7 @@ void NPC_Precache ( gentity_t *spawner )
 				continue;
 			}
 
-			curWeap = JAR_CampaignActorWeapon(spawner, value, GetIDForString( WPTable, value ));
+			curWeap = JAR_NPCDefinitionWeapon(spawner, value, GetIDForString( WPTable, value ));
 
 			if (curWeap > WP_NONE && curWeap < WP_NUM_WEAPONS)
 			{
@@ -2190,7 +2196,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				{
 					continue;
 				}
-				NPC->client->NPC_class = (class_t)JAR_CampaignActorClass(NPC, value, GetIDForString( ClassTable, value ));
+				NPC->client->NPC_class = (class_t)GetIDForString( ClassTable, value );
 				NPC->s.NPC_class = NPC->client->NPC_class; //we actually only need this value now, but at the moment I don't feel like changing the 200+ references to client->NPC_class.
 
 				// No md3's for vehicles.
@@ -2582,7 +2588,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 					continue;
 				}
 				//FIXME: need to precache the weapon, too?  (in above func)
-				weap = JAR_CampaignActorWeapon(NPC, value, GetIDForString( WPTable, value ));
+				weap = JAR_NPCDefinitionWeapon(NPC, value, GetIDForString( WPTable, value ));
 				if ( weap >= WP_NONE && weap < WP_NUM_WEAPONS )///*WP_BLASTER_PISTOL*/WP_SABER ) //?!
 				{
 					NPC->client->ps.weapon = weap;

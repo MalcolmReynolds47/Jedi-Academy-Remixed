@@ -88,7 +88,7 @@ static qboolean CampaignFighter(const gentity_t *actor, qboolean triggered)
 	case CLASS_STORMTROOPER: case CLASS_IMPERIAL: case CLASS_WEEQUAY: case CLASS_GRAN:
 	case CLASS_TRANDOSHAN: case CLASS_RODIAN: case CLASS_REBORN: case CLASS_SHADOWTROOPER:
 	case CLASS_HAZARD_TROOPER: case CLASS_ROCKETTROOPER: case CLASS_ASSASSIN_DROID:
-	case CLASS_NOGHRI: case CLASS_TUSKEN:
+	case CLASS_NOGHRI: case CLASS_TUSKEN: case CLASS_SABOTEUR:
 		return qtrue;
 	default:
 		return qfalse;

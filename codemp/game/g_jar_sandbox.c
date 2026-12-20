@@ -471,7 +471,12 @@ void JAR_MP_TrackConsoleNPC(gentity_t* player,gentity_t* entity){
 }
 qboolean JAR_MP_AutonomousNPC(const gentity_t *entity)
 {
- return (sandbox.integer || JAR_CampaignActor(entity)) && !objects[entity->s.number].copyPending;
+ // A regular MP spawner can create the same actors as the campaign.
+ // Leave possession, vehicles and unfinished duplicates to their owners.
+ return entity && entity->inuse && entity->NPC && entity->client && entity->s.eType == ET_NPC &&
+        entity->s.number >= MAX_CLIENTS && entity->s.number < ENTITYNUM_WORLD &&
+        entity->client->NPC_class != CLASS_VEHICLE && !JAR_MP_ActorControlled(entity) &&
+        (!sandbox.integer || !objects[entity->s.number].copyPending);
 }
 
 qboolean JAR_MP_NPCTargetTeamAssigned(const gentity_t *actor)

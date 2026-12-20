@@ -204,7 +204,7 @@ static void BeginActorAs(int controller,gentity_t *e){
  a->controller=controller;
 }
 static void BeginActor(gentity_t*p,gentity_t*e){BeginActorAs(p->s.number+1,e);}
-qboolean JAR_MP_ActorControlled(gentity_t *e){
+qboolean JAR_MP_ActorControlled(const gentity_t *e){
  return e&&e->s.number>=0&&e->s.number<ENTITYNUM_WORLD&&actors[e->s.number].active;
 }
 qboolean JAR_MP_ActorThink(gentity_t *e,usercmd_t *cmd){

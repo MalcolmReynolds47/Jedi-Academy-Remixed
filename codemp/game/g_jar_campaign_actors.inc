@@ -138,20 +138,11 @@ static void JAR_CastBind(gentity_t *spawner, gentity_t *actor) {
 	}
 }
 
-int JAR_CampaignActorClass(gentity_t *actor, const char *name, int nativeClass) {
-	if (nativeClass >= 0 || !JAR_CampaignActor(actor)) return nativeClass;
-	// Preserve the authored .npc skill, weapons, model and alignment. Only
-	// choose an MP behavior family for SP-only class identifiers.
-	if (!Q_stricmp(name, "CLASS_ALORA")) return CLASS_REBORN;
-	if (!Q_stricmp(name, "CLASS_PLAYER")) return CLASS_JEDI;
-	if (!Q_stricmp(name, "CLASS_SABOTEUR")) return CLASS_STORMTROOPER;
-	if (!Q_stricmp(name, "CLASS_NOGHRI")) return CLASS_NOGHRI;
-	return nativeClass;
-}
-
-int JAR_CampaignActorWeapon(gentity_t *actor, const char *name, int nativeWeapon) {
-	if (!JAR_CampaignActor(actor)) return nativeWeapon;
-	if (!Q_stricmp(name, "WP_NONE") && actor->NPC) jarCast[actor->s.number].unarmed = qtrue;
+// Apply the same .npc weapon aliases during precache and live spawn
+// in every mode. The campaign's unarmed story flag remains private.
+int JAR_NPCDefinitionWeapon(gentity_t *actor, const char *name, int nativeWeapon) {
+	if (!Q_stricmp(name, "WP_NONE") && JAR_CampaignActor(actor) && actor->NPC)
+		jarCast[actor->s.number].unarmed = qtrue;
 	if (nativeWeapon >= 0) return nativeWeapon;
 	if (!Q_stricmp(name, "WP_BLASTER_RIFLE") || !Q_stricmp(name, "WP_BOT_LASER")) return WP_BLASTER;
 	if (!Q_stricmp(name, "WP_ATST_MAIN")) return WP_BOWCASTER;
@@ -161,15 +152,14 @@ int JAR_CampaignActorWeapon(gentity_t *actor, const char *name, int nativeWeapon
 	return nativeWeapon;
 }
 
-// Keep blaster AI and animations while the campaign staff fires its own
-// projectile, travel effect and gas impact. SP gives the cloud no splash damage.
-qboolean JAR_CampaignNoghriFire(gentity_t *actor, vec3_t muzzle, const vec3_t direction) {
+// Keep blaster AI and animations while the Noghri staff fires its own
+// projectile and travel effect. Its initial impact has no splash damage.
+qboolean JAR_NoghriFire(gentity_t *actor, vec3_t muzzle, const vec3_t direction) {
 	gentity_t *shot;
 	trace_t tr;
 	vec3_t eye, aim, angles, point;
 	float spread;
-	if (!JAR_CampaignActor(actor) || !actor->NPC || !actor->client ||
-		actor->client->NPC_class != CLASS_NOGHRI) return qfalse;
+	if (!actor || !actor->NPC || !actor->client || actor->client->NPC_class != CLASS_NOGHRI) return qfalse;
 	VectorCopy(actor->client->ps.origin, eye);
 	eye[2] += actor->client->ps.viewheight;
 	trap->Trace(&tr, eye, NULL, NULL, muzzle, actor->s.number, MASK_SHOT, qfalse, 0, 0);

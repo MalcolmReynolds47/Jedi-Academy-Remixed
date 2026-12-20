@@ -46,7 +46,7 @@ qboolean JAR_MP_EmplacedCanFire(const gentity_t *gun);
 void JAR_MP_EmplacedChanged(gentity_t *gun);
 qboolean JAR_MP_Command(gentity_t *player,const char *command);
 
-qboolean JAR_MP_ActorControlled(gentity_t *entity);
+qboolean JAR_MP_ActorControlled(const gentity_t *entity);
 qboolean JAR_MP_ActorThink(gentity_t *entity,usercmd_t *command);
 #define JAR_NPC_COMMAND_TIME_OFFSET 50
 qboolean JAR_MP_NPCThrowCommand(gentity_t *entity,usercmd_t *command);
