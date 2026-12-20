@@ -103,6 +103,11 @@ def duel(args, animations, mode, opponent, rate, seat):
         fraction = statistics.median(value for _, _, value in measures)
         assert fraction > .65, (opponent, fraction, measures[:12])
         assert sum(value < .5 for _, _, value in measures) <= len(measures) // 3, measures
+        # A master with an open arena should not repeat only the
+        # overhead strike while the two targets hold still.
+        cuts = [pose[8:] for _, pose in changes if re.fullmatch(r'BOTH_A[1-7]_[LRTB_]{5}', pose)]
+        if opponent in ('RebornMaster', 'reborn_staff') and len(cuts) >= 8:
+            assert len(set(cuts)) >= 2, (opponent, cuts)
         print(mode, rate, opponent, len(measures), 'moves, median playback fraction', fraction, flush=True)
 
 

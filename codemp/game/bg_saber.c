@@ -584,7 +584,7 @@ int PM_SaberAnimTransitionAnim( int curmove, int newmove )
 }
 
 extern qboolean BG_InKnockDown( int anim );
-saberMoveName_t PM_CheckStabDown( void )
+static saberMoveName_t PM_CheckStabDown(int target)
 {
 	vec3_t faceFwd, facingAngles;
 	vec3_t fwd;
@@ -630,7 +630,7 @@ saberMoveName_t PM_CheckStabDown( void )
 		ent = PM_BGEntForNum(tr.entityNum);
 	}
 
-	if ( ent &&
+	if ( ent && (target == ENTITYNUM_NONE || tr.entityNum == target) &&
 		(ent->s.eType == ET_PLAYER || ent->s.eType == ET_NPC) &&
 		BG_InKnockDown( ent->s.legsAnim ) )
 	{//guy is on the ground below me, do a top-down attack
@@ -2179,6 +2179,60 @@ qboolean PM_InSecondaryStyle( void )
 	return qfalse;
 }
 
+// In SP a duelist may start the next cut from the quadrant where
+// their blade finished. Movement alone gives a stationary NPC the
+// same overhead strike every time. Players still pick cuts with input.
+static saberMoveName_t PM_NPCBladeChoice(saberMoveName_t current, qboolean parry)
+{
+#ifdef _GAME
+	if (pm->ps->clientNum < MAX_CLIENTS || pm->ps->clientNum >= ENTITYNUM_WORLD)
+		return LS_NONE;
+	gentity_t *self = &g_entities[pm->ps->clientNum];
+	if (!JAR_MP_AutonomousNPC(self) || pm->ps != &self->client->ps ||
+		self->client->NPC_class == CLASS_SABER_DROID || self->NPC->behaviorState == BS_CINEMATIC ||
+		!self->enemy || !self->enemy->inuse || self->enemy->health <= 0)
+		return LS_NONE;
+
+	const int rank = self->NPC->rank;
+	const int skill = pm->ps->fd.forcePowerLevel[FP_SABER_OFFENSE];
+	const qboolean down = self->enemy->client && BG_InKnockDown(self->enemy->client->ps.legsAnim);
+	if (!parry && !down && !(skill > 1 && Q_irand(0, skill-1)) &&
+		!(pm->ps->fd.saberAnimLevel == SS_FAST && rank >= RANK_LT_JG && Q_irand(0,1)))
+		return LS_NONE;
+	if (down && ((rank != RANK_ENSIGN && rank != RANK_CIVILIAN) || self->client->NPC_class == CLASS_TAVION))
+	{
+		const saberMoveName_t strike = PM_CheckStabDown(self->enemy->s.number);
+		if (strike != LS_NONE)
+			return strike;
+	}
+	switch (saberMoveData[current].endQuad)
+	{
+	case Q_T:
+		return Q_irand(0,1) ? LS_A_T2B : LS_A_TR2BL;
+	case Q_TR:
+		return !Q_irand(0,2) ? LS_A_R2L : Q_irand(0,1) ? LS_T1_TR_BR : LS_A_TR2BL;
+	case Q_TL:
+		return !Q_irand(0,2) ? LS_A_L2R : Q_irand(0,1) ? LS_T1_TL_BL : LS_A_TL2BR;
+	case Q_BR:
+		return !Q_irand(0,2) ? LS_A_BR2TL : Q_irand(0,1) ? LS_A_R2L : LS_T1_BR_TR;
+	case Q_BL:
+		return !Q_irand(0,2) ? LS_A_BL2TR : Q_irand(0,1) ? LS_A_L2R : LS_T1_BL_TL;
+	case Q_L:
+		return !Q_irand(0,2) ? LS_A_L2R : Q_irand(0,1) ? LS_A_R2L : LS_T1__L_T_;
+	case Q_R:
+		return !Q_irand(0,2) ? LS_A_R2L : Q_irand(0,1) ? LS_A_L2R : LS_T1__R_T_;
+	case Q_B:
+		if (rank >= RANK_LT_JG && Q_irand(0,rank) >= RANK_LT_JG &&
+			pm->ps->groundEntityNum != ENTITYNUM_NONE)
+			return PM_SaberLungeAttackMove(qtrue);
+		break;
+	default:
+		break;
+	}
+#endif
+	return LS_NONE;
+}
+
 saberMoveName_t PM_SaberAttackForMovement(saberMoveName_t curmove)
 {
 	saberMoveName_t newmove = LS_NONE;
@@ -2453,7 +2507,7 @@ saberMoveName_t PM_SaberAttackForMovement(saberMoveName_t curmove)
 			}
 			else if ( !noSpecials )
 			{
-				saberMoveName_t stabDownMove = PM_CheckStabDown();
+				saberMoveName_t stabDownMove = PM_CheckStabDown(ENTITYNUM_NONE);
 				if (stabDownMove != LS_NONE
 					&& BG_EnoughForcePowerForMove(SABER_ALT_ATTACK_POWER_FB) )
 				{
@@ -3586,24 +3640,28 @@ weapChecks:
 			}
 			if ( curmove >= LS_PARRY_UP && curmove <= LS_REFLECT_LL )
 			{//from a parry or reflection, can go directly into an attack
-				switch ( saberMoveData[curmove].endQuad )
+				newmove = PM_NPCBladeChoice(curmove, qtrue);
+				if (newmove == LS_NONE)
 				{
-				case Q_T:
-					newmove = LS_A_T2B;
-					break;
-				case Q_TR:
-					newmove = LS_A_TR2BL;
-					break;
-				case Q_TL:
-					newmove = LS_A_TL2BR;
-					break;
-				case Q_BR:
-					newmove = LS_A_BR2TL;
-					break;
-				case Q_BL:
-					newmove = LS_A_BL2TR;
-					break;
-				//shouldn't be a parry that ends at L, R or B
+					switch ( saberMoveData[curmove].endQuad )
+					{
+					case Q_T:
+						newmove = LS_A_T2B;
+						break;
+					case Q_TR:
+						newmove = LS_A_TR2BL;
+						break;
+					case Q_TL:
+						newmove = LS_A_TL2BR;
+						break;
+					case Q_BR:
+						newmove = LS_A_BR2TL;
+						break;
+					case Q_BL:
+						newmove = LS_A_BL2TR;
+						break;
+					//shouldn't be a parry that ends at L, R or B
+					}
 				}
 			}
 
@@ -3636,7 +3694,9 @@ weapChecks:
 						newmove = saberMoveData[curmove].chain_idle;
 					}
 					else */
-					newmove = PM_SaberAttackForMovement( curmove );
+					newmove = PM_NPCBladeChoice(curmove, qfalse);
+					if (newmove == LS_NONE)
+						newmove = PM_SaberAttackForMovement( curmove );
 					if ( (PM_SaberInBounce( curmove )||PM_SaberInBrokenParry( curmove ))
 						&& saberMoveData[newmove].startQuad == saberMoveData[curmove].endQuad )
 					{//this attack would be a repeat of the last (which was blocked), so don't actually use it, use the default chain attack for this bounce

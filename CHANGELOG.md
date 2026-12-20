@@ -1,3 +1,7 @@
+# JA:R 1.419.3
+
+- Saber fighters use single-player attack choices based on the blade's position, their training and whether the opponent has fallen.
+
 # JA:R 1.419.2
 
 - NPCs finish saber windups, strikes and recoveries even when the AI makes another decision mid-swing.
