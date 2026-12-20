@@ -74,6 +74,15 @@ static void Checkpoint(void)
 	assert(JAR_SceneActorPlay(actor, 106, "flight"));
 	jarActor[old].voiceTask = 107;
 	jarActor[old].voiceEnd = level.time + 500;
+	jarActor[old].voiceLength = 500;
+	jarActor[old].voiceChannel = CHAN_VOICE_GLOBAL;
+	strcpy(jarActor[old].voiceSound, "sound/chars/actor/speech");
+	jarActor[old].legs.clip = BOTH_SIT2 + 1;
+	jarActor[old].legs.start = level.time;
+	jarActor[old].torso.clip = BOTH_STAND1_TALK2 + 1;
+	jarActor[old].torso.start = level.time;
+	jarActor[old].torso.duration = 800;
+	jarActor[old].gaze = 2;
 	jarActor[old].noImpact = qtrue;
 	jarActor[old].scriptBroadcast = qtrue;
 	jarScene.combatMusic = qtrue;
@@ -135,7 +144,11 @@ static void Checkpoint(void)
 	assert(JAR_SceneLoad(bytes, n, map, MAX_GENTITIES, qtrue));
 	assert(!JAR_SceneActive() && !actor->parms && !sceneAllocated && before == commands);
 	assert(JAR_SceneLoad(bytes, n, map, MAX_GENTITIES, qfalse));
-	assert(JAR_SceneActive() && jarScene.skipOwner == 2 && commands == before + 2);
+	assert(JAR_SceneActive() && jarScene.skipOwner == 2 && commands == before + 4);
+	assert(jarActor[current].legs.start == 7475 && jarActor[current].legs.clip == BOTH_SIT2 + 1);
+	assert(jarActor[current].torso.start == 7475 && jarActor[current].torso.duration == 800);
+	assert(jarActor[current].gaze == 3 && jarActor[current].gazeEpoch == JAR_MP_EntityEpoch(2));
+	assert(!strcmp(jarActor[current].voiceSound, "sound/chars/actor/speech"));
 	assert(filmHold && filmPausedMs == 321 && jarScene.movieStart == 7475);
 	assert(jarScene.fadeStart == 7475 && jarScene.fadeDuration == 600);
 	assert(jarCameraPath.next == 1 && jarCameraPath.start == 7475);

@@ -223,6 +223,36 @@ static void MissionHUD(void)
 	}
 }
 
+static int voiceCount, stopCount;
+static void Voice(const vec3_t origin, int actor, int channel, sfxHandle_t sound)
+{
+	assert(!origin && actor == MAX_CLIENTS + 2 && sound == 19);
+	assert((channel & JAR_ACTOR_VOICE) && (channel & 255) == CHAN_VOICE_GLOBAL);
+	assert(JAR_VOICE_OFFSET(channel) == 75);
+	++voiceCount;
+}
+static void StopVoice(int actor, int channel)
+{
+	assert(actor == ENTITYNUM_NONE && channel == JAR_ACTOR_VOICE);
+	++stopCount;
+}
+static void Voices(void)
+{
+	imports.S_StartSound = Voice;
+	imports.S_MuteSound = StopVoice;
+	cgs.gameSounds[5] = 19;
+	assert(Command(va("jar_voice %d 5 %d 375 300", MAX_CLIENTS + 3, CHAN_VOICE_GLOBAL)));
+	assert(Command(va("jar_voice %d 5 %d 375 300", MAX_CLIENTS + 3, CHAN_VOICE_GLOBAL)));
+	assert(Command("jar_voice 0 5 3 375 300"));
+	assert(Command("jar_voice 2 5 3 150 100"));
+	assert(Command("jar_voice 2 5 240 375 300"));
+	assert(Command("jar_voice 2 5 3 375 999999"));
+	assert(Command("jar_voice 2 999999 3 375 300"));
+	assert(Command("jar_voice_stop") && voiceCount == 1 && stopCount == 1);
+	assert(Command(va("jar_voice %d 5 %d 375 300", MAX_CLIENTS + 3, CHAN_VOICE_GLOBAL)));
+	assert(voiceCount == 2);
+}
+
 int main(void)
 {
 	usercmd_t cmd = {0};
@@ -246,6 +276,7 @@ int main(void)
 	cg.snap = &current;
 	cg.nextSnap = &next;
 	cg.time = 150;
+	Voices();
 	current.serverTime = 100;
 	next.serverTime = 200;
 	cgs.glconfig.vidWidth = cg.refdef.width = 1920;

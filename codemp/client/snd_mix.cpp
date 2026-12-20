@@ -439,7 +439,7 @@ void S_PaintChannels( int endtime ) {
 				if (ch->loopSound) {
 					sampleOffset = ltime % sc->iSoundLengthInSamples;
 				} else {
-					sampleOffset = ltime - ch->startSample;
+					sampleOffset = ltime - ch->startSample + ch->sceneSamples;
 				}
 
 				count = end - ltime;

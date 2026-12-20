@@ -23,6 +23,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // cg_players.c -- handle the media and animation for player entities
 #include "cg_local.h"
+#include "cg_jar_scenes.h"
+#include "qcommon/jar_cinematics.h"
 #include "game/jar_saber_rgb.h"
 #include "../../shared/qcommon/jar_galak_surfaces.h"
 #include "cg_jar_galak.inc"
@@ -2828,6 +2830,8 @@ CG_SetLerpFrameAnimation
 */
 qboolean BG_SaberStanceAnim( int anim );
 qboolean PM_RunningAnim( int anim );
+#include "cg_jar_acting.inc"
+
 static void CG_SetLerpFrameAnimation( centity_t *cent, clientInfo_t *ci, lerpFrame_t *lf, int newAnimation, float animSpeedMult, qboolean torsoOnly, qboolean flipState) {
 	animation_t	*anim;
 	float animSpeed;
@@ -2853,6 +2857,11 @@ static void CG_SetLerpFrameAnimation( centity_t *cent, clientInfo_t *ci, lerpFra
 
 	lf->animation = anim;
 	lf->animationTime = lf->frameTime + abs(anim->frameLerp);
+	lf->sceneStamp = CG_JARPoseStamp(&cent->currentState, torsoOnly);
+	if (lf->sceneStamp && cent->ghoul2) {
+		CG_JARPlayPose(cent, ci, lf, torsoOnly);
+		return;
+	}
 
 	if (cent->localAnimIndex > 1 &&
 		anim->firstFrame == 0 &&
@@ -3273,13 +3282,23 @@ static void CG_RunLerpFrame( centity_t *cent, clientInfo_t *ci, lerpFrame_t *lf,
 	{
 		lf->lastForcedFrame = -1;
 
-		if ( (newAnimation != lf->animationNumber || cent->currentState.brokenLimbs != ci->brokenLimbs || lf->lastFlip != flipState || !lf->animation) || (CG_FirstAnimFrame(lf, torsoOnly, speedScale)) )
+		int stamp = CG_JARPoseStamp(&cent->currentState, torsoOnly);
+		if (stamp != lf->sceneStamp || newAnimation != lf->animationNumber || lf->lastFlip != flipState ||
+			!lf->animation || (!stamp && (cent->currentState.brokenLimbs != ci->brokenLimbs ||
+				CG_FirstAnimFrame(lf, torsoOnly, speedScale))))
 		{
 			CG_SetLerpFrameAnimation( cent, ci, lf, newAnimation, speedScale, torsoOnly, flipState);
 		}
 	}
 
 	lf->lastFlip = flipState;
+	if (lf->sceneStamp && cg_debugAnim.integer < -1 && cg.time / 250 != (cg.time - cg.frametime) / 250) {
+		const char *bone = torsoOnly ? "lower_lumbar" : "model_root";
+		float sample = -1;
+		if (trap->G2API_GetBoneFrame(cent->ghoul2, bone, cg.time, &sample, cgs.gameModels, 0))
+			trap->Print("JA:R playback %d %d %s %d %.3f %u\n", cg.time, cent->currentState.number,
+				bone, newAnimation, sample, JAR_POSE_ELAPSED(cg.time, lf->sceneStamp));
+	}
 
 	if ( lf->frameTime > cg.time + 200 ) {
 		lf->frameTime = cg.time;
@@ -4112,8 +4131,14 @@ static void CG_G2SetHeadAnim( centity_t *cent, int anim )
 	{
 	//	gi.G2API_SetBoneAnimIndex(&gent->ghoul2[gent->playerModel], cent->gent->faceBone,
 	//		firstFrame, lastFrame, animFlags, animSpeed, cg.time, -1, blendTime);
-		trap->G2API_SetBoneAnim(cent->ghoul2, 0, "face", firstFrame, lastFrame, animFlags, animSpeed,
-			cg.time, -1, blendTime);
+		qboolean ok = trap->G2API_SetBoneAnim(cent->ghoul2, 0, "face", firstFrame, lastFrame, animFlags,
+			animSpeed, cg.time, -1, blendTime);
+		if (cg_debugAnim.integer && cent->npcClient && cent->npcClient->lastFacePose != anim + 1 &&
+			(cg_debugAnim.integer < 0 || cg_debugAnim.integer == cent->currentState.number)) {
+			trap->Print("JA:R face %d %d %d %d %d\n", cg.time, cent->currentState.number,
+				trap->S_GetVoiceVolume(cent->currentState.number), anim, ok);
+			cent->npcClient->lastFacePose = anim + 1;
+		}
 	}
 }
 
@@ -4191,7 +4216,10 @@ qboolean CG_G2PlayerHeadAnims( centity_t *cent )
 
 		voiceVolume = trap->S_GetVoiceVolume(cent->currentState.number);
 
-		if (voiceVolume > 0)	// if we aren't talking, then it will be 0, -1 for talking but paused
+		if (cent->currentState.eType == ET_NPC || CG_JARMissionActive()) {
+			anim = CG_JARFacePose(ci, voiceVolume);
+		}
+		else if (voiceVolume > 0)	// if we aren't talking, then it will be 0, -1 for talking but paused
 		{
 			anim = FACE_TALK1 + voiceVolume -1;
 		}
@@ -4294,9 +4322,19 @@ static void CG_G2PlayerAngles( centity_t *cent, matrix3_t legs, vec3_t legsAngle
 		vec3_t lookAngles;
 		entityState_t *emplaced = NULL;
 
-		if (cent->currentState.hasLookTarget)
+		int target = cent->currentState.lookTarget;
+		qboolean performer = cent->currentState.eType == ET_NPC && CG_JARMissionActive();
+		if (cent->currentState.hasLookTarget && target >= 0 && target < ENTITYNUM_WORLD &&
+			cg_entities[target].currentValid && target != cent->currentState.number)
 		{
-			VectorSubtract(cg_entities[cent->currentState.lookTarget].lerpOrigin, cent->lerpOrigin, lookAngles);
+			if (performer) {
+				vec3_t eyes, goal;
+				CG_JARLookPoint(cent, eyes);
+				CG_JARLookPoint(&cg_entities[target], goal);
+				VectorSubtract(goal, eyes, lookAngles);
+			} else {
+				VectorSubtract(cg_entities[target].lerpOrigin, cent->lerpOrigin, lookAngles);
+			}
 			vectoangles(lookAngles, lookAngles);
 			ci->lookTime = cg.time + 1000;
 		}
@@ -4304,7 +4342,10 @@ static void CG_G2PlayerAngles( centity_t *cent, matrix3_t legs, vec3_t legsAngle
 		{
 			VectorCopy(cent->lerpAngles, lookAngles);
 		}
-		lookAngles[PITCH] = 0;
+		if (!performer)
+			lookAngles[PITCH] = 0;
+		if (cent->currentState.eType == ET_NPC && !cent->noFace && !(cent->currentState.eFlags & EF_DEAD))
+			CG_JARVoiceMotion(cent, ci, lookAngles);
 
 		if (cent->currentState.otherEntityNum2)
 		{
@@ -11250,6 +11291,9 @@ void CG_ResetPlayerEntity( centity_t *cent )
 	ci->facial_blink = -1;
 	ci->facial_frown = 0;
 	ci->facial_aux = 0;
+	ci->lastVoiceVolume = ci->headBobTime = ci->lastFacePose = 0;
+	VectorClear(ci->headBobAngles);
+	VectorClear(ci->targetHeadBob);
 	ci->superSmoothTime = 0;
 
 	//reset lerp origin smooth point

@@ -7,6 +7,8 @@
 #include <stdarg.h>
 
 static qboolean campaign = qtrue;
+static unsigned epochs[MAX_GENTITIES];
+unsigned JAR_MP_EntityEpoch(int slot) { return epochs[slot]; }
 static gentity_t *decision;
 qboolean JAR_CampaignActor(const gentity_t *actor) { return campaign && actor->inuse; }
 gentity_t *JAR_CampaignDecisionActor(gentity_t *actor, qboolean ignite) {
@@ -355,7 +357,7 @@ static void SpeechAndActors(void)
 	assert(!JAR_SceneLocation(speaker)[0]);
 	length = 0;
 	JAR_SceneVoice(speaker, 89, "sound/chars/actor/unavailable", CHAN_VOICE, qtrue);
-	assert(soundIndices == 1 && jarScene.voiceLength == 2000);
+	assert(soundIndices == 2 && jarScene.voiceLength == 2000);
 	level.time += 2000;
 	JAR_SceneFrame();
 	assert(lastComplete == 89);
@@ -545,6 +547,49 @@ static void Vote(void)
 	assert(!advancing && !SceneVoteCast(0));
 }
 
+static void Poses(void)
+{
+	static gclient_t client;
+	static gNPC_t npc;
+	gentity_t *ent = G_TrySpawn();
+	jarSceneActor_t *actor = &jarActor[ent->s.number];
+	playerState_t *ps = &client.ps;
+	int now = level.time;
+	ent->client = &client;
+	ent->NPC = &npc;
+	ent->s.eType = ET_NPC;
+	ent->s.apos.trType = TR_INTERPOLATE;
+	ent->health = 100;
+	JAR_SceneAnimate(ent, qtrue, BOTH_SIT6, 700);
+	JAR_SceneAnimate(ent, qtrue, -1, -1);
+	JAR_SceneAnimate(ent, qfalse, BOTH_CIN_3, 250);
+	JAR_SceneGaze(ent, 1);
+	level.time += 50;
+	ps->legsAnim = ps->torsoAnim = BOTH_STAND1;
+	JAR_ScenePoseFrame(ent, actor);
+	assert(ps->legsTimer == -1 && ent->s.legsAnim == BOTH_SIT6);
+	assert(ps->torsoTimer == 200 && ent->s.torsoAnim == BOTH_CIN_3);
+	assert(ent->s.hasLookTarget && ent->s.lookTarget == 1);
+	assert(JAR_POSE_ELAPSED(level.time, ent->s.apos.trTime) == 50);
+	assert(JAR_POSE_ELAPSED(100, JAR_POSE_TIME(-50)) == 150);
+	++epochs[1];
+	level.time += 200;
+	JAR_ScenePoseFrame(ent, actor);
+	assert(!ent->s.hasLookTarget && !actor->gaze && !ps->torsoTimer && !ent->s.apos.trDuration);
+	assert(ps->legsTimer == -1 && ent->s.apos.trTime == JAR_POSE_TIME(now));
+	JAR_SceneAnimate(ent, qtrue, BOTH_SIT6, 100);
+	JAR_ScenePoseFrame(ent, actor);
+	assert(ent->s.legsFlip && ent->s.apos.trTime == JAR_POSE_TIME(level.time));
+	JAR_SceneAnimate(ent, qtrue, -1, 0);
+	JAR_ScenePoseFrame(ent, actor);
+	assert(!actor->legs.clip && !ent->s.apos.trTime);
+	JAR_SceneAnimate(ent, qtrue, BOTH_CIN_5, -1);
+	ent->health = 0;
+	JAR_ScenePoseFrame(ent, actor);
+	assert(!actor->legs.clip && !ent->s.apos.trTime);
+	G_FreeEntity(ent);
+}
+
 int main(void)
 {
 	int count;
@@ -553,6 +598,7 @@ int main(void)
 	Shot();
 	Movie();
 	SpeechAndActors();
+	Poses();
 	FlightAndVisuals();
 	RoffAndSkip();
 	Checkpoint();

@@ -16,7 +16,7 @@ static int S_CheckAmplitude(channel_t	*ch, const unsigned int s_oldpaintedtime )
 	if(!ch||!ch->thesfx||ch->entnum<0||ch->entnum>=MAX_GENTITIES)return 0;
 	if(ch->startSample==START_SAMPLE_IMMEDIATE){jarVoiceEnergy[ch->entnum]=0;return 0;}
 	const auto*sound=ch->thesfx;
-	const long long elapsed=(long long)s_oldpaintedtime-ch->startSample;
+	const long long elapsed=(long long)s_oldpaintedtime-ch->startSample+ch->sceneSamples;
 	if(sound->iSoundLengthInSamples<=0||elapsed>=sound->iSoundLengthInSamples){jarVoiceEnergy[ch->entnum]=0;return 0;}
 	if ( ch->startSample == s_oldpaintedtime || (next_amplitude < s_soundtime) )//(ch->startSample == START_SAMPLE_IMMEDIATE)//!s_entityWavVol_back[ch->entnum]
 	{

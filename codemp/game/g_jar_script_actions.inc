@@ -323,6 +323,13 @@ static qboolean JAR_CampaignFacing(gentity_t *ent, int taskID, const char *key,
 	}
 	VectorCopy(angles, ent->r.currentAngles);
 	Q3_SetAngles(n, angles);
+	if (JAR_ScenePerformer(ent)) {
+		// The next AI update must not undo a scripted cut to a new mark.
+		ent->NPC->lockedDesiredYaw = ent->NPC->desiredYaw = angles[YAW];
+		ent->NPC->lockedDesiredPitch = ent->NPC->desiredPitch = angles[PITCH];
+		VectorCopy(angles, ent->s.angles);
+		VectorCopy(angles, ent->s.apos.trBase);
+	}
 	return qtrue;
 }
 

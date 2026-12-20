@@ -4,7 +4,7 @@
 #include "qcommon/jar_checkpoint_stream.h"
 
 #define JAR_CK_SCENE 0x4353434au /* JCSC */
-#define JAR_CK_SCENE_VERSION 1
+#define JAR_CK_SCENE_VERSION 2
 #define JAR_CK_VISUAL (JAR_SCENE_LHAND | JAR_SCENE_RHAND | JAR_SCENE_SKIN | JAR_SCENE_BRIGHT | JAR_SCENE_LEFT_ARM)
 
 typedef struct {
@@ -160,6 +160,16 @@ static int JAR_SceneSnapshot(jarCheckpointStream_t *s, jarSceneSnapshot_t *snap,
 	return s->ok;
 }
 
+static void JAR_SceneSavePose(jarCheckpointStream_t *s, jarScenePose_t *pose, unsigned int offset)
+{
+	SC_N(pose->clip, MAX_TOTALANIMATIONS);
+	if (pose->clip) {
+		SC_TIME(pose->start);
+		SC_N(pose->duration, 3600000);
+		SC_BOOL(pose->flip);
+	}
+}
+
 static int JAR_SceneSaveActor(jarCheckpointStream_t *s, jarSceneActor_t *a, int *visual, unsigned int offset)
 {
 	int i, pathCount = 0, step = 0;
@@ -213,6 +223,21 @@ static int JAR_SceneSaveActor(jarCheckpointStream_t *s, jarSceneActor_t *a, int 
 	SC_BOOL(a->shaderStopped);
 	SC_BOOL(a->noAngles);
 	SC_N(*visual, JAR_CK_VISUAL);
+	if (!s->src || JAR_CKGet32(s->src + 4) >= 2) {
+		JAR_SceneSavePose(s, &a->legs, offset);
+		JAR_SceneSavePose(s, &a->torso, offset);
+		SC_N(a->gaze, ENTITYNUM_WORLD);
+		SC_STR(a->voiceSound);
+		if (a->voiceSound[0]) {
+			SC_N(a->voiceLength, JAR_ROQ_MAX_MS);
+			SC_INT(a->voiceChannel);
+			if (!a->voiceLength || !a->voiceEnd || !JAR_ScenePathValid(a->voiceSound) ||
+				Q_stricmpn(a->voiceSound, "sound/", 6) ||
+				(a->voiceChannel != CHAN_VOICE && a->voiceChannel != CHAN_VOICE_ATTEN &&
+				 a->voiceChannel != CHAN_VOICE_GLOBAL))
+				return 0;
+		}
+	}
 	return s->ok;
 }
 
@@ -251,7 +276,8 @@ static int JAR_SceneRecord(const gentity_t *ent)
 	return 0;
 }
 
-static int JAR_SceneSaveEntity(jarCheckpointStream_t *s, int oldSlot, int slot, unsigned int offset, qboolean apply)
+static int JAR_SceneSaveEntity(jarCheckpointStream_t *s, int oldSlot, int slot, unsigned int offset, qboolean apply,
+	const int *slotMap, int slots)
 {
 	gentity_t *ent = slot >= 0 && (!s->src || apply) ? &g_entities[slot] : NULL;
 	jarSceneActor_t actor = {0};
@@ -309,6 +335,11 @@ static int JAR_SceneSaveEntity(jarCheckpointStream_t *s, int oldSlot, int slot, 
 			} else {
 				ent->parms = NULL;
 			}
+			if (actor.gaze) {
+				int target = JAR_CKMapSlot(actor.gaze - 1, slotMap, slots);
+				actor.gaze = target + 1;
+				actor.gazeEpoch = target >= 0 ? JAR_MP_EntityEpoch(target) : 0;
+			}
 			jarActor[slot] = actor;
 			if (actor.scriptBroadcast)
 				ent->r.svFlags |= SVF_BROADCAST;
@@ -356,7 +387,7 @@ int JAR_SceneSave(void *out, int capacity)
 			if (g_entities[i].s.number != i)
 				return 0;
 			JAR_CKPut(s, i);
-			if (!JAR_SceneSaveEntity(s, i, i, 0, qfalse))
+			if (!JAR_SceneSaveEntity(s, i, i, 0, qfalse, NULL, 0))
 				return 0;
 		}
 	}
@@ -409,7 +440,8 @@ static qboolean JAR_SceneDecode(const void *src, int bytes, const int *slotMap, 
 	unsigned char seen[ENTITYNUM_WORLD] = {0};
 	int prior = -1, count, i;
 	if (!JAR_CampaignActive() || slots < 0 || slots > MAX_GENTITIES ||
-		!JAR_CKOpen(s, src, bytes, JAR_CK_SCENE, JAR_CK_SCENE_VERSION))
+		(!JAR_CKOpen(s, src, bytes, JAR_CK_SCENE, JAR_CK_SCENE_VERSION) &&
+		 !JAR_CKOpen(s, src, bytes, JAR_CK_SCENE, 1)))
 		return qfalse;
 	trap->Cvar_VariableStringBuffer("mapname", expected, sizeof(expected));
 	if (!JAR_CKGetString(s, map, sizeof(map)) || !map[0] || Q_stricmp(map, expected))
@@ -436,7 +468,7 @@ static qboolean JAR_SceneDecode(const void *src, int bytes, const int *slotMap, 
 				return qfalse;
 			seen[slot] = 1;
 		}
-		if (!JAR_SceneSaveEntity(s, oldSlot, slot, offset, apply))
+		if (!JAR_SceneSaveEntity(s, oldSlot, slot, offset, apply, slotMap, slots))
 			return qfalse;
 	}
 	if (!s->ok || s->pos != s->size)
@@ -444,6 +476,8 @@ static qboolean JAR_SceneDecode(const void *src, int bytes, const int *slotMap, 
 	if (apply) {
 		JAR_CameraUpdate();
 		JAR_SceneSend(-1);
+		trap->SendServerCommand(-1, "jar_voice_stop");
+		JAR_SceneResumeLines(-1);
 		if (jarScene.voiceKey[0] && level.time < jarScene.voiceStart + jarScene.voiceLength)
 			JAR_SceneSendVoice(-1);
 		else

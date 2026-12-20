@@ -1,3 +1,8 @@
+# JA:R 1.410.0
+
+- Campaign actors keep their scripted poses and look at the intended speaker. A player joining or loading during a scene picks up the animation and dialogue in progress.
+- Dialogue moves the speaking character's mouth through the single-player talking poses, including closed lips during pauses. Skipping cuts off the scene's dialogue.
+
 # JA:R 1.409.0
 
 - Press Use during a campaign cutscene to vote to skip. The tally follows the current party. One vote passes for one or two players and two votes pass for three or four.

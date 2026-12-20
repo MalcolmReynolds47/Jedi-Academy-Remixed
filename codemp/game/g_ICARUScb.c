@@ -459,12 +459,12 @@ int Q3_PlaySound( int taskID, int entID, const char *name, const char *channel )
 	}
 	else if ( Q_stricmp( channel, "CHAN_VOICE_ATTEN" ) == 0 )
 	{
-		voice_chan = CHAN_AUTO;//CHAN_VOICE_ATTEN;
+		voice_chan = JAR_CampaignActive() ? CHAN_VOICE_ATTEN : CHAN_AUTO;
 		type_voice = qtrue;
 	}
 	else if ( Q_stricmp( channel, "CHAN_VOICE_GLOBAL" ) == 0 ) // this should broadcast to everyone, put only casue animation on G_SoundOnEnt...
 	{
-		voice_chan = CHAN_AUTO;//CHAN_VOICE_GLOBAL;
+		voice_chan = JAR_CampaignActive() ? CHAN_VOICE_GLOBAL : CHAN_AUTO;
 		type_voice = qtrue;
 		bBroadcast = qtrue;
 	}
@@ -2399,6 +2399,23 @@ SetLowerAnim
   Argument		: int animID
 ============
 */
+static void JAR_ScriptAnimation(gentity_t *ent, int id, qboolean legs)
+{
+	int *timer = legs ? &ent->client->ps.legsTimer : &ent->client->ps.torsoTimer;
+	const animation_t *clips = bgAllAnims[ent->localAnimIndex].anims;
+	G_SetAnim(ent, NULL, legs ? SETANIM_LEGS : SETANIM_TORSO, id,
+		SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD | SETANIM_FLAG_OVERRIDE, 0);
+	if (!JAR_ScenePerformer(ent) || (legs ? ent->client->ps.legsAnim : ent->client->ps.torsoAnim) != id)
+		return;
+	if (!clips)
+		clips = bgAllAnims[0].anims;
+	// Single-player signals completion when the final frame is reached.
+	// A later SET_ANIM_HOLDTIME replaces this natural duration.
+	if (clips && clips[id].numFrames && clips[id].frameLerp)
+		*timer = (clips[id].numFrames - 1) * abs(clips[id].frameLerp);
+	JAR_SceneAnimate(ent, legs, id, *timer);
+}
+
 static void SetLowerAnim( int entID, int animID)
 {
 	gentity_t	*ent  = &g_entities[entID];
@@ -2415,7 +2432,7 @@ static void SetLowerAnim( int entID, int animID)
 		return;
 	}
 
-	G_SetAnim(ent,NULL,SETANIM_LEGS,animID,SETANIM_FLAG_RESTART|SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE,0);
+	JAR_ScriptAnimation(ent, animID, qtrue);
 }
 
 /*
@@ -2443,7 +2460,7 @@ static void SetUpperAnim ( int entID, int animID)
 		return;
 	}
 
-	G_SetAnim(ent,NULL,SETANIM_TORSO,animID,SETANIM_FLAG_RESTART|SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE,0);
+	JAR_ScriptAnimation(ent, animID, qfalse);
 }
 
 /*
@@ -2526,6 +2543,7 @@ static void Q3_SetAnimHoldTime( int entID, int int_data, qboolean lower )
 			ps->legsTimer = int_data;
 		else
 			ps->torsoTimer = int_data;
+		JAR_SceneAnimate(&g_entities[entID], lower, -1, int_data);
 		return;
 	}
 	G_DebugPrint( WL_WARNING, "Q3_SetAnimHoldTime is not currently supported in MP\n");
@@ -5431,10 +5449,12 @@ static void Q3_LookTarget( int entID, char *targetName)
 	if(Q_stricmp("none", targetName) == 0 || Q_stricmp("NULL", targetName) == 0)
 	{//clearing look target
 		NPC_ClearLookTarget( ent );
+		JAR_SceneGaze(ent, -1);
 		return;
 	}
 
-	targ = G_Find(NULL, FOFS(targetname), targetName);
+	targ = JAR_CampaignActive() && !Q_stricmp(targetName, "player") ?
+		JAR_CampaignLeader() : G_Find(NULL, FOFS(targetname), targetName);
 	if(!targ)
 	{
 		targ  = G_Find(NULL, FOFS(script_targetname), targetName);
@@ -5450,6 +5470,7 @@ static void Q3_LookTarget( int entID, char *targetName)
 	}
 
 	NPC_SetLookTarget( ent, targ->s.number, 0 );
+	JAR_SceneGaze(ent, targ->s.number);
 }
 
 /*

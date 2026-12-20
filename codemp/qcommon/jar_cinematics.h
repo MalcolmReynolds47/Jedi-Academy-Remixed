@@ -26,6 +26,18 @@
 #define JAR_SCENE_VIDEO_OUT 32
 #define JAR_SCENE_MASK 63
 
+// Interpolated NPC angles use only trBase. A negative trTime (legs)
+// or trDuration (torso) supplies the animation start on the scene clock.
+// Keep the low 31 bits so a restored pose can predate server time zero.
+#define JAR_POSE_TIME(t) ((int)(0x80000000u | (unsigned)(t)))
+#define JAR_POSE_ELAPSED(now, stamp) (((unsigned)(now) - (unsigned)(stamp)) & 0x7fffffffu)
+
+// Pass the playback offset through the existing sound import. Only local
+// cgame packs these bits after validating the server's voice cue.
+#define JAR_ACTOR_VOICE 0x40000000
+#define JAR_VOICE_CHANNEL(ch, ms) (JAR_ACTOR_VOICE | ((ms) << 8) | (ch))
+#define JAR_VOICE_OFFSET(value) (((value) & (JAR_ACTOR_VOICE - 1)) >> 8)
+
 #if defined(_GAME) || defined(_CGAME)
 // Prediction and the authoritative simulation apply identical input masks.
 // Keep serverTime and talk so a player can chat in a scene.

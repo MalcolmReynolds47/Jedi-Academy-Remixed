@@ -148,6 +148,7 @@ typedef struct lerpFrame_s {
 	float		backlerp;
 
 	qboolean	lastFlip; //if does not match torsoFlip/legsFlip, restart the anim.
+	int			sceneStamp;
 
 	int			lastForcedFrame;
 
@@ -313,6 +314,8 @@ typedef struct clientInfo_s {
 	float		facial_blink;		// time before next blink. If a minus value, we are in blink mode
 	float		facial_frown;		// time before next frown. If a minus value, we are in frown mode
 	float		facial_aux;			// time before next aux. If a minus value, we are in aux mode
+	int			facialExpression, lastVoiceVolume, headBobTime, lastFacePose;
+	vec3_t		headBobAngles, targetHeadBob;
 
 	int			superSmoothTime; //do crazy amount of smoothing
 

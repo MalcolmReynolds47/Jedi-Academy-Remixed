@@ -130,6 +130,8 @@ typedef struct channel_s {
 // note: field missing in TA: qboolean	loopSound;		// from an S_AddLoopSound call, cleared each frame
 //
 	unsigned int startSample;	// START_SAMPLE_IMMEDIATE = set immediately on next mix
+	bool sceneVoice;
+	int sceneSamples;			// Intro already heard on the server clock.
 	int			entnum;			// to allow overriding a specific sound
 	int			entchannel;		// to allow overriding a specific sound
 	int			leftvol;		// 0-255 volume after spatialization

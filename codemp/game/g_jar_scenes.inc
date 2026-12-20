@@ -3,6 +3,7 @@
 // interpolated shot, including its visibility origin. Reliable commands
 // describe infrequent scene changes and can be replayed to a late joiner.
 #include "g_jar_scenes.h"
+#include "g_jar_sandbox.h"
 #include "jar_scene_media.h"
 #include "qcommon/jar_cinematics.h"
 
@@ -24,8 +25,18 @@ typedef struct {
 } jarCameraPath_t;
 
 typedef struct {
+	int clip, start, duration;
+	qboolean flip;
+} jarScenePose_t;
+
+typedef struct {
 	char group[MAX_QPATH];
+	jarScenePose_t legs, torso;
+	int gaze;
+	unsigned gazeEpoch;
 	int voiceTask, voiceEnd;
+	int voiceLength, voiceChannel;
+	char voiceSound[MAX_QPATH];
 	int roffTask, roffEnd, path, pathStart;
 	vec3_t pathOrigin, pathAngles;
 	int startFrame, endFrame, nextFrame, frameTask;
@@ -80,6 +91,8 @@ static void JAR_SceneBoundary(void)
 static jarCameraPath_t jarCameraPath;
 static jarSceneActor_t jarActor[MAX_GENTITIES];
 
+#include "g_jar_scene_poses.inc"
+
 static float JAR_TrackAt(const jarSceneTrack_t *t, int now)
 {
 	float f = t->duration > 0 ? Com_Clamp(0.0f, 1.0f, (float)(now - t->start) / t->duration) : 1.0f;
@@ -104,10 +117,10 @@ static float JAR_PanDelta(float a, float b, float direction)
 	return delta;
 }
 
-static qboolean JAR_ScenePathName(const char *s)
+static qboolean JAR_ScenePathValid(const char *s)
 {
 	const char *p;
-	if (!s || !s[0] || s[0] == '/' || strlen(s) >= MAX_QPATH - 13 || strstr(s, "//"))
+	if (!s || !s[0] || s[0] == '/' || strstr(s, "//"))
 		return qfalse;
 	for (p = s; *p; ++p) {
 		if (!((*p >= '0' && *p <= '9') || (*p >= 'A' && *p <= 'Z') ||
@@ -115,6 +128,11 @@ static qboolean JAR_ScenePathName(const char *s)
 			return qfalse;
 	}
 	return qtrue;
+}
+
+static qboolean JAR_ScenePathName(const char *s)
+{
+	return JAR_ScenePathValid(s) && strlen(s) < MAX_QPATH - 13 ? qtrue : qfalse;
 }
 
 #include "g_jar_scene_paths.inc"
@@ -533,6 +551,25 @@ static void JAR_SceneSend(int clientNum)
 			jarScene.shakeStart, jarScene.shakeDuration, jarScene.shake));
 }
 
+static void JAR_SceneLine(int clientNum, int n)
+{
+	const jarSceneActor_t *actor = &jarActor[n];
+	if (actor->voiceSound[0] && actor->voiceEnd > level.time && !JAR_SceneAdvancing()) {
+		int handle = G_SoundIndex(actor->voiceSound);
+		if (handle > 0 && handle < MAX_SOUNDS)
+			trap->SendServerCommand(clientNum, va("jar_voice %d %d %d %d %d", n + 1, handle,
+				actor->voiceChannel, actor->voiceEnd, actor->voiceLength));
+	}
+}
+
+static void JAR_SceneResumeLines(int clientNum)
+{
+	int i;
+	for (i = 0; i < level.num_entities; ++i)
+		if (g_entities[i].inuse && jarActor[i].voiceSound[0])
+			JAR_SceneLine(clientNum, i);
+}
+
 static void JAR_SceneSendVoice(int clientNum)
 {
 	if (jarScene.voiceKey[0] && level.time < jarScene.voiceStart + jarScene.voiceLength)
@@ -545,6 +582,7 @@ void JAR_SceneJoin(int clientNum)
 	if (!JAR_CampaignActive() || clientNum < 0 || clientNum >= level.maxclients)
 		return;
 	JAR_SceneSend(clientNum);
+	JAR_SceneResumeLines(clientNum);
 	JAR_SceneSendVoice(clientNum);
 }
 
@@ -562,23 +600,26 @@ static void JAR_SceneVoice(gentity_t *speaker, int taskID, const char *baseName,
 		Com_sprintf(path, sizeof(path), "%s.wav", baseName);
 		length = JAR_MediaLength(path, qfalse);
 	}
-	if (length) {
-		int handle = G_SoundIndex(baseName);
-		if (broadcast) {
-			gentity_t *sound = G_TempEntity(speaker->r.currentOrigin, EV_GLOBAL_SOUND);
-			sound->s.eventParm = handle;
-			sound->r.svFlags |= SVF_BROADCAST;
-		} else {
-			G_Sound(speaker, channel, handle);
-		}
-	} else {
+	actor->voiceSound[0] = '\0';
+	if (!length) {
 		// A handful of unused stock lines have no audio file. Keep the
 		// subtitle and complete the wait without emitting a missing sound.
 		length = 2000;
+		path[0] = '\0';
 	}
 	actor->voiceTask = taskID;
 	actor->voiceEnd = level.time + length;
 	trap->ICARUS_TaskIDSet((sharedEntity_t *)speaker, TID_CHAN_VOICE, taskID);
+	if (jarScene.skipping || JAR_SceneAdvancing())
+		return;
+	if (path[0] && JAR_ScenePathValid(baseName) && strlen(baseName) < sizeof(actor->voiceSound)) {
+		// Global lines still belong to the speaker. The mixer measures
+		// volume against the actor's number for facial animation.
+		actor->voiceLength = length;
+		actor->voiceChannel = broadcast ? CHAN_VOICE_GLOBAL : channel;
+		Q_strncpyz(actor->voiceSound, baseName, sizeof(actor->voiceSound));
+		JAR_SceneLine(-1, n);
+	}
 	key = strrchr(baseName, '/');
 	key = key ? key + 1 : baseName;
 	if (Q_stricmp(key, "null") && JAR_ScenePathName(key)) {
@@ -630,6 +671,7 @@ static void JAR_SceneActorFrame(gentity_t *ent)
 	sharedEntity_t *shared = (sharedEntity_t *)ent;
 	if (actor->voiceEnd && actor->voiceEnd <= level.time) {
 		actor->voiceEnd = 0;
+		actor->voiceSound[0] = '\0';
 		if (ent->taskID[TID_CHAN_VOICE] == actor->voiceTask)
 			trap->ICARUS_TaskIDComplete(shared, TID_CHAN_VOICE);
 	}
@@ -640,6 +682,8 @@ static void JAR_SceneActorFrame(gentity_t *ent)
 		if (ent->taskID[TID_MOVE_NAV] == actor->roffTask)
 			trap->ICARUS_TaskIDComplete(shared, TID_MOVE_NAV);
 	}
+	if (ent->client && ent->NPC)
+		JAR_ScenePoseFrame(ent, actor);
 	if (ent->client && trap->ICARUS_IsInitialized(ent->s.number)) {
 		// -1 is a hold until explicitly replaced. A shared BOTH task
 		// completes only after both animation timers have expired.
@@ -798,6 +842,8 @@ void JAR_SceneHandoff(int from, int to)
 			continue;
 		if (actor->NPC->watchTarget == old)
 			actor->NPC->watchTarget = next;
+		if (jarActor[n].gaze == from + 1)
+			JAR_SceneGaze(actor, to);
 		const qboolean follows = actor->client->leader == old;
 		const qboolean locked = actor->enemy == old && (actor->NPC->scriptFlags & SCF_LOCKED_ENEMY) &&
 		                        next->health > 0 && !(next->flags & FL_NOTARGET);
@@ -889,6 +935,11 @@ qboolean JAR_SceneSkip(void)
 		JAR_SceneMovieEnd();
 		return qtrue;
 	}
+	trap->SendServerCommand(-1, "jar_voice_stop");
+	jarScene.voiceKey[0] = '\0';
+	trap->SendServerCommand(-1, "jar_speech 0 0 -");
+	for (int i = 0; i < level.num_entities; ++i)
+		jarActor[i].voiceSound[0] = '\0';
 	if (JAR_SceneHasEnding())
 		jarScene.skipping = qtrue;
 	else {
@@ -920,8 +971,6 @@ static void JAR_SceneApplySkip(void)
 	jarScene.flags &= ~(JAR_SCENE_LOCK | JAR_SCENE_NOGUNS | JAR_SCENE_NOHUD);
 	jarScene.fadeDuration = jarScene.shakeDuration = 0;
 	jarScene.fadeTo[3] = 0.0f;
-	jarScene.voiceKey[0] = '\0';
-	trap->SendServerCommand(-1, "jar_speech 0 0 -");
 	// Most replacements need the protagonist because the original stand-in
 	// disappears mid-sequence. Zonju's runner survives. Its skip uses
 	// affect(player, FLUSH), so running it on the player would cancel the

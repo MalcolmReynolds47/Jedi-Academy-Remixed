@@ -17,6 +17,7 @@ typedef struct {
 
 static jarClientScene_t jarClientScene;
 static int jarMovieHandle = -1;
+static struct { int index, end; } jarHeard[MAX_GENTITIES];
 
 typedef struct {
 	void *owner;
@@ -43,6 +44,7 @@ void CG_JARSceneReset(void)
 		jarSceneModelTried[i] = qfalse;
 	}
 	memset(jarVisuals, 0, sizeof(jarVisuals));
+	memset(jarHeard, 0, sizeof(jarHeard));
 	memset(&jarClientScene, 0, sizeof(jarClientScene));
 	jarClientScene.cameraNum = ENTITYNUM_NONE;
 }
@@ -109,6 +111,35 @@ static void CG_JARSubtitleLines(const char *text)
 qboolean CG_JARSceneCommand(const char *cmd)
 {
 	int argc = trap->Cmd_Argc();
+	if (!strcmp(cmd, "jar_voice_stop")) {
+		memset(jarHeard, 0, sizeof(jarHeard));
+		trap->S_MuteSound(ENTITYNUM_NONE, JAR_ACTOR_VOICE);
+		return qtrue;
+	}
+	if (!strcmp(cmd, "jar_voice")) {
+		int actor, index, channel, end, length, elapsed;
+		if (argc != 6)
+			return qtrue;
+		actor = CG_JARSceneInt(1, ENTITYNUM_WORLD) - 1;
+		index = CG_JARSceneInt(2, MAX_SOUNDS - 1);
+		channel = CG_JARSceneInt(3, 255);
+		end = CG_JARSceneInt(4, 0x7fffffff);
+		length = CG_JARSceneInt(5, JAR_ROQ_MAX_MS);
+		if (actor < 0 || !index || !cgs.gameSounds[index] || !length || end <= cg.time ||
+			(channel != CHAN_VOICE && channel != CHAN_VOICE_ATTEN && channel != CHAN_VOICE_GLOBAL))
+			return qtrue;
+		// A newly active client can receive the live command and its
+		// join replay in the same snapshot. Start the channel only once.
+		if (jarHeard[actor].end == end && jarHeard[actor].index == index)
+			return qtrue;
+		jarHeard[actor].end = end;
+		jarHeard[actor].index = index;
+		elapsed = length - (end - cg.time);
+		if (elapsed < 0)
+			elapsed = 0;
+		trap->S_StartSound(NULL, actor, JAR_VOICE_CHANNEL(channel, elapsed), cgs.gameSounds[index]);
+		return qtrue;
+	}
 	if (!strcmp(cmd, "jar_skipvote")) {
 		int votes, players, state;
 		if (argc != 5)

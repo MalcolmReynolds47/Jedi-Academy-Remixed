@@ -25,6 +25,10 @@ int main(){
  s_soundMuted=qtrue;assert(!S_JAR_VoiceEnergy(23));s_soundMuted=qfalse;s_soundStarted=qfalse;assert(!S_JAR_VoiceEnergy(23));s_soundStarted=qtrue;
  s_entityWavVol[23]=-1;assert(!S_JAR_VoiceEnergy(23));s_entityWavVol[23]=4;
  assert(!S_JAR_VoiceEnergy(-1)&&!S_JAR_VoiceEnergy(MAX_GENTITIES));
+ // A late joiner samples only the remaining audio, including the last sample.
+ channel.sceneSamples=1199;pcm.back()=0;assert(S_CheckAmplitude(&channel,0)==-1);
+ pcm.back()=32767;assert(S_CheckAmplitude(&channel,0)==4);assert(!S_CheckAmplitude(&channel,1));
+ channel.sceneSamples=0;
  // End-of-clip and one-sample clips must not read one element past PCM.
  assert(!S_CheckAmplitude(&channel,1200)&&!jarVoiceEnergy[23]);sound.iSoundLengthInSamples=1;assert(S_CheckAmplitude(&channel,0)==4);assert(!S_CheckAmplitude(&channel,1));
  sound.pSoundData=nullptr;assert(!S_CheckAmplitude(&channel,0));sound.pSoundData=pcm.data();channel.startSample=START_SAMPLE_IMMEDIATE;assert(!S_CheckAmplitude(&channel,0));channel.startSample=0;

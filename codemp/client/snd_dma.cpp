@@ -35,6 +35,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #endif
 #include "../../shared/client/jar_soundscape_pan.h"
 #include "qcommon/jar_face.h"
+#include "qcommon/jar_cinematics.h"
 #include "snd_mp3.h"
 #include "snd_music.h"
 #include "client.h"
@@ -1520,6 +1521,26 @@ Mutes sound on specified channel for specified entity.
 */
 void S_MuteSound(int entityNum, int entchannel)
 {
+	if (entityNum == ENTITYNUM_NONE && entchannel == JAR_ACTOR_VOICE) {
+		// Skip or restore only the script's dialogue. Picking a channel
+		// to stop it could evict an unrelated sound when the mix is full.
+		for (auto &voice : s_channels) {
+			if (!voice.sceneVoice || !voice.thesfx)
+				continue;
+#ifdef USE_OPENAL
+			if (s_UseOpenAL) {
+				alSourceStop(voice.alSource);
+				alSourcei(voice.alSource, AL_BUFFER, 0);
+				voice.bPlaying = false;
+			}
+#endif
+			s_entityWavVol[voice.entnum] = s_entityWavVol_back[voice.entnum] = 0;
+			voice.sceneVoice = false;
+			voice.sceneSamples = 0;
+			voice.thesfx = nullptr;
+		}
+		return;
+	}
 	//I guess this works.
 	channel_t *ch = S_PickChannel( entityNum, entchannel );
 
@@ -1551,6 +1572,8 @@ void S_StartSound(const vec3_t origin, int entityNum, int entchannel, sfxHandle_
 {
 	channel_t	*ch;
 	/*const*/ sfx_t *sfx;
+	const bool scripted = entchannel > 0 && (entchannel & JAR_ACTOR_VOICE);
+	int sceneSamples = 0;
 
 	if ( !s_soundStarted || s_soundMuted ) {
 		return;
@@ -1570,6 +1593,18 @@ void S_StartSound(const vec3_t origin, int entityNum, int entchannel, sfxHandle_
 	}
 	SND_TouchSFX(sfx);
 
+	if (scripted) {
+		int ms = JAR_VOICE_OFFSET(entchannel);
+		entchannel &= 255;
+		if (entityNum < 0 || entityNum >= ENTITYNUM_WORLD || ms > JAR_ROQ_MAX_MS ||
+			(entchannel != CHAN_VOICE && entchannel != CHAN_VOICE_GLOBAL && entchannel != CHAN_VOICE_ATTEN))
+			return;
+		sceneSamples = int((int64_t(ms) * dma.speed) / 1000);
+		if (sceneSamples >= sfx->iSoundLengthInSamples)
+			return;
+		if (s_show->integer == 3)
+			Com_Printf("JA:R voice %d %s offset %d ms\n", entityNum, sfx->sSoundName, ms);
+	}
 	if ( s_show->integer == 1 ) {
 		Com_Printf( "%i : %s on (%d)\n", s_paintedtime, sfx->sSoundName, entityNum );
 	}
@@ -1632,6 +1667,8 @@ void S_StartSound(const vec3_t origin, int entityNum, int entchannel, sfxHandle_
 	ch->entnum = entityNum;
 	ch->entchannel = entchannel;
 	ch->thesfx = sfx;
+	ch->sceneVoice = scripted;
+	ch->sceneSamples = sceneSamples;
 	ch->startSample = START_SAMPLE_IMMEDIATE;
 
 	ch->leftvol = ch->master_vol;		// these will get calced at next spatialize
@@ -2591,7 +2628,7 @@ qboolean S_ScanChannelStarts( void ) {
 		}
 
 		// if it is completely finished by now, clear it
-		if ( (int)(ch->startSample + ch->thesfx->iSoundLengthInSamples) <= s_paintedtime ) {
+		if ( (int)(ch->startSample + ch->thesfx->iSoundLengthInSamples - ch->sceneSamples) <= s_paintedtime ) {
 			ch->thesfx = NULL;
 			continue;
 		}
