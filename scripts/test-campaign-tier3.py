@@ -477,7 +477,7 @@ def stamp(p):
         spot, target = {
             1: ((-4306, -3648, 98, 0), '-4266 -3648 94'),
             2: ((-7168, -4078, 98, 270), '-7168 -4118 94'),
-            3: ((-8150, -3152, 474, 0), '-8042 -3152 470'),
+            3: ((-8112, -3360, 474, 90), '-8042 -3152 470'),
         }[number]
         p.place(0, *spot)
         p.pump(.33)
@@ -487,7 +487,10 @@ def stamp(p):
         if number == 3:
             # A Reborn steps out directly in front of the third switch.
             # Fight from the walkway rather than placing a client on him.
-            p.hold('gunshot 3 1 -8042 -3152 483 48 0 0', 6)
+            p.hold('gunshot 3 1 -8110 -3152 483 48 0 0', 2.6)
+            p.pump(.35)
+            p.note('walk', point=p.locate())
+            p.hold('gunshot 3 1 -8056 -3152 483 48 0 0', 4.2)
             p.pump(1.1)
             p.note('approach', point=p.locate(),
                    actors=[r for r in p.rows(0) if r[0] == 'npc' and

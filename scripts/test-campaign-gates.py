@@ -98,6 +98,12 @@ def puzzle(p):
     print('Raised the steps', flush=True)
     send(p.lead, 'setviewpos -396 -32 -2610 180')
     p.pump(1.2)
+    # Keep the party together during the puzzle. Leaving idle guests
+    # upstairs draws the entire guard wave into the save setup.
+    for guest in p.clients[1:]:
+        send(guest, 'campaign jar_campaign_catchup')
+        p.pump(.22)
+    p.pump(.4)
     for z in (-2720, -2592, -2464):
         cast(p, f'-800 -240 {z}')
     p.pump(5, 'Script scripts/kor1/reset_buttons')
