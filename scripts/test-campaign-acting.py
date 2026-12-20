@@ -86,12 +86,15 @@ def run(args):
         options = ('set developer 1', 'set con_notifytime 0', 'set cg_drawGun 0',
                    'set cg_debugAnim -2', 'set s_show 3')
         command = f'connect 127.0.0.1:{server.port}'
+        launch = time.monotonic()
         host = lab.client('Control', command, settings=options)
+        load_time = time.monotonic() - launch
         host.wait('SDL audio driver is "dummy".')
         host.wait('01LUK012', 25)
         host.screenshot('opening')
-        # Join after the opening. The exact loading time varies across PCs.
-        time.sleep(3.8)
+        # Line 13 starts about nine seconds after line 12. Aim to join
+        # two seconds into that walk, allowing for this PC's map load.
+        time.sleep(max(0, min(8, 11 - load_time)))
         guest = lab.client('Guest', command, settings=options)
         guest.wait('SDL audio driver is "dummy".')
         for client in (host, guest):
