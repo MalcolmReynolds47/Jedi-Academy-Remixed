@@ -179,7 +179,7 @@ def resume(args, records, result):
         send(guest, 'kill')
         p.wait(lambda: 'Campaign down player 1' in p.log())
         send(owner, 'campaign jar_campaign_save 4')
-        p.wait(lambda: 'Campaign checkpoint declined 4' in p.log())
+        p.wait(lambda: 'Campaign manual save 4 blocked while player 1 is down.' in p.log())
         p.advance(.15)
         assert pack(guest)[3] <= 0 and not list((server.mod/'campaign').glob('slot-4*'))
         p.leave(guest)

@@ -82,6 +82,7 @@ profiles, with results stored separately.
 | `test-campaign-korriban.py --players 4` | Play both finale fights, reload during combat and verify each player's ending |
 | `test-campaign-kit-return.py --play` | Equipment, Academy promotions, player departure and return |
 | `test-campaign-restart.py --players 4 --reconnect` | Failure recovery and mission restarts with four players |
+| `test-campaign-revival.py --players 4` | Block a manual overwrite while a player is down. Check interrupted rescues, a full revive, timed regroup and health after reloading |
 | `test-mp-managed-campaign.py` | Party selection, saved games and an independent server |
 
 Some mission tests use developer commands for travel or protection

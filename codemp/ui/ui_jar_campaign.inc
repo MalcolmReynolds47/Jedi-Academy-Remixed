@@ -167,6 +167,20 @@ static int CampaignAllowed(void) {
     return flags[0]>='0' && flags[0]<='9' && !flags[1] ? flags[0]-'0' : 0;
 }
 
+static const char campaignRevive[] = "Revive downed players or wait for them to regroup before saving.";
+
+static qboolean CampaignPlayerDown(void) {
+    char text[16];
+    Value("ui_jarPartyRoles",text,sizeof(text));
+    const int roles = atoi(text);
+    if (roles <= 0 || roles > JAR_CM_ROSTER_MAX) return qfalse;
+    for (int i=0; i<JAR_CM_SEATS; ++i) {
+        const int flags = roles >> (4*i);
+        if ((flags & JAR_CM_PRESENT) && (flags & JAR_CM_DOWN)) return qtrue;
+    }
+    return qfalse;
+}
+
 static void CampaignServerSlots(void) {
     jarCampaignMenu_t row;
     if (!CampaignAuthority(&row) || campaign.serial != row.serial) return;
@@ -390,6 +404,10 @@ static void CampaignSlotAction(void) {
     jarCampaignSlot_t s;
     char ready[8], context[144];
     if (!CampaignAuthority(&row) || row.serial != campaign.serial) return;
+    if (campaign.mode == CAMP_SAVE && CampaignPlayerDown()) {
+        CampaignCancel();
+        return;
+    }
     Value("ui_jarCampaignSlotsReady",ready,sizeof(ready));
     if (strcmp(ready,"1")) return;
     CampaignReadSlot(n,&s);
@@ -415,7 +433,7 @@ static void CampaignSlotAction(void) {
     }
 }
 
-static void CampaignPaintSlots(menuDef_t *m) {
+static void CampaignPaintSlots(menuDef_t *m, qboolean blocked) {
     const qboolean active = campaign.mode == CAMP_SAVE || campaign.mode == CAMP_LOAD;
     if (active && !campaign.ready) {
         char ready[8];
@@ -464,7 +482,7 @@ static void CampaignPaintSlots(menuDef_t *m) {
     else campaign.detail[0] = 0;
     CampaignLabel(m,"map",campaign.title,.75f);
     CampaignLabel(m,"summary",campaign.detail,.65f);
-    VisibleControl(m,"accept",campaign.ready && (saving ? campaign.slot > 0 : populated));
+    VisibleControl(m,"accept",campaign.ready && !blocked && (saving ? campaign.slot > 0 : populated));
     CampaignLabel(m,"accept",campaign.confirm==2?"Confirm overwrite":campaign.confirm==3?"Confirm load":
                   saving?"Save here":campaign.mode==CAMP_HOST?"Host from this save":"Load checkpoint",.73f);
 }
@@ -497,6 +515,8 @@ static void CampaignRefresh(menuDef_t *m) {
         if (*status) CampaignNote(status);
         if ((unsigned)trap->Milliseconds() - campaign.launchTime >= 3000u) campaign.launching = qfalse;
     }
+    const qboolean blocked = slots && campaign.mode == CAMP_SAVE && CampaignPlayerDown();
+    if (blocked && campaign.confirm==2) CampaignCancel();
     if (control) {
         const int actions = CampaignAllowed();
         VisibleControl(m,"skip",(actions & 1) != 0);
@@ -508,10 +528,11 @@ static void CampaignRefresh(menuDef_t *m) {
         const qboolean restart = (actions & 8) && !(actions & 4);
         if (!restart && campaign.confirm==5) CampaignCancel();
         VisibleControl(m,"mission",restart);
-        CampaignLabel(m,"checkpoints",actions & 4 ? "Only the host manages saves." : "PARTY CHECKPOINTS",.66f);
+        CampaignLabel(m,"checkpoints",actions & 4 ? "Only the host manages saves." :
+                      CampaignPlayerDown() ? campaignRevive : "PARTY CHECKPOINTS",.66f);
         CampaignLabel(m,"restart",campaign.confirm==4?"Confirm checkpoint":"Restart checkpoint",.75f);
         CampaignLabel(m,"mission",campaign.confirm==5?"Confirm mission restart":"Restart mission",.75f);
-    } else if (slots) CampaignPaintSlots(m);
+    } else if (slots) CampaignPaintSlots(m,blocked);
     else if (!Q_stricmp(page,"jarMPCampaignParties")) {
         for (int i=0; i<CAMP_RECENT; ++i) {
             const char *name = va("recent%d",i);
@@ -559,7 +580,7 @@ static void CampaignRefresh(menuDef_t *m) {
             }
         }
     }
-    CampaignLabel(m,"campNote",campaign.status,.66f);
+    CampaignLabel(m,"campNote",blocked && campaign.ready ? campaignRevive : campaign.status,.66f);
 }
 
 static qboolean CampaignActions(const char *name, char **args) {

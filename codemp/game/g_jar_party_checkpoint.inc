@@ -465,12 +465,22 @@ static void CheckpointFrame(void) {
         return;
     }
     if (story.gear>=0) return;
-    if (story.saveSlot < 0) {
-        if (level.time<story.autoAt) return;
-        // A checkpoint needs a living body for every connected player.
-        // Let the party revive or regroup before spending the write retries.
-        for (int i=0; i<level.maxclients; ++i)
-            if (Playing(i) && !Standing(i)) return;
+    if (story.saveSlot < 0 && level.time<story.autoAt) return;
+    // Keep the automatic checkpoint pending without spending its retries.
+    // Never carry a manual overwrite across a revive, even if someone fell
+    // after the host confirmed the slot on the client.
+    for (int i=0; i<level.maxclients; ++i) {
+        if (!Playing(i) || Standing(i)) continue;
+        if (story.saveSlot>0) {
+            const int host = Host();
+            trap->Print("Campaign manual save %i blocked while player %i is down.\n",story.saveSlot,i);
+            story.saveSlot = -1;
+            if (host>=0) {
+                trap->SendServerCommand(host,"print \"Revive downed players or wait for them to regroup before saving.\n\"");
+                SendSlots(host);
+            }
+        }
+        return;
     }
     const int slot = story.saveSlot >= 0 ? story.saveSlot : 0;
     story.saveSlot = -1;

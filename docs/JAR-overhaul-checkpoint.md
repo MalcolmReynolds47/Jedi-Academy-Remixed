@@ -2,7 +2,8 @@
 
 ## Current multiplayer status
 
-The unified source version is **1.406.0**. At the Yavin river the party
+The unified source version is **1.407.0**. The save menu explains when a
+revive or regroup is needed. At the Yavin river the party
 regroups to one side so Rosh can follow the lead player across the trees.
 The host can keep control
 of a full party and rejoin after someone leaves. The

@@ -76,9 +76,13 @@ a manual save it can also try an automatic checkpoint on the same mission
 and story branch. If there is no safe retry, automatic attempts pause.
 The host can restart the mission or load another save from **Campaign**.
 
-Save while in control of your character. Some scenes and transitions have
-to finish first. Leave the automatic slot for the game. A manual checkpoint
-before a major choice is a convenient way to try another route.
+Save while in control of your character. If anyone falls, revive them or
+wait for them to regroup. The automatic checkpoint waits for everyone to
+be back up. If you were about to overwrite a slot, confirm it again after
+the revive. You can still load a checkpoint while someone is down.
+
+Some scenes and transitions have to finish before you can save. A manual
+checkpoint before a major choice is a convenient way to try another route.
 
 If the file list looks wrong, check the party name and use **Refresh**.
 An **Unavailable** slot contains data the game cannot currently load.

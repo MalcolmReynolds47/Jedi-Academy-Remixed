@@ -201,6 +201,11 @@ static void TestCampaignFront(menuDef_t *pause) {
     assert(!MissionTestVisible("skip") && !MissionTestVisible("defaults") && MissionTestVisible("empty"));
     CampaignTestRun("jarCampaignSkip","");
     assert(commands==before);
+    Set("ui_jarPartyRoles","61"); // Host down, guest leading.
+    UI_JAR_Refresh();
+    CampaignTestLayout();
+    assert(strstr(Menu_FindItemByName(focused,"checkpoints")->text,"Revive"));
+    assert(MissionTestVisible("load") && MissionTestVisible("restart"));
     CampaignTestRun("jarCampaignSave","");
     assert(!strcmp(command,"cmd jar_campaign_slots\n"));
     assert(!MissionTestVisible("accept") && !MissionTestVisible("slot1"));
@@ -208,12 +213,33 @@ static void TestCampaignFront(menuDef_t *pause) {
     CampaignTestRun("jarCampaignAccept","");
     assert(commands==before);
     CampaignTestReply();
+    CampaignTestRun("jarCampaignSlot","1");
+    assert(!MissionTestVisible("accept") && strstr(Menu_FindItemByName(focused,"campNote")->text,"regroup"));
+    CampaignTestRun("jarCampaignAccept","");
+    assert(commands==before && !campaign.confirm);
+    Set("ui_jarPartyRoles","23");
     CampaignTestRun("jarCampaignSlot","0");
     assert(!strcmp(campaign.detail,"1 map   /   2 players"));
     CampaignTestRun("jarCampaignAccept","");
     assert(commands==before);
     CampaignTestRun("jarCampaignSlot","1");
     assert(!strcmp(campaign.detail,"4 maps   /   1 player"));
+    assert(MissionTestVisible("accept") && !*Menu_FindItemByName(focused,"campNote")->text);
+    CampaignTestRun("jarCampaignAccept","");
+    assert(campaign.confirm==2 && commands==before);
+    // A fourth player falls while the confirmation is open.
+    Set("ui_jarPartyRoles","37143");
+    UI_JAR_Refresh();
+    CampaignTestLayout();
+    assert(!campaign.confirm && !MissionTestVisible("accept"));
+    Set("ui_jarPartyRoles","4375");
+    CampaignTestRun("jarCampaignAccept","");
+    assert(campaign.confirm==2 && commands==before);
+    // A stale click may arrive before the next UI paint.
+    Set("ui_jarPartyRoles","151");
+    CampaignTestRun("jarCampaignAccept","");
+    assert(!campaign.confirm && commands==before);
+    Set("ui_jarPartyRoles","23");
     CampaignTestRun("jarCampaignAccept","");
     assert(campaign.confirm==2 && commands==before);
     Set("ui_jarCampaignSlot1","t1_danger 4 2");
@@ -237,10 +263,12 @@ static void TestCampaignFront(menuDef_t *pause) {
     CampaignTestRun("jarCampaignAccept","");
     assert(!strcmp(campaignSaved,"cmd jar_campaign_save 8\n"));
     assert(!strcmp(command,campaignSaved) && !campaign.ready);
+    Set("ui_jarPartyRoles","151");
     CampaignTestRun("jarCampaignBack","");
     CampaignTestRun("jarCampaignLoad","");
     CampaignTestReply();
     CampaignTestRun("jarCampaignSlot","1");
+    assert(MissionTestVisible("accept") && !*Menu_FindItemByName(focused,"campNote")->text);
     before=commands;
     CampaignTestRun("jarCampaignAccept","");
     assert(campaign.confirm==3 && commands==before);
@@ -257,6 +285,7 @@ static void TestCampaignFront(menuDef_t *pause) {
     CampaignTestRun("jarCampaignAccept","");
     CampaignTestRun("jarCampaignAccept","");
     assert(!strcmp(command,"cmd jar_campaign_load 1\n") && focused==pause);
+    Set("ui_jarPartyRoles","23");
     CampaignTestRun("jarCampaignControl","");
     before=commands;
     CampaignTestRun("jarCampaignRestart","");

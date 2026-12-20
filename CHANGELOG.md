@@ -1,3 +1,7 @@
+# JA:R 1.407.0
+
+- Explain when a downed player prevents a manual save. Revive them or wait for them to regroup, then confirm the slot again. Loading stays available.
+
 # JA:R 1.406.0
 
 - Leave room for Rosh to follow the party across the Yavin river when three guests wait behind.
