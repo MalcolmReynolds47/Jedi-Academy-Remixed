@@ -763,6 +763,7 @@ void JAR_CampaignFrame(void) {
         if (!story.restoring && !story.save.progress.selecting && !story.save.progress.ending) {
             // A deliberate restart already wrote the new automatic save.
             story.autosave = story.recovery != RECOVERY_START;
+            JAR_SceneMissionStart(story.start < 0);
             if (story.start>=0 && g_entities[story.start].inuse)
                 G_UseTargets(&g_entities[story.start],JAR_CampaignLeader());
         }

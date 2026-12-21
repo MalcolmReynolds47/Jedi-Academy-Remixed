@@ -7,6 +7,8 @@
 #include <stdarg.h>
 
 static qboolean campaign = qtrue;
+static qboolean restoring;
+qboolean JAR_CampaignRestoring(void) { return restoring; }
 static unsigned epochs[MAX_GENTITIES];
 unsigned JAR_MP_EntityEpoch(int slot) { return epochs[slot]; }
 static gentity_t *decision;
@@ -603,6 +605,67 @@ static void Poses(void)
 	G_FreeEntity(ent);
 }
 
+static void EntryShot(void)
+{
+	gentity_t *actor = G_TrySpawn();
+	static gclient_t performer;
+	static gNPC_t ai;
+	actor->client = &performer;
+	actor->NPC = &ai;
+	actor->s.origin[2] = 484;
+	actor->r.currentOrigin[2] = 473;
+	performer.ps.groundEntityNum = ENTITYNUM_WORLD;
+	JAR_SceneMissionStart(qfalse);
+	level.time += 25;
+	JAR_SceneCamera("enable");
+	assert(JAR_SceneOpeningAim());
+	assert(performer.idleTime == level.time - 500);
+	G_FreeEntity(actor);
+	gentity_t *cam = &g_entities[jarScene.cameraNum];
+	JAR_SceneCamera("move 0 0 0 0");
+	JAR_SceneCamera("move 600 0 0 6000");
+	JAR_SceneCamera("zoom 40 5000");
+	JAR_SceneCamera("fade 0 0 0 1 0 0 0 0 2000");
+	JAR_CameraUpdate();
+	assert(cam->s.time == level.time - 2100 && jarScene.fadeStart == cam->s.time);
+	assert(fabsf(cam->s.origin2[0] - 210.0f) < 0.001f);
+	assert(fabsf(cam->s.speed - 69.0f) < 0.001f);
+	// Only the initial frame receives the SP client startup offset.
+	level.time += 25;
+	JAR_SceneCamera("move 360 0 0 1000");
+	assert(jarScene.pos[0].start == level.time);
+	level.time += 874;
+	assert(JAR_SceneOpeningAim());
+	++level.time;
+	assert(!JAR_SceneOpeningAim());
+	JAR_CameraDisable();
+
+	// Waiting for the host to send a command can span several frames.
+	const int maxclients = level.maxclients;
+	level.maxclients = 2;
+	usercmd_t cmd = {0};
+	JAR_SceneMissionStart(qtrue);
+	level.time += 375;
+	JAR_SceneInput(JAR_CampaignLeader(), &cmd);
+	level.time += 25;
+	JAR_CameraEnable();
+	assert(g_entities[jarScene.cameraNum].s.time == level.time - 2100);
+	JAR_CameraDisable();
+	level.maxclients = maxclients;
+
+	JAR_SceneMissionStart(qfalse);
+	restoring = qtrue;
+	JAR_CameraEnable();
+	assert(g_entities[jarScene.cameraNum].s.time == level.time);
+	JAR_CameraDisable();
+	restoring = qfalse;
+	JAR_SceneMissionStart(qfalse);
+	level.time += 1000;
+	JAR_CameraEnable();
+	assert(g_entities[jarScene.cameraNum].s.time == level.time);
+	JAR_CameraDisable();
+}
+
 int main(void)
 {
 	int count;
@@ -617,6 +680,7 @@ int main(void)
 	Checkpoint();
 	HandOffOrders();
 	Vote();
+	EntryShot();
 	campaign = qfalse;
 	count = commands;
 	JAR_SceneFrame();

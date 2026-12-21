@@ -317,6 +317,34 @@ static void JAR_CameraDestroy(void)
 		G_FreeEntity(&g_entities[n]);
 }
 
+// Single-player starts the level clock before the first client frame.
+// A camera move issued by the entry script has already advanced 2100 ms
+// when that frame is rendered. Subsequent commands use the live clock.
+enum { SP_FIRST_VIEW_MS = 2100 };
+static int jarEntryTime;
+static int jarFirstViewTime;
+static qboolean jarWaitForTouch;
+
+void JAR_SceneMissionStart(qboolean touchStart)
+{
+	jarFirstViewTime = -1;
+	jarEntryTime = level.time;
+	jarWaitForTouch = touchStart;
+}
+
+// A newly spawned SP actor starts with lastShotTime == 0. The weapon
+// remains ready through the first three seconds of the mission clock.
+qboolean JAR_SceneOpeningAim(void)
+{
+	return (jarScene.flags & JAR_SCENE_VIEW) && jarFirstViewTime >= 0 &&
+		level.time - jarFirstViewTime < 3000 - SP_FIRST_VIEW_MS;
+}
+
+static int JAR_CameraCommandTime(void)
+{
+	return level.time == jarFirstViewTime ? level.time - SP_FIRST_VIEW_MS : level.time;
+}
+
 static void JAR_CameraEnable(void)
 {
 	gentity_t *player = JAR_CampaignLeader();
@@ -329,7 +357,26 @@ static void JAR_CameraEnable(void)
 		return;
 	camera->classname = "jar_scene_camera";
 	camera->s.eType = ET_INVISIBLE;
-	camera->s.time = level.time;
+	if (jarEntryTime >= 0 && level.time - jarEntryTime <= FRAMETIME && !JAR_CampaignRestoring())
+	{
+		jarFirstViewTime = level.time;
+		// Standing actors have the same head start on their first idle.
+		for (i = level.maxclients; i < level.num_entities; ++i)
+		{
+			gentity_t *actor = &g_entities[i];
+			if (actor->inuse && JAR_ScenePerformer(actor) && actor->client->idleTime <= level.time)
+			{
+				// SP actors placed above the floor begin their idle clock
+				// on the 1600 ms landing tick. Those already on the ground
+				// have been idle since the level started.
+				const float fall = actor->s.origin[2] - actor->r.currentOrigin[2];
+				const int landed = fall > 8.0f && actor->client->ps.groundEntityNum != ENTITYNUM_NONE;
+				actor->client->idleTime = JAR_CameraCommandTime() + (landed ? 1600 : 0);
+			}
+		}
+	}
+	jarEntryTime = -1;
+	camera->s.time = JAR_CameraCommandTime();
 	camera->s.time2 = JAR_SCENE_CAMERA_TAG;
 	camera->r.svFlags = SVF_BROADCAST | SVF_PORTAL;
 	camera->r.contents = 0;
@@ -499,7 +546,7 @@ static void JAR_SceneCamera(const char *data)
 		if (a[3] <= 0.0f)
 			++jarScene.shot;
 		for (i = 0; i < 3; ++i)
-			JAR_TrackSet(&jarScene.pos[i], JAR_TrackAt(&jarScene.pos[i], level.time), a[i], level.time, a[3]);
+			JAR_TrackSet(&jarScene.pos[i], JAR_TrackAt(&jarScene.pos[i], level.time), a[i], JAR_CameraCommandTime(), a[3]);
 	} else if (sscanf(data, "pan %f %f %f %f %f %f %f", a, a+1, a+2, a+3, a+4, a+5, a+6) == 7) {
 		jarCameraPath.count = 0;
 		jarScene.follow[0] = '\0';
@@ -508,20 +555,20 @@ static void JAR_SceneCamera(const char *data)
 			++jarScene.shot;
 		for (i = 0; i < 3; ++i) {
 			float now = JAR_TrackAt(&jarScene.angles[i], level.time);
-			JAR_TrackSet(&jarScene.angles[i], now, now + JAR_PanDelta(now, a[i], a[i+3]), level.time, a[6]);
+			JAR_TrackSet(&jarScene.angles[i], now, now + JAR_PanDelta(now, a[i], a[i+3]), JAR_CameraCommandTime(), a[6]);
 		}
 	} else if (sscanf(data, "zoom %f %f", a, a+1) == 2) {
-		JAR_TrackSet(&jarScene.fov, JAR_TrackAt(&jarScene.fov, level.time), a[0], level.time, a[1]);
+		JAR_TrackSet(&jarScene.fov, JAR_TrackAt(&jarScene.fov, level.time), a[0], JAR_CameraCommandTime(), a[1]);
 	} else if (sscanf(data, "roll %f %f", a, a+1) == 2) {
 		float now = JAR_TrackAt(&jarScene.angles[ROLL], level.time);
-		JAR_TrackSet(&jarScene.angles[ROLL], now, now + JAR_PanDelta(now, a[0], 0.0f), level.time, a[1]);
+		JAR_TrackSet(&jarScene.angles[ROLL], now, now + JAR_PanDelta(now, a[0], 0.0f), JAR_CameraCommandTime(), a[1]);
 	} else if (sscanf(data, "fade %f %f %f %f %f %f %f %f %f",
 		a, a+1, a+2, a+3, a+4, a+5, a+6, a+7, a+8) == 9) {
 		for (i = 0; i < 4; ++i) {
 			jarScene.fadeFrom[i] = Com_Clamp(0.0f, 1.0f, a[i]);
 			jarScene.fadeTo[i] = Com_Clamp(0.0f, 1.0f, a[4+i]);
 		}
-		jarScene.fadeStart = level.time;
+		jarScene.fadeStart = JAR_CameraCommandTime();
 		jarScene.fadeDuration = (int)Com_Clamp(0.0f, 3600000.0f, a[8]);
 		jarScene.dirty = qtrue;
 	} else if (sscanf(data, "shake %f %f", a, a+1) == 2) {
@@ -757,6 +804,8 @@ void JAR_SceneInit(void)
 {
 	static vmCvar_t paused, pausedMsec, advance;
 	jarPathCount = jarKeyCount = 0;
+	jarEntryTime = jarFirstViewTime = -1;
+	jarWaitForTouch = qfalse;
 	memset(&jarScene, 0, sizeof(jarScene));
 	memset(&jarCameraPath, 0, sizeof(jarCameraPath));
 	memset(jarActor, 0, sizeof(jarActor));
@@ -903,8 +952,16 @@ void JAR_SceneInput(gentity_t *ent, usercmd_t *cmd)
 	if (!JAR_CampaignActive() || !cmd || !ent || !ent->client || ent->s.number < 0 ||
 		ent->s.number >= ENTITYNUM_MAX_NORMAL)
 		return;
-	if (ent->s.number < level.maxclients)
+	if (ent->s.number < level.maxclients) {
+		// Some entrances start by touching a trigger at the spawn point.
+		// A client may still be joining when the map is ready. Only its
+		// first command can start this clock, never a later camera cut.
+		if (jarWaitForTouch && jarEntryTime >= 0 && ent == JAR_CampaignLeader()) {
+			jarEntryTime = level.time;
+			jarWaitForTouch = qfalse;
+		}
 		JAR_MaskSceneInput(cmd, &ent->client->ps, jarScene.flags, jarScene.movie);
+	}
 	actor = &jarActor[ent->s.number];
 	if (actor->forward)
 		cmd->forwardmove = (signed char)actor->forward;

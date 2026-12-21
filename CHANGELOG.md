@@ -1,3 +1,7 @@
+# JA:R 1.437.0
+
+- Opening pans, zooms and fades begin at the same point in the level clock as in single-player. Later cuts and restored scenes keep their own timing.
+
 # JA:R 1.436.0
 
 - Standing actors play their idle gestures and return to a matching full-body pose when a gesture ends or movement resumes.
