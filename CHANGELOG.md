@@ -1,3 +1,7 @@
+# JA:R 1.428.0
+
+- Any rider or player on foot can finish the canyon chase. An empty bike or NPC can no longer trigger the exit.
+
 # JA:R 1.427.0
 
 - Seekers escort their owner or a nearby ally and look for enemies from the drone's position.

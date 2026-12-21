@@ -24,6 +24,7 @@ gentity_t *JAR_CampaignDecisionActor(gentity_t *actor, qboolean ignite);
 gentity_t *JAR_CampaignScriptEnemy(gentity_t *actor, gentity_t *enemy);
 gentity_t *JAR_CampaignLeader(void);
 qboolean JAR_CampaignController(gentity_t *ent);
+qboolean JAR_CampaignTriggerTouch(const gentity_t *trigger, const gentity_t *other);
 void JAR_CampaignSpawnPoint(gentity_t *player, gentity_t *start);
 void JAR_CampaignJoin(gentity_t *player);
 void JAR_CampaignPlace(gentity_t *player, const vec3_t at, const vec3_t angles);

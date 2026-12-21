@@ -266,7 +266,13 @@ static int NetworkProbe(){
      int mode;if(!(request>>mode)||mode<0||mode>255)return 2;
      text="jar_tool "+std::to_string(mode);
     }
-    if(action=="npcspawn")text="npc spawn stormtrooper2";
+    if(action=="npcspawn"){
+     std::string kind;
+     if(request>>kind){
+      if(kind!="swoop")return 2;
+      text="npc spawn vehicle swoop";
+     }else text="npc spawn stormtrooper2";
+    }
     if(action=="notarget"||action=="god"||action=="kill")text=action;
     if(action=="spawn"){
      unsigned id;if(!(request>>id)||!id)return 2;

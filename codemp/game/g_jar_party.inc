@@ -7,6 +7,21 @@ static qboolean Standing(int n) {
     return Playing(n) && g_entities[n].health > 0 && level.clients[n].ps.pm_type != PM_DEAD;
 }
 
+// Enemy riders and unoccupied bikes can cross the end of the canyon
+// while the students are still fighting. Save the one-shot ending for
+// a living party member, on foot or in control of the arriving bike.
+qboolean JAR_CampaignTriggerTouch(const gentity_t *trigger, const gentity_t *other) {
+    if (!story.active || story.current != JAR_CP_T2_TRIP ||
+        !trigger->target || Q_stricmp(trigger->target, "t547"))
+        return qtrue;
+    if (other->s.number < level.maxclients)
+        return Standing(other->s.number);
+    if (!other->m_pVehicle || !other->m_pVehicle->m_pPilot)
+        return qfalse;
+    const gentity_t *pilot = (const gentity_t *)other->m_pVehicle->m_pPilot;
+    return Standing(pilot->s.number) && pilot->client->ps.m_iVehicleNum == other->s.number;
+}
+
 // Rosh releases the training droid against "player". After a regroup the
 // story lead can still be at the entrance while a different student has
 // reached the courtyard. Change only this opponent, preserving scene roles.

@@ -1,5 +1,5 @@
 // Native triggers, with portable initialization and activator-lifetime hooks. GPL-2.0-only.
-#include "g_jar_campaign_actors.h"
+#include "g_jar_campaign.h"
 
 void InitTrigger( gentity_t *self ) {
 	if(JAR_MP_PortableTrigger(self))return;
@@ -347,7 +347,7 @@ qboolean G_PointInBounds( vec3_t point, vec3_t mins, vec3_t maxs );
 
 void Touch_Multi( gentity_t *self, gentity_t *other, trace_t *trace )
 {
-	if( !other->client )
+	if (!other->client || !JAR_CampaignTriggerTouch(self, other))
 	{
 		return;
 	}

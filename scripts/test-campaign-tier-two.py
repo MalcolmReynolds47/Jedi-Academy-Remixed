@@ -24,7 +24,7 @@ CASES = {
     'escape': ('t2_dpred', 4),
     'ride': ('t2_trip', 2), 'skip': ('t2_trip', 2),
     'journey': ('t2_trip', 2), 'chasm': ('t2_trip', 2),
-    'ford': ('t2_trip', 3),
+    'ford': ('t2_trip', 3), 'finish': ('t2_trip', 2),
     'fleet': ('t2_trip', 4), 'fleetresume': ('t2_trip', 4),
     'fields': ('t2_rogue', 3), 'bombs': ('t2_wedge', 4), 'bombsave': ('t2_wedge', 4),
 }
@@ -120,7 +120,9 @@ def rack(p):
         p.show('touch')
         found.append(bool(p.weapons(i)[1] & blaster))
         if i + 1 < p.size:
-            p.position(i, f'{-1860 - i*46} -4270 38 90')
+            # The prison worker walks across the waiting area. Start
+            # above head height to avoid telefragging him with setviewpos.
+            p.position(i, f'{-1860 - i*46} -4270 108 90')
     assert all(found), (found, p.state())
     if p.case == 'restore':
         return dict(blasters=found)
@@ -265,6 +267,30 @@ def journey(p):
     return dict(pilot=pilot, traveled=round(distance), waypoints=len(ROAD))
 
 
+def finish_trigger(p):
+    """An unoccupied swoop cannot spend the party's only exit trigger."""
+    guest = 1
+    # Keep the student outside the north edge at Y=-7944. A console
+    # vehicle spawn places the bike 64 units ahead of the player.
+    p.position(guest, '3350 -7900 1530 0')
+    p.advance(.65)
+    x, y, z = p.seat(guest)[2]
+    p.advance(.3, actions={guest: f'look {x} -8570 {z+24}'})
+    before = set(p.actors(guest))
+    start = len(p.log())
+    p.command(guest, 'npcspawn swoop')
+    p.advance(1.4)
+    seen = p.actors(guest)
+    bikes = [n for n, (kind, pos) in seen.items()
+             if n not in before and kind == 53 and 1544 < pos[0] < 5384 and -8472 < pos[1] < -7944]
+    assert bikes and p.seat(guest)[2][1] > -7928, (p.state(), seen)
+    assert 'endCin executed' not in p.log()[start:]
+    p.position(guest, '3608 -7900 1616 270')
+    p.wait_for('endCin executed', 5, start)
+    p.wait_for(r'Campaign exit \+ingameMissionSelect', 40, start)
+    return dict(ignored=bikes, finisher=guest)
+
+
 def chasm(p):
     """Board the parked approach bike, clear the jump and ride into the finale."""
     guest = 1
@@ -344,6 +370,8 @@ def ride(p):
         return ford(p)
     if p.case == 'chasm':
         return chasm(p)
+    if p.case == 'finish':
+        return finish_trigger(p)
     if p.case == 'journey':
         return journey(p)
     if p.case in ('fleet', 'fleetresume'):
