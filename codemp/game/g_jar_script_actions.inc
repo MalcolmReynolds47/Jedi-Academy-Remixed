@@ -480,8 +480,13 @@ static qboolean JAR_CampaignAction(gentity_t *ent, int taskID, const char *key, 
 		!Q_stricmp(key, "SET_USE_SUBTITLES") || !Q_stricmp(key, "SET_FIRE_WEAPON_NO_ANIM")) {
 		int flag = !Q_stricmp(key, "SET_NO_MINDTRICK") ? SCF_NO_MIND_TRICK :
 			!Q_stricmp(key, "SET_NO_GROUPS") ? SCF_NO_GROUPS :
-			!Q_stricmp(key, "SET_USE_SUBTITLES") ? SCF_USE_SUBTITLES : SCF_FIRE_WEAPON;
+			!Q_stricmp(key, "SET_USE_SUBTITLES") ? SCF_USE_SUBTITLES : SCF_FIRE_WEAPON_NO_ANIM;
 		if (ent->NPC) {
+			// A fresh firing cue is consumed on the next SP tick,
+			// independent of the actor's earlier patrol schedule.
+			if (on && flag == SCF_FIRE_WEAPON_NO_ANIM && !(ent->NPC->scriptFlags & flag) &&
+				ent->NPC->behaviorState == BS_CINEMATIC)
+				ent->NPC->nextBStateThink = level.time + FRAMETIME / 2;
 			if (on)
 				ent->NPC->scriptFlags |= flag;
 			else

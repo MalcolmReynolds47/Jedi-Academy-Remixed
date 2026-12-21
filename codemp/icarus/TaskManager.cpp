@@ -1143,7 +1143,12 @@ int CTaskManager::Wait( CTask *task, bool &completed  )
 			(m_owner->GetInterface())->I_DPrintf( WL_DEBUG, "%4d wait( %d ); [%d]", m_ownerID, (int) dwtime, task->GetTimeStamp() );
 		}
 
-		if ( (task->GetTimeStamp() + dwtime) < ((m_owner->GetInterface())->I_GetTime()) )
+		const unsigned now = m_owner->GetInterface()->I_GetTime();
+		const unsigned start = task->GetTimeStamp();
+		bool ready = start + dwtime < now;
+		if (ready && Cvar_VariableIntegerValue("jar_campaign") && Cvar_VariableIntegerValue(JAR_SCENE_FILMING))
+			ready = JAR_SceneWaitComplete(start, now, dwtime) != 0;
+		if ( ready )
 		{
 			completed = true;
 			memberNum = 0;

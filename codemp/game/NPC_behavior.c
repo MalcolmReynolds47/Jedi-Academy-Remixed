@@ -231,8 +231,17 @@ void BeamOut (gentity_t *self)
 
 void NPC_BSCinematic( void )
 {
-
-	if( NPCS.NPCInfo->scriptFlags & SCF_FIRE_WEAPON )
+	if (NPCS.NPCInfo->scriptFlags & SCF_FIRE_WEAPON_NO_ANIM)
+	{
+		// The clip already includes the trigger pull. Starting another
+		// attack through PMove replaces the upper body and repeats shots.
+		if (TIMER_Done(NPCS.NPC, "NoAnimFireDelay"))
+		{
+			TIMER_Set(NPCS.NPC, "NoAnimFireDelay", NPC_AttackDebounceForWeapon() + Q_irand(-100, 100));
+			FireWeapon(NPCS.NPC, (NPCS.NPCInfo->scriptFlags & SCF_ALT_FIRE) ? qtrue : qfalse);
+		}
+	}
+	else if( NPCS.NPCInfo->scriptFlags & SCF_FIRE_WEAPON )
 	{
 		WeaponThink( qtrue );
 	}

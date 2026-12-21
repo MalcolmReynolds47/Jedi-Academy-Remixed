@@ -383,6 +383,7 @@ static void JAR_CameraEnable(void)
 	jarScene.cameraNum = camera->s.number;
 	JAR_SceneBoundary();
 	jarScene.flags |= JAR_SCENE_VIEW;
+	trap->Cvar_Set(JAR_SCENE_FILMING, "1");
 	++jarScene.shot;
 	jarScene.follow[0] = jarScene.track[0] = '\0';
 	jarScene.distance = 0.0f;
@@ -401,8 +402,10 @@ static void JAR_CameraEnable(void)
 
 static void JAR_CameraDisable(void)
 {
-	if (jarScene.flags & JAR_SCENE_VIEW)
+	if (jarScene.flags & JAR_SCENE_VIEW) {
 		JAR_SceneBoundary();
+		trap->Cvar_Set(JAR_SCENE_FILMING, "0");
+	}
 	JAR_CameraDestroy();
 	jarScene.flags &= ~JAR_SCENE_VIEW;
 	jarScene.skip[0] = '\0';
@@ -795,6 +798,7 @@ static void JAR_SceneTimeScale(float value)
 void JAR_SceneShutdown(void)
 {
 	JAR_SceneRetireMarks(qtrue);
+	trap->Cvar_Set(JAR_SCENE_FILMING, "0");
 	JAR_SceneBoundary();
 	JAR_SceneTimeScale(1.0f);
 	if (jarScene.movie)
@@ -803,7 +807,7 @@ void JAR_SceneShutdown(void)
 
 void JAR_SceneInit(void)
 {
-	static vmCvar_t paused, pausedMsec, advance;
+	static vmCvar_t paused, pausedMsec, advance, filming;
 	jarPathCount = jarKeyCount = 0;
 	jarEntryTime = jarFirstViewTime = -1;
 	jarWaitForTouch = qfalse;
@@ -814,6 +818,8 @@ void JAR_SceneInit(void)
 	jarScene.skipOwner = jarScene.cameraNum = ENTITYNUM_NONE;
 	jarScene.flags = JAR_SCENE_VIDEO_IN | JAR_SCENE_VIDEO_OUT;
 	jarScene.lastFrame = level.time;
+	trap->Cvar_Register(&filming, JAR_SCENE_FILMING, "0", CVAR_ROM);
+	trap->Cvar_Set(JAR_SCENE_FILMING, "0");
 	trap->Cvar_Register(&paused, JAR_SCENE_PAUSED, "0", CVAR_ROM);
 	trap->Cvar_Register(&pausedMsec, JAR_SCENE_PAUSE_MS, "0", CVAR_ROM);
 	trap->Cvar_Register(&advance, JAR_SCENE_FAST, "0", CVAR_ROM);
@@ -926,6 +932,7 @@ void JAR_SceneForget(int n)
 		JAR_SceneBoundary();
 		jarScene.cameraNum = ENTITYNUM_NONE;
 		jarScene.flags &= ~JAR_SCENE_VIEW;
+		trap->Cvar_Set(JAR_SCENE_FILMING, "0");
 		jarScene.dirty = qtrue;
 	}
 }

@@ -32,7 +32,7 @@ level_locals_t level;
 static gameImport_t imports;
 gameImport_t *trap = &imports;
 static gclient_t clients[3];
-static int advancing, filmHold, filmPausedMs, commands, to, lastComplete, runner, lastReset, removals;
+static int filming, advancing, filmHold, filmPausedMs, commands, to, lastComplete, runner, lastReset, removals;
 static char message[1024], scriptName[MAX_QPATH];
 static unsigned char blob[8192];
 static int length, pos;
@@ -105,7 +105,9 @@ static void Reg(vmCvar_t *cvar, const char *name, const char *value, uint32_t fl
 }
 static void Set(const char *name, const char *value)
 {
-	if (!strcmp(name, JAR_SCENE_PAUSED))
+	if (!strcmp(name, JAR_SCENE_FILMING))
+		filming = atoi(value);
+	else if (!strcmp(name, JAR_SCENE_PAUSED))
 		filmHold = atoi(value);
 	else if (!strcmp(name, JAR_SCENE_PAUSE_MS))
 		filmPausedMs = atoi(value);
@@ -579,6 +581,7 @@ static void LookPoints(void)
 	JAR_SceneShowMark(n);
 	assert(!mark->r.linked);
 	JAR_CameraEnable();
+	assert(filming);
 	JAR_SceneShowMark(n);
 	JAR_SceneShowMark(n);
 	JAR_SceneRetireMarks(qfalse);
@@ -598,6 +601,22 @@ static void LookPoints(void)
 	JAR_SceneRetireMarks(qtrue);
 	assert(!mark->r.linked && !mark->r.svFlags && !JAR_SceneTemporaryPoint(n));
 	JAR_CameraDisable();
+	assert(!filming);
+	assert(!JAR_SceneWaitComplete(0, 25, 0) && JAR_SceneWaitComplete(0, 50, 0));
+	assert(!JAR_SceneWaitComplete(0, 75, 50) && JAR_SceneWaitComplete(0, 100, 50));
+	assert(!JAR_SceneWaitComplete(0, 4875, 4850) && JAR_SceneWaitComplete(0, 4900, 4850));
+	assert(!JAR_SceneWaitComplete(0, 4875, 4874) && JAR_SceneWaitComplete(0, 4900, 4874));
+	for (int tick = 16; tick <= 50; ++tick) {
+		int clock = 0;
+		for (int i = 0; i < 60; ++i) {
+			const int start = clock;
+			while (!JAR_SceneWaitComplete(start, clock, 50)) {
+				clock += tick;
+				assert(clock - start < 200);
+			}
+		}
+		assert(clock >= 6000 && clock < 6000 + tick);
+	}
 	G_FreeEntity(mark);
 }
 

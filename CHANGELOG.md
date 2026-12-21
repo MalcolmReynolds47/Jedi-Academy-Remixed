@@ -1,3 +1,8 @@
+# JA:R 1.457.0
+
+- Cinematic waits follow the single-player 50 ms clock even on faster servers. Movement and rendering continue between cues.
+- An actor can fire along the animated barrel without interrupting a held pose.
+
 # JA:R 1.456.0
 
 - Close-ups follow the actor's scripted gaze even when the target has no visible model. All players see the same turn, including after loading a save.

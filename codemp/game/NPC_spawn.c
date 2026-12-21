@@ -295,7 +295,11 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 		ent->client->ps.fd.forcePowersKnown |= ( 1 << FP_LEVITATION );
 		ent->client->ps.fd.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_3;
 		ent->client->ps.fd.forcePower = 100;
-		ent->NPC->scriptFlags |= (SCF_ALT_FIRE|SCF_NO_GROUPS);
+		ent->NPC->scriptFlags |= SCF_NO_GROUPS;
+		// A cinematic starts in primary fire mode. Combat selects its
+		// own weapon mode once the script releases the actor.
+		if (!JAR_CampaignActor(ent) || !(ent->spawnflags & SFB_CINEMATIC))
+			ent->NPC->scriptFlags |= SCF_ALT_FIRE;
 	}
 	//if ( !Q_stricmp( "atst_vehicle", ent->NPC_type ) )//FIXME: has to be a better, easier way to tell this, no?
 	if (ent->s.NPC_class == CLASS_VEHICLE && ent->m_pVehicle)

@@ -22,7 +22,21 @@
 #define JAR_SCENE_CAMERA_TAG 0x4a53434d
 #define JAR_SCENE_VISUAL_TAG 0x4a53564d
 #define JAR_SCENE_CAMERA_OP "__jar_camera"
+#define JAR_SCENE_FILMING "jar_sceneFilming"
 #define JAR_SCENE_PAUSED "jar_scenePaused"
+
+// A timed ICARUS wait completes on the first single-player tick strictly
+// past its duration. Only the cue waits for that edge. NPCs and snapshots
+// continue at the server rate between cues.
+static inline int JAR_SceneWaitComplete(unsigned start, unsigned now, float milliseconds)
+{
+	// Count boundaries on the same timeline. At 30 and 60 Hz the server
+	// may cross a boundary between updates. Carry that remainder into
+	// the next wait instead of adding a partial tick for each cue.
+	const unsigned elapsed = now - start;
+	const unsigned ticks = elapsed + start % 50u;
+	return elapsed > milliseconds && ticks - ticks % 50u > milliseconds;
+}
 #define JAR_SCENE_PAUSE_MS "jar_scenePauseMsec"
 #define JAR_SCENE_FAST "jar_sceneFastForward"
 #define JAR_SCENE_VIEW 1

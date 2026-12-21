@@ -33,6 +33,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "ghoul2/G2.h"
 #include "qcommon/q_shared.h"
 #include "jar_mp_emplaced.h"
+#include "qcommon/jar_cinematics.h"
 
 static vec3_t forward, vright, up;
 static vec3_t muzzle;
@@ -4520,6 +4521,83 @@ int BG_EmplacedView(vec3_t baseAngles, vec3_t angles, float *newYaw, float const
 #include "jar_mp_arsenal.h"
 #include "g_jar_arsenal.inc"
 
+static void ScriptShotFrame(const gentity_t *actor, void *rig, qboolean upper)
+{
+	const int stamp = upper ? actor->s.apos.trDuration : actor->s.apos.trTime;
+	const int index = upper ? actor->s.torsoAnim : actor->s.legsAnim;
+	const animation_t *clip;
+	float frame;
+	if (actor->s.apos.trType != TR_INTERPOLATE || stamp >= 0 || index < 0 || index >= MAX_ANIMATIONS)
+		return;
+	clip = &bgAllAnims[actor->localAnimIndex].anims[index];
+	if (!clip->numFrames || !clip->frameLerp)
+		return;
+	// Sample the same 50 ms simulation frame at intermediate server
+	// rates. This affects one projectile, never the rendered animation.
+	const unsigned elapsed = JAR_POSE_ELAPSED(level.time, stamp);
+	frame = (float)((elapsed + 25u) / 50u * 50u) / abs(clip->frameLerp);
+	if (clip->loopFrames != -1)
+		frame = fmodf(frame, (float)clip->numFrames);
+	else
+		frame = Com_Clamp(0, clip->numFrames - 1, frame);
+	frame = clip->firstFrame + (clip->frameLerp < 0 ? clip->numFrames - frame : frame);
+	// Ghoul2 advances its server clock after RunFrame.
+	trap->G2API_SetBoneAnim(rig, 0, upper ? "lower_lumbar" : "model_root", clip->firstFrame,
+		clip->firstFrame + clip->numFrames, BONE_ANIM_OVERRIDE_FREEZE, 1.0f, level.previousTime, frame, 0);
+	if (upper)
+		trap->G2API_SetBoneAnim(rig, 0, "Motion", clip->firstFrame, clip->firstFrame + clip->numFrames,
+			BONE_ANIM_OVERRIDE_FREEZE, 1.0f, level.previousTime, frame, 0);
+}
+
+// A cinematic can move the rifle far away from the actor's origin.
+// Sample the weapon on a private rig so a shot cannot replace an NPC's
+// equipped saber, touch its collision bolts or restart a held pose.
+static qboolean ScriptMuzzle(gentity_t *actor)
+{
+	void *rig = NULL;
+	gitem_t *gun;
+	int hand, bolt;
+	mdxaBone_t flash;
+	vec3_t angles = {0, actor->r.currentAngles[YAW], 0};
+	qboolean ok = qfalse;
+	if (!actor->ghoul2 || actor->localAnimIndex < 0 || actor->localAnimIndex > 1 ||
+		actor->s.weapon <= WP_SABER ||
+		actor->s.weapon >= WP_NUM_WEAPONS)
+		return qfalse;
+	gun = BG_FindItemForWeapon(actor->s.weapon);
+	if (!gun || !gun->world_model[0])
+		return qfalse;
+	trap->G2API_DuplicateGhoul2Instance(actor->ghoul2, &rig);
+	if (!rig)
+		return qfalse;
+	if (trap->G2API_HasGhoul2ModelOnIndex(&rig, 1))
+		trap->G2API_RemoveGhoul2Model(&rig, 1);
+	ScriptShotFrame(actor, rig, qfalse);
+	ScriptShotFrame(actor, rig, qtrue);
+	// The authored motion already includes the lean and turn. Discard
+	// the extra torso rotations from the preceding combat sample.
+	trap->G2API_SetBoneAngles(rig, 0, "lower_lumbar", vec3_origin, BONE_ANGLES_POSTMULT,
+		POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, level.previousTime);
+	trap->G2API_SetBoneAngles(rig, 0, "upper_lumbar", vec3_origin, BONE_ANGLES_POSTMULT,
+		POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, level.previousTime);
+	trap->G2API_SetBoneAngles(rig, 0, "thoracic", vec3_origin, BONE_ANGLES_POSTMULT,
+		POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, level.previousTime);
+	hand = trap->G2API_AddBolt(rig, 0, "*r_hand");
+	if (hand >= 0 && trap->G2API_InitGhoul2Model(&rig, gun->world_model[0], 1, 0, 0, 0, 0) == 1) {
+		trap->G2API_SetBoltInfo(rig, 1, hand);
+		bolt = trap->G2API_AddBolt(rig, 1, "*flash");
+		if (bolt >= 0 && trap->G2API_GetBoltMatrix(rig, 1, bolt, &flash, angles,
+			actor->r.currentOrigin, level.time, NULL, actor->modelScale)) {
+			BG_GiveMeVectorFromMatrix(&flash, ORIGIN, muzzle);
+			BG_GiveMeVectorFromMatrix(&flash, POSITIVE_X, forward);
+			MakeNormalVectors(forward, vright, up);
+			ok = qtrue;
+		}
+	}
+	trap->G2API_CleanGhoul2Models(&rig);
+	return ok;
+}
+
 // Pmove reserves the shot before it queues a fire event, including when it
 // advances several weapon frames before ClientEvents runs.
 void G_FirePmoveWeapon( gentity_t *ent, qboolean altFire ) {
@@ -4605,7 +4683,14 @@ void G_FirePmoveWeapon( gentity_t *ent, qboolean altFire ) {
 			AngleVectors( ent->client->ps.viewangles, forward, vright, up );
 		}
 
-		CalcMuzzlePoint ( ent, forward, vright, up, muzzle );
+		if (ent->NPC && (ent->NPC->scriptFlags & SCF_FIRE_WEAPON_NO_ANIM) &&
+			ent->NPC->behaviorState == BS_CINEMATIC) {
+			if (!ScriptMuzzle(ent))
+				return;
+			G_AddEvent(ent, altFire ? EV_ALT_FIRE : EV_FIRE_WEAPON, 0);
+		} else {
+			CalcMuzzlePoint ( ent, forward, vright, up, muzzle );
+		}
 
 		// fire the specific weapon
 		switch( ent->s.weapon ) {
