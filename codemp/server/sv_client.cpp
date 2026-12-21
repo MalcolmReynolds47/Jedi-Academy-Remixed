@@ -441,6 +441,17 @@ void SV_CreateClientGameStateMessage( client_t *client, msg_t *msg ) {
 	// let the client know which reliable clientCommands we have received
 	MSG_WriteLong( msg, client->lastClientCommand );
 
+	// A joining player can request the gamestate before the first
+	// snapshot, or lose the standalone directory message. Keep the
+	// mod's field overrides and their baselines in the same message
+	// on initial delivery and retries. Leave active recordings alone.
+	if (client->state == CS_PRIMED) {
+		const char *gameDir = FS_GetCurrentGameDir(true);
+		MSG_WriteByte(msg, svc_setgame);
+		MSG_WriteData(msg, gameDir, static_cast<int>(strlen(gameDir)) + 1);
+		client->sentGamedir = qtrue;
+	}
+
 	// send any server commands waiting to be sent first.
 	// we have to do this cause we send the client->reliableSequence
 	// with a gamestate and it sets the clc.serverCommandSequence at

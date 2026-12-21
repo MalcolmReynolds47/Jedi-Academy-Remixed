@@ -138,7 +138,11 @@ def soldiers(args):
         _, _, x, y, z = max((row for n, row in full.items() if n not in original), key=lambda row: row[2])
         send(party.lead, f'setviewpos {x+45} {y} {z+3} 180')
         party.pump(.45)
-        party.hold(f'gunshot 3 1 {x} {y} {z+25} 0 0 0', .85)
+        # A glancing first swing can leave the trooper wounded. Keep
+        # attacking that single target until its death is recorded.
+        party.command = f'gunshot 3 1 {x} {y} {z+25} 0 0 0'
+        party.pump(3, 'MOD_SABER')
+        party.command = 'move 0 0 0'
         send(party.lead, 'setviewpos -480 0 25 180')
         party.pump(.8)
         survivors = expect('defeated', 7)

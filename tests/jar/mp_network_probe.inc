@@ -61,7 +61,7 @@ static int NetworkProbe(){
  bool inspectGaze = false;
  bool inspectMounts = false;
  bool inspectArsenal = false, includeDeaths = false;
- std::string gameDir,music,pakNames,pakSums;
+ std::string music,pakNames,pakSums;
  std::array<std::string,MAX_SUB_BSP> bspModels;
  std::array<std::string,MAX_SOUNDS> sounds;
  std::array<std::string,MAX_FX> effects;
@@ -399,7 +399,9 @@ static int NetworkProbe(){
    const int acknowledged=MSG_ReadLong(&message);
    if(acknowledged<0||acknowledged>clc.reliableSequence)return 3;
    clc.reliableAcknowledge=std::max(clc.reliableAcknowledge,acknowledged);
-   std::string response="message",dropReason;
+   // Ignore standalone directory announcements. A late joiner must
+   // still get the directory before the baselines in this message.
+   std::string response="message",dropReason,gameDir;
    for(;;){
     const int command=MSG_ReadByte(&message);
     if(command==svc_EOF)break;
@@ -506,7 +508,7 @@ static int NetworkProbe(){
      if(MSG_ReadShort(&message)!=0||clc.clientNum<0||clc.clientNum>=MAX_CLIENTS||!serverId||protocol!=PROTOCOL_VERSION)return 3;
      sectionFixture=map=="jar_wire_section";
      constructMap=map=="gm_construct";
-     response="gamestate "+map+" "+gameDir+" "+std::to_string(clc.clientNum)+" "+std::to_string(count)+" "+ProbeValue(music)+" "+ProbeBspSlots(bspModels);
+     response="gamestate "+map+" "+(gameDir.empty()?"-":gameDir)+" "+std::to_string(clc.clientNum)+" "+std::to_string(count)+" "+ProbeValue(music)+" "+ProbeBspSlots(bspModels);
      if(constructMap)
       for(const auto& value:constructLight)response+=' '+ProbeValue(value);
      continue;

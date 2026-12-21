@@ -1,3 +1,7 @@
+# JA:R 1.459.1
+
+- A new player receives the mod directory alongside the starting map data. This also works if the first separate message arrives late or gets lost.
+
 # JA:R 1.459.0
 
 - Patrols hear running, landing and splashing from any active player. A quiet step can draw a glance. Walls block ordinary footfalls and burrowed hunters listen for ground contact.
