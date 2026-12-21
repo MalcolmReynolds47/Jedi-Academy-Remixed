@@ -18,7 +18,24 @@ void (*Com_Printf)(const char *, ...);
 char *G_NewString(const char *s) { abort(); }
 void G_UseTargets2(gentity_t *e, gentity_t *a, const char *s) { abort(); }
 void G_FreeEntity(gentity_t *e) { abort(); }
-void NPC_StartFlee(gentity_t *e, vec3_t p, int d, int a, int b) { abort(); }
+static int duck, fleeing;
+qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *other)
+{
+    return self->client->playerTeam != other->client->playerTeam;
+}
+void TIMER_Set(gentity_t *e, const char *id, int duration)
+{
+    assert(e == NPCS.NPC && !strcmp(id, "duck") && duration == 2000);
+    ++duck;
+}
+void NPC_StartFlee(gentity_t *e, vec3_t p, int d, int a, int b)
+{
+    assert(e == &g_entities[1] && p[0] == 64 && d >= AEL_DANGER);
+    if (d == AEL_DANGER_GRENADE) assert(a == 1000 && b == 2000);
+    else assert((a == 3000 && b == 6000) || (a == 1000 && b == 3000));
+    fleeing = a;
+}
+void G_StartFlee(gentity_t *self, gentity_t *e, vec3_t p, int d, int a, int b) { abort(); }
 qboolean CanShoot(gentity_t *e, gentity_t *s) { abort(); }
 qboolean EntIsGlass(gentity_t *e) { abort(); }
 qboolean ShotThroughGlass(trace_t *t, gentity_t *e, vec3_t p, int mask) { abort(); }
@@ -100,6 +117,46 @@ int main(void)
     level.time += ALERT_CLEAR_TIME + 1;
     ClearPlayerAlertEvents();
     assert(!level.numAlertEvents);
-    puts("PASS multiplayer independent sight, hearing, priority, occlusion, expiry, capacity and owner lifetime");
+    static gNPC_t info;
+    static gclient_t thrower;
+    NPCS.NPC = listener;
+    listener->NPC = &info;
+    player->client = &thrower;
+    client.playerTeam = thrower.playerTeam = NPCTEAM_ENEMY;
+    client.ps.weapon = WP_BLASTER;
+    AddSoundEvent(player, front, 180, AEL_DANGER_GREAT, qfalse);
+    assert(!G_CheckForDanger(listener, -1) && !G_CheckForDanger(listener, 1));
+    assert(!G_CheckForDanger(listener, 0));
+    thrower.playerTeam = NPCTEAM_PLAYER;
+    info.scriptFlags = SCF_DONT_FLEE;
+    assert(!G_CheckForDanger(listener, 0));
+    info.scriptFlags = SCF_IGNORE_ALERTS;
+    assert(!G_CheckForDanger(listener, 0) && !fleeing);
+    info.scriptFlags = 0;
+    assert(G_CheckForDanger(listener, 0) && fleeing == 3000);
+    assert(!G_CheckForDanger(listener, 0));
+    client.ps.weapon = WP_MELEE;
+    AddSoundEvent(player, front, 180, AEL_DANGER, qfalse);
+    assert(G_CheckForDanger(listener, 1) && fleeing == 3000);
+    client.ps.weapon = WP_BLASTER;
+    AddSoundEvent(player, front, 200, AEL_DANGER_GRENADE, qfalse);
+    assert(G_CheckForDanger(listener, 2) && fleeing == 1000);
+    AddSoundEvent(listener, front, 200, AEL_DANGER_GREAT, qfalse);
+    assert(sense(listener, qfalse, qtrue, -1) == 0);
+    AddSightEvent(player, front, 180, AEL_DANGER, 50);
+    AddSightEvent(listener, front, 180, AEL_DANGER_GREAT, 50);
+    assert(sense(listener, qtrue, qfalse, -1) == 4);
+    int shortRuns = 0;
+    for (int i = 0; i < 200; ++i)
+    {
+        AddSoundEvent(player, front, 180, AEL_DANGER, qfalse);
+        if (G_CheckForDanger(listener, level.numAlertEvents - 1))
+        {
+            assert(fleeing == 1000);
+            ++shortRuns;
+        }
+    }
+    assert(shortRuns > 0 && duck > 100 && shortRuns + duck == 200);
+    puts("PASS independent sight, hearing, priority, occlusion, expiry, owner lifetime and danger reactions");
     return 0;
 }

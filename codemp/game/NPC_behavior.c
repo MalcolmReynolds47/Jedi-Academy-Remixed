@@ -1471,14 +1471,20 @@ void NPC_BSFlee( void )
 	{
 		NPCS.NPCInfo->tempBehavior = BS_DEFAULT;
 		NPCS.NPCInfo->squadState = SQUAD_IDLE;
-		//FIXME: should we set some timer to make him stay in this spot for a bit,
-		//so he doesn't just suddenly turn around and come back at the enemy?
-		//OR, just stop running toward goal for last second or so of flee?
-	}
-	if ( NPC_CheckSurrender() )
-	{
+		if (NPCS.NPCInfo->goalEntity == NPCS.NPCInfo->tempGoal)
+			NPC_ClearGoal();
 		return;
 	}
+	if (NPC_CheckSurrender())
+		return;
+	if (NPC_EscapeDanger())
+	{
+		NPC_UpdateAngles(qtrue, qtrue);
+		if (NPCS.NPC->client->ps.weapon == WP_NONE && TIMER_Done(NPCS.NPC, "panic"))
+			NPC_CheckGetNewWeapon();
+		return;
+	}
+
 	goal = NPCS.NPCInfo->goalEntity;
 	if ( !goal )
 	{
@@ -1582,7 +1588,8 @@ void NPC_StartFlee( gentity_t *enemy, vec3_t dangerPoint, int dangerLevel, int f
 {
 	int cp = -1;
 
-	if ( trap->ICARUS_TaskIDPending( (sharedEntity_t *)NPCS.NPC, TID_MOVE_NAV ) )
+	if ((NPCS.NPCInfo->scriptFlags & SCF_DONT_FLEE) ||
+		trap->ICARUS_TaskIDPending((sharedEntity_t *)NPCS.NPC, TID_MOVE_NAV))
 	{//running somewhere that a script requires us to go, don't interrupt that!
 		return;
 	}
@@ -1592,11 +1599,9 @@ void NPC_StartFlee( gentity_t *enemy, vec3_t dangerPoint, int dangerLevel, int f
 	{
 		return;
 	}
-	//FIXME: play a flee sound?  Appropriate to situation?
-	if ( enemy )
-	{
-		G_SetEnemy( NPCS.NPC, enemy );
-	}
+	// An audible explosion reveals a danger point, not an unseen shooter.
+	if (enemy && enemy != NPCS.NPC->enemy && NPC_TargetVisible(enemy))
+		G_SetEnemy(NPCS.NPC, enemy);
 
 	//FIXME: if don't have a weapon, find nearest one we have a route to and run for it?
 	if ( dangerLevel > AEL_DANGER || NPCS.NPC->s.weapon == WP_NONE || ((!NPCS.NPCInfo->group || NPCS.NPCInfo->group->numGroup <= 1) && NPCS.NPC->health <= 10 ) )
@@ -1617,30 +1622,20 @@ void NPC_StartFlee( gentity_t *enemy, vec3_t dangerPoint, int dangerLevel, int f
 		}
 	}
 
-	//see if we got a valid one
-	if ( cp != -1 )
-	{//found a combat point
-		NPC_SetCombatPoint( cp );
-		NPC_SetMoveGoal( NPCS.NPC, level.combatPoints[cp].origin, 8, qtrue, cp, NULL );
-		NPCS.NPCInfo->behaviorState = BS_HUNT_AND_KILL;
-		NPCS.NPCInfo->tempBehavior = BS_DEFAULT;
+	// The danger point is not a navigation target. Keep the authored
+	// behavior intact so the NPC can go back to its assignment.
+	VectorCopy(dangerPoint, NPCS.NPCInfo->investigateGoal);
+	if (cp != -1)
+	{
+		NPC_SetCombatPoint(cp);
+		NPC_SetMoveGoal(NPCS.NPC, level.combatPoints[cp].origin, 8, qtrue, cp, NULL);
 	}
 	else
-	{//need to just run like hell!
-		if ( NPCS.NPC->s.weapon != WP_NONE )
-		{
-			return;//let's just not flee?
-		}
-		else
-		{
-			//FIXME: other evasion AI?  Duck?  Strafe?  Dodge?
-			NPCS.NPCInfo->tempBehavior = BS_FLEE;
-			//Run straight away from here... FIXME: really want to find farthest waypoint/navgoal from this pos... maybe based on alert event radius?
-			NPC_SetMoveGoal( NPCS.NPC, dangerPoint, 0, qtrue, -1, NULL );
-			//store the danger point
-			VectorCopy( dangerPoint, NPCS.NPCInfo->investigateGoal );//FIXME: make a new field for this?
-		}
-	}
+		NPC_SetMoveGoal(NPCS.NPC, NPCS.NPC->r.currentOrigin, 0, qtrue, -1, NULL);
+	if (cp == -1 || dangerLevel > AEL_DANGER || NPCS.NPC->client->ps.weapon == WP_NONE ||
+		NPCS.NPC->client->ps.weapon == WP_MELEE)
+		NPCS.NPCInfo->tempBehavior = BS_FLEE;
+
 	//FIXME: localize this Timer?
 	TIMER_Set( NPCS.NPC, "attackDelay", Q_irand( 500, 2500 ) );
 	//FIXME: is this always applicable?

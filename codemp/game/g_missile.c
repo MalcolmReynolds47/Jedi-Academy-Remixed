@@ -174,6 +174,12 @@ void G_BounceMissile( gentity_t *ent, trace_t *trace ) {
 	float	dot;
 	int		hitTime;
 
+	if (ent->s.weapon == WP_THERMAL && ent->jarThermalNoticeTime && !ent->jarThermalBounced)
+	{
+		ent->jarThermalBounced = qtrue;
+		ent->jarThermalNoticeTime = level.time;
+	}
+
 	// reflect the velocity on the trace plane
 	hitTime = level.previousTime + ( level.time - level.previousTime ) * trace->fraction;
 	BG_EvaluateTrajectoryDelta( &ent->s.pos, hitTime, velocity );

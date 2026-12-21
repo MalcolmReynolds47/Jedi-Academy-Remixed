@@ -392,6 +392,11 @@ struct gentity_s {
 	int			jarShooterSource;
 	unsigned	jarShooterEpoch;
 
+	// A thrown thermal can outlive its owner or a client connection.
+	unsigned	jarThermalOwnerEpoch;
+	int			jarThermalNoticeTime;
+	qboolean	jarThermalBounced;
+
 	char		*soundSet;
 
 	qboolean	isSaberEntity;
@@ -845,6 +850,7 @@ typedef enum
 	AEL_SUSPICIOUS,		//Enemy looks at the sound, and will also investigate it
 	AEL_DISCOVERED,		//Enemy knows the player is around, and will actively hunt
 	AEL_DANGER,			//Enemy should try to find cover
+	AEL_DANGER_GRENADE,	//Close to a bounced thermal
 	AEL_DANGER_GREAT,	//Enemy should run like hell!
 } alertEventLevel_e;
 

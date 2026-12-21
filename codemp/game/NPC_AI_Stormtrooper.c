@@ -967,11 +967,16 @@ void NPC_BSST_Patrol( void )
 
 	if ( !(NPCS.NPCInfo->scriptFlags&SCF_IGNORE_ALERTS) )
 	{
-		int alertEvent = NPC_CheckAlertEvents( qtrue, qtrue, -1, qfalse, AEL_MINOR );
+		int alertEvent = NPC_CheckAlertEvents( qtrue, qtrue, NPCS.NPCInfo->lastAlertID, qfalse, AEL_MINOR );
 
-		//There is an event to look at
+		// A patrol can hear a thermal before it sees the thrower.
 		if ( alertEvent >= 0 )
 		{
+			if (NPC_CheckForDanger(alertEvent))
+			{
+				ST_Speech(NPCS.NPC, SPEECH_COVER, 0);
+				return;
+			}
 			if ( NPC_ST_InvestigateEvent( alertEvent, qfalse ) )
 			{//actually going to investigate it
 				NPC_UpdateAngles( qtrue, qtrue );
@@ -1770,14 +1775,14 @@ void ST_Commander( void )
 			continue;
 		}
 
-		//see if this member should start running (only if have no officer... FIXME: should always run from AEL_DANGER_GREAT?)
-		if ( !group->commander || group->commander->NPC->rank < RANK_ENSIGN )
+		// Officers keep their squad steady under fire, but a live grenade
+		// about to explode takes precedence over the formation.
+		const int danger = group->commander && group->commander->NPC->rank >= RANK_ENSIGN
+			? AEL_DANGER_GRENADE : AEL_DANGER;
+		if (NPC_CheckForDanger(NPC_CheckAlertEvents(qtrue, qtrue, -1, qfalse, danger)))
 		{
-			if ( NPC_CheckForDanger( NPC_CheckAlertEvents( qtrue, qtrue, -1, qfalse, AEL_DANGER ) ) )
-			{//going to run
-				ST_Speech( NPCS.NPC, SPEECH_COVER, 0 );
-				continue;
-			}
+			ST_Speech(NPCS.NPC, SPEECH_COVER, 0);
+			continue;
 		}
 
 		if ( !(NPCS.NPCInfo->scriptFlags&SCF_CHASE_ENEMIES) )
@@ -2350,6 +2355,14 @@ void NPC_BSST_Attack( void )
 		return;
 	}
 
+	// The commander may have just ordered this member to flee. Do not
+	// let ordinary combat treat a zero-radius fallback as reached cover.
+	if (NPCS.NPCInfo->tempBehavior == BS_FLEE)
+	{
+		NPC_BSFlee();
+		return;
+	}
+
 	if ( !NPCS.NPC->enemy )
 	{//WTF?  somehow we lost our enemy?
 		NPC_BSST_Patrol();//FIXME: or patrol?
@@ -2598,6 +2611,17 @@ void NPC_BSST_Attack( void )
 
 void NPC_BSST_Default( void )
 {
+	// Newly alerted patrols can spend part of the fuse waiting for the
+	// group to acquire its enemy. Each trooper still hears the final alarm.
+	if (level.numAlertEvents && TIMER_Done(NPCS.NPC, "flee") &&
+		NPC_CheckForDanger(NPC_CheckAlertEvents(qtrue, qtrue, -1, qfalse, AEL_DANGER_GRENADE)))
+	{
+		ST_Speech(NPCS.NPC, SPEECH_COVER, 0);
+		if (NPCS.NPCInfo->tempBehavior == BS_FLEE)
+			NPC_BSFlee();
+		return;
+	}
+
 	if( NPCS.NPCInfo->scriptFlags & SCF_FIRE_WEAPON )
 	{
 		WeaponThink( qtrue );

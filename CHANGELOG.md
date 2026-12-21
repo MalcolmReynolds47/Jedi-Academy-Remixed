@@ -1,3 +1,7 @@
+# JA:R 1.435.0
+
+- Guards react to the blast location of a moving thermal detonator, including one thrown by a guest. A patrol can take cover before seeing the thrower.
+
 # JA:R 1.434.0
 
 - Duelists make space against staff and dual saber spins. They can sidestep a roll or jump over a rolling stab.

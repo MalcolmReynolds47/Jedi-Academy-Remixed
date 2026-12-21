@@ -2008,6 +2008,7 @@ void thermalDetonatorExplode( gentity_t *ent )
 		G_Sound( ent, CHAN_WEAPON, G_SoundIndex( "sound/weapons/thermal/warning.wav" ) );
 		ent->count = 1;
 		ent->genericValue5 = level.time + 500;
+		ent->jarThermalNoticeTime = level.time;
 		ent->think = thermalThinkStandard;
 		ent->nextthink = level.time;
 		ent->r.svFlags |= SVF_BROADCAST;//so everyone hears/sees the explosion?
@@ -2045,6 +2046,23 @@ void thermalThinkStandard(gentity_t *ent)
 		return;
 	}
 
+	// Use the blast location, not the thrower's position. Repeat a rolling
+	// warning in server time so a fast server cannot flood the alert queue.
+	if (ent->jarThermalNoticeTime && level.time >= ent->jarThermalNoticeTime)
+	{
+		gentity_t *owner = ent->parent;
+		if (!owner || !owner->inuse || !owner->client ||
+			JAR_MP_EntityEpoch(owner->s.number) != ent->jarThermalOwnerEpoch)
+			owner = NULL;
+		const alertEventLevel_e levelOfDanger = ent->count ? AEL_DANGER_GREAT : AEL_DANGER;
+		const float range = ent->splashRadius * 2;
+		if (ent->jarThermalBounced && !ent->count)
+			AddSoundEvent(owner, ent->r.currentOrigin, 200, AEL_DANGER_GRENADE, qfalse);
+		else
+			AddSoundEvent(owner, ent->r.currentOrigin, range, levelOfDanger, qfalse);
+		AddSightEvent(owner, ent->r.currentOrigin, range, levelOfDanger, 20);
+		ent->jarThermalNoticeTime = level.time + 200;
+	}
 	G_RunObject(ent);
 	ent->nextthink = level.time;
 }
@@ -2122,6 +2140,8 @@ gentity_t *WP_FireThermalDetonator(gentity_t *ent, qboolean altFire)
 	bolt->think = thermalThinkStandard;
 	bolt->nextthink = level.time;
 	bolt->genericValue5 = level.time + TD_TIME;
+	bolt->jarThermalOwnerEpoch = JAR_MP_EntityEpoch(ent->s.number);
+	bolt->jarThermalNoticeTime = bolt->genericValue5 - 2000;
 	// The campaign's 60% NPC multiplier uses a base direct hit of 100.
 	bolt->damage = npcThrow ? 60 : TD_DAMAGE;
 	bolt->splashDamage = npcThrow ? TD_SPLASH_DAM * 3 / 5 : TD_SPLASH_DAM;

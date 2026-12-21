@@ -352,6 +352,13 @@ visibility_t NPC_CheckVisibility ( gentity_t *ent, int flags )
 NPC_CheckSoundEvents
 -------------------------
 */
+// Do not let an allied or self-generated alert mask a hostile grenade
+// in the same server frame. World hazards have no owner.
+static qboolean G_HostileDanger(const gentity_t *self, const gentity_t *owner)
+{
+	return !owner || (owner != self && (!owner->client || NPC_ValidEnemyFor(self, owner)));
+}
+
 static int G_CheckSoundEvents( gentity_t *self, float maxHearDist, int ignoreAlert, qboolean mustHaveOwner, int minAlertLevel )
 {
 	int	bestEvent = -1;
@@ -368,6 +375,9 @@ static int G_CheckSoundEvents( gentity_t *self, float maxHearDist, int ignoreAle
 		if ( level.alertEvents[i].ID == ignoreAlert )
 			continue;
 		if ( level.alertEvents[i].type != AET_SOUND )
+			continue;
+		if (self->NPC && level.alertEvents[i].level >= AEL_DANGER &&
+			!G_HostileDanger(self, level.alertEvents[i].owner))
 			continue;
 		//must be at least this noticable
 		if ( level.alertEvents[i].level < minAlertLevel )
@@ -428,6 +438,9 @@ static int G_CheckSightEvents( gentity_t *self, int hFOV, int vFOV, float maxSee
 		if ( level.alertEvents[i].ID == ignoreAlert )
 			continue;
 		if ( level.alertEvents[i].type != AET_SIGHT )
+			continue;
+		if (self->NPC && level.alertEvents[i].level >= AEL_DANGER &&
+			!G_HostileDanger(self, level.alertEvents[i].owner))
 			continue;
 		//must be at least this noticable
 		if ( level.alertEvents[i].level < minAlertLevel )
@@ -527,37 +540,40 @@ int NPC_CheckAlertEvents( qboolean checkSight, qboolean checkSound, int ignoreAl
 	return G_CheckAlertEvents( NPCS.NPC, checkSight, checkSound, NPCS.NPCInfo->stats.visrange, NPCS.NPCInfo->stats.earshot, ignoreAlert, mustHaveOwner, minAlertLevel );
 }
 
-qboolean G_CheckForDanger( gentity_t *self, int alertEvent )
-{//FIXME: more bStates need to call this?
-	if ( alertEvent == -1 )
+qboolean G_CheckForDanger(gentity_t *self, int alertEvent)
+{
+	if (!self || !self->client || alertEvent < 0 || alertEvent >= level.numAlertEvents)
+		return qfalse;
+	alertEvent_t *event = &level.alertEvents[alertEvent];
+	gentity_t *owner = event->owner;
+	if (event->level < AEL_DANGER || !G_HostileDanger(self, owner))
+		return qfalse;
+	if (!self->NPC)
+		return qtrue;
+	if ((self->NPC->scriptFlags & (SCF_DONT_FLEE | SCF_IGNORE_ALERTS)) ||
+		self->NPC->lastAlertID == event->ID)
+		return qfalse;
+	self->NPC->lastAlertID = event->ID;
+
+	// SP armed actors usually duck under fire. Imminent explosions and
+	// disarmed or melee-only actors call for a longer escape.
+	const int weapon = self->client->ps.weapon;
+	const qboolean grenade = event->level == AEL_DANGER_GRENADE;
+	const qboolean urgent = event->level >= AEL_DANGER_GRENADE || weapon == WP_NONE || weapon == WP_MELEE;
+	if (!urgent && Q_irand(0, 10))
 	{
+		TIMER_Set(self, "duck", 2000);
 		return qfalse;
 	}
-
-	if ( level.alertEvents[alertEvent].level >= AEL_DANGER )
-	{//run away!
-		if ( !level.alertEvents[alertEvent].owner || !level.alertEvents[alertEvent].owner->client || (level.alertEvents[alertEvent].owner!=self&&level.alertEvents[alertEvent].owner->client->playerTeam!=self->client->playerTeam) )
-		{
-			if ( self->NPC )
-			{
-				if ( self->NPC->scriptFlags & SCF_DONT_FLEE )
-				{//can't flee
-					return qfalse;
-				}
-				else
-				{
-					NPC_StartFlee( level.alertEvents[alertEvent].owner, level.alertEvents[alertEvent].position, level.alertEvents[alertEvent].level, 3000, 6000 );
-					return qtrue;
-				}
-			}
-			else
-			{
-				return qtrue;
-			}
-		}
-	}
-	return qfalse;
+	const int minimum = grenade || !urgent ? 1000 : 3000;
+	const int maximum = grenade ? 2000 : (urgent ? 6000 : 3000);
+	if (self == NPCS.NPC)
+		NPC_StartFlee(owner, event->position, event->level, minimum, maximum);
+	else
+		G_StartFlee(self, owner, event->position, event->level, minimum, maximum);
+	return qtrue;
 }
+
 qboolean NPC_CheckForDanger( int alertEvent )
 {//FIXME: more bStates need to call this?
 	return G_CheckForDanger( NPCS.NPC, alertEvent );

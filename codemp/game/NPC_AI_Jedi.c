@@ -5670,24 +5670,21 @@ void NPC_Jedi_Pain(gentity_t *self, gentity_t *attacker, int damage)
 	}
 }
 
-qboolean Jedi_CheckDanger( void )
+qboolean Jedi_CheckDanger(void)
 {
-	int alertEvent = NPC_CheckAlertEvents( qtrue, qtrue, -1, qfalse, AEL_MINOR );
-
-	if ( level.alertEvents[alertEvent].level >= AEL_DANGER )
-	{//run away!
-		if ( !level.alertEvents[alertEvent].owner
-			|| !level.alertEvents[alertEvent].owner->client
-			|| (level.alertEvents[alertEvent].owner!=NPCS.NPC&&level.alertEvents[alertEvent].owner->client->playerTeam!=NPCS.NPC->client->playerTeam) )
-		{//no owner
-			return qfalse;
-		}
-		G_SetEnemy( NPCS.NPC, level.alertEvents[alertEvent].owner );
-		NPCS.NPCInfo->enemyLastSeenTime = level.time;
-		TIMER_Set( NPCS.NPC, "attackDelay", Q_irand( 500, 2500 ) );
-		return qtrue;
-	}
-	return qfalse;
+	const int index = NPC_CheckAlertEvents(qtrue, qtrue, NPCS.NPCInfo->lastAlertID, qtrue, AEL_DANGER);
+	if (index < 0)
+		return qfalse;
+	const alertEvent_t *event = &level.alertEvents[index];
+	NPCS.NPCInfo->lastAlertID = event->ID;
+	if (!NPC_IsHostileAlertOwner(event->owner) || !NPC_TargetVisible(event->owner))
+		return qfalse;
+	G_SetEnemy(NPCS.NPC, event->owner);
+	if (NPCS.NPC->enemy != event->owner)
+		return qfalse;
+	NPCS.NPCInfo->enemyLastSeenTime = level.time;
+	TIMER_Set(NPCS.NPC, "attackDelay", Q_irand(500, 2500));
+	return qtrue;
 }
 
 static qboolean Jedi_PatrolTarget(gentity_t *other)

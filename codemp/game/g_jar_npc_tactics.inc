@@ -97,6 +97,47 @@ static qboolean NPC_TacticalMove(const vec3_t heading, qboolean following)
 	return qfalse;
 }
 
+// SP steering has a local evade fallback. On an MP map without authored
+// cover, take a tested step away from the hazard, never toward a failed goal.
+qboolean NPC_EscapeDanger(void)
+{
+	gentity_t *self = NPCS.NPC;
+	gNPC_t *info = self->NPC;
+	if (info->tempBehavior != BS_FLEE || !JAR_MP_AutonomousNPC(self) ||
+		trap->ICARUS_TaskIDPending((sharedEntity_t *)self, TID_MOVE_NAV))
+		return qfalse;
+	if (self->client->ps.groundEntityNum == ENTITYNUM_NONE ||
+		self->painDebounceTime > level.time || self->client->ps.pm_type != PM_NORMAL)
+		return qtrue;
+	vec3_t away;
+	VectorSubtract(self->r.currentOrigin, info->investigateGoal, away);
+	away[2] = 0;
+	const float distance = VectorNormalize(away);
+	if (distance < 1)
+		VectorSet(away, 1, 0, 0);
+	qboolean moving = qfalse;
+	if (info->goalEntity && info->goalEntity->inuse && info->goalRadius &&
+		info->goalEntity == info->tempGoal)
+	{
+		gentity_t *goal = info->goalEntity;
+		if (NAV_HitNavGoal(self->r.currentOrigin, self->r.mins, self->r.maxs,
+			goal->r.currentOrigin, info->goalRadius, qfalse))
+			return qtrue;
+		moving = NPC_MoveToGoal(qtrue);
+	}
+	if (!moving && distance < 400)
+		moving = NPC_TacticalMove(away, qfalse);
+	if (moving)
+	{
+		NPCS.ucmd.buttons &= ~BUTTON_WALKING;
+		info->desiredYaw = vectoyaw(self->client->ps.moveDir);
+		info->desiredPitch = 0;
+	}
+	else if (self->enemy && NPC_ValidEnemy(self->enemy))
+		NPC_FaceEnemy(qtrue);
+	return qtrue;
+}
+
 #define NPC_DEFAULT_FOLLOW_DISTANCE 112.0f
 
 static qboolean NPC_FollowSandboxLeader(gentity_t *leader, float standoff, qboolean brake)
