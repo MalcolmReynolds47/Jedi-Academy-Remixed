@@ -62,6 +62,38 @@ def market(options):
             assert (916, 916) not in seen
             assert abs(record[0][1] + 3556) < 20 and abs(record[1][1] + 3504) < 20
 
+        # The blaster covers the doorway while a runner leaves the room.
+        # Two other shooters on this map track different targets. A shared
+        # client redirected the blaster and killed the runner before his cue.
+        party.pump(70, r'npc_jawa_intro_1\(\d+\): set\( "SET_ORIGIN"')
+        shots = [{}, {}]
+        paths = [[], []]
+        end = time.monotonic() + 26
+        while time.monotonic() < end:
+            party.pump(.03)
+            for seat, client in enumerate(party.clients):
+                for row in frame(client)[2]:
+                    if row[0] not in ('npc', 'missile'):
+                        continue
+                    x, y, z = map(float, row[5:8])
+                    if row[0] == 'missile' and 10100 < x < 10175 and -6070 < y < -6000:
+                        shots[seat][row[8]] = (x, y, z, *map(float, row[9:12]))
+                    if row[0] == 'npc' and row[9] == '50' and 10135 < x < 10290 and -6680 < y < -6100:
+                        paths[seat].append((row[1], int(row[12]), x, y, z))
+            if all(any(a[3] < -6580 for a in path) for path in paths):
+                break
+        log = party.log()
+        assert 'introjawanav1' in log and not any('Kill:' in line and 'npc_jawa_intro_1' in line
+                                                 for line in log.splitlines())
+        (server.results / 'doorway.json').write_text(json.dumps([shots, paths]) + '\n')
+        for bolts, path in zip(shots, paths):
+            print('Doorway', len(bolts), list(bolts.values())[:3], path[::80])
+            assert len(bolts) >= 3
+            for x, y, z, dx, dy, dz in bolts.values():
+                assert abs(x - 10136) <= 1 and abs(y + 6032) <= 1 and abs(z - 352) <= 1
+                assert dy < 0 and 0.06 < dx / -dy < .3
+            assert any(a[1] == 1117 and a[3] < -6530 for a in path)
+
 
 if __name__ == '__main__':
     ensure_test_desktop()

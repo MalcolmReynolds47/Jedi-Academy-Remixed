@@ -1,3 +1,7 @@
+# JA:R 1.455.0
+
+- Each map weapon fires from its own muzzle and tracks its own target. The market runner can cross the doorway on cue.
+
 # JA:R 1.454.0
 
 - The bounty hunter uses his flamethrower, jetpack and sniper rifle at different ranges. He can break contact to recover, but can only relocate out of sight of every player.

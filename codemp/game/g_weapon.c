@@ -3648,6 +3648,12 @@ first person perspective.
 */
 void CalcMuzzlePoint ( gentity_t *ent, const vec3_t inForward, const vec3_t inRight, const vec3_t inUp, vec3_t muzzlePoint )
 {
+	// A map shooter is already placed at the muzzle in world space.
+	if (ent->client && !ent->NPC && ent->s.number >= MAX_CLIENTS &&
+		ent->classname && !Q_stricmp(ent->classname, "misc_weapon_shooter")) {
+		VectorCopy(ent->r.currentOrigin, muzzlePoint);
+		return;
+	}
 	if(ent->client && ent->client->NPC_class==CLASS_GALAKMECH){NPC_GalakMech_UpdateMuzzle(ent);VectorCopy(ent->client->renderInfo.muzzlePoint,muzzlePoint);return;}
 	int weapontype;
 	vec3_t muzzleOffPoint;

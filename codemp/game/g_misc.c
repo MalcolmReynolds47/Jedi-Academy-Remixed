@@ -2877,100 +2877,47 @@ TOGGLE - keep firing until used again (fires at intervals of "wait")
 	WP_RAPID_FIRE_CONC
 	WP_BLASTER_PISTOL
 */
-//kind of hacky, but we have to do this with no dynamic allocation
-#define MAX_SHOOTERS		16
-typedef struct shooterClient_s
+// Resolve the aim on the firing frame. Repeated shots own the think
+// callback, so an earlier aim callback cannot track a moving target.
+static void ShooterDirection(gentity_t *self)
 {
-	gclient_t		cl;
-	qboolean		inuse;
-} shooterClient_t;
-static shooterClient_t g_shooterClients[MAX_SHOOTERS];
-static qboolean g_shooterClientInit = qfalse;
-
-gclient_t *G_ClientForShooter(void)
-{
-	int i = 0;
-
-	if (!g_shooterClientInit)
-	{ //in theory it should be initialized to 0 on the stack, but just in case.
-		memset(g_shooterClients, 0, sizeof(shooterClient_t)*MAX_SHOOTERS);
-		g_shooterClientInit = qtrue;
-	}
-
-	while (i < MAX_SHOOTERS)
-	{
-		if (!g_shooterClients[i].inuse)
-		{
-			return &g_shooterClients[i].cl;
-		}
-		i++;
-	}
-
-	Com_Error(ERR_DROP, "No free shooter clients - hit MAX_SHOOTERS");
-	return NULL;
-}
-
-void G_FreeClientForShooter(gclient_t *cl)
-{
-	int i = 0;
-	while (i < MAX_SHOOTERS)
-	{
-		if (&g_shooterClients[i].cl == cl)
-		{
-			g_shooterClients[i].inuse = qfalse;
+	gentity_t *target = self->target ? G_Find(NULL, FOFS(targetname), self->target) : NULL;
+	self->enemy = target;
+	if (target) {
+		VectorSubtract(target->r.currentOrigin, self->r.currentOrigin, self->pos1);
+		if (VectorNormalize(self->pos1)) {
+			vectoangles(self->pos1, self->client->ps.viewangles);
 			return;
 		}
-		i++;
 	}
+	VectorCopy(self->s.angles, self->client->ps.viewangles);
+	AngleVectors(self->s.angles, self->pos1, NULL, NULL);
 }
 
 void misc_weapon_shooter_fire( gentity_t *self )
 {
-	FireWeapon( self, (self->spawnflags&1) );
-	if ( (self->spawnflags&2) )
-	{//repeat
+	ShooterDirection(self);
+	FireWeapon(self, (self->spawnflags & 1) ? qtrue : qfalse);
+	if (self->spawnflags & 2) {
 		self->think = misc_weapon_shooter_fire;
 		self->nextthink = level.time + self->wait;
+		if (self->random > 0)
+			self->nextthink += (int)Q_flrand(0, self->random);
 	}
 }
 
-void misc_weapon_shooter_use ( gentity_t *self, gentity_t *other, gentity_t *activator )
+void misc_weapon_shooter_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 {
-	if ( self->think == misc_weapon_shooter_fire )
-	{//repeating fire, stop
-		/*
-		G_FreeClientForShooter(self->client);
-		self->think = G_FreeEntity;
-		self->nextthink = level.time;
-		*/
+	if (self->think == misc_weapon_shooter_fire && self->nextthink > 0) {
 		self->nextthink = 0;
 		return;
 	}
-	//otherwise, fire
-	misc_weapon_shooter_fire( self );
+	misc_weapon_shooter_fire(self);
 }
 
 void misc_weapon_shooter_aim( gentity_t *self )
 {
-	//update my aim
-	if ( self->target )
-	{
-		gentity_t *targ = G_Find( NULL, FOFS(targetname), self->target );
-		if ( targ )
-		{
-			self->enemy = targ;
-			VectorSubtract( targ->r.currentOrigin, self->r.currentOrigin, self->pos1 );
-			VectorCopy( targ->r.currentOrigin, self->pos1 );
-			vectoangles( self->pos1, self->client->ps.viewangles );
-			SetClientViewAngle( self, self->client->ps.viewangles );
-			//FIXME: don't keep doing this unless target is a moving target?
-			self->nextthink = level.time + FRAMETIME;
-		}
-		else
-		{
-			self->enemy = NULL;
-		}
-	}
+	ShooterDirection(self);
 }
 
 extern stringID_table_t WPTable[];
@@ -2979,8 +2926,15 @@ void SP_misc_weapon_shooter( gentity_t *self )
 {
 	char *s;
 
-	//alloc a client just for the weapon code to use
-	self->client = G_ClientForShooter();//(gclient_s *)trap->Malloc(sizeof(gclient_s), TAG_G_ALLOC, qtrue);
+	// Map weapons have independent origins, aim and weapon state. A
+	// single shared client lets another room turn a cinematic blaster.
+	G_CreateFakeClient(self->s.number, &self->client);
+	if (!self->client) {
+		G_FreeEntity(self);
+		return;
+	}
+	memset(self->client, 0, sizeof(*self->client));
+	self->client->ps.clientNum = self->s.number;
 
 	G_SpawnString("weapon", "", &s);
 
@@ -2993,10 +2947,7 @@ void SP_misc_weapon_shooter( gentity_t *self )
 
 	RegisterItem(BG_FindItemForWeapon(self->s.weapon));
 
-	//set where our muzzle is
-	VectorCopy( self->s.origin, self->client->renderInfo.muzzlePoint );
-	//permanently updated (don't need for MP)
-	//self->client->renderInfo.mPCalcTime = Q3_INFINITE;
+	VectorCopy(self->r.currentOrigin, self->client->renderInfo.muzzlePoint);
 
 	//set up to link
 	if ( self->target )
