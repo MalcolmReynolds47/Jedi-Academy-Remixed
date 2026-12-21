@@ -1,3 +1,7 @@
+# JA:R 1.483.0
+
+- Kyle now steers through the gap above the pumps before landing in the upper vent. This prevents the party getting stuck after the third pump when his approach varies.
+
 # JA:R 1.482.0
 
 - Enemy walkers use both front guns up close and switch to their side weapons at range. Breaking a side gun stops it firing. After losing both, the walker moves in to use the front pair.

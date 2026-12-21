@@ -2086,6 +2086,51 @@ void G_SetTauntAnim( gentity_t *ent, int taunt )
 	}
 }
 
+// The direct arc from the pump room clips a diagonal beam when Kyle
+// starts near the edge of his takeoff marker. Steer through the gap
+// first, keeping the original vertical launch, gravity and collisions.
+static void NPC_SteerVentJump(gentity_t *ent, const usercmd_t *cmd)
+{
+	playerState_t *ps = &ent->client->ps;
+	const gentity_t *goal = ent->NPC->goalEntity;
+	vec3_t mark, opening, correction;
+	if (ent->NPC->jumpState != JS_JUMPING || !goal || ps->gravity <= 0 ||
+		Q_stricmp(level.mapname, "maps/vjun2.bsp") || !VALIDSTRING(ent->targetname) ||
+		Q_stricmp(ent->targetname, "npc_tempKyle") ||
+		!TAG_GetOrigin2(NULL, "nav_waterroomkyle4", mark) || !VectorCompare(mark, goal->r.currentOrigin) ||
+		!TAG_GetOrigin2(NULL, "nav_waterroomkyle1", opening))
+		return;
+
+	// Kyle lands with his origin 16 units below the destination tag. Use
+	// the ascending crossing below the lip until the hull clears the
+	// beam, then aim for the descending crossing at floor height.
+	const float vz = ps->velocity[2];
+	const float clearHeight = mark[2] - 56.0f;
+	const qboolean rising = ps->origin[2] < clearHeight && vz > 0;
+	const float height = rising ? clearHeight : mark[2] - 16.0f;
+	const float speedSquared = vz * vz + 2.0f * ps->gravity * (ps->origin[2] - height);
+	if (speedSquared < 0)
+		return;
+	const float flight = (vz + (rising ? -sqrtf(speedSquared) : sqrtf(speedSquared))) / ps->gravity;
+	if (flight < 0.025f)
+		return;
+	if (rising) {
+		mark[0] = opening[0] + 12.0f;
+		mark[1] = opening[1];
+	} else {
+		mark[0] += 16.0f;
+	}
+	VectorSubtract(mark, ps->origin, correction);
+	correction[2] = 0;
+	VectorScale(correction, 1.0f / flight, correction);
+	correction[0] -= ps->velocity[0];
+	correction[1] -= ps->velocity[1];
+	// Bound horizontal acceleration to 450 units/s^2, even on a late tick.
+	const float limit = 0.45f * Com_Clampi(0, 50, cmd->serverTime - ps->commandTime);
+	const float change = VectorNormalize(correction);
+	VectorMA(ps->velocity, fminf(change, limit), correction, ps->velocity);
+}
+
 /*
 ==============
 ClientThink
@@ -3058,6 +3103,7 @@ void ClientThink_real( gentity_t *ent ) {
 		// Authored jumps can leave a ledge sealed to players. Use the
 		// campaign NPC hull mask, including the map's monster clips.
 		pmove.tracemask = MASK_NPCSOLID;
+		NPC_SteerVentJump(ent, &pmove.cmd);
 	}
 	// After Kyle opens the vent, the script raises two NPC-only
 	// barriers to keep him upstairs while the party climbs through.

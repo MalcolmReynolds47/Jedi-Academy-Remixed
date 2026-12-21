@@ -186,15 +186,17 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     routes = {'hoth2': ice, 'vjun2': water_room, 'vjun3': summit}
     parser.add_argument('--maps', choices=routes, nargs='+', default=list(routes))
+    parser.add_argument('--rate', type=int, choices=(20, 25, 30, 40, 50, 60), default=40,
+                        help='Server tick rate for testing the vent jump and moving platforms')
     args = parser.parse_args()
     args.players = 2
     args.results.mkdir(parents=True, exist_ok=True)
     summary = {}
     for name in args.maps:
-        with mission(args, name) as server:
+        with mission(args, name, sv_fps=args.rate) as server:
             party = Riders(server)
             routes[name](party)
-            summary[name] = dict(frames=party.frames, positions=party.samples)
+            summary[name] = dict(rate=args.rate, frames=party.frames, positions=party.samples)
         (args.results / 'result.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
 
 
