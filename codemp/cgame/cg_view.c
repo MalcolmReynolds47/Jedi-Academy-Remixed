@@ -262,6 +262,12 @@ cg.refdef.viewangles
 extern qboolean gCGHasFallVector;
 extern vec3_t gCGFallVector;
 
+static centity_t *CG_Captor(void)
+{
+	return cg.snap ? CG_HoldingMonster(cg.snap->ps.eFlags2, cg.snap->ps.hasLookTarget,
+		cg.snap->ps.lookTarget) : NULL;
+}
+
 /*
 ===============
 CG_CalcTargetThirdPersonViewLocation
@@ -291,8 +297,10 @@ static void CG_CalcIdealThirdPersonViewTarget(void)
 
 	{
 		float vertOffset = cg_thirdPersonVertOffset.value;
-
-		if (cg.snap && cg.snap->ps.m_iVehicleNum)
+		centity_t *holder = CG_Captor();
+		if (holder && holder->currentState.NPC_class == CLASS_WAMPA)
+			vertOffset = -48.0f;
+		else if (cg.snap && cg.snap->ps.m_iVehicleNum)
 		{
 			centity_t *veh = &cg_entities[cg.snap->ps.m_iVehicleNum];
 			if (veh->m_pVehicle &&
@@ -364,13 +372,11 @@ static void CG_CalcIdealThirdPersonViewLocation(void)
 		}
 	}
 
-	if ( cg.snap
-		&& (cg.snap->ps.eFlags2&EF2_HELD_BY_MONSTER)
-		&& cg.snap->ps.hasLookTarget
-		&& cg_entities[cg.snap->ps.lookTarget].currentState.NPC_class == CLASS_RANCOR )//only possibility for now, may add Wampa and sand creature later
-	{//stay back
-		//thirdPersonRange = 180.0f;
-		thirdPersonRange = 120.0f;
+	centity_t *holder = CG_Captor();
+	if (holder)
+	{
+		const float scale = holder->modelScale[0] > 0.0f ? holder->modelScale[0] : 1.0f;
+		thirdPersonRange = (holder->currentState.NPC_class == CLASS_RANCOR ? 180.0f : 120.0f) * scale;
 	}
 
 	VectorMA(cameraIdealTarget, -(thirdPersonRange), camerafwd, cameraIdealLoc);
@@ -466,23 +472,9 @@ static void CG_OffsetThirdPersonView( void )
 	// Set camera viewing direction.
 	VectorCopy( cg.refdef.viewangles, cameraFocusAngles );
 
-	// if dead, look at killer
-	if ( cg.snap
-		&& (cg.snap->ps.eFlags2&EF2_HELD_BY_MONSTER)
-		&& cg.snap->ps.hasLookTarget
-		&& cg_entities[cg.snap->ps.lookTarget].currentState.NPC_class == CLASS_RANCOR )//only possibility for now, may add Wampa and sand creature later
-	{//being held
-		//vec3_t monsterPos, dir2Me;
-		centity_t	*monster = &cg_entities[cg.snap->ps.lookTarget];
-		VectorSet( cameraFocusAngles, 0, AngleNormalize180(monster->lerpAngles[YAW]+180), 0 );
-		//make the look angle the vector from his mouth to me
-		/*
-		VectorCopy( monster->lerpOrigin, monsterPos );
-		monsterPos[2] = cg.snap->ps.origin[2];
-		VectorSubtract( monsterPos, cg.snap->ps.origin, dir2Me );
-		vectoangles( dir2Me, cameraFocusAngles );
-		*/
-	}
+	centity_t *holder = CG_Captor();
+	if (holder)
+		VectorSet(cameraFocusAngles, 0, AngleNormalize180(holder->lerpAngles[YAW]+180), 0);
 	else if ( cg.snap->ps.stats[STAT_HEALTH] <= 0 )
 	{
 		cameraFocusAngles[YAW] = cg.snap->ps.stats[STAT_DEAD_YAW];
@@ -2327,7 +2319,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 		{ //force third person for e-web and emplaced use
 			cg.renderingThirdPerson = 1;
 		}
-		else if (cg.predictedPlayerState.weapon == WP_SABER || cg.predictedPlayerState.weapon == WP_MELEE ||
+		else if (CG_Captor() || cg.predictedPlayerState.weapon == WP_SABER || cg.predictedPlayerState.weapon == WP_MELEE ||
 			BG_InGrappleMove(cg.predictedPlayerState.torsoAnim) || BG_InGrappleMove(cg.predictedPlayerState.legsAnim) ||
 			cg.predictedPlayerState.forceHandExtend == HANDEXTEND_KNOCKDOWN || cg.predictedPlayerState.fallingToDeath ||
 			cg.predictedPlayerState.m_iVehicleNum || PM_InKnockDown(&cg.predictedPlayerState))

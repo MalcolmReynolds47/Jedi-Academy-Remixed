@@ -1984,7 +1984,7 @@ void NPC_Think ( gentity_t *self)//, int msec )
 	}
 
 	// see if NPC ai is frozen
-	if ( d_npcfreeze.value || (NPCS.NPC->r.svFlags&SVF_ICARUS_FREEZE) )
+	if ((self->client->ps.eFlags2 & EF2_HELD_BY_MONSTER) || d_npcfreeze.value || (NPCS.NPC->r.svFlags&SVF_ICARUS_FREEZE))
 	{
 		// Consume the elapsed command time while frozen. Never bank a
 		// second of movement to execute when a script releases the actor.

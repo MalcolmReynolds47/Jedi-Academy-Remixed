@@ -5935,7 +5935,8 @@ void PM_BeginWeaponChange( int weapon ) {
 	pm->ps->weaponstate = WEAPON_DROPPING;
 	pm->ps->weaponTime += 200;
 	//PM_StartTorsoAnim( TORSO_DROPWEAP1 );
-	PM_SetAnim(SETANIM_TORSO, TORSO_DROPWEAP1, SETANIM_FLAG_OVERRIDE);
+	if (!(pm->ps->eFlags2 & EF2_HELD_BY_MONSTER))
+		PM_SetAnim(SETANIM_TORSO, TORSO_DROPWEAP1, SETANIM_FLAG_OVERRIDE);
 
 	BG_ClearRocketLock( pm->ps );
 }
@@ -5958,14 +5959,12 @@ void PM_FinishWeaponChange( void ) {
 		weapon = WP_NONE;
 	}
 
-	if (weapon == WP_SABER)
+	if (!(pm->ps->eFlags2 & EF2_HELD_BY_MONSTER))
 	{
-		PM_SetSaberMove(LS_DRAW);
-	}
-	else
-	{
-		//PM_StartTorsoAnim( TORSO_RAISEWEAP1);
-		PM_SetAnim(SETANIM_TORSO, TORSO_RAISEWEAP1, SETANIM_FLAG_OVERRIDE);
+		if (weapon == WP_SABER)
+			PM_SetSaberMove(LS_DRAW);
+		else
+			PM_SetAnim(SETANIM_TORSO, TORSO_RAISEWEAP1, SETANIM_FLAG_OVERRIDE);
 	}
 	pm->ps->weapon = weapon;
 	pm->ps->weaponstate = WEAPON_RAISING;
@@ -10294,6 +10293,62 @@ void PM_MoveForKata(usercmd_t *ucmd)
 
 #include "bg_jar_vehicle_drift.inc"
 
+// The Wampa's animated hand owns the position. Keep the same animation
+// and weapon timing on the server and in local movement prediction.
+static qboolean PM_WampaHeld(void)
+{
+	playerState_t *ps = pm->ps;
+	if (!(ps->eFlags2 & EF2_HELD_BY_MONSTER) || !ps->hasLookTarget ||
+		ps->lookTarget < MAX_CLIENTS || ps->lookTarget >= ENTITYNUM_WORLD ||
+		ps->pm_type != PM_NORMAL || ps->stats[STAT_HEALTH] <= 0)
+		return qfalse;
+	const bgEntity_t *monster = PM_BGEntForNum(ps->lookTarget);
+	if (!monster || monster->s.NPC_class != CLASS_WAMPA)
+		return qfalse;
+	pm->cmd.buttons &= BUTTON_ATTACK;
+	pm->cmd.forwardmove = pm->cmd.rightmove = pm->cmd.upmove = 0;
+	VectorClear(ps->velocity);
+	ps->groundEntityNum = ENTITYNUM_NONE;
+	// Pmove publishes this hull to collision and checkpoint code even
+	// while the hand is moving the player.
+	PM_CheckDuck();
+	PM_DropTimers();
+	if (ps->legsTimer <= 0 && (ps->legsAnim != BOTH_HANG_IDLE || ps->torsoAnim != BOTH_HANG_IDLE))
+		PM_SetAnim(SETANIM_BOTH, BOTH_HANG_IDLE, SETANIM_FLAG_OVERRIDE);
+	if (ps->weaponTime > 0)
+	{
+		ps->weaponTime -= pml.msec;
+		if (ps->weaponTime > 0)
+			return qtrue;
+		ps->weaponTime = 0;
+	}
+	if (ps->weaponstate == WEAPON_DROPPING)
+	{
+		PM_FinishWeaponChange();
+		return qtrue;
+	}
+	if (ps->weapon != pm->cmd.weapon)
+	{
+		PM_BeginWeaponChange(pm->cmd.weapon);
+		if (ps->weaponTime > 0)
+			return qtrue;
+	}
+	if (ps->legsAnim == BOTH_HANG_IDLE)
+	{
+		ps->weaponstate = WEAPON_READY;
+		ps->saberMove = LS_READY;
+		ps->saberBlocked = BLOCKED_NONE;
+		if (ps->weapon == WP_SABER && !ps->saberInFlight && (pm->cmd.buttons & BUTTON_ATTACK))
+		{
+			ps->saberHolstered = 0;
+			PM_SetAnim(SETANIM_BOTH, BOTH_HANG_ATTACK, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+			ps->weaponTime = ps->torsoTimer;
+			ps->weaponstate = WEAPON_FIRING;
+		}
+	}
+	return qtrue;
+}
+
 void PmoveSingle (pmove_t *pmove) {
 	qboolean jarVehicleDrift;
 	qboolean stiffenedUp = qfalse;
@@ -10701,6 +10756,8 @@ void PmoveSingle (pmove_t *pmove) {
 	*/
 
 	pm->ps->commandTime = pmove->cmd.serverTime;
+	if (PM_WampaHeld())
+		return;
 
 	// save old org in case we get stuck
 	VectorCopy (pm->ps->origin, pml.previous_origin);

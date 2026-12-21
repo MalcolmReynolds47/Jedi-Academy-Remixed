@@ -225,7 +225,8 @@ void Wampa_Slash( int boltIndex, qboolean backhand )
 			continue;
 		}
 
-		if ( DistanceSquared( radiusEnt->r.currentOrigin, boltOrg ) <= radiusSquared )
+		if (!(radiusEnt->client->ps.eFlags2 & EF2_HELD_BY_MONSTER) &&
+			DistanceSquared(radiusEnt->r.currentOrigin, boltOrg) <= radiusSquared && NPC_ClearLOS4(radiusEnt))
 		{
 			//smack
 			G_Damage( radiusEnt, NPCS.NPC, NPCS.NPC, vec3_origin, radiusEnt->r.currentOrigin, damage, ((backhand)?DAMAGE_NO_ARMOR:(DAMAGE_NO_ARMOR|DAMAGE_NO_KNOCKBACK)), MOD_MELEE );
@@ -285,11 +286,232 @@ void Wampa_Slash( int boltIndex, qboolean backhand )
 }
 
 //------------------------------
+// The single-player grab uses the animated hand, not the center of
+// the attacker's hull. Check both sides of the link before touching a
+// victim. A disconnect, respawn or checkpoint can recycle either slot.
+static qboolean Wampa_Linked(const gentity_t *self, const gentity_t *victim)
+{
+	return victim && victim->inuse && victim->client &&
+		(victim->client->ps.eFlags2 & EF2_HELD_BY_MONSTER) &&
+		victim->client->ps.hasLookTarget && victim->client->ps.lookTarget == self->s.number;
+}
+
+static void Wampa_ClearGrip(gentity_t *self)
+{
+	self->count = 0;
+	self->activator = NULL;
+	TIMER_Remove(self, "wampaDrop");
+	TIMER_Remove(self, "wampaBite");
+	TIMER_Remove(self, "attacking");
+}
+
+// A swipe can leave the hand over the Wampa's hull. Look for a clear
+// standing volume near the hand, without crossing a wall to put someone down.
+qboolean Wampa_Landing(const gentity_t *self, const gentity_t *victim, vec3_t landing)
+{
+	static const float turns[] = {0, 45, -45, 90, -90, 135, -135, 180};
+	vec3_t point, from, forward, angles = {0};
+	trace_t tr;
+	VectorCopy(self->r.currentOrigin, from);
+	from[2] += 12;
+	for (int i = -1; i < (int)ARRAY_LEN(turns); ++i)
+	{
+		if (i < 0)
+			VectorCopy(victim->client->ps.origin, point);
+		else
+		{
+			angles[YAW] = self->client->ps.viewangles[YAW] + turns[i];
+			AngleVectors(angles, forward, NULL, NULL);
+			VectorMA(from, self->r.maxs[0] + victim->r.maxs[0] + 24, forward, point);
+		}
+		trap->Trace(&tr, from, NULL, NULL, point, self->s.number, MASK_SOLID, qfalse, 0, 0);
+		if (tr.startsolid || tr.allsolid || tr.fraction < 1)
+			continue;
+		vec3_t floor;
+		VectorCopy(point, floor);
+		floor[2] = self->r.currentOrigin[2] + self->r.mins[2] - 96;
+		trap->Trace(&tr, point, victim->r.mins, victim->r.maxs, floor,
+			victim->s.number, victim->clipmask, qfalse, 0, 0);
+		if (tr.startsolid || tr.allsolid || tr.fraction == 1 || tr.plane.normal[2] < 0.7f ||
+			(tr.entityNum < ENTITYNUM_WORLD && g_entities[tr.entityNum].client))
+			continue;
+		VectorCopy(tr.endpos, landing);
+		landing[2] += 0.125f;
+		return qtrue;
+	}
+	return qfalse;
+}
+
+void Wampa_DropVictim(gentity_t *self)
+{
+	if (!self || !self->client || self->client->NPC_class != CLASS_WAMPA || self->count != 1)
+		return;
+	gentity_t *victim = self->activator;
+	Wampa_ClearGrip(self);
+	// Even when a checkpoint or a departing player broke the link, finish
+	// opening the hand before attempting another grab.
+	if (self->health > 0)
+	{
+		NPC_SetAnim(self, SETANIM_BOTH, BOTH_STAND2TO1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		TIMER_Set(self, "attacking", 1000 + Q_irand(500,1000)*(3-Com_Clampi(0,3,g_npcspskill.integer)));
+	}
+	if (!Wampa_Linked(self, victim))
+		return;
+
+	playerState_t *ps = &victim->client->ps;
+	ps->eFlags2 &= ~EF2_HELD_BY_MONSTER;
+	ps->hasLookTarget = qfalse;
+	ps->lookTarget = ENTITYNUM_NONE;
+	ps->viewangles[ROLL] = 0;
+	if (victim->health <= 0 || (victim->s.number < MAX_CLIENTS && !NPC_PlayerInPlay(victim)))
+		return;
+	vec3_t landing;
+	if (Wampa_Landing(self, victim, landing))
+	{
+		// Retain the short fall when the hand is already over clear ground.
+		if (fabsf(ps->origin[0]-landing[0]) < 1 && fabsf(ps->origin[1]-landing[1]) < 1)
+			landing[2] = ps->origin[2];
+		G_SetOrigin(victim, landing);
+		VectorCopy(landing, ps->origin);
+		trap->LinkEntity((sharedEntity_t *)victim);
+	}
+	if (victim->NPC)
+		victim->NPC->nextBStateThink = level.time;
+	VectorSet(ps->viewangles, 30, AngleNormalize180(self->client->ps.viewangles[YAW]+180), 0);
+	SetClientViewAngle(victim, ps->viewangles);
+	G_SetAngles(victim, ps->viewangles);
+	VectorClear(ps->velocity);
+	ps->groundEntityNum = ENTITYNUM_NONE;
+	NPC_SetAnim(victim, SETANIM_BOTH, BOTH_RELEASED, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+	ps->legsTimer += 500;
+	ps->torsoTimer = ps->weaponTime = ps->legsTimer;
+	ps->weaponstate = WEAPON_READY;
+}
+
+static qboolean Wampa_TryGrab(gentity_t *self)
+{
+	gentity_t *victim = self->enemy;
+	if (!victim || !victim->inuse || !victim->client || victim->health <= 0 ||
+		!self->ghoul2 || !NPC_ClearLOS4(victim) || !NPC_ValidEnemyFor(self, victim))
+		return qfalse;
+	playerState_t *ps = &victim->client->ps;
+	if ((ps->eFlags2 & EF2_HELD_BY_MONSTER) || ps->m_iVehicleNum || ps->emplacedIndex ||
+		ps->duelInProgress || ps->heldByClient || ps->saberLockTime > level.time ||
+		victim->client->grappleState || ps->pm_type != PM_NORMAL)
+		return qfalse;
+
+	renderInfo_t *ri = &self->client->renderInfo;
+	if (ri->handRBolt < 0)
+		return qfalse;
+	mdxaBone_t matrix;
+	vec3_t hand, angles = {0};
+	angles[YAW] = self->client->ps.viewangles[YAW];
+	if (!trap->G2API_GetBoltMatrix(self->ghoul2, 0, ri->handRBolt, &matrix, angles,
+		self->r.currentOrigin, level.time, NULL, self->modelScale))
+		return qfalse;
+	BG_GiveMeVectorFromMatrix(&matrix, ORIGIN, hand);
+	const float distance = DistanceSquared(hand, victim->r.currentOrigin);
+	if (distance <= 64*64 && victim->localAnimIndex <= 1 && !victim->m_pVehicle &&
+		!JAR_MP_ActorControlled(victim))
+	{
+		self->activator = victim;
+		self->count = 1;
+		ps->eFlags2 |= EF2_HELD_BY_MONSTER;
+		ps->hasLookTarget = qtrue;
+		ps->lookTarget = self->s.number;
+		ps->groundEntityNum = ENTITYNUM_NONE;
+		ps->forceHandExtend = HANDEXTEND_NONE;
+		ps->forceHandExtendTime = ps->weaponTime = 0;
+		ps->weaponstate = WEAPON_READY;
+		VectorClear(ps->velocity);
+		TIMER_Set(self, "attacking", self->client->ps.legsTimer + Q_irand(500,2500));
+		NPC_SetAnim(victim, SETANIM_BOTH, BOTH_GRABBED, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		NPC_SetAnim(self, SETANIM_BOTH, BOTH_HOLD_END, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		return qtrue;
+	}
+	if (distance < 128*128 && victim->client->NPC_class != CLASS_RANCOR &&
+		victim->client->NPC_class != CLASS_ATST && !(victim->flags & FL_NO_KNOCKBACK))
+	{
+		vec3_t dir;
+		angles[YAW] += flrand(25,50);
+		angles[PITCH] = flrand(-25,-15);
+		AngleVectors(angles, dir, NULL, NULL);
+		G_Sound(victim, CHAN_AUTO, G_SoundIndex("sound/chars/rancor/swipehit.wav"));
+		G_Throw(victim, dir, Q_irand(30,70));
+		G_Knockdown(victim);
+	}
+	return qfalse;
+}
+
+static qboolean Wampa_Grip(gentity_t *self)
+{
+	const int flags = SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD;
+	playerState_t *ps = &self->client->ps;
+	if (ps->legsAnim == BOTH_HOLD_START)
+	{
+		if (self->enemy) NPC_FaceEnemy(qtrue);
+		if (ps->legsTimer < 200 && !Wampa_TryGrab(self))
+		{
+			NPC_SetAnim(self, SETANIM_BOTH, BOTH_HOLD_MISS, flags);
+			TIMER_Set(self, "attacking", ps->legsTimer);
+		}
+		return qtrue;
+	}
+	if (self->count != 1)
+		return qfalse;
+	gentity_t *victim = self->activator;
+	if (!Wampa_Linked(self, victim) || victim->health <= 0 ||
+		(victim->s.number < MAX_CLIENTS && !NPC_PlayerInPlay(victim)))
+	{
+		Wampa_DropVictim(self);
+		return qtrue;
+	}
+	if (ps->legsAnim == BOTH_HOLD_DROP)
+	{
+		if (ps->legsTimer <= BG_AnimLength(self->localAnimIndex, BOTH_HOLD_DROP)-500)
+			Wampa_DropVictim(self);
+		return qtrue;
+	}
+	if (TIMER_Exists(self, "wampaDrop"))
+	{
+		if (TIMER_Done(self, "wampaDrop"))
+			NPC_SetAnim(self, SETANIM_BOTH, BOTH_HOLD_DROP, flags);
+		else if (ps->legsTimer <= FRAMETIME)
+			NPC_SetAnim(self, SETANIM_BOTH, BOTH_HOLD_IDLE, flags);
+		return qtrue;
+	}
+	if (TIMER_Done(self, "attacking"))
+	{
+		if (victim->s.number < MAX_CLIENTS)
+		{
+			NPC_SetAnim(self, SETANIM_BOTH, BOTH_HOLD_SNIFF, flags);
+			TIMER_Set(self, "wampaDrop", ps->legsTimer + Q_irand(500,2000));
+		}
+		else
+		{
+			NPC_SetAnim(self, SETANIM_BOTH, BOTH_HOLD_ATTACK, flags);
+			TIMER_Set(self, "wampaBite", 1400);
+			TIMER_Set(self, "attacking", ps->legsTimer + Q_irand(3000,10000));
+		}
+	}
+	else if (ps->legsAnim == BOTH_HOLD_ATTACK && TIMER_Done2(self, "wampaBite", qtrue))
+	{
+		G_Sound(victim, CHAN_AUTO, G_SoundIndex("sound/chars/rancor/swipehit.wav"));
+		G_Damage(victim, self, self, vec3_origin, victim->r.currentOrigin,
+			Q_irand(25,40), DAMAGE_NO_KNOCKBACK | DAMAGE_NO_ARMOR, MOD_MELEE);
+		if (Wampa_Linked(self, victim) && victim->health > 0)
+			NPC_SetAnim(victim, SETANIM_BOTH, BOTH_HANG_PAIN, flags);
+	}
+	else if (ps->legsTimer <= FRAMETIME)
+		NPC_SetAnim(self, SETANIM_BOTH, BOTH_HOLD_IDLE, flags);
+	return qtrue;
+}
+
 void Wampa_Attack( float distance, qboolean doCharge )
 {
 	if ( !TIMER_Exists( NPCS.NPC, "attacking" ) )
 	{
-		if ( Q_irand(0, 2) && !doCharge )
+		if ( !Q_irand(0, 3) && !doCharge )
 		{//double slash
 			NPC_SetAnim( NPCS.NPC, SETANIM_BOTH, BOTH_ATTACK1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
 			TIMER_Set( NPCS.NPC, "attack_dmg", 750 );
@@ -304,6 +526,12 @@ void Wampa_Attack( float distance, qboolean doCharge )
 			VectorScale( fwd, distance*1.5f, NPCS.NPC->client->ps.velocity );
 			NPCS.NPC->client->ps.velocity[2] = 150;
 			NPCS.NPC->client->ps.groundEntityNum = ENTITYNUM_NONE;
+		}
+		else if (distance < 100 && NPCS.client->renderInfo.handRBolt >= 0)
+		{
+			NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, BOTH_HOLD_START, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+			NPCS.client->ps.legsTimer += 200;
+			NPCS.client->ps.torsoTimer = NPCS.client->ps.legsTimer;
 		}
 		else
 		{//backhand
@@ -453,6 +681,8 @@ NPC_Wampa_Pain
 void NPC_Wampa_Pain( gentity_t *self, gentity_t *attacker, int damage )
 {
 	qboolean hitByWampa = qfalse;
+	if (self->count == 1 && damage > 0)
+		Wampa_DropVictim(self);
 	if ( attacker&&attacker->client&&attacker->client->NPC_class==CLASS_WAMPA )
 	{
 		hitByWampa = qtrue;
@@ -462,7 +692,7 @@ void NPC_Wampa_Pain( gentity_t *self, gentity_t *attacker, int damage )
 		&& attacker != self->enemy
 		&& !(attacker->flags&FL_NOTARGET) )
 	{
-		if ( (!attacker->s.number&&!Q_irand(0,3))
+		if ( (NPC_PlayerInPlay(attacker) && !Q_irand(0,3))
 			|| !self->enemy
 			|| self->enemy->health == 0
 			|| (self->enemy->client&&self->enemy->client->NPC_class == CLASS_WAMPA)
@@ -525,6 +755,8 @@ NPC_BSWampa_Default
 */
 void NPC_BSWampa_Default( void )
 {
+	if (Wampa_Grip(NPCS.NPC))
+		return;
 
 	NPCS.NPC->client->ps.eFlags2 &= ~EF2_USE_ALT_ANIM;
 	//NORMAL ANIMS

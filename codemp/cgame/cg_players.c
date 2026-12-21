@@ -8520,6 +8520,17 @@ static void CG_RiftBreath(centity_t *cent) {
 	if (effect) trap->FX_PlayBoltedEffectID(effect, mouth, cent->ghoul2, bolt, cent->currentState.number, 0, 0, qtrue);
 }
 
+centity_t *CG_HoldingMonster(int flags, qboolean hasTarget, int target)
+{
+	if (!(flags & EF2_HELD_BY_MONSTER) || !hasTarget || target < MAX_CLIENTS || target >= ENTITYNUM_WORLD)
+		return NULL;
+	centity_t *monster = &cg_entities[target];
+	if (!monster->currentValid || monster->currentState.eType != ET_NPC ||
+		(monster->currentState.NPC_class != CLASS_RANCOR && monster->currentState.NPC_class != CLASS_WAMPA))
+		return NULL;
+	return monster;
+}
+
 void CG_Player( centity_t *cent ) {
 	clientInfo_t	*ci;
 	refEntity_t		legs;
@@ -9295,36 +9306,24 @@ void CG_Player( centity_t *cent ) {
 	CG_G2PlayerHeadAnims( cent );
 	CG_JAR_ApplyFace(cent);
 
-	if ( (cent->currentState.eFlags2&EF2_HELD_BY_MONSTER)
-		&& cent->currentState.hasLookTarget )//NOTE: lookTarget is an entity number, so this presumes that client 0 is NOT a Rancor...
+	centity_t *holder = CG_HoldingMonster(cent->currentState.eFlags2,
+		cent->currentState.hasLookTarget, cent->currentState.lookTarget);
+	if (holder && holder->ghoul2)
 	{
-		centity_t	*rancor = &cg_entities[cent->currentState.lookTarget];
-		if ( rancor )
-		{
-			BG_AttachToRancor( rancor->ghoul2, //ghoul2 info
-				rancor->lerpAngles[YAW],
-				rancor->lerpOrigin,
-				cg.time,
-				cgs.gameModels,
-				rancor->modelScale,
-				(rancor->currentState.eFlags2&EF2_GENERIC_NPC_FLAG),
-				legs.origin,
-				legs.angles,
-				NULL );
-
-			if ( cent->isRagging )
-			{//hack, ragdoll has you way at bottom of bounding box
-				VectorMA( legs.origin, 32, legs.axis[2], legs.origin );
-			}
-			VectorCopy( legs.origin, legs.oldorigin );
-			VectorCopy( legs.origin, legs.lightingOrigin );
-
-			VectorCopy( legs.angles, cent->lerpAngles );
-			VectorCopy( cent->lerpAngles, rootAngles );//??? tempAngles );//tempAngles is needed a lot below
-			VectorCopy( cent->lerpAngles, cent->turAngles );
-			VectorCopy( legs.origin, cent->lerpOrigin );
-		}
+		// Single-player uses all three axes of the hand or jaw, including roll.
+		BG_AttachToRancor(holder->ghoul2, holder->lerpAngles[YAW], holder->lerpOrigin,
+			cg.time, cgs.gameModels, holder->modelScale, holder->currentState.NPC_class == CLASS_RANCOR &&
+			(holder->currentState.eFlags2 & EF2_GENERIC_NPC_FLAG), legs.origin, legs.angles, legs.axis);
+		if (cent->isRagging)
+			VectorMA(legs.origin, 32, legs.axis[2], legs.origin);
+		VectorCopy(legs.origin, legs.oldorigin);
+		VectorCopy(legs.origin, legs.lightingOrigin);
+		VectorCopy(legs.angles, cent->lerpAngles);
+		VectorCopy(cent->lerpAngles, rootAngles);
+		VectorCopy(cent->lerpAngles, cent->turAngles);
+		VectorCopy(legs.origin, cent->lerpOrigin);
 	}
+
 	//This call is mainly just to reconstruct the skeleton. But we'll get the left hand matrix while we're at it.
 	//If we don't reconstruct the skeleton after setting the bone angles, we will get bad bolt points on the model
 	//(e.g. the weapon model bolt will look "lagged") if there's no other GetBoltMatrix call for the rest of the

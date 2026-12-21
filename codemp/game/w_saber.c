@@ -1086,6 +1086,9 @@ static int G_DroidBladePower(const gentity_t *ent)
 
 static QINLINE qboolean SaberAttacking( gentity_t *self )
 {
+	if ((self->client->ps.eFlags2 & EF2_HELD_BY_MONSTER) && self->client->ps.torsoAnim == BOTH_HANG_ATTACK)
+		return self->client->ps.torsoTimer >= 1000 &&
+			BG_AnimLength(self->localAnimIndex, BOTH_HANG_ATTACK) - self->client->ps.torsoTimer >= 250;
 	if (self->NPC && self->NPC->droidCombat && !JAR_MP_ActorControlled(self) && !G_DroidBladePower(self))
 		return qfalse;
 	if ( PM_SaberInParry(self->client->ps.saberMove) )
@@ -3864,6 +3867,41 @@ void WP_SaberBounceSound( gentity_t *ent, int saberNum, int bladeNum )
 	}
 }
 
+// The hand holding a player moves beyond the Wampa's movement hull.
+// Include its grip in the normal damage sweep during the hanging cut.
+// Keep the first solid hit and let the ordinary saber rules apply damage.
+static void SaberTraceGrip(const gentity_t *self, const vec3_t base, const vec3_t tip, trace_t *trace)
+{
+	const playerState_t *ps = &self->client->ps;
+	if (trace->entityNum != ENTITYNUM_NONE || !ps->hasLookTarget ||
+		ps->lookTarget < MAX_CLIENTS || ps->lookTarget >= ENTITYNUM_WORLD)
+		return;
+	const gentity_t *monster = &g_entities[ps->lookTarget];
+	if (!monster->inuse || !monster->client || monster->client->NPC_class != CLASS_WAMPA ||
+		monster->activator != self || monster->count != 1 || monster->health <= 0)
+		return;
+	vec3_t blade, offset, nearPoint;
+	VectorSubtract(tip, base, blade);
+	const float lengthSq = DotProduct(blade, blade);
+	if (lengthSq < 1)
+		return;
+	VectorSubtract(ps->origin, base, offset);
+	const float fraction = Com_Clamp(0, 1, DotProduct(offset, blade) / lengthSq);
+	VectorMA(base, fraction, blade, nearPoint);
+	if (DistanceSquared(nearPoint, ps->origin) > 24*24)
+		return;
+	trace_t path;
+	trap->Trace(&path, base, NULL, NULL, nearPoint, self->s.number, MASK_SOLID, qfalse, 0, 0);
+	if (path.fraction < 1 || path.startsolid || path.allsolid)
+		return;
+	trace->entityNum = monster->s.number;
+	trace->fraction = fminf(fraction, 0.999f);
+	trace->contents = CONTENTS_BODY;
+	VectorCopy(nearPoint, trace->endpos);
+	VectorSubtract(nearPoint, ps->origin, trace->plane.normal);
+	VectorNormalize(trace->plane.normal);
+}
+
 static qboolean saberHitWall = qfalse;
 static qboolean saberHitSaber = qfalse;
 static float saberHitFraction = 1.0f;
@@ -4097,6 +4135,11 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 
 		saberTraceDone = qtrue;
 	}
+
+	if ((self->client->ps.eFlags2 & EF2_HELD_BY_MONSTER) &&
+		self->client->ps.torsoAnim == BOTH_HANG_ATTACK &&
+		(trMask & CONTENTS_BODY) && SaberAttacking(self))
+		SaberTraceGrip(self, saberStart, saberEnd, &tr);
 
 	if ( self->client->ps.saberAttackWound < level.time
 		&& (SaberAttacking(self)
@@ -7448,7 +7491,11 @@ void UpdateClientRenderinfo(gentity_t *self, vec3_t renderOrigin, vec3_t renderA
 				ri->footRBolt = -1;
 				ri->footLBolt = -1;
 				ri->motionBolt = -1;
-				if (self->client->NPC_class == CLASS_HOWLER)
+				if (self->client->NPC_class == CLASS_WAMPA)
+					Wampa_SetBolts(self);
+				else if (self->client->NPC_class == CLASS_RANCOR)
+					Rancor_SetBolts(self);
+				else if (self->client->NPC_class == CLASS_HOWLER)
 				{
 					// On this rig the attack endpoints are the base
 					// and tip of the tongue instead of two hands.
@@ -8624,6 +8671,9 @@ nextStep:
 	{
 		properAngles[1] = vehEnt->m_pVehicle->m_vOrientation[YAW];
 	}
+
+	if (self->client->ps.eFlags2 & EF2_HELD_BY_MONSTER)
+		VectorCopy(self->client->ps.viewangles, properAngles);
 
 	if (returnAfterUpdate && saberNum)
 	{ //We don't even need to do GetBoltMatrix if we're only in here to keep the g2 server instance in sync

@@ -1,3 +1,7 @@
+# JA:R 1.429.0
+
+- Wampas grab with their animated hand. A captive can hit the hand with a saber before being dropped.
+
 # JA:R 1.428.0
 
 - Any rider or player on foot can finish the canyon chase. An empty bike or NPC can no longer trigger the exit.

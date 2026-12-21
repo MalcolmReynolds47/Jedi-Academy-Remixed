@@ -1592,35 +1592,31 @@ void G_CheckMovingLoopingSounds( gentity_t *ent, usercmd_t *ucmd )
 
 void G_HeldByMonster( gentity_t *ent, usercmd_t *ucmd )
 {
-	if ( ent
-		&& ent->client
-		&& ent->client->ps.hasLookTarget )//NOTE: lookTarget is an entity number, so this presumes that client 0 is NOT a Rancor...
+	playerState_t *ps = &ent->client->ps;
+	gentity_t *monster = ps->hasLookTarget && ps->lookTarget >= MAX_CLIENTS &&
+		ps->lookTarget < ENTITYNUM_WORLD ? &g_entities[ps->lookTarget] : NULL;
+	if (!monster || !monster->inuse || !monster->client || !monster->ghoul2 ||
+		monster->activator != ent || monster->health <= 0 ||
+		(monster->s.NPC_class != CLASS_RANCOR && monster->s.NPC_class != CLASS_WAMPA))
 	{
-		gentity_t *monster = &g_entities[ent->client->ps.lookTarget];
-		if ( monster && monster->client )
-		{
-			//take the monster's waypoint as your own
-			ent->waypoint = monster->waypoint;
-			if ( monster->s.NPC_class == CLASS_RANCOR )
-			{//only possibility right now, may add Wampa and Sand Creature later
-				BG_AttachToRancor( monster->ghoul2, //ghoul2 info
-					monster->r.currentAngles[YAW],
-					monster->r.currentOrigin,
-					level.time,
-					NULL,
-					monster->modelScale,
-					(monster->client->ps.eFlags2&EF2_GENERIC_NPC_FLAG),
-					ent->client->ps.origin,
-					ent->client->ps.viewangles,
-					NULL );
-			}
-			VectorClear( ent->client->ps.velocity );
-			G_SetOrigin( ent, ent->client->ps.origin );
-			SetClientViewAngle( ent, ent->client->ps.viewangles );
-			G_SetAngles( ent, ent->client->ps.viewangles );
-			trap->LinkEntity( (sharedEntity_t *)ent );//redundant?
-		}
+		ps->eFlags2 &= ~EF2_HELD_BY_MONSTER;
+		ps->hasLookTarget = qfalse;
+		ps->lookTarget = ENTITYNUM_NONE;
+		ps->viewangles[ROLL] = 0;
+		return;
 	}
+	ent->waypoint = monster->waypoint;
+	const qboolean wampa = monster->s.NPC_class == CLASS_WAMPA;
+	BG_AttachToRancor(monster->ghoul2, monster->client->ps.viewangles[YAW],
+		monster->r.currentOrigin, level.time, NULL, monster->modelScale,
+		!wampa && (monster->client->ps.eFlags2 & EF2_GENERIC_NPC_FLAG), ps->origin, ps->viewangles, NULL);
+	VectorClear(ps->velocity);
+	G_SetOrigin(ent, ps->origin);
+	SetClientViewAngle(ent, ps->viewangles);
+	G_SetAngles(ent, ps->viewangles);
+	trap->LinkEntity((sharedEntity_t *)ent);
+	if (wampa)
+		ucmd->buttons &= BUTTON_ATTACK;
 	// don't allow movement, weapon switching, and most kinds of button presses
 	ucmd->forwardmove = 0;
 	ucmd->rightmove = 0;

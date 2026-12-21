@@ -116,6 +116,17 @@ static qboolean CaptureParty(jarCampaignSave_t *save, partyBookmark_t *b) {
         VectorCopy(ps->origin,p->origin);
         VectorCopy(ps->viewangles,p->angles);
         VectorCopy(ps->velocity,p->velocity);
+        // A returning player gets a new body. Save a place to stand
+        // instead of the position of an animated hand above the monster.
+        if ((ps->eFlags2 & EF2_HELD_BY_MONSTER) && ps->hasLookTarget &&
+            ps->lookTarget >= MAX_CLIENTS && ps->lookTarget < ENTITYNUM_WORLD) {
+            gentity_t *captor = &g_entities[ps->lookTarget];
+            if (captor->inuse && captor->client && captor->activator == e &&
+                captor->client->NPC_class == CLASS_WAMPA && Wampa_Landing(captor, e, p->origin)) {
+                VectorSet(p->angles, 30, AngleNormalize180(captor->client->ps.viewangles[YAW]+180), 0);
+                VectorClear(p->velocity);
+            }
+        }
     }
     return qtrue;
 }

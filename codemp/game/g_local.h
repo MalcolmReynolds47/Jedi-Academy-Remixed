@@ -1103,6 +1103,10 @@ void	G_KillBox (gentity_t *ent);
 gentity_t *G_Find (gentity_t *from, int fieldofs, const char *match);
 int		G_RadiusList ( vec3_t origin, float radius,	gentity_t *ignore, qboolean takeDamage, gentity_t *ent_list[MAX_GENTITIES]);
 
+qboolean Wampa_Landing(const gentity_t *self, const gentity_t *victim, vec3_t landing);
+void Wampa_DropVictim(gentity_t *self);
+void Wampa_SetBolts(gentity_t *self);
+void Rancor_SetBolts(gentity_t *self);
 void	G_Throw( gentity_t *targ, vec3_t newDir, float push );
 
 void	G_FreeFakeClient(gclient_t **cl);

@@ -38,7 +38,9 @@ void BG_AttachToRancor( void *ghoul2, float rancYaw, vec3_t rancOrigin, int time
 	mdxaBone_t	boltMatrix;
 	int boltIndex;
 	vec3_t rancAngles;
-	vec3_t temp_angles;
+	matrix3_t localAxes;
+
+	if (!ghoul2) return;
 	// Getting the bolt here
 	if ( inMouth )
 	{//in mouth
@@ -49,51 +51,35 @@ void BG_AttachToRancor( void *ghoul2, float rancYaw, vec3_t rancOrigin, int time
 		boltIndex = trap->G2API_AddBolt(ghoul2, 0, "*r_hand");
 	}
 	VectorSet( rancAngles, 0, rancYaw, 0 );
-	trap->G2API_GetBoltMatrix( ghoul2, 0, boltIndex, &boltMatrix, rancAngles, rancOrigin, time, modelList, modelScale );
+	if (boltIndex < 0 || !trap->G2API_GetBoltMatrix(ghoul2, 0, boltIndex, &boltMatrix, rancAngles, rancOrigin, time, modelList, modelScale))
+		return;
 	// Storing ent position, bolt position, and bolt axis
 	if ( out_origin )
 	{
 		BG_GiveMeVectorFromMatrix( &boltMatrix, ORIGIN, out_origin );
 	}
-	if ( out_axis )
+	if (!out_axis)
+		out_axis = localAxes;
+	if (inMouth)
 	{
-		if ( inMouth )
-		{//in mouth
-			BG_GiveMeVectorFromMatrix( &boltMatrix, POSITIVE_Z, out_axis[0] );
-			BG_GiveMeVectorFromMatrix( &boltMatrix, NEGATIVE_Y, out_axis[1] );
-			BG_GiveMeVectorFromMatrix( &boltMatrix, NEGATIVE_X, out_axis[2] );
-		}
-		else
-		{//in hand
-			BG_GiveMeVectorFromMatrix( &boltMatrix, NEGATIVE_Y, out_axis[0] );
-			BG_GiveMeVectorFromMatrix( &boltMatrix, POSITIVE_X, out_axis[1] );
-			BG_GiveMeVectorFromMatrix( &boltMatrix, POSITIVE_Z, out_axis[2] );
-		}
-		//FIXME: this is messing up our axis and turning us inside-out?
-		if ( out_angles )
-		{
-			vectoangles( out_axis[0], out_angles );
-			vectoangles( out_axis[2], temp_angles );
-			out_angles[ROLL] = -temp_angles[PITCH];
-		}
+		BG_GiveMeVectorFromMatrix(&boltMatrix, POSITIVE_Z, out_axis[0]);
+		BG_GiveMeVectorFromMatrix(&boltMatrix, NEGATIVE_Y, out_axis[1]);
+		BG_GiveMeVectorFromMatrix(&boltMatrix, NEGATIVE_X, out_axis[2]);
 	}
-	else if ( out_angles )
+	else
 	{
-		matrix3_t temp_axis;
-		if ( inMouth )
-		{//in mouth
-			BG_GiveMeVectorFromMatrix( &boltMatrix, POSITIVE_Z, temp_axis[0] );
-			BG_GiveMeVectorFromMatrix( &boltMatrix, NEGATIVE_X, temp_axis[2] );
-		}
-		else
-		{//in hand
-			BG_GiveMeVectorFromMatrix( &boltMatrix, NEGATIVE_Y, temp_axis[0] );
-			BG_GiveMeVectorFromMatrix( &boltMatrix, POSITIVE_Z, temp_axis[2] );
-		}
-		//FIXME: this is messing up our axis and turning us inside-out?
-		vectoangles( temp_axis[0], out_angles );
-		vectoangles( temp_axis[2], temp_angles );
-		out_angles[ROLL] = -temp_angles[PITCH];
+		BG_GiveMeVectorFromMatrix(&boltMatrix, NEGATIVE_Y, out_axis[0]);
+		BG_GiveMeVectorFromMatrix(&boltMatrix, POSITIVE_X, out_axis[1]);
+		BG_GiveMeVectorFromMatrix(&boltMatrix, POSITIVE_Z, out_axis[2]);
+	}
+	if (out_angles)
+	{
+		// Measure roll about the hand's forward vector. The pitch of up
+		// alone would give an upright captive a 90 degree tilt.
+		vec3_t up;
+		vectoangles(out_axis[0], out_angles);
+		AngleVectors(out_angles, NULL, NULL, up);
+		out_angles[ROLL] = RAD2DEG(atan2f(DotProduct(up, out_axis[1]), DotProduct(up, out_axis[2])));
 	}
 }
 
