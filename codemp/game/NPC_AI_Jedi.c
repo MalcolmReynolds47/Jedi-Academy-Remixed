@@ -3299,145 +3299,77 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 
 extern float ShortestLineSegBewteen2LineSegs( vec3_t start1, vec3_t end1, vec3_t start2, vec3_t end2, vec3_t close_pnt1, vec3_t close_pnt2 );
 extern int WPDEBUG_SaberColor( saber_colors_t saberColor );
-static qboolean Jedi_SaberBlock( int saberNum, int bladeNum ) //saberNum = 0, bladeNum = 0
+// Follow the blade nearest the defender's vertical axis. The multiplayer
+// server stores the bolt transforms and uses lengthMax for its damage
+// traces. The animated length field is only maintained by the client.
+static qboolean Jedi_SaberBlock(void)
 {
-	vec3_t hitloc, saberTipOld, saberTip, top, bottom, axisPoint, saberPoint, dir;//saberBase,
-	vec3_t pointDir, baseDir, tipDir, saberHitPoint, saberMins, saberMaxs;
-	float	pointDist, baseDirPerc, dist;
-	float	bladeLen = 0;
-	trace_t	tr;
-	evasionType_t	evasionType;
-
-	//FIXME: reborn don't block enough anymore
-	/*
-	//maybe do this on easy only... or only on grunt-level reborn
-	if ( NPC->client->ps.weaponTime )
-	{//i'm attacking right now
+	gentity_t *self = NPCS.NPC;
+	gentity_t *attacker = self->enemy;
+	if (!TIMER_Done(self, "parryReCalcTime") ||
+		self->client->ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] > level.time ||
+		!attacker || !attacker->inuse || attacker->health <= 0 || !attacker->client ||
+		attacker->client->ps.weapon != WP_SABER || BG_SabersOff(&attacker->client->ps))
 		return qfalse;
-	}
-	*/
 
-	if ( !TIMER_Done( NPCS.NPC, "parryReCalcTime" ) )
-	{//can't do our own re-think of which parry to use yet
-		return qfalse;
-	}
-
-	if ( NPCS.NPC->client->ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] > level.time )
-	{//can't move the saber to another position yet
-		return qfalse;
-	}
-
-	/*
-	if ( NPCInfo->rank < RANK_LT_JG && Q_irand( 0, (2 - g_npcspskill.integer) ) )
-	{//lower rank reborn have a random chance of not doing it at all
-		NPC->client->ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + 300;
-		return qfalse;
-	}
-	*/
-
-	if ( NPCS.NPC->enemy->health <= 0 || !NPCS.NPC->enemy->client )
-	{//don't keep blocking him once he's dead (or if not a client)
-		return qfalse;
-	}
-	/*
-	//VectorMA( NPC->enemy->client->renderInfo.muzzlePoint, NPC->enemy->client->ps.saberLength, NPC->enemy->client->renderInfo.muzzleDir, saberTip );
-	//VectorMA( NPC->enemy->client->renderInfo.muzzlePointNext, NPC->enemy->client->ps.saberLength, NPC->enemy->client->renderInfo.muzzleDirNext, saberTipNext );
-	VectorMA( NPC->enemy->client->renderInfo.muzzlePointOld, NPC->enemy->client->ps.saberLength, NPC->enemy->client->renderInfo.muzzleDirOld, saberTipOld );
-	VectorMA( NPC->enemy->client->renderInfo.muzzlePoint, NPC->enemy->client->ps.saberLength, NPC->enemy->client->renderInfo.muzzleDir, saberTip );
-
-	VectorSubtract( NPC->enemy->client->renderInfo.muzzlePoint, NPC->enemy->client->renderInfo.muzzlePointOld, dir );//get the dir
-	VectorAdd( dir, NPC->enemy->client->renderInfo.muzzlePoint, saberBase );//extrapolate
-
-	VectorSubtract( saberTip, saberTipOld, dir );//get the dir
-	VectorAdd( dir, saberTip, saberTipOld );//extrapolate
-
-	VectorCopy( NPC->r.currentOrigin, top );
-	top[2] = NPC->r.absmax[2];
-	VectorCopy( NPC->r.currentOrigin, bottom );
-	bottom[2] = NPC->r.absmin[2];
-
-	float dist = ShortestLineSegBewteen2LineSegs( saberBase, saberTipOld, bottom, top, saberPoint, axisPoint );
-	if ( 0 )//dist > NPC->r.maxs[0]*4 )//was *3
-	{//FIXME: sometimes he reacts when you're too far away to actually hit him
-		if ( d_JediAI.integer )
-		{
-			Com_Printf( "enemy saber dist: %4.2f\n", dist );
+	gclient_t *client = attacker->client;
+	vec3_t top, bottom, axisPoint, saberPoint, saberTip;
+	VectorCopy(self->r.currentOrigin, top);
+	VectorCopy(self->r.currentOrigin, bottom);
+	top[2] = self->r.absmax[2];
+	bottom[2] = self->r.absmin[2];
+	float dist = self->r.maxs[0] * 5;
+	bladeInfo_t *closest = NULL;
+	int hilt = 0, index = 0;
+	for (int s = 0; s < MAX_SABERS; ++s) {
+		saberInfo_t *saber = &client->saber[s];
+		if (!saber->model[0] || saber->type == SABER_NONE ||
+			(s && (client->ps.saberHolstered == 1 || (client->ps.brokenLimbs & (1 << BROKENLIMB_LARM)))) ||
+			(!s && client->ps.saberInFlight && !client->ps.saberEntityNum))
+			continue;
+		for (int b = 0; b < saber->numBlades && b < MAX_BLADES; ++b) {
+			if (b && client->ps.saberHolstered == 1 && !client->saber[1].model[0])
+				break;
+			bladeInfo_t *blade = &saber->blade[b];
+			if (blade->lengthMax <= 0 || !blade->storageTime ||
+				level.time - blade->storageTime > 200 || level.time < blade->storageTime ||
+				VectorLengthSquared(blade->muzzleDir) < 0.5f)
+				continue;
+			vec3_t tip, edge, axis;
+			VectorMA(blade->muzzlePoint, blade->lengthMax, blade->muzzleDir, tip);
+			const float gap = ShortestLineSegBewteen2LineSegs(blade->muzzlePoint, tip,
+				bottom, top, edge, axis);
+			if (gap > dist) continue;
+			dist = gap;
+			closest = blade;
+			hilt = s;
+			index = b;
+			VectorCopy(tip, saberTip);
+			VectorCopy(edge, saberPoint);
+			VectorCopy(axis, axisPoint);
 		}
-		TIMER_Set( NPC, "parryTime", -1 );
+	}
+	if (!closest) {
+		TIMER_Set(self, "parryTime", -1);
 		return qfalse;
 	}
-
-	//get the actual point of impact
-	trace_t	tr;
-	trap->Trace( &tr, saberPoint, vec3_origin, vec3_origin, axisPoint, NPC->enemy->s.number, MASK_SHOT, G2_RETURNONHIT, 10 );
-	if ( tr.allsolid || tr.startsolid )
-	{//estimate
-		VectorSubtract( saberPoint, axisPoint, dir );
-		VectorNormalize( dir );
-		VectorMA( axisPoint, NPC->r.maxs[0]*1.22, dir, hitloc );
-	}
-	else
-	{
-		VectorCopy( tr.endpos, hitloc );
-	}
-	*/
-	VectorSet(saberMins,-4,-4,-4);
-	VectorSet(saberMaxs,4,4,4);
-
-	VectorMA( NPCS.NPC->enemy->client->saber[saberNum].blade[bladeNum].muzzlePointOld, NPCS.NPC->enemy->client->saber[saberNum].blade[bladeNum].length, NPCS.NPC->enemy->client->saber[saberNum].blade[bladeNum].muzzleDirOld, saberTipOld );
-	VectorMA( NPCS.NPC->enemy->client->saber[saberNum].blade[bladeNum].muzzlePoint, NPCS.NPC->enemy->client->saber[saberNum].blade[bladeNum].length, NPCS.NPC->enemy->client->saber[saberNum].blade[bladeNum].muzzleDir, saberTip );
-//	VectorCopy(NPC->enemy->client->lastSaberBase_Always, muzzlePoint);
-//	VectorMA(muzzlePoint, GAME_SABER_LENGTH, NPC->enemy->client->lastSaberDir_Always, saberTip);
-//	VectorCopy(saberTip, saberTipOld);
-
-	VectorCopy( NPCS.NPC->r.currentOrigin, top );
-	top[2] = NPCS.NPC->r.absmax[2];
-	VectorCopy( NPCS.NPC->r.currentOrigin, bottom );
-	bottom[2] = NPCS.NPC->r.absmin[2];
-
-	dist = ShortestLineSegBewteen2LineSegs( NPCS.NPC->enemy->client->renderInfo.muzzlePoint, saberTip, bottom, top, saberPoint, axisPoint );
-	if ( dist > NPCS.NPC->r.maxs[0]*5 )//was *3
-	{//FIXME: sometimes he reacts when you're too far away to actually hit him
-		if ( d_JediAI.integer )
-		{
-			Com_Printf( S_COLOR_RED"enemy saber dist: %4.2f\n", dist );
-		}
-		/*
-		if ( dist < 300 //close
-			&& !Jedi_QuickReactions( NPC )//quick reaction people can interrupt themselves
-			&& (PM_SaberInStart( NPC->enemy->client->ps.saberMove ) || BG_SaberInAttack( NPC->enemy->client->ps.saberMove )) )//enemy is swinging at me
-		{//he's swinging at me and close enough to be a threat, don't start an attack right now
-			TIMER_Set( NPC, "parryTime", 100 );
-		}
-		else
-		*/
-		{
-			TIMER_Set( NPCS.NPC, "parryTime", -1 );
-		}
+	if (d_JediAI.integer)
+		trap->Print("Jedi guard %d target %d saber %d blade %d length %.1f distance %.1f\n",
+			self->s.number, attacker->s.number, hilt, index, closest->lengthMax, dist);
+	// The first sample after drawing, a teleport or a new model is
+	// insufficient to predict the incoming swing.
+	if (VectorLengthSquared(closest->muzzleDirOld) < 0.5f ||
+		DistanceSquared(closest->muzzlePoint, closest->muzzlePointOld) > 128 * 128)
 		return qfalse;
-	}
-	if ( d_JediAI.integer )
-	{
-		Com_Printf( S_COLOR_GREEN"enemy saber dist: %4.2f\n", dist );
-	}
-
-	VectorSubtract( saberPoint, NPCS.NPC->enemy->client->renderInfo.muzzlePoint, pointDir );
-	pointDist = VectorLength( pointDir );
-
-	bladeLen = NPCS.NPC->enemy->client->saber[saberNum].blade[bladeNum].length;
-
-	if ( bladeLen <= 0 )
-	{
-		baseDirPerc = 0.5f;
-	}
-	else
-	{
-		baseDirPerc = pointDist/bladeLen;
-	}
-	VectorSubtract( NPCS.NPC->enemy->client->renderInfo.muzzlePoint, NPCS.NPC->enemy->client->renderInfo.muzzlePointOld, baseDir );
-	VectorSubtract( saberTip, saberTipOld, tipDir );
-	VectorScale( baseDir, baseDirPerc, baseDir );
-	VectorMA( baseDir, 1.0f-baseDirPerc, tipDir, dir );
+	vec3_t saberTipOld, baseDir, tipDir, dir, hitloc, saberHitPoint;
+	vec3_t saberMins = {-4,-4,-4}, saberMaxs = {4,4,4};
+	trace_t tr;
+	const float fraction = Com_Clamp(0, 1, Distance(saberPoint, closest->muzzlePoint) / closest->lengthMax);
+	VectorMA(closest->muzzlePointOld, closest->lengthMax, closest->muzzleDirOld, saberTipOld);
+	VectorSubtract(closest->muzzlePoint, closest->muzzlePointOld, baseDir);
+	VectorSubtract(saberTip, saberTipOld, tipDir);
+	VectorScale(baseDir, fraction, baseDir);
+	VectorMA(baseDir, 1.0f-fraction, tipDir, dir);
 	VectorMA( saberPoint, 200, dir, hitloc );
 
 	//get the actual point of impact
@@ -3477,13 +3409,13 @@ static qboolean Jedi_SaberBlock( int saberNum, int bladeNum ) //saberNum = 0, bl
 
 	if ( d_JediAI.integer )
 	{
-		//G_DebugLine( saberPoint, hitloc, FRAMETIME, WPDEBUG_SaberColor( NPC->enemy->client->ps.saber[saberNum].blade[bladeNum].color ), qtrue );
 		G_TestLine(saberPoint, hitloc, 0x0000ff, FRAMETIME);
 	}
 
-	//FIXME: if saber is off and/or we have force speed and want to be really cocky,
-	//		and the swing misses by some amount, we can use the dodges here... :)
-	if ( (evasionType=Jedi_SaberBlockGo( NPCS.NPC, &NPCS.ucmd, hitloc, dir, NULL, dist )) != EVASION_DODGE )
+	const evasionType_t evasionType = Jedi_SaberBlockGo(self, &NPCS.ucmd, hitloc, dir, NULL, dist);
+	if (evasionType == EVASION_NONE)
+		return qfalse;
+	if (evasionType != EVASION_DODGE)
 	{//we did block (not dodge)
 		int parryReCalcTime;
 
@@ -3503,7 +3435,8 @@ static qboolean Jedi_SaberBlock( int saberNum, int bladeNum ) //saberNum = 0, bl
 		//determine how long to hold this anim
 		if ( TIMER_Done( NPCS.NPC, "parryTime" ) )
 		{
-			if ( NPCS.NPC->client->NPC_class == CLASS_TAVION )
+			if (self->client->NPC_class == CLASS_TAVION || self->client->NPC_class == CLASS_SHADOWTROOPER ||
+				!Q_stricmp(self->NPC_type, "alora_dual") || !Q_stricmp(self->NPC_type, "alora"))
 			{
 				TIMER_Set( NPCS.NPC, "parryTime", Q_irand( parryReCalcTime/2, parryReCalcTime*1.5 ) );
 			}
@@ -3579,7 +3512,7 @@ static void Jedi_EvasionSaber( vec3_t enemy_movedir, float enemy_dist, vec3_t en
 
 	if ( NPCS.NPC->enemy->client->ps.weaponTime && NPCS.NPC->enemy->client->ps.weaponstate == WEAPON_FIRING )
 	{
-		if ( !NPCS.NPC->client->ps.saberInFlight && Jedi_SaberBlock(0, 0) )
+		if ( !NPCS.NPC->client->ps.saberInFlight && Jedi_SaberBlock() )
 		{
 			return;
 		}
@@ -3734,7 +3667,7 @@ static void Jedi_EvasionSaber( vec3_t enemy_movedir, float enemy_dist, vec3_t en
 			case 12:
 				//try to parry the blow
 				//Com_Printf( "blocking\n" );
-				Jedi_SaberBlock(0, 0);
+				Jedi_SaberBlock();
 				break;
 			default:
 				//Evade!
@@ -3784,7 +3717,7 @@ static void Jedi_EvasionSaber( vec3_t enemy_movedir, float enemy_dist, vec3_t en
 						}
 						else if ( enemy_attacking )
 						{
-							Jedi_SaberBlock(0, 0);
+							Jedi_SaberBlock();
 						}
 					}
 				}

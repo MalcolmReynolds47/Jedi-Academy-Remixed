@@ -1,3 +1,7 @@
+# JA:R 1.433.0
+
+- Defenders can parry a guest's attack by following the blade closest to their body.
+
 # JA:R 1.432.0
 
 - Duelists can commit to a kata when their style, saber and remaining Force power allow it.

@@ -49,7 +49,7 @@ def mission(args, name, *, dark=False, fixture=None, **settings):
 
 
 class Party:
-    def __init__(self, server, size, allow_down=False):
+    def __init__(self, server, size, allow_down=False, *, appearances=None):
         self.allow_down = allow_down
         self.server = server
         self.clients, self.frames, self.latest = [], [0] * size, {}
@@ -61,7 +61,9 @@ class Party:
         # A busy load can flush several queued host queries at once.
         time.sleep(1.4)
         for index in range(size):
-            self.clients.append(server.join(f'Crew{index}'))
+            who = f'Crew{index}'
+            client = server.join(who, appearances[index]) if appearances and index in appearances else server.join(who)
+            self.clients.append(client)
             self.clients[-1][2].request('watchlife')
             self.clients[-1][2].request('arsenal')
             self.pump(.32)

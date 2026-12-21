@@ -102,13 +102,19 @@ static int NetworkProbe(){
   if(action=="connect"){
    int protocol,challenge,port;std::string name;
    if(!(request>>protocol>>challenge>>port>>name)||port<1||port>65535||name.size()>24||name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")!=std::string::npos)return 2;
-   std::string model="kyle/default",saber="single_1",color="4";
+   std::string model="kyle/default",saber="single_1",offhand="none",color="4";
    std::string selection,fixture;
    if(request>>selection){
     if(!(request>>saber>>color)||selection.size()>=MAX_QPATH||saber.size()>=MAX_QPATH||color.size()>7||
        selection.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-/")!=std::string::npos||
-       saber.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-")!=std::string::npos||
+       saber.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-+")!=std::string::npos||
        color.find_first_not_of("#0123456789abcdefABCDEF")!=std::string::npos)return 2;
+    const auto split=saber.find('+');
+    if(split!=std::string::npos){
+     if(!split||split+1==saber.size()||saber.find('+',split+1)!=std::string::npos)return 2;
+     offhand=saber.substr(split+1);
+     saber.resize(split);
+    }
     model=selection;
     // Four synthetic local characters can share a visible name. The
     // harness still uses distinct file names for each member's wire log.
@@ -123,7 +129,7 @@ static int NetworkProbe(){
    Netchan_Setup(NS_CLIENT,&clc.netchan,&address,port);
    std::string command="connect \"\\protocol\\"+std::to_string(protocol)+"\\qport\\"+std::to_string(port)+"\\challenge\\"+std::to_string(challenge)+"\\name\\"+name+fixture+
     "\\rate\\25000\\snaps\\20\\model\\"+model+"\\forcepowers\\7-1-032330000000001333\\color1\\"+color+"\\color2\\4\\handicap\\100"
-    "\\cg_predictItems\\1\\saber1\\"+saber+"\\saber2\\none\\char_color_red\\255\\char_color_green\\255\\char_color_blue\\255\"";
+    "\\cg_predictItems\\1\\saber1\\"+saber+"\\saber2\\"+offhand+"\\char_color_red\\255\\char_color_green\\255\\char_color_blue\\255\"";
    NET_OutOfBandData(NS_CLIENT,&address,reinterpret_cast<byte*>(&command[0]),static_cast<int>(command.size()));ProbePacket();
   }else if(action=="pending"){
    std::cout<<(clc.reliableSequence-clc.reliableAcknowledge)<<std::endl;
