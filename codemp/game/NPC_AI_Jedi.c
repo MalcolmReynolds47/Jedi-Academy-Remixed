@@ -803,7 +803,16 @@ void Jedi_Cloak( gentity_t *self )
 {
 	if ( self )
 	{
-		self->flags |= FL_NOTARGET;
+		// A saboteur uses the same visual effect, but perception checks
+		// handle concealment. Preserve any story-assigned targeting flags.
+		if (self->NPC && self->client && self->client->NPC_class == CLASS_SABOTEUR)
+		{
+			if (!(self->NPC->aiFlags & NPCAI_SHIELDS) || self->client->cloakToggleTime > level.time ||
+				!TIMER_Done(self, "nocloak"))
+				return;
+		}
+		else
+			self->flags |= FL_NOTARGET;
 		if ( self->client )
 		{
 			if ( !self->client->ps.powerups[PW_CLOAKED] )
@@ -822,7 +831,13 @@ void Jedi_Decloak( gentity_t *self )
 {
 	if ( self )
 	{
-		self->flags &= ~FL_NOTARGET;
+		if (self->NPC && self->client && self->client->NPC_class == CLASS_SABOTEUR)
+		{
+			if (TIMER_Get(self, "nocloak") < level.time + 2000)
+				TIMER_Set(self, "nocloak", 2000);
+		}
+		else
+			self->flags &= ~FL_NOTARGET;
 		if ( self->client )
 		{
 			if ( self->client->ps.powerups[PW_CLOAKED] )

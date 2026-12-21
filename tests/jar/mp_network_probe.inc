@@ -537,6 +537,7 @@ static int NetworkProbe(){
          arsenalFrame+=','+std::to_string(current.legsAnim)+','+std::to_string(current.torsoAnim);
          arsenalFrame+=','+std::to_string(current.eFlags)+','+std::to_string(current.saberHolstered);
          for(float angle:current.apos.trBase)arsenalFrame+=','+std::to_string(angle);
+         arsenalFrame+=','+std::to_string((current.powerups & (1 << PW_CLOAKED)) != 0);
         }else if(current.eType==ET_MISSILE){
          arsenalFrame+=','+std::to_string(current.pos.trTime);
          for(float coord:current.pos.trDelta)arsenalFrame+=','+std::to_string(coord);

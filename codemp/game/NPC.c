@@ -1324,6 +1324,25 @@ extern void NPC_BSWampa_Default( void );
 extern qboolean Jedi_CultistDestroyer( gentity_t *self );
 #include "g_jar_npc_tactics.inc"
 
+// Run after the sniper and attack-hold decisions so we expose the
+// shooter through the charge, the shot and the two-second fade.
+static void NPC_SaboteurStealth(gentity_t *self, int state)
+{
+	if (self->client->NPC_class != CLASS_SABOTEUR || state == BS_CINEMATIC ||
+		!JAR_MP_AutonomousNPC(self))
+		return;
+	const playerState_t *ps = &self->client->ps;
+	if (!(self->NPC->aiFlags & NPCAI_SHIELDS) ||
+		(NPCS.ucmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK)) ||
+		ps->weaponstate == WEAPON_CHARGING || ps->weaponstate == WEAPON_CHARGING_ALT ||
+		ps->electrifyTime > level.time || self->painDebounceTime > level.time)
+	{
+		Jedi_Decloak(self);
+	}
+	else
+		Jedi_Cloak(self);
+}
+
 // SP's alternate disruptor trigger fires a sniper shot. MP uses that
 // trigger to toggle zoom, then holds and releases the primary trigger.
 static void NPC_SniperTrigger(void)
@@ -1760,6 +1779,7 @@ void NPC_ExecuteBState ( gentity_t *self)//, int msec )
 	NPC_CheckAttackHold();
 	NPC_ApplyScriptFlags();
 	NPC_SniperTrigger();
+	NPC_SaboteurStealth(self, bState);
 
 	//cliff and wall avoidance
 	NPC_AvoidWallsAndCliffs();

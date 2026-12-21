@@ -1531,8 +1531,9 @@ int Q3_GetFloat( int entID, int type, const char *name, float *value )
 		return 0;
 		break;
 	case SET_SHIELDS://## %t="BOOL_TYPES" # NPC has no shields (Borg do not adapt)
-		return 0;
-		break;
+		if (!ent->NPC) return 0;
+		*value = (ent->NPC->aiFlags & NPCAI_SHIELDS) != 0;
+		return 1;
 	case SET_INVISIBLE://## %t="BOOL_TYPES" # Makes an NPC not solid and not visible
 		*value = (ent->s.eFlags&EF_NODRAW);
 		break;
@@ -5787,8 +5788,16 @@ Q3_SetShields
 */
 static void Q3_SetShields( int entID, qboolean shields )
 {
-	G_DebugPrint( WL_WARNING, "Q3_SetShields: NOT SUPPORTED IN MP\n");
-	return;
+	gentity_t *ent = &g_entities[entID];
+	if (!ent->inuse || !ent->NPC) return;
+	if (shields)
+		ent->NPC->aiFlags |= NPCAI_SHIELDS;
+	else
+	{
+		ent->NPC->aiFlags &= ~NPCAI_SHIELDS;
+		if (ent->client && ent->client->NPC_class == CLASS_SABOTEUR)
+			Jedi_Decloak(ent);
+	}
 }
 
 /*

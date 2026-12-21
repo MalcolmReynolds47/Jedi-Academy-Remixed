@@ -238,6 +238,16 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 		ent->NPC->behaviorState = BS_CINEMATIC;
 	}
 	if (ent->client->NPC_class==CLASS_GALAKMECH) NPC_GalakMech_Init(ent);
+	if (ent->client->NPC_class == CLASS_SABOTEUR)
+	{
+		ent->NPC->aiFlags |= NPCAI_SHIELDS;
+		G_SoundIndex("sound/chars/shadowtrooper/cloak.wav");
+		G_SoundIndex("sound/chars/shadowtrooper/decloak.wav");
+		// NPC_Begin sends a snapshot before the first patrol decision.
+		// Arriving reinforcements must already be concealed in it.
+		if (ent->NPC->behaviorState != BS_CINEMATIC && !JAR_CW_Recreating())
+			ent->client->ps.powerups[PW_CLOAKED] = Q3_INFINITE;
+	}
 	if (ent->client->NPC_class == CLASS_ASSASSIN_DROID)
 	{
 		ent->client->ps.stats[STAT_ARMOR] = 250;

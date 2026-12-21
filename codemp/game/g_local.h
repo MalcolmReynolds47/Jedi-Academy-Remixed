@@ -1494,6 +1494,10 @@ void QDECL G_ClearClientLog(int client);
 void InitSiegeMode(void);
 void G_SiegeClientExData(gentity_t *msgTarg);
 
+// NPC_AI_Jedi.c
+void		Jedi_Cloak(gentity_t *self);
+void		Jedi_Decloak(gentity_t *self);
+
 // g_timer
 //Timing information
 void		TIMER_Clear( void );
