@@ -20,6 +20,14 @@ static vec4_t lastRect;
 static float lastHeight;
 static e_status film = FMV_PLAY;
 static int rendered, cleaned, applied, light, modelToken;
+static char lastCaption[128];
+static int useKey, legacyUse;
+static int Binding(const char *name)
+{
+	if (!strcmp(name, "+use")) return useKey;
+	assert(!strcmp(name, "+button5"));
+	return legacyUse;
+}
 
 static void Error(int code, const char *msg, ...) { abort(); }
 static void Print(const char *msg, ...) {}
@@ -108,6 +116,7 @@ int CG_Text_Width(const char *text, float scale, int font) { return (int)strlen(
 void CG_Text_Paint(float x, float y, float scale, vec4_t color, const char *text, float adjust, int limit, int style, int font)
 {
 	assert(x >= 0 && y >= 0 && *text);
+	Q_strncpyz(lastCaption, text, sizeof(lastCaption));
 	++captions;
 }
 void CG_CenterPrint(const char *text, int y, int width)
@@ -442,10 +451,26 @@ int main(void)
 	assert(started == 1 && drawn == 1 && seek == 5000);
 	assert(Command("jar_scene 0 0 2 123 8000 0 0 0 0 0 0 0 0 0 0 0 0 0"));
 	assert(CG_JARSceneDraw() && started == 1 && drawn == 2 && !stopped);
+	assert(!CG_JARSceneUseKey());
+	trap->Key_GetKey = Binding;
+	useKey = A_MOUSE4;
 	assert(Command("jar_skipvote 0 3 0 0") && CG_JARSceneDraw() && captions == 4);
+	assert(strstr(lastCaption, "[Mouse 4] Use to skip") && strstr(lastCaption, "0/3 voted") && strstr(lastCaption, "2 needed"));
+	useKey = A_ENTER;
+	assert(!strcmp(CG_JARSceneUseKey(), "Enter"));
+	useKey = A_F10;
+	assert(!strcmp(CG_JARSceneUseKey(), "F10"));
+	useKey = 'e';
+	assert(!strcmp(CG_JARSceneUseKey(), "E"));
+	useKey = -1;
+	legacyUse = A_CTRL;
+	assert(!strcmp(CG_JARSceneUseKey(), "Ctrl"));
+	legacyUse = -1;
+	assert(!CG_JARSceneUseKey());
 	cg.time += 3300;
 	assert(CG_JARSceneDraw() && captions == 4);
 	assert(Command("jar_skipvote 1 3 1 0") && CG_JARSceneDraw() && captions == 5);
+	assert(strstr(lastCaption, "Voted") && strstr(lastCaption, "1/3 voted") && strstr(lastCaption, "1 more needed"));
 	assert(Command("jar_skipvote 2 3 1 1") && CG_JARSceneDraw() && captions == 6);
 	assert(Command("jar_skipvote 0 0 0 0") && jarClientScene.voteState == 1);
 	CG_JARSceneReset();

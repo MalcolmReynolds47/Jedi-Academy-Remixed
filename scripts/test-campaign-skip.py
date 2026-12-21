@@ -9,7 +9,7 @@ from mp_network_smoke import send
 from mp_scenario_server import scenario
 
 
-def run(args):
+def run(args, departure=False):
     def prepare(mod):
         for source in args.package.glob('*.pk3'):
             try:
@@ -24,6 +24,29 @@ def run(args):
     with scenario(args.game_data, args.build, args.results, 'yavin1', prepare=prepare,
                   jar_sandbox=0, jar_campaign=1, jar_campaignHost=0, jar_campaignParty='test',
                   developer=1, cheats=False) as server:
+        if departure:
+            # Losing a nonvoter lowers the threshold immediately. Keeping
+            # Use down through the cut must not skip the next scene too.
+            p = Party(server, 3)
+            assert all('0 3 0 0' in ballots(n) for n in range(3))
+            p.controller = 1
+            p.command = 'use 0 0 160'
+            p.pump(.6)
+            assert ballots(0)[-1] == '1 3 0 0', ballots(0)
+            assert ballots(1)[-1] == '1 3 1 0'
+            send(p.clients.pop(), 'disconnect')
+            p.pump(2.7)
+            assert '1 2 0 1' in ballots(0)
+            assert '1 2 1 1' in ballots(1)
+            assert ballots(1)[-1] == '0 2 0 0'
+            assert ballots(0).count('1 2 0 1') == 1
+            p.command = 'move 0 0 0'
+            p.pump(.4)
+            p.hold('use 0 0 160', .4)
+            p.pump(.3)
+            assert ballots(0).count('1 2 0 1') == 2, ballots(0)
+            print('A single vote passed after a departure. Releasing Use rearmed the vote.')
+            return
         p = Party(server, 4)
         assert all('0 4 0 0' in ballots(n) for n in range(4))
         p.controller = 3
@@ -58,4 +81,7 @@ def run(args):
 
 if __name__ == '__main__':
     ensure_test_desktop()
-    run(arguments())
+    args = arguments()
+    run(args)
+    args.results = args.results / 'departure'
+    run(args, departure=True)

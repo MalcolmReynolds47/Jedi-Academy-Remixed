@@ -1,3 +1,7 @@
+# JA:R 1.476.0
+
+- The cutscene vote recognizes Use on Enter, mouse buttons, function keys and other controls, including the older button 5 binding. A party change updates the number of votes needed.
+
 # JA:R 1.475.0
 
 - Howlers can back up and jump over a low obstruction during a chase in co-op, Sandbox and multiplayer. They check the flight path and landing for walls, hazards and other characters before taking off.

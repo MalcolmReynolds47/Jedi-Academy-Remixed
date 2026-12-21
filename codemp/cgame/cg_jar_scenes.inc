@@ -456,13 +456,53 @@ static void CG_JARSubtitleDraw(qboolean view)
 	}
 }
 
+// The engine accepts both action names. Its mouse and function-key
+// codes occupy several disjoint ranges, including gaps used by letters.
+static const char *CG_JARSceneUseKey(void)
+{
+	static const struct { int key; const char *name; } names[] = {
+		{A_ENTER,"Enter"}, {A_SPACE,"Space"}, {A_TAB,"Tab"}, {A_BACKSPACE,"Backspace"},
+		{A_SHIFT,"Shift"}, {A_SHIFT2,"Shift"}, {A_CTRL,"Ctrl"}, {A_CTRL2,"Ctrl"},
+		{A_ALT,"Alt"}, {A_ALT2,"Alt"}, {A_CAPSLOCK,"Caps Lock"}, {A_KP_ENTER,"KP Enter"},
+		{A_MWHEELUP,"Wheel up"}, {A_MWHEELDOWN,"Wheel down"},
+		{A_INSERT,"Insert"}, {A_DELETE,"Delete"}, {A_HOME,"Home"}, {A_END,"End"},
+		{A_PAGE_UP,"Page Up"}, {A_PAGE_DOWN,"Page Down"},
+		{A_CURSOR_UP,"Up"}, {A_CURSOR_DOWN,"Down"}, {A_CURSOR_LEFT,"Left"}, {A_CURSOR_RIGHT,"Right"}
+	};
+	if (!trap->Key_GetKey)
+		return NULL;
+	int key = trap->Key_GetKey("+use");
+	if (key <= 0)
+		key = trap->Key_GetKey("+button5");
+	if (key >= 33 && key <= 126 && key != '^')
+		return va("%c", key >= 'a' && key <= 'z' ? key - 32 : key);
+	if (key >= A_MOUSE1 && key <= A_MOUSE2)
+		return va("Mouse %d", 1 + key - A_MOUSE1);
+	if (key >= A_MOUSE3 && key <= A_MOUSE5)
+		return va("Mouse %d", 3 + key - A_MOUSE3);
+	if (key >= A_F1 && key <= A_F4)
+		return va("F%d", 1 + key - A_F1);
+	if (key >= A_F5 && key <= A_F8)
+		return va("F%d", 5 + key - A_F5);
+	if (key >= A_F9 && key <= A_F12)
+		return va("F%d", 9 + key - A_F9);
+	if (key >= A_KP_0 && key <= A_KP_9)
+		return va("KP %d", key - A_KP_0);
+	if (key >= A_JOY0 && key <= A_JOY31)
+		return va("Joy %d", key - A_JOY0);
+	for (int i = 0; i < ARRAY_LEN(names); ++i)
+		if (key == names[i].key)
+			return names[i].name;
+	return NULL;
+}
+
 static void CG_JARSceneVote(void)
 {
 	const jarClientScene_t *s = &jarClientScene;
 	const vec4_t shade = {0, 0, 0, 0.76f};
 	const float scale = 0.72f;
 	char prompt[96], action[36];
-	int width, key;
+	int width;
 	if (!s->players || (s->voteState != 2 && (s->voteState || !s->votes) && cg.time >= s->promptUntil))
 		return;
 	if (!s->voteState && !s->movie && !(s->flags & JAR_SCENE_VIEW))
@@ -470,11 +510,11 @@ static void CG_JARSceneVote(void)
 	if (s->voteState) {
 		Com_sprintf(prompt, sizeof(prompt), "Skipping    %d/%d voted", s->votes, s->players);
 	} else {
-		key = trap->Key_GetKey ? trap->Key_GetKey("+use") : -1;
+		const char *key = s->voted ? NULL : CG_JARSceneUseKey();
 		if (s->voted)
 			Q_strncpyz(action, "Voted", sizeof(action));
-		else if (key >= 33 && key <= 126 && key != '^')
-			Com_sprintf(action, sizeof(action), "[%c] Use to skip", key >= 'a' && key <= 'z' ? key - 32 : key);
+		else if (key)
+			Com_sprintf(action, sizeof(action), "[%s] Use to skip", key);
 		else
 			Q_strncpyz(action, "Press Use to skip", sizeof(action));
 		Com_sprintf(prompt, sizeof(prompt), "%s    %d/%d voted    %d%s needed", action,
