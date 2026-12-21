@@ -1,3 +1,7 @@
+# JA:R 1.461.1
+
+- Recheck the face and torso bones when a character model changes. Reusing a droid or vehicle slot no longer leaves a humanoid without facial animation.
+
 # JA:R 1.461.0
 
 - An assassin droid shocks nearby enemies and lowers its shield to fire. Ion hits collapse the field and stun the droid while it recharges.

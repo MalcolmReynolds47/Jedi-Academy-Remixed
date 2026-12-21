@@ -1150,10 +1150,7 @@ void CG_LoadClientInfo( clientInfo_t *ci ) {
 		trap->G2API_AttachInstanceToEntNum(cg_entities[clientNum].ghoul2, clientNum, qfalse);
 
 
-		if (trap->G2API_AddBolt(cg_entities[clientNum].ghoul2, 0, "face") == -1)
-		{ //check now to see if we have this bone for setting anims and such
-			cg_entities[clientNum].noFace = qtrue;
-		}
+		cg_entities[clientNum].noFace = trap->G2API_AddBolt(cg_entities[clientNum].ghoul2, 0, "face") == -1;
 
 		cg_entities[clientNum].localAnimIndex = CG_G2SkelForModel(cg_entities[clientNum].ghoul2);
 		cg_entities[clientNum].eventAnimIndex = CG_G2EvIndexForModel(cg_entities[clientNum].ghoul2, cg_entities[clientNum].localAnimIndex);
@@ -1966,10 +1963,7 @@ void CG_NewClientInfo( int clientNum, qboolean entitiesInitialized ) {
 			trap->G2API_AttachInstanceToEntNum(cg_entities[clientNum].ghoul2, clientNum, qfalse);
 		}
 
-		if (trap->G2API_AddBolt(cg_entities[clientNum].ghoul2, 0, "face") == -1)
-		{ //check now to see if we have this bone for setting anims and such
-			cg_entities[clientNum].noFace = qtrue;
-		}
+		cg_entities[clientNum].noFace = trap->G2API_AddBolt(cg_entities[clientNum].ghoul2, 0, "face") == -1;
 
 		cg_entities[clientNum].localAnimIndex = CG_G2SkelForModel(cg_entities[clientNum].ghoul2);
 		cg_entities[clientNum].eventAnimIndex = CG_G2EvIndexForModel(cg_entities[clientNum].ghoul2, cg_entities[clientNum].localAnimIndex);
@@ -4094,7 +4088,7 @@ static void CG_G2SetHeadBlink( centity_t *cent, qboolean bStart )
 CG_G2SetHeadAnims
 -------------------------
 */
-static void CG_G2SetHeadAnim( centity_t *cent, int anim )
+static void CG_G2SetHeadAnim(centity_t *cent, clientInfo_t *ci, int anim)
 {
 	const int blendTime = 50;
 	const animation_t *animations = bgAllAnims[cent->localAnimIndex].anims;
@@ -4137,11 +4131,11 @@ static void CG_G2SetHeadAnim( centity_t *cent, int anim )
 	//		firstFrame, lastFrame, animFlags, animSpeed, cg.time, -1, blendTime);
 		qboolean ok = trap->G2API_SetBoneAnim(cent->ghoul2, 0, "face", firstFrame, lastFrame, animFlags,
 			animSpeed, cg.time, -1, blendTime);
-		if (cg_debugAnim.integer && cent->npcClient && cent->npcClient->lastFacePose != anim + 1 &&
+		if (cg_debugAnim.integer && ci->lastFacePose != anim + 1 &&
 			(cg_debugAnim.integer < 0 || cg_debugAnim.integer == cent->currentState.number)) {
 			trap->Print("JA:R face %d %d %d %d %d\n", cg.time, cent->currentState.number,
 				trap->S_GetVoiceVolume(cent->currentState.number), anim, ok);
-			cent->npcClient->lastFacePose = anim + 1;
+			ci->lastFacePose = anim + 1;
 		}
 	}
 }
@@ -4278,7 +4272,7 @@ qboolean CG_G2PlayerHeadAnims( centity_t *cent )
 	}//dead
 	if (anim != -1)
 	{
-		CG_G2SetHeadAnim( cent, anim );
+		CG_G2SetHeadAnim(cent, ci, anim);
 		return qtrue;
 	}
 	return qfalse;
@@ -7370,23 +7364,22 @@ void CG_G2AnimEntModelLoad(centity_t *cent)
 				trap->G2API_AddBolt(cent->ghoul2, 0, "Motion");
 			}
 
-			// If this is a not vehicle...
+			// Recycled entity slots may previously have held a faceless model.
 			if ( cent->currentState.NPC_class != CLASS_VEHICLE )
 			{
-				if (trap->G2API_AddBolt(cent->ghoul2, 0, "lower_lumbar") == -1)
-				{ //check now to see if we have this bone for setting anims and such
-					cent->noLumbar = qtrue;
-				}
+				cent->noLumbar = trap->G2API_AddBolt(cent->ghoul2, 0, "lower_lumbar") == -1;
 
-				if (trap->G2API_AddBolt(cent->ghoul2, 0, "face") == -1)
-				{ //check now to see if we have this bone for setting anims and such
-					cent->noFace = qtrue;
-				}
+				cent->noFace = trap->G2API_AddBolt(cent->ghoul2, 0, "face") == -1;
 			}
 			else
 			{
 				cent->noLumbar = qtrue;
 				cent->noFace = qtrue;
+			}
+			if (cg_debugAnim.integer < 0 || (cg_debugAnim.integer && cg_debugAnim.integer == cent->currentState.number))
+			{
+				trap->Print("JA:R rig %d %d %d %d %d\n", cg.time, cent->currentState.number,
+					cent->localAnimIndex, !cent->noLumbar, !cent->noFace);
 			}
 
 			if (cent->localAnimIndex != -1)
@@ -8816,10 +8809,7 @@ void CG_Player( centity_t *cent ) {
 			//shared operations if possible.
 			trap->G2API_AttachInstanceToEntNum(cent->ghoul2, cent->currentState.number, qfalse);
 
-			if (trap->G2API_AddBolt(cent->ghoul2, 0, "face") == -1)
-			{ //check now to see if we have this bone for setting anims and such
-				cent->noFace = qtrue;
-			}
+			cent->noFace = trap->G2API_AddBolt(cent->ghoul2, 0, "face") == -1;
 
 			cent->localAnimIndex = CG_G2SkelForModel(cent->ghoul2);
 			cent->eventAnimIndex = CG_G2EvIndexForModel(cent->ghoul2, cent->localAnimIndex);
@@ -11356,10 +11346,7 @@ void CG_ResetPlayerEntity( centity_t *cent )
 			//shared operations if possible.
 			trap->G2API_AttachInstanceToEntNum(cent->ghoul2, cent->currentState.number, qfalse);
 
-			if (trap->G2API_AddBolt(cent->ghoul2, 0, "face") == -1)
-			{ //check now to see if we have this bone for setting anims and such
-				cent->noFace = qtrue;
-			}
+			cent->noFace = trap->G2API_AddBolt(cent->ghoul2, 0, "face") == -1;
 
 			cent->localAnimIndex = CG_G2SkelForModel(cent->ghoul2);
 			cent->eventAnimIndex = CG_G2EvIndexForModel(cent->ghoul2, cent->localAnimIndex);
