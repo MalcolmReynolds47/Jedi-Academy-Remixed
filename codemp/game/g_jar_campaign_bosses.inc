@@ -34,6 +34,8 @@ static qboolean JAR_BossTwinAlive(void)
 
 void JAR_CampaignBossInit(gentity_t *actor)
 {
+	if (JAR_SpawnedDuelist(actor) == JAR_TOMB_SCEPTER)
+		actor->client->ps.eFlags2 |= EF2_JAR_SCEPTER;
 	if (!JAR_CampaignActor(actor) || !actor->NPC || !actor->client)
 		return;
 	// The live bounty hunter must survive attacks until the stock
@@ -46,7 +48,10 @@ void JAR_CampaignBossInit(gentity_t *actor)
 
 qboolean JAR_CampaignBossProtected(const gentity_t *actor)
 {
-	if (!JAR_CampaignActor(actor) || !actor->NPC || !actor->client)
+	if (!JAR_CampaignActor(actor))
+		return JAR_SpawnedDuelist(actor) == JAR_TOMB_SWORD && JAR_MP_AutonomousNPC(actor) &&
+			!TIMER_Done((gentity_t *)actor,"jarSwordGuard");
+	if (!actor->NPC || !actor->client)
 		return qfalse;
 	// MP normally exempts NPCs from godmode. The campaign uses it to
 	// control which actors can be hit while an encounter is being staged.

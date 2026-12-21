@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// The stock duel scripts use the last health point to switch actors. Only
-// those combatants, never their doubles or sandbox spawns, use these moves.
-// Actor timers and count are already part of the campaign checkpoint.
+// Only the named map actors use the story handoff at the last hit point.
+// Their combat moves also work on autonomous versions of the same NPCs.
 enum { JAR_TOMB_SCEPTER = 1, JAR_TOMB_SWORD };
 enum { JAR_TOMB_HEAL_MS = 4050, JAR_TOMB_GUARD_MS = JAR_TOMB_HEAL_MS + 10000 };
 
@@ -14,6 +13,18 @@ static int JAR_TombRole(const gentity_t *actor)
 		return JAR_TOMB_SCEPTER;
 	if (JAR_BossName(actor,"tavion_ragnos") && !Q_stricmp(actor->NPC_type,"tavion_sith_sword"))
 		return JAR_TOMB_SWORD;
+	return 0;
+}
+
+static int JAR_SpawnedDuelist(const gentity_t *actor)
+{
+	if (!actor || !actor->client || !actor->NPC || !VALIDSTRING(actor->NPC_type))
+		return 0;
+	const int kind = actor->client->NPC_class;
+	if (kind == CLASS_REBORN && !Q_stricmp(actor->NPC_type, "tavion_scepter"))
+		return JAR_CampaignActor(actor) ? 0 : JAR_TOMB_SCEPTER;
+	if (kind == CLASS_DESANN && !Q_stricmp(actor->NPC_type, "tavion_sith_sword"))
+		return JAR_CampaignActor(actor) ? 0 : JAR_TOMB_SWORD;
 	return 0;
 }
 
@@ -44,7 +55,7 @@ static qboolean JAR_TombRecharge(gentity_t *actor, qboolean lethal)
 {
 	// Stock gives a sword wielder a chance to recharge even on a lethal
 	// first hit. Never hold the ending hostage to a subsequent charge.
-	if (!VALIDSTRING(actor->behaviorSet[BSET_DEATH]) || JAR_SceneActive() ||
+	if ((JAR_CampaignActor(actor) && !VALIDSTRING(actor->behaviorSet[BSET_DEATH])) || JAR_SceneActive() ||
 		!TIMER_Done(actor,"jarSwordReady"))
 		return qfalse;
 	if (TIMER_Exists(actor,"jarSwordReady")) {
@@ -92,12 +103,29 @@ static qboolean JAR_TombSword(gentity_t *actor)
 		JAR_TombRecharge(actor,qfalse);
 }
 
-static qboolean JAR_TombTarget(gentity_t *player)
+static qboolean JAR_TombTarget(gentity_t *actor, gentity_t *victim)
 {
-	return player->s.number < level.maxclients && player->inuse && player->client && player->health > 0 &&
-		player->client->pers.connected == CON_CONNECTED && player->client->sess.sessionTeam != TEAM_SPECTATOR &&
-		player->client->ps.pm_type != PM_DEAD && !(player->s.eFlags & EF_NODRAW) &&
-		!(player->flags & (FL_NOTARGET|FL_DONT_SHOOT|FL_GODMODE));
+	if (!victim || !victim->inuse || !victim->client || victim->health <= 0 ||
+		victim->client->ps.pm_type == PM_DEAD || (victim->s.eFlags & EF_NODRAW) ||
+		(victim->flags & (FL_NOTARGET|FL_DONT_SHOOT|FL_GODMODE)))
+		return qfalse;
+	const qboolean player = victim->s.number < level.maxclients;
+	if (player && (victim->client->pers.connected != CON_CONNECTED ||
+		victim->client->sess.sessionTeam == TEAM_SPECTATOR))
+		return qfalse;
+	// The story duel targets party members. Elsewhere recheck factions on
+	// impact so a teammate stepping into the beam takes neither damage nor push.
+	if (JAR_CampaignActor(actor))
+		return player;
+	return (player || victim->s.eType == ET_NPC) && victim->takedamage &&
+		!(victim->client->ps.eFlags2 & EF2_HELD_BY_MONSTER) && NPC_ValidEnemyFor(actor, victim);
+}
+
+static gentity_t *JAR_DuelistEnemy(gentity_t *actor)
+{
+	gentity_t *enemy = actor->enemy;
+	return JAR_TombTarget(actor, enemy) && DistanceSquared(actor->r.currentOrigin, enemy->r.currentOrigin) < 512*512 &&
+		NPC_ClearLOS4(enemy) ? enemy : NULL;
 }
 
 static qboolean JAR_TombVisible(gentity_t *actor, const vec3_t source, gentity_t *player)
@@ -113,7 +141,7 @@ static gentity_t *JAR_TombNearest(gentity_t *actor)
 	float best = 512.0f*512.0f;
 	for (int i=0; i<level.maxclients; ++i) {
 		gentity_t *player = &g_entities[i];
-		if (!JAR_TombTarget(player) || ((actor->NPC->scriptFlags & SCF_LOCKED_ENEMY) && actor->enemy != player))
+		if (!JAR_TombTarget(actor, player) || ((actor->NPC->scriptFlags & SCF_LOCKED_ENEMY) && actor->enemy != player))
 			continue;
 		float distance = DistanceSquared(player->r.currentOrigin,actor->r.currentOrigin);
 		if (distance < best && JAR_TombVisible(actor,actor->r.currentOrigin,player)) {
@@ -131,21 +159,27 @@ static void JAR_TombSlam(gentity_t *actor)
 	point[2] += actor->r.mins[2]+2;
 	JAR_TombEffect("scepter/slam",point);
 	if (trap->Cvar_VariableIntegerValue("developer")) trap->Print("Campaign scepter slam landed\n");
-	for (int i=0; i<level.maxclients; ++i) {
-		gentity_t *player = &g_entities[i];
-		if (!JAR_TombTarget(player))
+	const int end = JAR_CampaignActor(actor) ? level.maxclients : level.num_entities;
+	for (int i = 0; i < end; ++i) {
+		gentity_t *victim = &g_entities[i];
+		if (!JAR_TombTarget(actor, victim))
 			continue;
 		vec3_t dir;
-		VectorSubtract(player->r.currentOrigin,point,dir);
+		VectorSubtract(victim->r.currentOrigin,point,dir);
 		const float distance = VectorNormalize(dir);
-		if (distance > 300 || !JAR_TombVisible(actor,point,player))
+		if (distance > 300 || !JAR_TombVisible(actor,point,victim))
 			continue;
 		if (distance < 150)
-			G_Damage(player,actor,actor,dir,point,Q_irand(20,30),DAMAGE_NO_KNOCKBACK,MOD_MELEE);
-		if (player->health > 0 && !(player->flags & FL_NO_KNOCKBACK)) {
+			G_Damage(victim,actor,actor,dir,point,Q_irand(20,30),DAMAGE_NO_KNOCKBACK,MOD_MELEE);
+		if (victim->inuse && victim->client && victim->health > 0 && !(victim->flags & FL_NO_KNOCKBACK) &&
+			victim->client->NPC_class != CLASS_RANCOR && victim->client->NPC_class != CLASS_ATST) {
 			dir[2] += 0.1f;
 			VectorNormalize(dir);
-			G_Throw(player,dir,10.0f+(300-distance)/(g_npcspskill.integer > 1 ? 2.0f : 4.0f));
+			const qboolean hard = g_npcspskill.integer > 1;
+			const float force = 10.0f + (300-distance)/(hard ? 2.0f : 4.0f);
+			G_Throw(victim, dir, fminf(force, hard ? 150.0f : 85.0f));
+			if (distance < 150 || victim->client->ps.groundEntityNum != ENTITYNUM_NONE)
+				G_Knockdown(victim);
 		}
 	}
 }
@@ -172,26 +206,31 @@ static void JAR_TombBeam(gentity_t *actor)
 		beam->s.weapon = WP_SABER;
 		VectorCopy(source,beam->s.origin2);
 	}
-	if (trace.entityNum >= level.maxclients || !JAR_TombTarget(&g_entities[trace.entityNum]) ||
+	if (trace.entityNum >= ENTITYNUM_WORLD || !JAR_TombTarget(actor, &g_entities[trace.entityNum]) ||
 		!TIMER_Done(actor,"jarBeamDamage"))
 		return;
 	gentity_t *hit = &g_entities[trace.entityNum];
 	TIMER_Set(actor,"jarBeamDamage",375);
 	JAR_TombEffect("scepter/impact",trace.endpos);
 	G_Damage(hit,actor,actor,dir,trace.endpos,Q_irand(10,20),DAMAGE_NO_KNOCKBACK,MOD_SABER);
-	if (hit->health > 0 && !(hit->flags & FL_NO_KNOCKBACK))
+	if (hit->inuse && hit->client && hit->health > 0 && !(hit->flags & FL_NO_KNOCKBACK)) {
 		G_Throw(hit,dir,Q_flrand(50,80));
+		if (!Q_irand(0, 2))
+			G_Knockdown(hit);
+	}
 }
 
 static qboolean JAR_TombCombat(gentity_t *actor, int role)
 {
-	if (!VALIDSTRING(actor->behaviorSet[BSET_DEATH]) || JAR_SceneActive() || actor->r.mIsRoffing ||
+	const qboolean story = JAR_CampaignActor(actor);
+	if ((story && !VALIDSTRING(actor->behaviorSet[BSET_DEATH])) || JAR_SceneActive() || actor->r.mIsRoffing ||
 		(actor->r.svFlags & SVF_ICARUS_FREEZE) || (actor->NPC->scriptFlags & (SCF_FORCED_MARCH|SCF_DONT_FIRE)) ||
 		trap->ICARUS_IsRunning(actor->s.number))
 		return qfalse;
 	if (role == JAR_TOMB_SWORD)
 		return JAR_TombSword(actor);
-	JAR_SceneScepter(actor);
+	if (story)
+		JAR_SceneScepter(actor);
 	if (TIMER_Done2(actor,"jarSlamImpact",qtrue))
 		JAR_TombSlam(actor);
 	if (TIMER_Done2(actor,"jarBeamStart",qtrue)) {
@@ -205,7 +244,7 @@ static qboolean JAR_TombCombat(gentity_t *actor, int role)
 	if (!TIMER_Done(actor,"jarScepterCast")) {
 		// Track the target during the warning only. A sidestep during
 		// the attack gets clear. The shot stops at the first obstruction.
-		if (!TIMER_Done(actor,"jarBeamStart") && actor->enemy && JAR_TombTarget(actor->enemy))
+		if (!TIMER_Done(actor,"jarBeamStart") && JAR_TombTarget(actor, actor->enemy))
 			NPC_FaceEntity(actor->enemy,qtrue);
 		if (!TIMER_Done(actor,"jarBeamHold") && TIMER_Done(actor,"jarBeamPulse")) {
 			TIMER_Set(actor,"jarBeamPulse",75);
@@ -216,7 +255,7 @@ static qboolean JAR_TombCombat(gentity_t *actor, int role)
 	if (!TIMER_Done(actor,"jarScepterReady") || actor->client->ps.groundEntityNum == ENTITYNUM_NONE ||
 		actor->client->ps.saberInFlight || actor->client->ps.saberLockTime > level.time)
 		return qfalse;
-	gentity_t *target = JAR_TombNearest(actor);
+	gentity_t *target = story ? JAR_TombNearest(actor) : JAR_DuelistEnemy(actor);
 	if (!target)
 		return qfalse;
 	if (actor->enemy != target)
@@ -242,4 +281,42 @@ static qboolean JAR_TombCombat(gentity_t *actor, int role)
 	}
 	TIMER_Set(actor,"jarScepterReady",Q_irand(7000,10000));
 	return qtrue;
+}
+
+// Native Jedi patrols still decide whom to challenge. This runs only after
+// scripted behavior and player orders have had first refusal.
+static qboolean NPC_SpawnedDuelist(gentity_t *actor)
+{
+	const int role = JAR_SpawnedDuelist(actor);
+	if (!role || !JAR_MP_AutonomousNPC(actor) || actor->health <= 0)
+		return qfalse;
+	playerState_t *ps = &actor->client->ps;
+	if (ps->weapon != WP_SABER || ps->pm_type != PM_NORMAL || ps->m_iVehicleNum ||
+		(ps->eFlags2 & EF2_HELD_BY_MONSTER) || ps->fd.forceGripBeingGripped > level.time ||
+		ps->forceHandExtend != HANDEXTEND_NONE || PM_InKnockDown(ps) ||
+		actor->NPC->controlledTime > level.time || actor->NPC->confusionTime > level.time ||
+		actor->NPC->surrenderTime > level.time || actor->client->grappleState)
+		return qfalse;
+	if (role == JAR_TOMB_SCEPTER && TIMER_Exists(actor, "jarScepterCast")) {
+		// Orders or possession can interrupt an attack. Never replay an
+		// overdue impact when the autonomous controller resumes.
+		const int anim = ps->torsoAnim;
+		if (TIMER_Done(actor, "jarScepterCast") ||
+			(anim != BOTH_TAVION_SCEPTERGROUND && anim != BOTH_SCEPTER_START &&
+			 anim != BOTH_SCEPTER_HOLD && anim != BOTH_SCEPTER_STOP)) {
+			TIMER_Remove(actor, "jarScepterCast");
+			TIMER_Remove(actor, "jarSlamImpact");
+			TIMER_Remove(actor, "jarBeamStart");
+			TIMER_Remove(actor, "jarBeamHold");
+			return qfalse;
+		}
+	}
+	if (TIMER_Done(actor, "jarScepterCast") && !TIMER_Exists(actor, "jarSwordHeal")) {
+		if (actor->painDebounceTime > level.time || ps->weaponTime > 0)
+			return qfalse;
+		if (role == JAR_TOMB_SWORD &&
+			(actor->health >= ps->stats[STAT_MAX_HEALTH] || !JAR_DuelistEnemy(actor)))
+			return qfalse;
+	}
+	return JAR_TombCombat(actor, role);
 }

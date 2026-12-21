@@ -1,3 +1,7 @@
+# JA:R 1.452.0
+
+- Multiplayer opponents can use their special scepter and sword attacks. Campaign duels keep their scripted endings.
+
 # JA:R 1.451.0
 
 - Both multiplayer renderers apply the extra ambient light requested by a scene and remove it when the cue ends.

@@ -1439,6 +1439,9 @@ void NPC_RunBehavior( int team, int bState )
 	if (NPC_RunSandboxOrdersAndTactics(bState))
 		return;
 
+	if (bState == BS_DEFAULT && NPC_SpawnedDuelist(NPCS.NPC))
+		return;
+
 	if ( bState == BS_CINEMATIC )
 	{
 		NPC_BSCinematic();

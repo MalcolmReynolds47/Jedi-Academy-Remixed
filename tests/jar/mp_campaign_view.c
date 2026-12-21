@@ -128,7 +128,8 @@ static qboolean Apply(void *g, int index, qhandle_t a, qhandle_t b)
 }
 static int Load(void **g, const char *name, int i, qhandle_t s, qhandle_t sh, int flags, int bias)
 {
-	assert(!strcmp(name, "models/items/datapad.glm"));
+	assert(!strcmp(name, "models/items/datapad.glm") ||
+		!strcmp(name, "models/weapons2/sith_scepter/sith_scepter_w.glm"));
 	*g = &modelToken;
 	return 0;
 }
@@ -192,6 +193,36 @@ static void Visuals(void)
 	CG_JARSceneView();
 	assert(!CG_JARSceneBright(2));
 	current.numEntities = 0;
+}
+
+static void Duelist(void)
+{
+	entityState_t *npc = &current.entities[0];
+	centity_t *actor = &cg_entities[MAX_CLIENTS + 5];
+	clientInfo_t *info = &cgs.clientinfo[3];
+	current.numEntities = 1;
+	memset(npc, 0, sizeof(*npc));
+	npc->number = MAX_CLIENTS + 5;
+	npc->eType = ET_NPC;
+	npc->eFlags2 = EF2_JAR_SCEPTER;
+	actor->currentValid = qtrue;
+	actor->ghoul2 = actor;
+	actor->npcClient = info;
+	info->bolt_lhand = 7;
+	actor->currentState = *npc;
+	CG_JARSceneVisuals();
+	assert(rendered == 3 && jarSceneModels[JAR_SCENE_SCEPTER] == &modelToken);
+	actor->currentState.eFlags = EF_DEAD;
+	CG_JARSceneVisuals();
+	actor->currentState.eFlags = EF_NODRAW;
+	CG_JARSceneVisuals();
+	actor->currentState.eFlags = 0;
+	npc->eFlags2 = 0;
+	CG_JARSceneVisuals();
+	assert(rendered == 3);
+	current.numEntities = 0;
+	CG_JARSceneReset();
+	assert(cleaned == 2);
 }
 
 static int Movie(const char *name, int x, int y, int w, int h, int flags)
@@ -407,6 +438,7 @@ int main(void)
 	assert(Command("jar_skipvote 0 0 0 0") && jarClientScene.voteState == 1);
 	CG_JARSceneReset();
 	assert(cleaned == 1 && stopped == 1 && !CG_JARSceneView() && !CG_JARSceneDraw());
+	Duelist();
 	assert(Command("jar_scene 0 0 999 123 8000 0 0 0 0 0 0 0 0 0 0 0 0 0"));
 	assert(!CG_JARSceneView() && !CG_JARSceneDraw() && started == 1);
 	cg.time = 9000;

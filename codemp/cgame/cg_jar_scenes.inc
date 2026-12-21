@@ -585,7 +585,7 @@ static qhandle_t CG_JARSceneWinter(const clientInfo_t *info)
 void CG_JARSceneVisuals(void)
 {
 	int i;
-	if (!jarClientScene.received || !cg.snap)
+	if (!cg.snap)
 		return;
 	for (i = 0; i < cg.snap->numEntities; ++i) {
 		const entityState_t *tag = &cg.snap->entities[i];
@@ -593,7 +593,16 @@ void CG_JARSceneVisuals(void)
 		centity_t *actor;
 		const clientInfo_t *info;
 		jarClientVisual_t *state;
-		if (tag->eType != ET_INVISIBLE || tag->time2 != JAR_SCENE_VISUAL_TAG || n < 0 || n >= ENTITYNUM_WORLD)
+		if (tag->eType == ET_NPC && (tag->eFlags2 & EF2_JAR_SCEPTER) &&
+			tag->number >= MAX_CLIENTS && tag->number < ENTITYNUM_WORLD) {
+			actor = &cg_entities[tag->number];
+			if (actor->currentValid && actor->ghoul2 && actor->npcClient &&
+				!(actor->currentState.eFlags & (EF_NODRAW | EF_DEAD)))
+				CG_JARSceneProp(actor, JAR_SCENE_SCEPTER, actor->npcClient->bolt_lhand);
+			continue;
+		}
+		if (!jarClientScene.received || tag->eType != ET_INVISIBLE ||
+			tag->time2 != JAR_SCENE_VISUAL_TAG || n < 0 || n >= ENTITYNUM_WORLD)
 			continue;
 		actor = &cg_entities[n];
 		if (!actor->currentValid || (actor->currentState.eFlags & EF_NODRAW) ||
