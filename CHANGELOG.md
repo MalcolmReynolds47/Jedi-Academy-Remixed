@@ -1,3 +1,7 @@
+# JA:R 1.477.0
+
+- A saber companion gives the player the opening against a distant gunner while staying ready to defend. Close threats and enemy duelists still get an immediate response.
+
 # JA:R 1.476.0
 
 - The cutscene vote recognizes Use on Enter, mouse buttons, function keys and other controls, including the older button 5 binding. A party change updates the number of votes needed.

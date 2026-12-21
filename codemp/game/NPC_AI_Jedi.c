@@ -5407,19 +5407,22 @@ static void Jedi_Combat( void )
 	float	enemy_dist, enemy_movespeed;
 	qboolean	enemy_lost = qfalse;
 
-	//See where enemy will be 300 ms from now
+	// Stay alert and defend during the companion's opening pause. Only
+	// the chase, offensive movement and attack decision have to wait.
+	const qboolean waiting = NPC_SaberAllyWaiting(NPCS.NPC);
 	Jedi_SetEnemyInfo( enemy_dest, enemy_dir, &enemy_dist, enemy_movedir, &enemy_movespeed, 300 );
 
 	if ( Jedi_Jumping( NPCS.NPC->enemy ) )
 	{//I'm in the middle of a jump, so just see if I should attack
-		Jedi_AttackDecide( enemy_dist );
+		if (!waiting)
+			Jedi_AttackDecide( enemy_dist );
 		return;
 	}
 
 	if ( !(NPCS.NPC->client->ps.fd.forcePowersActive&(1<<FP_GRIP)) || NPCS.NPC->client->ps.fd.forcePowerLevel[FP_GRIP] < FORCE_LEVEL_2 )
 	{//not gripping
 		//If we can't get straight at him
-		if ( !Jedi_ClearPathToSpot( enemy_dest, NPCS.NPC->enemy->s.number ) )
+		if ( !waiting && !Jedi_ClearPathToSpot( enemy_dest, NPCS.NPC->enemy->s.number ) )
 		{//hunt him down
 			//Com_Printf( "No Clear Path\n" );
 			if ( (NPC_ClearLOS4( NPCS.NPC->enemy )||NPCS.NPCInfo->enemyLastSeenTime>level.time-500) && NPC_FaceEnemy( qtrue ) )//( NPCInfo->rank == RANK_CREWMAN || NPCInfo->rank > RANK_LT_JG ) &&
@@ -5507,12 +5510,13 @@ static void Jedi_Combat( void )
 	//else, we can see him or we can't track him at all
 
 	//every few seconds, decide if we should we advance or retreat?
-	Jedi_CombatTimersUpdate( enemy_dist );
+	if (!waiting)
+		Jedi_CombatTimersUpdate( enemy_dist );
 	if (!enemy_lost && Jedi_EvadeSpecial()) {
 		NPC_FaceEnemy(qtrue);
 		return;
 	}
-	if (!enemy_lost && (enemy_dist <= -16 || (enemy_dist < 64 && NPCS.NPCInfo->stats.aggression < 4))
+	if (!waiting && !enemy_lost && (enemy_dist <= -16 || (enemy_dist < 64 && NPCS.NPCInfo->stats.aggression < 4))
 		&& Jedi_TryKick()) {
 		NPC_UpdateAngles(qtrue, qtrue);
 		return;
@@ -5520,7 +5524,8 @@ static void Jedi_Combat( void )
 
 	//We call this even if lost enemy to keep him moving and to update the taunting behavior
 	//maintain a distance from enemy appropriate for our aggression level
-	Jedi_CombatDistance( enemy_dist );
+	if (!waiting)
+		Jedi_CombatDistance( enemy_dist );
 
 	if ( !enemy_lost )
 	{
@@ -5559,7 +5564,8 @@ static void Jedi_Combat( void )
 	//apply strafing/walking timers, etc.
 	Jedi_TimersApply();
 
-	if ( !NPCS.NPC->client->ps.saberInFlight && (!(NPCS.NPC->client->ps.fd.forcePowersActive&(1<<FP_GRIP))||NPCS.NPC->client->ps.fd.forcePowerLevel[FP_GRIP] < FORCE_LEVEL_2) )
+	if (!waiting && !NPCS.NPC->client->ps.saberInFlight &&
+		(!(NPCS.NPC->client->ps.fd.forcePowersActive & (1<<FP_GRIP)) || NPCS.NPC->client->ps.fd.forcePowerLevel[FP_GRIP] < FORCE_LEVEL_2))
 	{//not throwing saber or using force grip
 		//see if we can attack
 		if ( !Jedi_AttackDecide( enemy_dist ) )

@@ -44,6 +44,8 @@ void G_ClearEnemy (gentity_t *self)
 
 	if ( self->enemy )
 	{
+		if (self->NPC)
+			TIMER_Remove(self, "allyJediDelay");
 		if(	self->client && self->client->renderInfo.lookTarget == self->enemy->s.number )
 		{
 			NPC_ClearLookTarget( self );
@@ -366,6 +368,45 @@ void G_ForceSaberOn(gentity_t *ent)
 }
 
 
+// Give a player's saber companion the same opening against a distant
+// gunner as in solo play. A scripted leader can be any live co-op seat.
+// Sandbox also tracks companions by their owner independently of ICARUS.
+static qboolean NPC_SaberCompanion(gentity_t *self, gentity_t *enemy)
+{
+	if (!self->client || self->client->ps.weapon != WP_SABER || !enemy || !enemy->client ||
+		enemy->client->ps.weapon == WP_SABER || (self->NPC->scriptFlags & SCF_LOCKED_ENEMY))
+		return qfalse;
+	const gentity_t *leader = self->client->leader;
+	if (!leader)
+		leader = JAR_MP_NPCLeader(self);
+	return leader && leader != enemy && leader->inuse && leader->client &&
+		leader->s.number >= 0 && leader->s.number < level.maxclients && leader->health > 0 &&
+		leader->client->pers.connected == CON_CONNECTED && leader->client->sess.sessionTeam != TEAM_SPECTATOR;
+}
+
+static qboolean NPC_SaberAllyDelay(gentity_t *self, gentity_t *enemy)
+{
+	if (!NPC_SaberCompanion(self, enemy))
+		return qfalse;
+	const float range = Distance(self->r.currentOrigin, enemy->r.currentOrigin);
+	if (range >= 256)
+	{
+		const int wait = range > 2048 ? 5000 - (int)range : (int)(range * 4);
+		TIMER_Set(self, "allyJediDelay", Com_Clampi(500, 5000, wait));
+	}
+	return qtrue;
+}
+
+qboolean NPC_SaberAllyWaiting(gentity_t *self)
+{
+	if (TIMER_Done(self, "allyJediDelay"))
+		return qfalse;
+	if (NPC_SaberCompanion(self, self->enemy))
+		return qtrue;
+	TIMER_Remove(self, "allyJediDelay");
+	return qfalse;
+}
+
 /*
 -------------------------
 G_SetEnemy
@@ -529,7 +570,8 @@ void G_SetEnemy( gentity_t *self, gentity_t *enemy )
 				self->s.weapon = draw;
 			}
 		}
-		G_AttackDelay(self, enemy);
+		if (!NPC_SaberAllyDelay(self, enemy))
+			G_AttackDelay(self, enemy);
 		return;
 	}
 

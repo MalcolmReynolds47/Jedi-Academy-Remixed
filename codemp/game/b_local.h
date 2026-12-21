@@ -133,6 +133,7 @@ extern qboolean EntIsGlass (gentity_t *check);
 extern qboolean ShotThroughGlass (trace_t *tr, gentity_t *target, vec3_t spot, int mask);
 extern qboolean ValidEnemy (gentity_t *ent);
 extern void G_ClearEnemy (gentity_t *self);
+extern qboolean NPC_SaberAllyWaiting(gentity_t *self);
 extern gentity_t *NPC_PickAlly ( qboolean facingEachOther, float range, qboolean ignoreGroup, qboolean movingOnly );
 extern void NPC_LostEnemyDecideChase(void);
 extern float NPC_MaxDistSquaredForWeapon( void );
