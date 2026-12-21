@@ -2100,7 +2100,6 @@ extern void AI_GroupMemberKilled( gentity_t *self );
 extern void Boba_FlyStop( gentity_t *self );
 extern qboolean Jedi_WaitingAmbush( gentity_t *self );
 void CheckExitRules( void );
-extern void Rancor_DropVictim( gentity_t *self );
 
 extern qboolean g_dontFrickinCheck;
 extern qboolean g_endPDuel;

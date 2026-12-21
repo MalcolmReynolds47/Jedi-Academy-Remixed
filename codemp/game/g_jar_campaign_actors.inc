@@ -46,7 +46,8 @@ static char *JAR_CastTemplate(gentity_t *spawner) {
 	if (!Q_stricmp(name, "NPC_Ragnos")) return "ragnos";
 	if (!Q_stricmp(name, "NPC_Rosh_Penin"))
 		return (f & 1) ? "rosh_dark" : (f & 2) ? "rosh_penin_noforce" : "rosh_penin";
-	if (!Q_stricmp(name, "NPC_Monster_Mutant_Rancor")) return "mutant_rancor";
+	if (!Q_stricmp(name, "NPC_Monster_Mutant_Rancor") ||
+		(!Q_stricmp(name, "NPC_Monster_Rancor") && (f & 1))) return "mutant_rancor";
 	if (!Q_stricmp(name, "NPC_Monster_Sand_Creature")) return (f & 1) ? "sand_creature_fast" : "sand_creature";
 	if (!Q_stricmp(name, "NPC_Kyle") && (f & 1)) return "kyle_boss";
 	if (!Q_stricmp(name, "NPC_Droid_Remote")) return "remote_sp";

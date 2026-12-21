@@ -176,7 +176,7 @@ static int NetworkProbe(){
    if(hex.empty()||hex.size()%8||hex.size()>MAX_MSGLEN*2||hex.find_first_not_of("0123456789abcdef")!=std::string::npos)return 2;
    for(size_t i=0;i<hex.size();i+=2)output[i/2]=static_cast<byte>(std::stoi(hex.substr(i,2),nullptr,16));
    std::cout<<"blockchecksum "<<Com_BlockChecksum(output.data(),static_cast<int>(hex.size()/2))<<std::endl;
-  }else if(action=="prime"||action=="enter"||action=="aim"||action=="disconnect"||action=="spawn"||action=="undo"||action=="follow"||action=="select"||action=="activate"||action=="pure"||action=="campaign"||action=="setviewpos"||action=="equip"||action=="physgun"||action=="move"||action=="use"||action=="look"||aimedCommand||action=="npcspawn"||action=="endwampa"||action=="cleanup"||action=="space_height"||action=="notarget"||action=="toolmode"||action=="toolshot"||action=="gunshot"||action=="npcweapon"||action=="npcfire"||action=="npcammo"||action=="npcsupply"||action=="npcteam"||action=="npctarget"||action=="npchealth"||action=="npcarmor"||action=="npcorder"||action=="npcdistance"||action=="revert"||action=="god"||action=="kill"||action=="copy"||action=="paste"){
+  }else if(action=="prime"||action=="enter"||action=="aim"||action=="disconnect"||action=="spawn"||action=="undo"||action=="follow"||action=="select"||action=="activate"||action=="pure"||action=="campaign"||action=="setviewpos"||action=="equip"||action=="physgun"||action=="move"||action=="use"||action=="look"||aimedCommand||action=="npcspawn"||action=="endgrip"||action=="cleanup"||action=="space_height"||action=="notarget"||action=="toolmode"||action=="toolshot"||action=="gunshot"||action=="npcweapon"||action=="npcfire"||action=="npcammo"||action=="npcsupply"||action=="npcteam"||action=="npctarget"||action=="npchealth"||action=="npcarmor"||action=="npcorder"||action=="npcdistance"||action=="revert"||action=="god"||action=="kill"||action=="copy"||action=="paste"){
    byte data[MAX_PACKETLEN]{};msg_t message;MSG_Init(&message,data,sizeof data);
    MSG_WriteLong(&message,serverId);MSG_WriteLong(&message,clc.netchan.incomingSequence);MSG_WriteLong(&message,clc.serverCommandSequence);
    // As in CL_WritePacket, a missing datagram must not strand a selection
@@ -266,7 +266,7 @@ static int NetworkProbe(){
      int mode;if(!(request>>mode)||mode<0||mode>255)return 2;
      text="jar_tool "+std::to_string(mode);
     }
-    if(action=="endwampa")text="npc kill test_grip";
+    if(action=="endgrip")text="npc kill test_grip";
     if(action=="npcspawn"){
      std::string kind;
      if(request>>kind){
@@ -545,6 +545,8 @@ static int NetworkProbe(){
          arsenalFrame+=','+std::to_string(current.eFlags)+','+std::to_string(current.saberHolstered);
          for(float angle:current.apos.trBase)arsenalFrame+=','+std::to_string(angle);
          arsenalFrame+=','+std::to_string((current.powerups & (1 << PW_CLOAKED)) != 0);
+         if(current.NPC_class==CLASS_RANCOR)
+          arsenalFrame+=','+std::to_string(current.loopSound)+','+std::to_string(current.iModelScale);
         }else if(current.eType==ET_MISSILE){
          arsenalFrame+=','+std::to_string(current.pos.trTime);
          for(float coord:current.pos.trDelta)arsenalFrame+=','+std::to_string(coord);

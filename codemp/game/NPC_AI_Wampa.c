@@ -286,16 +286,6 @@ void Wampa_Slash( int boltIndex, qboolean backhand )
 }
 
 //------------------------------
-// The single-player grab uses the animated hand, not the center of
-// the attacker's hull. Check both sides of the link before touching a
-// victim. A disconnect, respawn or checkpoint can recycle either slot.
-static qboolean Wampa_Linked(const gentity_t *self, const gentity_t *victim)
-{
-	return victim && victim->inuse && victim->client &&
-		(victim->client->ps.eFlags2 & EF2_HELD_BY_MONSTER) &&
-		victim->client->ps.hasLookTarget && victim->client->ps.lookTarget == self->s.number;
-}
-
 static void Wampa_ClearGrip(gentity_t *self)
 {
 	self->count = 0;
@@ -303,43 +293,6 @@ static void Wampa_ClearGrip(gentity_t *self)
 	TIMER_Remove(self, "wampaDrop");
 	TIMER_Remove(self, "wampaBite");
 	TIMER_Remove(self, "attacking");
-}
-
-// A swipe can leave the hand over the Wampa's hull. Look for a clear
-// standing volume near the hand, without crossing a wall to put someone down.
-qboolean Wampa_Landing(const gentity_t *self, const gentity_t *victim, vec3_t landing)
-{
-	static const float turns[] = {0, 45, -45, 90, -90, 135, -135, 180};
-	vec3_t point, from, forward, angles = {0};
-	trace_t tr;
-	VectorCopy(self->r.currentOrigin, from);
-	from[2] += 12;
-	for (int i = -1; i < (int)ARRAY_LEN(turns); ++i)
-	{
-		if (i < 0)
-			VectorCopy(victim->client->ps.origin, point);
-		else
-		{
-			angles[YAW] = self->client->ps.viewangles[YAW] + turns[i];
-			AngleVectors(angles, forward, NULL, NULL);
-			VectorMA(from, self->r.maxs[0] + victim->r.maxs[0] + 24, forward, point);
-		}
-		trap->Trace(&tr, from, NULL, NULL, point, self->s.number, MASK_SOLID, qfalse, 0, 0);
-		if (tr.startsolid || tr.allsolid || tr.fraction < 1)
-			continue;
-		vec3_t floor;
-		VectorCopy(point, floor);
-		floor[2] = self->r.currentOrigin[2] + self->r.mins[2] - 96;
-		trap->Trace(&tr, point, victim->r.mins, victim->r.maxs, floor,
-			victim->s.number, victim->clipmask, qfalse, 0, 0);
-		if (tr.startsolid || tr.allsolid || tr.fraction == 1 || tr.plane.normal[2] < 0.7f ||
-			(tr.entityNum < ENTITYNUM_WORLD && g_entities[tr.entityNum].client))
-			continue;
-		VectorCopy(tr.endpos, landing);
-		landing[2] += 0.125f;
-		return qtrue;
-	}
-	return qfalse;
 }
 
 void Wampa_DropVictim(gentity_t *self)
@@ -355,7 +308,7 @@ void Wampa_DropVictim(gentity_t *self)
 		NPC_SetAnim(self, SETANIM_BOTH, BOTH_STAND2TO1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 		TIMER_Set(self, "attacking", 1000 + Q_irand(500,1000)*(3-Com_Clampi(0,3,g_npcspskill.integer)));
 	}
-	if (!Wampa_Linked(self, victim))
+	if (!G_MonsterLinked(self, victim))
 		return;
 
 	playerState_t *ps = &victim->client->ps;
@@ -366,7 +319,7 @@ void Wampa_DropVictim(gentity_t *self)
 	if (victim->health <= 0 || (victim->s.number < MAX_CLIENTS && !NPC_PlayerInPlay(victim)))
 		return;
 	vec3_t landing;
-	if (Wampa_Landing(self, victim, landing))
+	if (G_MonsterLanding(self, victim, landing))
 	{
 		// Retain the short fall when the hand is already over clear ground.
 		if (fabsf(ps->origin[0]-landing[0]) < 1 && fabsf(ps->origin[1]-landing[1]) < 1)
@@ -460,7 +413,7 @@ static qboolean Wampa_Grip(gentity_t *self)
 	if (self->count != 1)
 		return qfalse;
 	gentity_t *victim = self->activator;
-	if (!Wampa_Linked(self, victim) || victim->health <= 0 ||
+	if (!G_MonsterLinked(self, victim) || victim->health <= 0 ||
 		(victim->s.number < MAX_CLIENTS && !NPC_PlayerInPlay(victim)))
 	{
 		Wampa_DropVictim(self);
@@ -499,7 +452,7 @@ static qboolean Wampa_Grip(gentity_t *self)
 		G_Sound(victim, CHAN_AUTO, G_SoundIndex("sound/chars/rancor/swipehit.wav"));
 		G_Damage(victim, self, self, vec3_origin, victim->r.currentOrigin,
 			Q_irand(25,40), DAMAGE_NO_KNOCKBACK | DAMAGE_NO_ARMOR, MOD_MELEE);
-		if (Wampa_Linked(self, victim) && victim->health > 0)
+		if (G_MonsterLinked(self, victim) && victim->health > 0)
 			NPC_SetAnim(victim, SETANIM_BOTH, BOTH_HANG_PAIN, flags);
 	}
 	else if (ps->legsTimer <= FRAMETIME)

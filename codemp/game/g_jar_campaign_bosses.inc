@@ -192,7 +192,8 @@ static qboolean JAR_StampPursuit(gentity_t *actor)
 	}
 	if (!goal)
 		return qfalse;
-	if (DistanceSquared(goal->r.currentOrigin,actor->r.currentOrigin) < 246.0f*246.0f) {
+	if (DistanceSquared(goal->r.currentOrigin,actor->r.currentOrigin) < 246.0f*246.0f ||
+		(TIMER_Done(actor,"attackDebounce") && Rancor_InChargeRange(actor,goal) && NPC_ClearLOS4(goal))) {
 		if (actor->enemy != goal)
 			G_SetEnemy(actor,goal);
 		return qfalse;

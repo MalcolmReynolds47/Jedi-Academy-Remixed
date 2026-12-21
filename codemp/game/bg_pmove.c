@@ -11343,8 +11343,12 @@ void PmoveSingle (pmove_t *pmove) {
 		!pm_entSelf ||
 		pm_entSelf->s.NPC_class != CLASS_VEHICLE))
 	{ //don't do this if we're on a vehicle, or we are one
-		// footstep events / legs animations
-		PM_Footsteps();
+		// Captives can still fight with their upper body. Keep their feet
+		// suspended in the Rancor's hand on both client and server.
+		if ((pm->ps->eFlags2 & EF2_HELD_BY_MONSTER) && pm->ps->stats[STAT_HEALTH] > 0)
+			PM_SetAnim(SETANIM_LEGS, BOTH_SWIM_IDLE1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		else
+			PM_Footsteps();
 	}
 
 	// entering / leaving water splashes

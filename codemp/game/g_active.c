@@ -1590,6 +1590,52 @@ void G_CheckMovingLoopingSounds( gentity_t *ent, usercmd_t *ucmd )
 	}
 }
 
+// Check the captive's side of the link before touching a victim.
+// A disconnect, respawn or checkpoint can recycle either slot.
+qboolean G_MonsterLinked(const gentity_t *self, const gentity_t *victim)
+{
+	return victim && victim->inuse && victim->client &&
+		(victim->client->ps.eFlags2 & EF2_HELD_BY_MONSTER) &&
+		victim->client->ps.hasLookTarget && victim->client->ps.lookTarget == self->s.number;
+}
+
+// A swipe can leave the hand over the monster's hull. Look for a clear
+// standing volume near the hand, without crossing a wall to put someone down.
+qboolean G_MonsterLanding(const gentity_t *self, const gentity_t *victim, vec3_t landing)
+{
+	static const float turns[] = {0, 45, -45, 90, -90, 135, -135, 180};
+	vec3_t point, from, forward, angles = {0};
+	trace_t tr;
+	VectorCopy(self->r.currentOrigin, from);
+	from[2] += 12;
+	for (int i = -1; i < (int)ARRAY_LEN(turns); ++i)
+	{
+		if (i < 0)
+			VectorCopy(victim->client->ps.origin, point);
+		else
+		{
+			angles[YAW] = self->client->ps.viewangles[YAW] + turns[i];
+			AngleVectors(angles, forward, NULL, NULL);
+			VectorMA(from, self->r.maxs[0] + victim->r.maxs[0] + 24, forward, point);
+		}
+		trap->Trace(&tr, from, NULL, NULL, point, self->s.number, MASK_SOLID, qfalse, 0, 0);
+		if (tr.startsolid || tr.allsolid || tr.fraction < 1)
+			continue;
+		vec3_t floor;
+		VectorCopy(point, floor);
+		floor[2] = self->r.currentOrigin[2] + self->r.mins[2] - 96;
+		trap->Trace(&tr, point, victim->r.mins, victim->r.maxs, floor,
+			victim->s.number, victim->clipmask, qfalse, 0, 0);
+		if (tr.startsolid || tr.allsolid || tr.fraction == 1 || tr.plane.normal[2] < 0.7f ||
+			(tr.entityNum < ENTITYNUM_WORLD && g_entities[tr.entityNum].client))
+			continue;
+		VectorCopy(tr.endpos, landing);
+		landing[2] += 0.125f;
+		return qtrue;
+	}
+	return qfalse;
+}
+
 void G_HeldByMonster( gentity_t *ent, usercmd_t *ucmd )
 {
 	playerState_t *ps = &ent->client->ps;

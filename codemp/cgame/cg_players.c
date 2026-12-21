@@ -8503,6 +8503,24 @@ void CG_CheckThirdPersonAlpha( centity_t *cent, refEntity_t *legs )
 	}
 }
 
+// The replicated jaw animation and sound loop define the active jet.
+// Emit at the retail effect's repeat delay, including for late arrivals.
+static void CG_MutantBreath(centity_t *cent)
+{
+	const entityState_t *state = &cent->currentState;
+	if (!cent->ghoul2 || !state->loopSound || (state->eFlags & (EF_DEAD | EF_NODRAW)) ||
+		(state->legsAnim != BOTH_ATTACK4 && state->legsAnim != BOTH_ATTACK6 &&
+		 state->legsAnim != BOTH_ATTACK7) || cent->jarColdBreathTime > cg.time)
+		return;
+	cent->jarColdBreathTime = cg.time + 280;
+	const int jaw = trap->G2API_AddBolt(cent->ghoul2, 0, "jaw_bone");
+	if (jaw < 0)
+		return;
+	const int fx = trap->FX_RegisterEffect("mrancor/breath");
+	if (fx)
+		trap->FX_PlayBoltedEffectID(fx, cent->lerpOrigin, cent->ghoul2, jaw, state->number, 0, 0, qfalse);
+}
+
 static void CG_RiftBreath(centity_t *cent) {
 	if (!cent->ghoul2 || (cent->currentState.eFlags & (EF_DEAD | EF_NODRAW)) ||
 		(!cg.renderingThirdPerson && cent->currentState.number == cg.snap->ps.clientNum) ||
@@ -9840,7 +9858,13 @@ void CG_Player( centity_t *cent ) {
 		}
 	}
 
-	if (!iwantout && !doAlpha) CG_RiftBreath(cent);
+	if (!iwantout && !doAlpha)
+	{
+		if (cent->currentState.NPC_class == CLASS_RANCOR)
+			CG_MutantBreath(cent);
+		else
+			CG_RiftBreath(cent);
+	}
 
 	if (cgs.gametype == GT_HOLOCRON && cent->currentState.time2 && (cg.renderingThirdPerson || cg.snap->ps.clientNum != cent->currentState.number))
 	{

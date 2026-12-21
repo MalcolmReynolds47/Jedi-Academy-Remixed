@@ -120,9 +120,14 @@ static qboolean CaptureParty(jarCampaignSave_t *save, partyBookmark_t *b) {
         // instead of the position of an animated hand above the monster.
         if ((ps->eFlags2 & EF2_HELD_BY_MONSTER) && ps->hasLookTarget &&
             ps->lookTarget >= MAX_CLIENTS && ps->lookTarget < ENTITYNUM_WORLD) {
+            // The Rancor holds the player's legs in a looping swim pose.
+            // Without the hand, neither its pose nor its timer applies.
+            p->torso = p->legs = BOTH_STAND1;
+            p->torsoTime = p->legsTime = 0;
             gentity_t *captor = &g_entities[ps->lookTarget];
             if (captor->inuse && captor->client && captor->activator == e &&
-                captor->client->NPC_class == CLASS_WAMPA && Wampa_Landing(captor, e, p->origin)) {
+                (captor->client->NPC_class == CLASS_WAMPA || captor->client->NPC_class == CLASS_RANCOR) &&
+                G_MonsterLanding(captor, e, p->origin)) {
                 VectorSet(p->angles, 30, AngleNormalize180(captor->client->ps.viewangles[YAW]+180), 0);
                 VectorClear(p->velocity);
             }

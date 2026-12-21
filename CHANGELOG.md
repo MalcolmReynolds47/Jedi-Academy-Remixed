@@ -1,3 +1,7 @@
+# JA:R 1.430.0
+
+- A Rancor can catch its first victim, who hangs from its hand and can still fight back. The mutant aims its breath and the visible jet follows its jaw.
+
 # JA:R 1.429.0
 
 - Wampas grab with their animated hand. A captive can hit the hand with a saber before being dropped.

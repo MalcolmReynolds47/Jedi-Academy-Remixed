@@ -3721,7 +3721,7 @@ SHY - Spawner is shy
 */
 void SP_NPC_Monster_Rancor( gentity_t *self)
 {
-	self->NPC_type = "rancor";
+	self->NPC_type = (self->spawnflags & 1) ? "mutant_rancor" : "rancor";
 
 	SP_NPC_spawner( self );
 }

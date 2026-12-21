@@ -65,7 +65,7 @@ def encounter(args, game, seat, response, rate):
                     if response == 'saber':
                         party.command = 'gunshot 3 1 965 0 50'
                     elif response == 'death':
-                        send(other, 'endwampa')
+                        send(other, 'endgrip')
                     elif response == 'restore':
                         send(party.lead, 'campaign jar_campaign_save 1')
                         party.pump(6, 'Campaign checkpoint saved 1,')
