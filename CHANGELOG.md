@@ -1,3 +1,7 @@
+# JA:R 1.453.0
+
+- NPCs react to the body part struck. Veteran duelists can hold their guard under saber hits from any player.
+
 # JA:R 1.452.0
 
 - Multiplayer opponents can use their special scepter and sword attacks. Campaign duels keep their scripted endings.

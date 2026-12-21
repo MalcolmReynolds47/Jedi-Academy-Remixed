@@ -47,6 +47,10 @@ class Duel(Party):
             t = int(self.latest[0][1])
             if not ward and 'Campaign Sith sword recharge started' in events:
                 ward = t + 14050
+                # A large party can reach the recharge near the end of
+                # its first combat window. Give the fight after the ward
+                # the same time allowance, once per attempt.
+                end = time.monotonic() + 14.05 + timeout
             assert time.monotonic() < end, (until, self.position())
             self.moves.clear()
             for n in range(len(self.clients)):

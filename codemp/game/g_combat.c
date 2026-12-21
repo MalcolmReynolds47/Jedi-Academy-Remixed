@@ -290,106 +290,33 @@ int G_GetHitLocation(gentity_t *target, vec3_t ppoint)
 	return HL_NONE;
 }
 
-/*
-int G_PickPainAnim( gentity_t *self, vec3_t point, int damage )
+// Use the same choices as SP. A traced model surface is more precise
+// than an impact on the actor's bounding box. Radius damage may have
+// no contact point at all, in which case use the ordinary fallback.
+int G_PickPainAnim(gentity_t *self, vec3_t point, int *hitLoc)
 {
-	switch( G_GetHitLocation( self, point ) )
-	{
-	case HL_FOOT_RT:
-		return BOTH_PAIN12;
-		//PAIN12 = right foot
-		break;
-	case HL_FOOT_LT:
-		return -1;
-		break;
-	case HL_LEG_RT:
-		if ( !Q_irand( 0, 1 ) )
-		{
-			return BOTH_PAIN11;
-		}
-		else
-		{
-			return BOTH_PAIN13;
-		}
-		//PAIN11 = twitch right leg
-		//PAIN13 = right knee
-		break;
-	case HL_LEG_LT:
-		return BOTH_PAIN14;
-		//PAIN14 = twitch left leg
-		break;
-	case HL_BACK_RT:
-		return BOTH_PAIN7;
-		//PAIN7 = med left shoulder
-		break;
-	case HL_BACK_LT:
-		return Q_irand( BOTH_PAIN15, BOTH_PAIN16 );
-		//PAIN15 = med right shoulder
-		//PAIN16 = twitch right shoulder
-		break;
-	case HL_BACK:
-		if ( !Q_irand( 0, 1 ) )
-		{
-			return BOTH_PAIN1;
-		}
-		else
-		{
-			return BOTH_PAIN5;
-		}
-		//PAIN1 = back
-		//PAIN5 = same as 1
-		break;
-	case HL_CHEST_RT:
-		return BOTH_PAIN3;
-		//PAIN3 = long, right shoulder
-		break;
-	case HL_CHEST_LT:
-		return BOTH_PAIN2;
-		//PAIN2 = long, left shoulder
-		break;
+	static const int center[] = { BOTH_PAIN6, BOTH_PAIN8, BOTH_PAIN17, BOTH_PAIN18 };
+	if (*hitLoc <= HL_NONE && point && !VectorCompare(point, self->r.currentOrigin))
+		*hitLoc = G_GetHitLocation(self, point);
+	switch (*hitLoc) {
+	case HL_FOOT_RT: return BOTH_PAIN12;
+	case HL_LEG_RT: return Q_irand(0, 1) ? BOTH_PAIN13 : BOTH_PAIN11;
+	case HL_LEG_LT: return BOTH_PAIN14;
+	case HL_BACK_RT: return BOTH_PAIN7;
+	case HL_BACK_LT: return Q_irand(BOTH_PAIN15, BOTH_PAIN16);
+	case HL_BACK: return Q_irand(0, 1) ? BOTH_PAIN5 : BOTH_PAIN1;
+	case HL_CHEST_RT: return BOTH_PAIN3;
+	case HL_CHEST_LT: return BOTH_PAIN2;
 	case HL_WAIST:
-	case HL_CHEST:
-		if ( !Q_irand( 0, 3 ) )
-		{
-			return BOTH_PAIN6;
-		}
-		else if ( !Q_irand( 0, 2 ) )
-		{
-			return BOTH_PAIN8;
-		}
-		else if ( !Q_irand( 0, 1 ) )
-		{
-			return BOTH_PAIN17;
-		}
-		else
-		{
-			return BOTH_PAIN19;
-		}
-		//PAIN6 = gut
-		//PAIN8 = chest
-		//PAIN17 = twitch crotch
-		//PAIN19 = med crotch
-		break;
+	case HL_CHEST: return center[Q_irand(0, ARRAY_LEN(center) - 1)];
 	case HL_ARM_RT:
-	case HL_HAND_RT:
-		return BOTH_PAIN9;
-		//PAIN9 = twitch right arm
-		break;
+	case HL_HAND_RT: return BOTH_PAIN9;
 	case HL_ARM_LT:
-	case HL_HAND_LT:
-		return BOTH_PAIN10;
-		//PAIN10 = twitch left arm
-		break;
-	case HL_HEAD:
-		return BOTH_PAIN4;
-		//PAIN4 = head
-		break;
-	default:
-		return -1;
-		break;
+	case HL_HAND_LT: return BOTH_PAIN10;
+	case HL_HEAD: return BOTH_PAIN4;
+	default: return -1;
 	}
 }
-*/
 
 void ExplodeDeath( gentity_t *self )
 {

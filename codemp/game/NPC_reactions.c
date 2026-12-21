@@ -227,7 +227,6 @@ NPC_ChoosePainAnimation
 
 #define	MIN_PAIN_TIME	200
 
-extern int G_PickPainAnim( gentity_t *self, vec3_t point, int damage, int hitLoc );
 void NPC_ChoosePainAnimation( gentity_t *self, gentity_t *other, vec3_t point, int damage, int mod, int hitLoc, int voiceEvent )
 {
 	int		pain_anim = -1;
@@ -272,9 +271,12 @@ void NPC_ChoosePainAnimation( gentity_t *self, gentity_t *other, vec3_t point, i
 	}
 	else
 	{
-		if ( other && (other->s.weapon == WP_SABER || /*mod == MOD_ELECTROCUTE ||*/ mod == MOD_CRUSH/*FIXME:MOD_FORCE_GRIP*/ ) )
+		if (other && (other->s.weapon == WP_SABER || mod == MOD_CRUSH))
 		{
-			pain_chance = 1.0f;//always take pain from saber
+			// Like SP, a veteran duelist can hold their stance under a
+			// player's saber hits. Apply the same rule to every seat.
+			pain_chance = self->client->ps.weapon == WP_SABER && other->s.number < level.maxclients
+				? 1.05f - self->NPC->rank / (float)RANK_CAPTAIN : 1.0f;
 		}
 		else if ( mod == MOD_MELEE )
 		{//higher in rank (skill) we are, less likely we are to be fazed by a punch
@@ -328,16 +330,16 @@ void NPC_ChoosePainAnimation( gentity_t *self, gentity_t *other, vec3_t point, i
 				{//temp HACK: these are the only 2 pain anims that look good when holding a saber
 					pain_anim = BG_PickAnim( self->localAnimIndex, BOTH_PAIN2, BOTH_PAIN3 );
 				}
-				/*
-				else if ( mod != MOD_ELECTROCUTE )
+				else
 				{
-					pain_anim = G_PickPainAnim( self, point, damage, hitLoc );
+					pain_anim = G_PickPainAnim(self, point, &hitLoc);
 				}
-				*/
-
-				if ( pain_anim == -1 )
+				if (!BG_HasAnimation(self->localAnimIndex, pain_anim))
+					pain_anim = BG_PickAnim(self->localAnimIndex, BOTH_PAIN1, BOTH_PAIN18);
+				if (pain_anim < 0)
 				{
-					pain_anim = BG_PickAnim( self->localAnimIndex, BOTH_PAIN1, BOTH_PAIN18 );
+					NPC_SetPainEvent(self);
+					return;
 				}
 				self->client->ps.fd.saberAnimLevel = FORCE_LEVEL_1;//next attack must be a quick attack
 				self->client->ps.saberMove = LS_READY;//don't finish whatever saber move you may have been in
@@ -347,10 +349,9 @@ void NPC_ChoosePainAnimation( gentity_t *self, gentity_t *other, vec3_t point, i
 					parts = SETANIM_LEGS;
 				}
 
-				if (pain_anim != -1)
-				{
-					NPC_SetAnim( self, parts, pain_anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-				}
+				if (g_debugDamage.integer > 1)
+					trap->Print("NPC reaction %d hit %d anim %d\n", self->s.number, hitLoc, pain_anim);
+				NPC_SetAnim( self, parts, pain_anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 			}
 			if ( voiceEvent != -1 )
 			{
@@ -363,18 +364,12 @@ void NPC_ChoosePainAnimation( gentity_t *self, gentity_t *other, vec3_t point, i
 		}
 		else
 		{
+			// The grip owns the pose. No pain clip was selected.
 			G_AddVoiceEvent( self, Q_irand(EV_CHOKE1, EV_CHOKE3), 0 );
+			return;
 		}
 
-		//Setup the timing for it
-		/*
-		if ( mod == MOD_ELECTROCUTE )
-		{
-			self->painDebounceTime = level.time + 4000;
-		}
-		*/
-		animLength = bgAllAnims[self->localAnimIndex].anims[pain_anim].numFrames * fabs((float)(bgHumanoidAnimations[pain_anim].frameLerp));
-
+		animLength = BG_AnimLength(self->localAnimIndex, (animNumber_t)pain_anim);
 		self->painDebounceTime = level.time + animLength;
 		self->client->ps.weaponTime = 0;
 	}
