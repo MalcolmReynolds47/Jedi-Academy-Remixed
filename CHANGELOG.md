@@ -1,3 +1,7 @@
+# JA:R 1.432.0
+
+- Duelists can commit to a kata when their style, saber and remaining Force power allow it.
+
 # JA:R 1.431.0
 
 - At close range, trained duelists can counter with a kick chosen for their facing and the opponents within reach.

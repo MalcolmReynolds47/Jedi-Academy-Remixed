@@ -1410,6 +1410,30 @@ static void Jedi_AdjustSaberAnimLevel( gentity_t *self, int newLevel )
 	}
 }
 
+// Ask pmove for a kata using the standard attack combination. It still
+// checks the weapon definition, style and power and pays the normal cost.
+static qboolean Jedi_CheckKataAttack(void)
+{
+	gentity_t *self = NPCS.NPC;
+	playerState_t *ps = &self->client->ps;
+	if (!JAR_MP_AutonomousNPC(self) || self->NPC->rank < RANK_LT_COMM ||
+		ps->weapon != WP_SABER || ps->saberInFlight || BG_SabersOff(ps) ||
+		ps->fd.forcePower < SABER_ALT_ATTACK_POWER || ps->groundEntityNum == ENTITYNUM_NONE ||
+		ps->fd.forceJumpCharge > 0 || NPCS.ucmd.upmove > 0 ||
+		(self->NPC->scriptFlags & (SCF_DONT_FIRE | SCF_NO_ACROBATICS)) ||
+		ps->saberLockTime > level.time || ps->saberBlocked != BLOCKED_NONE ||
+		ps->forceHandExtend != HANDEXTEND_NONE || ps->m_iVehicleNum ||
+		(ps->saberMove != LS_READY && !PM_SaberInStart(ps->saberMove)) ||
+		(NPCS.ucmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK)) != BUTTON_ATTACK ||
+		!Q_irand(0, g_npcspskill.integer + 1) || Q_irand(0, 9))
+		return qfalse;
+
+	NPCS.ucmd.upmove = NPCS.ucmd.rightmove = NPCS.ucmd.forwardmove = 0;
+	VectorClear(ps->moveDir);
+	NPCS.ucmd.buttons |= BUTTON_ALT_ATTACK;
+	return qtrue;
+}
+
 static void Jedi_CheckDecreaseSaberAnimLevel( void )
 {
 	if ( !NPCS.NPC->client->ps.weaponTime && !(NPCS.ucmd.buttons&(BUTTON_ATTACK|BUTTON_ALT_ATTACK)) )
@@ -2580,6 +2604,65 @@ NOTE: always blocking projectiles in this func!
 -------------------------
 */
 extern qboolean G_FindClosestPointOnLineSegment( const vec3_t start, const vec3_t end, const vec3_t from, vec3_t result );
+extern qboolean BG_StabDownAnim(int anim);
+extern qboolean BG_SuperBreakWinAnim(int anim);
+extern qboolean BG_SuperBreakLoseAnim(int anim);
+
+// Ordinary duelists must finish committed moves before dodging or
+// parrying. Single-player allows commanders to react during a move.
+static qboolean Jedi_InNoAIAnim(gentity_t *self)
+{
+	if (!JAR_MP_AutonomousNPC(self) || self->NPC->rank >= RANK_COMMANDER)
+		return qfalse;
+	playerState_t *ps = &self->client->ps;
+	if (ps->torsoTimer > 0 && (BG_SuperBreakWinAnim(ps->torsoAnim) ||
+		BG_SuperBreakLoseAnim(ps->torsoAnim) || BG_SaberInKata(ps->saberMove)))
+		return qtrue;
+	if (ps->legsTimer <= 0) return qfalse;
+	const int legs = ps->legsAnim;
+	if (BG_KickingAnim(legs) || BG_StabDownAnim(legs) || PM_RollingAnim(legs) || BG_InKataAnim(legs))
+		return qtrue;
+	switch (legs) {
+	case BOTH_BUTTERFLY_LEFT:
+	case BOTH_BUTTERFLY_RIGHT:
+	case BOTH_BUTTERFLY_FL1:
+	case BOTH_BUTTERFLY_FR1:
+	case BOTH_FLIP_F:
+	case BOTH_FLIP_B:
+	case BOTH_FLIP_L:
+	case BOTH_FLIP_R:
+	case BOTH_DODGE_FL:
+	case BOTH_DODGE_FR:
+	case BOTH_DODGE_BL:
+	case BOTH_DODGE_BR:
+	case BOTH_DODGE_L:
+	case BOTH_DODGE_R:
+	case BOTH_DODGE_HOLD_FL:
+	case BOTH_DODGE_HOLD_FR:
+	case BOTH_DODGE_HOLD_BL:
+	case BOTH_DODGE_HOLD_BR:
+	case BOTH_DODGE_HOLD_L:
+	case BOTH_DODGE_HOLD_R:
+	case BOTH_FORCEWALLRUNFLIP_START:
+	case BOTH_JUMPATTACK6:
+	case BOTH_JUMPATTACK7:
+	case BOTH_JUMPFLIPSLASHDOWN1:
+	case BOTH_JUMPFLIPSTABDOWN:
+	case BOTH_FORCELEAP2_T__B_:
+	case BOTH_ROLL_STAB:
+	case BOTH_SPINATTACK6:
+	case BOTH_SPINATTACK7:
+	case BOTH_PULL_IMPALE_STAB:
+	case BOTH_PULL_IMPALE_SWING:
+	case BOTH_A6_FB:
+	case BOTH_A6_LR:
+	case BOTH_A7_HILT:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
 evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc, vec3_t phitDir, gentity_t *incoming, float dist ) //dist = 0.0f
 {
 	vec3_t hitloc, hitdir, diff, fwdangles={0,0,0}, right;
@@ -2590,6 +2673,8 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 	qboolean	saberBusy = qfalse, doDodge = qfalse;
 	evasionType_t	evasionType = EVASION_NONE;
 
+	if (Jedi_InNoAIAnim(self))
+		return EVASION_NONE;
 	//FIXME: if we don't have our saber in hand, pick the force throw option or a jump or strafe!
 	//FIXME: reborn don't block enough anymore
 	if ( !incoming )
@@ -6176,6 +6261,9 @@ static void Jedi_Attack( void )
 		}
 	}
 
+	if (Jedi_CheckKataAttack())
+		return;
+
 	if ( NPCS.NPC->client->NPC_class != CLASS_BOBAFETT )
 	{
 		if ( NPCS.NPC->client->NPC_class == CLASS_TAVION
@@ -6229,18 +6317,13 @@ qboolean Jedi_InSpecialMove( void )
 		return qtrue;
 	}
 
-	/*if ( Jedi_InNoAIAnim( NPC ) )
-	{//in special anims, don't do force powers or attacks, just face the enemy
-		if ( NPC->enemy )
-		{
-			NPC_FaceEnemy( qtrue );
-		}
+	if (Jedi_InNoAIAnim(NPCS.NPC)) {
+		if (NPCS.NPC->enemy)
+			NPC_FaceEnemy(qtrue);
 		else
-		{
-			NPC_UpdateAngles( qtrue, qtrue );
-		}
+			NPC_UpdateAngles(qtrue, qtrue);
 		return qtrue;
-	}*/
+	}
 
 	if ( NPCS.NPC->client->ps.torsoAnim == BOTH_FORCE_DRAIN_GRAB_START
 		|| NPCS.NPC->client->ps.torsoAnim == BOTH_FORCE_DRAIN_GRAB_HOLD )

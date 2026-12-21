@@ -2060,7 +2060,6 @@ static qboolean PM_CheckEnemyPresence( int dir, float radius )
 	return qfalse;
 }
 
-#define SABER_ALT_ATTACK_POWER		50//75?
 #define SABER_ALT_ATTACK_POWER_LR	10//30?
 #define SABER_ALT_ATTACK_POWER_FB	25//30/50?
 
@@ -3056,6 +3055,13 @@ void PM_WeaponLightsaber(void)
 		}
 		else if ( pm->ps->weaponTime < 1&&
 				pm->ps->saberCanThrow &&
+#ifdef _GAME
+				// Autonomous duelists use attack + alt for a kata. Do not
+				// launch the saber first when the move starts from idle.
+				!((pm->cmd.buttons & BUTTON_ATTACK) && pm->ps->clientNum >= MAX_CLIENTS &&
+				  pm->ps->clientNum < ENTITYNUM_WORLD &&
+				  JAR_MP_AutonomousNPC(&g_entities[pm->ps->clientNum])) &&
+#endif
 				//pm->ps->fd.forcePower >= forcePowerNeeded[pm->ps->fd.forcePowerLevel[FP_SABERTHROW]][FP_SABERTHROW] &&
 				!BG_HasYsalamiri(pm->gametype, pm->ps) &&
 				BG_CanUseFPNow(pm->gametype, pm->ps, pm->cmd.serverTime, FP_SABERTHROW) &&

@@ -13,7 +13,7 @@ from mp_network_smoke import SECTION_MAP, send
 from mp_scenario_server import scenario
 
 
-def spar(args, mode, opponent, rate, group):
+def spar(args, mode, opponent, rate, group, kata=()):
     name = 'academy1' if mode == 'campaign' else SECTION_MAP
     names = re.findall(r'^\s*([A-Z0-9_]+)\s*,',
                        (Path(__file__).resolve().parents[1] / 'codemp/game/anims.h').read_text()
@@ -54,7 +54,15 @@ def spar(args, mode, opponent, rate, group):
             leg, torso = (names[int(value)] for value in actor[12:14])
             x, y = map(float, actor[5:7])
             coords = [tuple(map(float, party.latest[i][19].split(',')[:3])) for i in range(2)]
-            if leg.startswith('BOTH_A7_KICK_'):
+            if kata and torso in kata and leg == torso:
+                if not current or current[1] != torso:
+                    current = (elapsed, torso)
+                    seen.append(current)
+                began, move = current
+                if elapsed - began > 1400:
+                    break
+                continue
+            if not kata and leg.startswith('BOTH_A7_KICK_'):
                 if not current:
                     seen.append((elapsed, leg))
                     if not group:
@@ -73,7 +81,7 @@ def spar(args, mode, opponent, rate, group):
                     break
                 continue
             current = None
-            if elapsed < regroup or torso.startswith('BOTH_A7_KICK_'):
+            if elapsed < regroup or torso.startswith('BOTH_A7_KICK_') or torso in kata:
                 continue
             regroup = elapsed + 860
             for i in ((1, 0) if group else (1,)):
@@ -83,7 +91,10 @@ def spar(args, mode, opponent, rate, group):
                     coords[i] = (*dest, 25)
         else:
             raise AssertionError((mode, opponent, seen))
-        print(mode, opponent, rate, move, 'hit seats', sorted(hits), 'in', elapsed-began, 'ms', flush=True)
+        if kata:
+            print(mode, opponent, rate, move, 'held both tracks for', elapsed-began, 'ms', flush=True)
+        else:
+            print(mode, opponent, rate, move, 'hit seats', sorted(hits), 'in', elapsed-began, 'ms', flush=True)
 
 
 if __name__ == '__main__':
@@ -97,3 +108,10 @@ if __name__ == '__main__':
         trial = copy.copy(options)
         trial.results = options.results / game
         spar(trial, game, actor, tick, paired)
+    for game, actor, tick, attacks in (
+            ('campaign', 'RebornMaster', 40, ('BOTH_A1_SPECIAL', 'BOTH_A2_SPECIAL', 'BOTH_A3_SPECIAL')),
+            ('sandbox', 'alora_dual', 60, ('BOTH_A6_SABERPROTECT',)),
+            ('ffa', 'reborn_staff', 30, ('BOTH_A7_SOULCAL',))):
+        trial = copy.copy(options)
+        trial.results = options.results / ('kata-' + game)
+        spar(trial, game, actor, tick, False, attacks)

@@ -1701,6 +1701,7 @@ typedef struct saberInfo_s {
 	int				splashDamage, splashDamage2;			// 0 - amount of splashDamage, 100% at a distance of 0, 0% at a distance = splashRadius
 	float			splashKnockback, splashKnockback2;		// 0 - amount of splashKnockback, 100% at a distance of 0, 0% at a distance = splashRadius
 } saberInfo_t;
+#define SABER_ALT_ATTACK_POWER 50
 #define MAX_SABERS 2
 
 
