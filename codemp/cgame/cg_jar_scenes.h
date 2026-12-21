@@ -11,7 +11,7 @@ qboolean CG_JARSceneCommand(const char *cmd);
 qboolean CG_JARSceneView(void);
 qboolean CG_JARSceneFilming(void);
 qboolean CG_JARSceneHidePlayer(int type);
-qboolean CG_JARSceneBright(int number);
+int CG_JARSceneModelFlags(int type, int number);
 float CG_JARSceneRadius(int number, float fallback);
 qboolean CG_JARSceneDraw(void);
 void CG_JARSceneVisuals(void);

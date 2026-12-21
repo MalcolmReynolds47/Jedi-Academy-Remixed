@@ -1,3 +1,7 @@
+# JA:R 1.481.0
+
+- The classic and modern renderers now blend from the previous animation frame with the single-player weight during cutscenes. This applies to lip movements, gestures and the rest of the actor. Custom smoothing and ordinary gameplay keep their existing settings.
+
 # JA:R 1.480.0
 
 - Wild Tauntauns travel in groups, follow a leader and pause together. Player steering takes priority when boarding. Unoccupied animals keep their own gait over uneven ground, and ordinary waiting mounts stay in place.

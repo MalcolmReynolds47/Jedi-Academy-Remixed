@@ -191,7 +191,9 @@ static void Visuals(void)
 	jarClientScene.flags &= ~JAR_SCENE_VIEW;
 	assert(!CG_JARSceneHidePlayer(ET_PLAYER));
 	CG_JARSceneView();
-	assert(CG_JARSceneBright(2) && !CG_JARSceneBright(1) && !CG_JARSceneBright(ENTITYNUM_WORLD));
+	assert(CG_JARSceneModelFlags(ET_NPC, 2) & RF_JAR_MORELIGHT);
+	assert(!(CG_JARSceneModelFlags(ET_NPC, 1) & RF_JAR_MORELIGHT));
+	assert(!CG_JARSceneModelFlags(ET_NPC, ENTITYNUM_WORLD));
 	assert(CG_JARSceneRadius(2, 64) == 1000);
 	assert(CG_JARSceneRadius(1, 128) == 128 && CG_JARSceneRadius(-1, 40) == 40);
 	const int sizes[] = {500, 1000, 1024, 1200, 1500, 1700, 2000, 3000, 4000, 10000};
@@ -210,7 +212,7 @@ static void Visuals(void)
 	assert(rendered == 2 && !light && applied == 1);
 	tag->frame &= ~JAR_SCENE_BRIGHT;
 	CG_JARSceneView();
-	assert(!CG_JARSceneBright(2) && CG_JARSceneRadius(2, 64) == 1000);
+	assert(!(CG_JARSceneModelFlags(ET_NPC, 2) & RF_JAR_MORELIGHT) && CG_JARSceneRadius(2, 64) == 1000);
 	current.numEntities = 0;
 	CG_JARSceneView();
 	assert(CG_JARSceneRadius(2, 64) == 64);
@@ -406,6 +408,12 @@ int main(void)
 	camera->nextState.angles2[YAW] = 10;
 	camera->nextState.speed = 90;
 	assert(CG_JARSceneView() && jarClientScene.cameraFound && CG_JARSceneFilming());
+	const int actorFlags = CG_JARSceneModelFlags(ET_NPC, 2);
+	assert(actorFlags & RF_JAR_SCENE_ACTOR);
+	assert(!(CG_JARSceneModelFlags(ET_PLAYER, 2) & RF_JAR_SCENE_ACTOR));
+	assert(JAR_ModelAnimSmoothing(actorFlags | RF_JAR_MORELIGHT, 0.3f) == 0.25f);
+	assert(JAR_ModelAnimSmoothing(actorFlags, 0.0f) == 0.0f);
+	assert(JAR_ModelAnimSmoothing(actorFlags, 0.48f) == 0.48f);
 	// The first snapshot can arrive well into a shot on a joining client.
 	CG_JARLetterbox(qtrue);
 	assert(fabsf(lastHeight - SCREEN_HEIGHT * .01f) < .001f && fabsf(lastRect[3] - .10f) < .001f);
@@ -431,6 +439,7 @@ int main(void)
 	assert(Command("jar_scene 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"));
 	assert(!CG_JARSceneDraw() && captions == 3);
 	assert(!CG_JARSceneFilming() && jarClientScene.cameraStop == cg.time);
+	assert(JAR_ModelAnimSmoothing(CG_JARSceneModelFlags(ET_NPC, 2), 0.3f) == 0.3f);
 	cg.time += 500;
 	CG_JARLetterbox(qfalse);
 	assert(fabsf(lastHeight - SCREEN_HEIGHT * .05f) < .001f && lastRect[3] == .5f);

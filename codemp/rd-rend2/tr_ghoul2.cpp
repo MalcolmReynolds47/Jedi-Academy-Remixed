@@ -1912,7 +1912,8 @@ static void G2_TransformGhoulBones(
 	mdxaBone_t &rootMatrix,
 	CGhoul2Info &ghoul2,
 	int time,
-	bool smooth = true)
+	bool smooth = true,
+	int renderfx = 0)
 {
 #ifdef G2_PERFORMANCE_ANALYSIS
 	G2PerformanceTimer_G2_TransformGhoulBones.Start();
@@ -1951,7 +1952,7 @@ static void G2_TransformGhoulBones(
 		ghoul2.mBoneCache->mLastTouch = ghoul2.mBoneCache->mLastLastTouch;
 
 		// master smoothing control
-		float val = r_Ghoul2AnimSmooth->value;
+		float val = JAR_ModelAnimSmoothing(renderfx, r_Ghoul2AnimSmooth->value);
 		if (val > 0.0f && val < 1.0f)
 		{
 			if (ghoul2.mFlags & GHOUL2_CRAZY_SMOOTH)
@@ -3492,11 +3493,11 @@ void RB_TransformBones(const trRefEntity_t *ent, const trRefdef_t *refdef, int c
 
 			mdxaBone_t bolt;
 			G2_GetBoltMatrixLow(ghoul2[boltMod], boltNum, ent->e.modelScale, bolt);
-			G2_TransformGhoulBones(g2Info.mBlist, bolt, g2Info, currentTime);
+			G2_TransformGhoulBones(g2Info.mBlist, bolt, g2Info, currentTime, true, ent->e.renderfx);
 		}
 		else
 		{
-			G2_TransformGhoulBones(g2Info.mBlist, rootMatrix, g2Info, currentTime);
+			G2_TransformGhoulBones(g2Info.mBlist, rootMatrix, g2Info, currentTime, true, ent->e.renderfx);
 		}
 
 		CBoneCache *bc = g2Info.mBoneCache;

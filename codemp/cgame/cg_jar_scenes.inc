@@ -275,10 +275,13 @@ float CG_JARSceneRadius(int n, float fallback)
 	return JAR_SceneRadiusValue(jarClientScene.visual[n], fallback);
 }
 
-qboolean CG_JARSceneBright(int n)
+int CG_JARSceneModelFlags(int type, int n)
 {
-	return jarClientScene.received && n >= 0 && n < ENTITYNUM_WORLD &&
-		(jarClientScene.visual[n] & JAR_SCENE_BRIGHT);
+	if (n < 0 || n >= ENTITYNUM_WORLD) return 0;
+	int flags = type == ET_NPC && CG_JARSceneFilming() ? RF_JAR_SCENE_ACTOR : 0;
+	if (jarClientScene.received && (jarClientScene.visual[n] & JAR_SCENE_BRIGHT))
+		flags |= RF_JAR_MORELIGHT;
+	return flags;
 }
 
 qboolean CG_JARSceneView(void)

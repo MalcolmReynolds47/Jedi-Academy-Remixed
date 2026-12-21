@@ -9347,9 +9347,7 @@ void CG_Player( centity_t *cent ) {
 
 	VectorCopy( cent->lerpOrigin, legs.lightingOrigin );
 	legs.shadowPlane = shadowPlane;
-	legs.renderfx = renderfx;
-	if (CG_JARSceneBright(cent->currentState.number))
-		legs.renderfx |= RF_JAR_MORELIGHT;
+	legs.renderfx = renderfx | CG_JARSceneModelFlags(cent->currentState.eType, cent->currentState.number);
 	if (cg_shadows.integer == 2 && (renderfx & RF_THIRD_PERSON))
 	{ //can see own shadow
 		legs.renderfx |= RF_SHADOW_ONLY;
