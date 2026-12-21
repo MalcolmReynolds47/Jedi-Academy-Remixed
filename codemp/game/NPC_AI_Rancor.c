@@ -351,6 +351,50 @@ static qboolean Rancor_CanGrab(gentity_t *victim)
 		!JAR_MP_ActorControlled(victim);
 }
 
+extern qboolean G_EntIsBreakable(int entityNum);
+extern void G_UcmdMoveForDir(gentity_t *self, usercmd_t *cmd, vec3_t dir);
+
+// Single-player can reserve scenery for a named attacker. Do not let a
+// second creature open a story gate, or turn a weapon puzzle into a shortcut.
+static gentity_t *Rancor_Breakable(gentity_t *self, int n)
+{
+	if (n < MAX_CLIENTS || n >= ENTITYNUM_WORLD)
+		return NULL;
+	gentity_t *item = &g_entities[n];
+	if (!item->inuse || item->client || !item->takedamage || item->health <= 0 ||
+		(item->flags & (FL_GODMODE | FL_SHIELDED | FL_DMG_BY_SABER_ONLY | FL_DMG_BY_HEAVY_WEAP_ONLY)) ||
+		!VALIDSTRING(item->classname) || !G_EntIsBreakable(n))
+		return NULL;
+	if (VALIDSTRING(item->NPC_targetname) && (!VALIDSTRING(self->targetname) ||
+		Q_stricmp(item->NPC_targetname, self->targetname)))
+		return NULL;
+	return item;
+}
+
+// Trace the hand through its arc and from the body to this frame's hand.
+// Neither a navigation trace nor a target behind the wall causes damage.
+static void Rancor_StrikeBrush(gentity_t *self, const vec3_t hand, qboolean smash)
+{
+	vec3_t from;
+	trace_t tr;
+	VectorCopy(self->r.currentOrigin, from);
+	if (!smash)
+		from[2] += self->r.maxs[2] * 0.5f;
+	const float reach = 320 * Rancor_Scale(self);
+	// A teleport or a load can invalidate the previous hand sample.
+	const int first = DistanceSquared(self->pos3, from) <= reach * reach ? 0 : 1;
+	for (int pass = first; pass < 2; ++pass)
+	{
+		trap->Trace(&tr, pass ? from : self->pos3, NULL, NULL, hand, self->s.number,
+		            CONTENTS_SOLID | CONTENTS_BODY, qfalse, 0, 0);
+		gentity_t *item = Rancor_Breakable(self, tr.entityNum);
+		if (!item) continue;
+		G_Damage(item, self, self, vec3_origin, tr.endpos, smash || pass ? 200 : 100, 0, MOD_MELEE);
+		break;
+	}
+	VectorCopy(hand, self->pos3);
+}
+
 static void Rancor_Swing(int bolt, qboolean tryGrab)
 {
 	int			radiusEntNums[128];
@@ -363,6 +407,7 @@ static void Rancor_Swing(int bolt, qboolean tryGrab)
 	if (bolt < 0 || !NPCS.NPC->ghoul2)
 		return;
 	numEnts = NPC_GetEntsNearBolt(radiusEntNums, radius, bolt, boltOrg);
+	Rancor_StrikeBrush(NPCS.NPC, boltOrg, qfalse);
 
 	for ( i = 0; i < numEnts; i++ )
 	{
@@ -483,6 +528,7 @@ void Rancor_Smash( void )
 	AddSoundEvent( NPCS.NPC, NPCS.NPC->r.currentOrigin, 512, AEL_DANGER, qfalse );//, qtrue );
 
 	numEnts = NPC_GetEntsNearBolt( radiusEntNums, radius, NPCS.NPC->client->renderInfo.handLBolt, boltOrg );
+	Rancor_StrikeBrush(NPCS.NPC, boltOrg, qtrue);
 
 	for ( i = 0; i < numEnts; i++ )
 	{
@@ -616,11 +662,12 @@ static void Rancor_CheckAnimDamage(gentity_t *self)
 	}
 }
 
-void Rancor_Attack( float distance, qboolean doCharge )
+static void Rancor_Attack(float distance, qboolean doCharge, const gentity_t *obstacle)
 {
 	if (!TIMER_Exists(NPCS.NPC, "attacking") &&
 		(NPCS.NPC->count || TIMER_Done(NPCS.NPC, "attackDebounce")))
 	{
+		VectorCopy(NPCS.NPC->r.currentOrigin, NPCS.NPC->pos3);
 		if ( NPCS.NPC->count == 2 && NPCS.NPC->activator )
 		{
 		}
@@ -657,12 +704,18 @@ void Rancor_Attack( float distance, qboolean doCharge )
 			NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, BOTH_MELEE1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
 			TIMER_Set(NPCS.NPC, "attack_dmg", 900);
 		}
-		else if (Rancor_Mutant(NPCS.NPC) ||
+		else if (obstacle || Rancor_Mutant(NPCS.NPC) ||
 			distance >= NPCS.NPC->r.maxs[0] + MIN_DISTANCE * Rancor_Scale(NPCS.NPC) - 64)
 		{
-			const int grab = Rancor_AimHeight(NPCS.NPC, BOTH_ATTACK2, BOTH_ATTACK10, BOTH_ATTACK11);
+			int grab = Rancor_AimHeight(NPCS.NPC, BOTH_ATTACK2, BOTH_ATTACK10, BOTH_ATTACK11);
+			if (obstacle)
+			{
+				const float center = 0.5f * (obstacle->r.absmin[2] + obstacle->r.absmax[2]);
+				const float height = (center - NPCS.NPC->r.currentOrigin[2]) / Rancor_Scale(NPCS.NPC);
+				grab = height >= 128 ? BOTH_ATTACK11 : height >= 64 ? BOTH_ATTACK10 : BOTH_ATTACK2;
+			}
 			NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, grab, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-			Rancor_Rest(NPCS.NPC);
+			if (!obstacle) Rancor_Rest(NPCS.NPC);
 		}
 		else
 		{
@@ -817,6 +870,55 @@ static qboolean Rancor_Inspect(gentity_t *self)
 	return qtrue;
 }
 
+// Check the full hull on the way back to an enemy who just took cover.
+// When the obstacle is in reach, keep the victim as our combat target
+// and aim the swing at the obstruction instead.
+static qboolean Rancor_PursueBehindCover(gentity_t *self)
+{
+	if (!self->enemy || !self->enemy->inuse || !self->enemy->client || self->enemy->health <= 0 ||
+		(self->enemy->s.number < MAX_CLIENTS && !NPC_PlayerInPlay(self->enemy)) ||
+		(self->enemy->flags & FL_NOTARGET) || (self->NPC->scriptFlags & SCF_DONT_FIRE) ||
+		NPCS.NPCInfo->localState == LSTATE_WAITING || !TIMER_Done(self, "takingPain"))
+		return qfalse;
+
+	vec3_t dir, end;
+	trace_t tr;
+	VectorSubtract(self->enemy->r.currentOrigin, self->r.currentOrigin, dir);
+	dir[2] = 0;
+	const float length = fminf(VectorNormalize(dir), 512.0f);
+	if (length < 1.0f) return qfalse;
+	VectorMA(self->r.currentOrigin, length, dir, end);
+	trap->Trace(&tr, self->r.currentOrigin, self->r.mins, self->r.maxs, end, self->s.number,
+	            self->clipmask | CONTENTS_BOTCLIP, qfalse, 0, 0);
+	gentity_t *barrier = Rancor_Breakable(self, tr.entityNum);
+	if (!barrier || tr.allsolid || tr.startsolid)
+		return qfalse;
+
+	const float distance = tr.fraction * length;
+	if (distance > 64 && TIMER_Done(self, "attacking"))
+	{
+		// Do not bypass normal navigation when the ground falls away.
+		vec3_t foot;
+		VectorMA(self->r.currentOrigin, 64, dir, end);
+		VectorCopy(end, foot);
+		foot[2] += self->r.mins[2] - STEPSIZE - 1;
+		trap->Trace(&tr, end, NULL, NULL, foot, self->s.number, MASK_SOLID, qfalse, 0, 0);
+		if (tr.fraction == 1 || tr.startsolid || tr.plane.normal[2] < 0.7f)
+			return qfalse;
+		NPCS.NPCInfo->combatMove = qtrue;
+		self->client->ps.speed = NPCS.NPCInfo->stats.runSpeed;
+		G_UcmdMoveForDir(self, &NPCS.ucmd, dir);
+	}
+	else
+	{
+		TIMER_Remove(self, "attackDebounce");
+		Rancor_Attack(distance, qfalse, barrier);
+	}
+	NPC_FacePosition(end, qfalse);
+	NPC_UpdateAngles(qtrue, qtrue);
+	return qtrue;
+}
+
 void Rancor_Combat( void )
 {
 	if (NPCS.NPC->count)
@@ -824,10 +926,12 @@ void Rancor_Combat( void )
 		if (TIMER_Done2(NPCS.NPC, "takingPain", qtrue))
 			NPCS.NPCInfo->localState = LSTATE_CLEAR;
 		else if (!Rancor_Inspect(NPCS.NPC))
-			Rancor_Attack(0, qfalse);
+			Rancor_Attack(0, qfalse, NULL);
 		NPC_UpdateAngles(qtrue, qtrue);
 		return;
 	}
+
+	if (Rancor_PursueBehindCover(NPCS.NPC)) return;
 
 	// If we cannot see our target or we have somewhere to go, then do that
 	if ( !NPC_ClearLOS4( NPCS.NPC->enemy ) )//|| UpdateGoal( ))
@@ -882,7 +986,7 @@ void Rancor_Combat( void )
 		}
 		else
 		{
-			Rancor_Attack( distance, doCharge );
+			Rancor_Attack(distance, doCharge, NULL);
 		}
 	}
 }

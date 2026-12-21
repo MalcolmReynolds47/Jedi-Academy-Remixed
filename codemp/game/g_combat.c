@@ -4557,9 +4557,13 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 			mod == MOD_BRYAR_PISTOL ||
 			mod == MOD_BRYAR_PISTOL_ALT ||
 			mod == MOD_MELEE)
-		{ //these don't damage bbrushes.. ever
-			if ( mod != MOD_MELEE || !G_HeavyMelee( attacker ) )
-			{ //let classes with heavy melee ability damage breakable brushes with fists
+		{
+			// A Rancor can smash scenery with a traced hand strike. Keep
+			// the existing damage restrictions on saber and heavy weapon gates.
+			const qboolean claw = attacker && attacker == inflictor && attacker->NPC &&
+				attacker->client && attacker->client->NPC_class == CLASS_RANCOR;
+			if (mod != MOD_MELEE || (!claw && !G_HeavyMelee(attacker)))
+			{
 				return;
 			}
 		}

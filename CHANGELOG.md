@@ -1,3 +1,7 @@
+# JA:R 1.469.0
+
+- Rancors strike destructible obstacles with their animated hands and resume pursuit when the route opens. Gates restricted to another actor or a particular weapon stay intact.
+
 # JA:R 1.468.0
 
 - Actors stay visible when a cinematic moves their body far from its starting point. Both renderers use the scripted distances, including on late joins and restored scenes.
