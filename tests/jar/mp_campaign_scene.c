@@ -676,13 +676,25 @@ static void EntryShot(void)
 	assert(!JAR_SceneOpeningAim());
 	JAR_CameraDisable();
 
-	// Waiting for the host to send a command can span several frames.
+	// A guest can trigger the opening before the leader sends a command.
 	const int maxclients = level.maxclients;
-	level.maxclients = 2;
+	level.maxclients = 3;
 	usercmd_t cmd = {0};
 	JAR_SceneMissionStart(qtrue);
 	level.time += 375;
-	JAR_SceneInput(JAR_CampaignLeader(), &cmd);
+	gentity_t *guest = &g_entities[2];
+	const team_t team = guest->client->sess.sessionTeam;
+	guest->client->sess.sessionTeam = TEAM_SPECTATOR;
+	JAR_SceneInput(guest, &cmd);
+	assert(jarWaitForTouch);
+	guest->client->sess.sessionTeam = TEAM_FREE;
+	guest->r.svFlags |= SVF_BOT;
+	JAR_SceneInput(guest, &cmd);
+	assert(jarWaitForTouch);
+	guest->r.svFlags &= ~SVF_BOT;
+	JAR_SceneInput(guest, &cmd);
+	assert(!jarWaitForTouch && jarEntryTime == level.time);
+	guest->client->sess.sessionTeam = team;
 	level.time += 25;
 	JAR_CameraEnable();
 	assert(g_entities[jarScene.cameraNum].s.time == level.time - 2100);

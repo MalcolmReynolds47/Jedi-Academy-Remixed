@@ -1273,6 +1273,58 @@ qboolean G_ActionButtonPressed(int buttons)
 	return qfalse;
 }
 
+extern qboolean PM_WalkingAnim(int anim);
+extern qboolean PM_RunningAnim(int anim);
+
+// SP chooses the upper-body motion after footsteps. MP processes the
+// weapon first, so an unarmed actor can be a frame behind its legs and
+// a rifle carrier can stay in the aiming pose for an entire run.
+static void NPC_MovementPose(gentity_t *ent, const usercmd_t *cmd)
+{
+	playerState_t *ps = &ent->client->ps;
+	if (ps->legsTimer || ps->torsoTimer || ps->weaponTime || ps->m_iVehicleNum ||
+		ps->groundEntityNum == ENTITYNUM_NONE || ps->pm_type != PM_NORMAL ||
+		ps->forceHandExtend != HANDEXTEND_NONE || (ps->pm_flags & (PMF_DUCKED | PMF_ROLLING)) ||
+		(ps->eFlags2 & EF2_HELD_BY_MONSTER) || (cmd->buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK)) ||
+		(ps->weaponstate != WEAPON_READY && ps->weaponstate != WEAPON_IDLE) ||
+		ent->health <= 0 || ent->enemy || ent->localAnimIndex > 1 || !JAR_MP_AutonomousNPC(ent) ||
+		ent->NPC->controlledTime > level.time || ent->attackDebounceTime > level.time)
+		return;
+
+	// SP gives a bowcaster the two-handed rifle rest. An Imperial
+	// without a standard rifle (including the concussion weapon) uses
+	// the officer's full-body stance until the script orders a gesture.
+	const qboolean officer = ent->client->NPC_class == CLASS_IMPERIAL &&
+		(ps->weapon == WP_CONCUSSION || ps->weapon == WP_NONE);
+	if (officer && (ps->legsAnim == BOTH_STAND1 || ps->legsAnim == BOTH_STAND4)) {
+		if (ps->legsAnim != BOTH_STAND4 || ps->torsoAnim != BOTH_STAND4)
+			G_SetAnim(ent, NULL, SETANIM_BOTH, BOTH_STAND4, SETANIM_FLAG_NORMAL, 0);
+		return;
+	}
+	// The campaign maps the single-player blaster pistol to the Bryar slot.
+	const qboolean pistol = ps->weapon == WP_BRYAR_PISTOL && JAR_CampaignActor(ent);
+	const qboolean rifle = ps->weapon == WP_BLASTER || ps->weapon == WP_DISRUPTOR ||
+		ps->weapon == WP_BOWCASTER || pistol;
+	if (!rifle && ps->weapon != WP_NONE && (ps->weapon != WP_SABER || !BG_SabersOff(ps)))
+		return;
+	if (rifle && ps->legsAnim == BOTH_STAND1)
+		G_SetAnim(ent, NULL, SETANIM_LEGS, BOTH_STAND3, SETANIM_FLAG_NORMAL, 0);
+	if (PM_WalkingAnim(ps->legsAnim) || PM_RunningAnim(ps->legsAnim) || ps->legsAnim == BOTH_RUN4 ||
+		(!rifle && ps->legsAnim == BOTH_STAND1))
+	{
+		if (ps->torsoAnim != ps->legsAnim)
+			G_SetAnim(ent, NULL, SETANIM_TORSO, ps->legsAnim, SETANIM_FLAG_NORMAL, 0);
+	}
+	else if (rifle && ps->legsAnim == BOTH_STAND3)
+	{
+		const qboolean ready = ps->weapon == WP_DISRUPTOR || (JAR_CampaignActor(ent) && JAR_SceneOpeningAim());
+		const int pose = pistol ? (ready ? TORSO_WEAPONREADY2 : TORSO_WEAPONIDLE2) :
+			(ready ? TORSO_WEAPONREADY3 : TORSO_WEAPONIDLE3);
+		if (ps->torsoAnim != pose)
+			G_SetAnim(ent, NULL, SETANIM_TORSO, pose, SETANIM_FLAG_NORMAL, 0);
+	}
+}
+
 // Weapon processing precedes the leg update. On the last frame of a
 // full-body idle, publish the new standing pose on both limbs together.
 static void NPC_EndStandingIdle(gentity_t *ent)
@@ -1328,7 +1380,13 @@ void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
 	const qboolean handlingWeapon = (ps->weaponstate != WEAPON_READY && ps->weapon != WP_SABER &&
 		!(actor && ps->weaponstate == WEAPON_IDLE)) || (!actor && ps->weapon == WP_MELEE) ||
 		(ps->weapon != ent->client->pers.cmd.weapon && ent->s.eType != ET_NPC);
-	const qboolean interrupt = moving || (actor && ent->enemy) || actionPressed ||
+	// SP includes the scripted walk button even when the actor pauses
+	// between two marks. NPC_ApplyScriptFlags gives running priority
+	// over a previous walk order. MP also sets the walk bit at zero speed.
+	const qboolean walking = actor && (ent->NPC->scriptFlags & SCF_WALKING) &&
+		!(ent->NPC->scriptFlags & SCF_RUNNING) &&
+		(ucmd->buttons & BUTTON_WALKING) && JAR_SceneActive() && JAR_CampaignActor(ent);
+	const qboolean interrupt = moving || walking || (actor && ent->enemy) || actionPressed ||
 		ucmd->forwardmove || ucmd->rightmove || ucmd->upmove || vitalsChanged ||
 		ps->zoomMode || handlingWeapon || (ps->weaponTime > 0 && ps->weapon == WP_SABER) ||
 		ps->weaponstate == WEAPON_CHARGING || ps->weaponstate == WEAPON_CHARGING_ALT ||
@@ -3445,7 +3503,10 @@ void ClientThink_real( gentity_t *ent ) {
 
 	// save results of pmove
 	if (isNPC)
+	{
 		NPC_EndStandingIdle(ent);
+		NPC_MovementPose(ent, ucmd);
+	}
 	if ( ent->client->ps.eventSequence != oldEventSequence ) {
 		ent->eventTime = level.time;
 	}

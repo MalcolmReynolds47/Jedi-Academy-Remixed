@@ -954,9 +954,11 @@ void JAR_SceneInput(gentity_t *ent, usercmd_t *cmd)
 		return;
 	if (ent->s.number < level.maxclients) {
 		// Some entrances start by touching a trigger at the spawn point.
-		// A client may still be joining when the map is ready. Only its
-		// first command can start this clock, never a later camera cut.
-		if (jarWaitForTouch && jarEntryTime >= 0 && ent == JAR_CampaignLeader()) {
+		// Any active player can touch it before the leader's first command.
+		// Only the first input can set this clock, never a later cut.
+		if (jarWaitForTouch && jarEntryTime >= 0 && ent->inuse &&
+			ent->client->pers.connected == CON_CONNECTED &&
+			ent->client->sess.sessionTeam != TEAM_SPECTATOR && !(ent->r.svFlags & SVF_BOT)) {
 			jarEntryTime = level.time;
 			jarWaitForTouch = qfalse;
 		}

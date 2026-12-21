@@ -1,3 +1,7 @@
+# JA:R 1.440.0
+
+- Actors carry pistols and rifles in the appropriate ready, resting and moving poses during scripted scenes. The opening pose also plays when a guest reaches the start trigger first.
+
 # JA:R 1.439.0
 
 - Actors finish a walk using their actual bounds and the destination radius so they can turn or speak on cue.
