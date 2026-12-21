@@ -4342,6 +4342,10 @@ static void CG_G2PlayerAngles( centity_t *cent, matrix3_t legs, vec3_t legsAngle
 		else
 		{
 			VectorCopy(cent->lerpAngles, lookAngles);
+			// With no separate target SP divides view pitch between the
+			// spine and neck. The MP solver subtracts the body angle.
+			if (performer && CG_JARSceneFilming())
+				lookAngles[PITCH] += AngleNormalize180(cent->lerpAngles[PITCH]) * 0.5f;
 		}
 		if (!performer)
 			lookAngles[PITCH] = 0;

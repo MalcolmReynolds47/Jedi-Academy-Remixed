@@ -1395,8 +1395,15 @@ void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
 	const qboolean walking = actor && (ent->NPC->scriptFlags & SCF_WALKING) &&
 		!(ent->NPC->scriptFlags & SCF_RUNNING) &&
 		(ucmd->buttons & BUTTON_WALKING) && JAR_SceneActive() && JAR_CampaignActor(ent);
+	// Late cinematic spawns can start a standing idle immediately in SP.
+	// Establishing the initial health and armor is not an interruption.
+	const qboolean entering = actor && !ent->client->idleHealth && JAR_SceneActive() && JAR_CampaignActor(ent);
+	if (entering) {
+		ent->client->idleHealth = ent->health;
+		ent->client->idleArmor = ps->stats[STAT_ARMOR];
+	}
 	const qboolean interrupt = moving || walking || (actor && ent->enemy) || actionPressed ||
-		ucmd->forwardmove || ucmd->rightmove || ucmd->upmove || vitalsChanged ||
+		ucmd->forwardmove || ucmd->rightmove || ucmd->upmove || (vitalsChanged && !entering) ||
 		ps->zoomMode || handlingWeapon || (ps->weaponTime > 0 && ps->weapon == WP_SABER) ||
 		ps->weaponstate == WEAPON_CHARGING || ps->weaponstate == WEAPON_CHARGING_ALT ||
 		ps->forceHandExtend != HANDEXTEND_NONE || ps->saberBlocked != BLOCKED_NONE ||

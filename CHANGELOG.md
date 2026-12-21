@@ -1,3 +1,7 @@
+# JA:R 1.457.1
+
+- Actors entering a cutscene can begin their standing animation right away. The head follows a scripted look up or down even without a separate target.
+
 # JA:R 1.457.0
 
 - Cinematic waits follow the single-player 50 ms clock even on faster servers. Movement and rendering continue between cues.
