@@ -1,3 +1,7 @@
+# JA:R 1.423.0
+
+- Tusken and Noghri strikes follow the staff during its swing. Stepping back or taking cover can avoid a hit.
+
 # JA:R 1.422.0
 
 - Saboteurs cloak on patrol, reveal themselves to attack and stay visible after taking a hit.

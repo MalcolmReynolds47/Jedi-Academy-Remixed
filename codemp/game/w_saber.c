@@ -7410,11 +7410,28 @@ void UpdateClientRenderinfo(gentity_t *self, vec3_t renderOrigin, vec3_t renderA
 			//rwwFIXMEFIXME: Base on skeleton used? Assuming humanoid currently.
 			ri->lastG2 = self->ghoul2;
 
+			ri->staffBolt = 0;
 			if (self->localAnimIndex <= 1)
 			{
 				ri->headBolt = trap->G2API_AddBolt(self->ghoul2, 0, "*head_eyes");
 				ri->handRBolt = trap->G2API_AddBolt(self->ghoul2, 0, "*r_hand");
 				ri->handLBolt = trap->G2API_AddBolt(self->ghoul2, 0, "*l_hand");
+				// Match the weapon already attached by CG_G2WeaponInstance.
+				// Never replace a saber or cache bolt indices across models.
+				if (self->NPC && ri->handRBolt >= 0 &&
+					(self->client->NPC_class == CLASS_NOGHRI ||
+					 (self->client->NPC_class == CLASS_TUSKEN && self->client->ps.weapon == WP_MELEE)) &&
+					!trap->G2API_HasGhoul2ModelOnIndex(&self->ghoul2, 1))
+				{
+					const char *staff = self->client->NPC_class == CLASS_NOGHRI ?
+						"models/weapons2/noghri_stick/noghri_stick_w.glm" :
+						"models/weapons2/tusken_staff/tusken_staff_w.glm";
+					if (trap->G2API_InitGhoul2Model(&self->ghoul2, staff, 1, 0, 0, 0, 0) == 1)
+					{
+						trap->G2API_SetBoltInfo(self->ghoul2, 1, ri->handRBolt);
+						ri->staffBolt = 1 + trap->G2API_AddBolt(self->ghoul2, 1, "*weapon");
+					}
+				}
 				ri->torsoBolt = trap->G2API_AddBolt(self->ghoul2, 0, "thoracic");
 				ri->crotchBolt = trap->G2API_AddBolt(self->ghoul2, 0, "pelvis");
 				ri->footRBolt = trap->G2API_AddBolt(self->ghoul2, 0, "*r_leg_foot");

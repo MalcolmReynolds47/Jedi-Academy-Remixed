@@ -1322,6 +1322,7 @@ extern qboolean NPC_CheckSurrender( void );
 extern void Boba_FlyStop( gentity_t *self );
 extern void NPC_BSWampa_Default( void );
 extern qboolean Jedi_CultistDestroyer( gentity_t *self );
+#include "g_jar_staff.inc"
 #include "g_jar_npc_tactics.inc"
 
 // Run after the sniper and attack-hold decisions so we expose the
@@ -1493,6 +1494,13 @@ void NPC_RunBehavior( int team, int bState )
 	else if ( NPCS.NPCInfo->scriptFlags & SCF_FORCED_MARCH )
 	{//being forced to march
 		NPC_BSDefault();
+	}
+	else if (NPCS.client->NPC_class == CLASS_NOGHRI && bState == BS_DEFAULT &&
+		NPCS.client->ps.weapon == WP_BLASTER && NPCS.client->playerTeam == NPCTEAM_FREE)
+	{
+		// Free-team Noghri also share the stormtrooper patrol and
+		// switch to the staff when a target closes to striking range.
+		NPC_Infantry();
 	}
 	else
 	{
@@ -2041,6 +2049,13 @@ void NPC_Think ( gentity_t *self)//, int msec )
 		if (self->client->ps.commandTime < previous || self->client->ps.commandTime >= now)
 			self->client->ps.commandTime = previous;
 	}
+
+	// MP Ghoul2 evaluates bolts at the current server time even if a
+	// caller requests another time. Test the swing on every movement
+	// tick so a narrow contact window does not fall between decisions.
+	if ((self->client->NPC_class == CLASS_NOGHRI || self->client->NPC_class == CLASS_TUSKEN) &&
+		!self->s.m_iVehicleNum && JAR_MP_AutonomousNPC(self))
+		NPC_StaffContact(self);
 
 	if ( NPCS.NPCInfo->nextBStateThink <= level.time
 		&& !NPCS.NPC->s.m_iVehicleNum )//NPCs sitting in Vehicles do NOTHING

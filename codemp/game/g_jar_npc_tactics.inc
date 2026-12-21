@@ -195,6 +195,8 @@ static void NPC_Infantry(void)
 		NPC_CheckPlayerDistanceIf(NPC_ST_Identifies);
 		NPC_SquadUpdate();
 	}
+	if (NPCS.client->NPC_class == CLASS_NOGHRI && NPC_NoghriStaff(npc))
+		return;
 	NPC_BSST_Default();
 	if (!patrol || npc->painDebounceTime > level.time || PM_InKnockDown(&npc->client->ps) ||
 		ps->fd.forceGripBeingGripped > level.time || npc->next_roff_time > level.time)

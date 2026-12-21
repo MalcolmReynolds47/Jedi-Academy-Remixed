@@ -581,6 +581,7 @@ typedef struct renderInfo_s
 	int			footRBolt;
 	int			footLBolt;
 	int			motionBolt;
+	int			staffBolt; // One-based bolt on the attached staff, zero if absent.
 
 	int			boltValidityTime;
 } renderInfo_t;

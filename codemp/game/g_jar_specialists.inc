@@ -300,18 +300,6 @@ static void NPC_TuskenStaff(qboolean visible, vec3_t heading, float range)
 	AngleVectors(ps->viewangles, look, NULL, NULL);
 	const qboolean inFront = DotProduct(look, heading) > 0.55f;
 	const qboolean lunging = ps->torsoAnim == BOTH_TUSKENLUNGE1;
-	if (TIMER_Done2(npc, "staffStrike", qtrue))
-	{
-		// Resolve once, during the swing. A sidestep or intervening wall
-		// between wind-up and impact is a real dodge.
-		if (visible && inFront && dz < 48 && range <= (lunging ? 90 : 74) &&
-		    (lunging || (ps->torsoAnim >= BOTH_TUSKENATTACK1 && ps->torsoAnim <= BOTH_TUSKENATTACK3)))
-		{
-			G_Sound(npc, CHAN_WEAPON, G_SoundIndex(va("sound/weapons/tusken_staff/stickhit%d.mp3", Q_irand(1, 4))));
-			NPC_SpecialistHit(npc->enemy, lunging ? 30 : Q_irand(16, 24), lunging ? 52 : 24);
-		}
-		return;
-	}
 	if (ps->weaponTime > 0)
 	{
 		if (lunging && TIMER_Exists(npc, "staffStrike") && visible && range > 56)
@@ -327,7 +315,7 @@ static void NPC_TuskenStaff(qboolean visible, vec3_t heading, float range)
 	const int anim = range > 64 ? BOTH_TUSKENLUNGE1 : Q_irand(BOTH_TUSKENATTACK1, BOTH_TUSKENATTACK3);
 	NPC_SetAnim(npc, SETANIM_BOTH, anim, SETANIM_FLAG_HOLD | SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART);
 	ps->weaponTime = ps->torsoTimer;
-	TIMER_Set(npc, "staffStrike", ps->weaponTime * 2 / 5);
+	TIMER_Set(npc, "staffStrike", ps->weaponTime);
 	TIMER_Set(npc, "staffRecovery", ps->weaponTime + Q_irand(200, 500));
 	G_Sound(npc, CHAN_WEAPON, G_SoundIndex(va("sound/weapons/tusken_staff/swing%d.mp3", Q_irand(1, 4))));
 }
