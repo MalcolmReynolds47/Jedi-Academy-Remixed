@@ -408,6 +408,12 @@ def ride(p):
         abandoned = [pos for kind, pos in p.actors(i).values()
                      if kind == 18 and math.dist(pos, (-18448, -6162, 1696)) < 16]
         assert not abandoned, ('lingering stand-in', abandoned)
+    # The scout can resume directly behind the pilot. Have the pilot
+    # step aside so the scout can walk to the exit without pushing.
+    x, y, z = p.seat(pilot)[2]
+    sx, sy, _ = p.seat(scout)[2]
+    if y > sy and abs(sx - x) < 40:
+        p.steer(pilot, f'{x - 180} {y} {z + 24}', .38)
     p.steer(scout, '-18240 -4670 1716', 3.9)
     p.show('exit room')
     assert p.seat(scout)[2][1] > -5240, p.state()
