@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_nav.h"
 #include "anims.h"
 #include "w_saber.h"
+#include "g_jar_campaign_bosses.h"
 
 extern qboolean BG_SabersOff( playerState_t *ps );
 
@@ -5267,6 +5268,108 @@ jump_unsafe:
 	NPCS.ucmd.upmove = 0;
 }
 
+extern float WP_SaberLength(gentity_t *ent);
+
+static void Jedi_BackOff(int duration)
+{
+	gentity_t *self = NPCS.NPC;
+	static const char *const cancel[] = {
+		"roamTime", "strafeLeft", "strafeRight", "walking", "moveforward",
+		"movenone", "moveright", "moveleft", "movecenter", "noRetreat"
+	};
+	for (int i = 0; i < ARRAY_LEN(cancel); ++i)
+		TIMER_Set(self, cancel[i], -1);
+	TIMER_Set(self, "moveback", duration);
+	NPCS.ucmd.forwardmove = -127;
+	NPCS.ucmd.rightmove = NPCS.ucmd.upmove = 0;
+	NPCS.ucmd.buttons &= ~BUTTON_WALKING;
+	VectorClear(self->client->ps.moveDir);
+}
+
+// SP reacts to a staff or dual spin by making space. Against a forward
+// roll it sidesteps the approach or jumps over the finishing stab.
+static qboolean Jedi_EvadeSpecial(void)
+{
+	gentity_t *self = NPCS.NPC;
+	gentity_t *other = self->enemy;
+	playerState_t *ps = &self->client->ps;
+	if (!JAR_MP_AutonomousNPC(self) || !NPC_PlayerInPlay(other) ||
+		ps->weapon != WP_SABER || ps->saberLockTime > level.time ||
+		ps->groundEntityNum == ENTITYNUM_NONE || ps->forceHandExtend != HANDEXTEND_NONE ||
+		ps->m_iVehicleNum || PM_InKnockDown(ps) || BG_InRoll(ps, ps->legsAnim) ||
+		!TIMER_Done(self, "specialEvasion"))
+		return qfalse;
+
+	playerState_t *foe = &other->client->ps;
+	if (foe->weapon != WP_SABER || foe->saberLockTime > level.time || BG_SabersOff(foe))
+		return qfalse;
+	const qboolean spin = foe->torsoAnim == BOTH_SPINATTACK6 || foe->torsoAnim == BOTH_SPINATTACK7;
+	const qboolean stab = foe->torsoAnim == BOTH_ROLL_STAB;
+	if (!spin && !stab && !(foe->torsoAnim == BOTH_ROLL_F &&
+		((other->client->pers.cmd.buttons & BUTTON_ATTACK) || (foe->eFlags & EF_FIRING))))
+		return qfalse;
+
+	const float reach = (self->r.maxs[0] + other->r.maxs[0]) * 1.5f + WP_SaberLength(other) + 24;
+	const float distance = DistanceSquared(ps->origin, foe->origin);
+	vec3_t yaw = {0, foe->viewangles[YAW], 0};
+	if (distance >= reach * reach || !InFront(ps->origin, foe->origin, yaw, spin ? 0.0f : 0.25f) ||
+		!NPC_ClearLOS4(other))
+		return qfalse;
+	const qboolean expert = self->client->NPC_class == CLASS_SHADOWTROOPER ||
+		(self->NPC_type && !Q_stricmpn(self->NPC_type, "alora", 5)) || JAR_CampaignIsBoss(self);
+	if (!expert && Q_irand(spin ? 0 : -3, self->NPC->rank) <= RANK_LT_JG)
+		return qfalse;
+
+	if (spin) {
+		if (!NPC_MoveDirClear(-127, 0, qfalse)) return qfalse;
+		Jedi_BackOff(1000);
+		TIMER_Set(self, "specialEvasion", 1000);
+		if (d_JediAI.integer) trap->Print("Jedi evasion %d spin retreat\n", self->s.number);
+		return qtrue;
+	}
+	const qboolean grounded = (self->NPC->scriptFlags & SCF_NO_ACROBATICS) != 0;
+	if (grounded || (!stab && distance >= 3000)) {
+		vec3_t right, dir;
+		AngleVectors(yaw, NULL, right, NULL);
+		VectorSubtract(ps->origin, foe->origin, dir);
+		const int side = DotProduct(dir, right) > 0 ? -127 : 127;
+		if (NPC_MoveDirClear(0, side, qfalse)) {
+			TIMER_Set(self, "duck", Q_irand(500, 1500));
+			TIMER_Set(self, side < 0 ? "strafeLeft" : "strafeRight", Q_irand(500, 1500));
+			TIMER_Set(self, side < 0 ? "strafeRight" : "strafeLeft", -1);
+			NPCS.ucmd.forwardmove = 0;
+			NPCS.ucmd.rightmove = side;
+			NPCS.ucmd.upmove = -127;
+			VectorClear(ps->moveDir);
+			if (!grounded && ps->weaponTime <= 0) {
+				NPC_SetAnim(self, SETANIM_BOTH, side < 0 ? BOTH_ROLL_L : BOTH_ROLL_R,
+					SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+				G_AddEvent(self, EV_ROLL, 0);
+				ps->saberMove = LS_NONE;
+			}
+			TIMER_Set(self, "specialEvasion", 3000);
+			if (d_JediAI.integer) trap->Print("Jedi evasion %d roll sidestep\n", self->s.number);
+			return qtrue;
+		}
+		if (grounded) return qfalse;
+	}
+	NPCS.ucmd.forwardmove = NPCS.ucmd.rightmove = NPCS.ucmd.upmove = 0;
+	VectorClear(ps->moveDir);
+	if (ps->fd.forcePowerLevel[FP_LEVITATION] && WP_ForcePowerUsable(self, FP_LEVITATION) &&
+		(expert || Q_irand(-3, self->NPC->rank) > RANK_CREWMAN)) {
+		if (Q_irand(0, 2) && NPC_MoveDirClear(-127, 0, qfalse))
+			Jedi_BackOff(Q_irand(500, 1000));
+		ps->fd.forceJumpCharge = 320;
+	} else {
+		NPCS.ucmd.upmove = 127;
+	}
+	Jedi_CheckJumps();
+	if (!ps->fd.forceJumpCharge && NPCS.ucmd.upmove <= 0) return qfalse;
+	TIMER_Set(self, "specialEvasion", ps->fd.forceJumpCharge ? 3000 : 2000);
+	if (d_JediAI.integer) trap->Print("Jedi evasion %d roll jump\n", self->s.number);
+	return qtrue;
+}
+
 static void Jedi_Combat( void )
 {
 	vec3_t	enemy_dir, enemy_movedir, enemy_dest;
@@ -5374,6 +5477,10 @@ static void Jedi_Combat( void )
 
 	//every few seconds, decide if we should we advance or retreat?
 	Jedi_CombatTimersUpdate( enemy_dist );
+	if (!enemy_lost && Jedi_EvadeSpecial()) {
+		NPC_FaceEnemy(qtrue);
+		return;
+	}
 	if (!enemy_lost && (enemy_dist <= -16 || (enemy_dist < 64 && NPCS.NPCInfo->stats.aggression < 4))
 		&& Jedi_TryKick()) {
 		NPC_UpdateAngles(qtrue, qtrue);

@@ -1,3 +1,7 @@
+# JA:R 1.434.0
+
+- Duelists make space against staff and dual saber spins. They can sidestep a roll or jump over a rolling stab.
+
 # JA:R 1.433.0
 
 - Defenders can parry a guest's attack by following the blade closest to their body.

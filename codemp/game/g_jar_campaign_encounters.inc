@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Server-owned campaign encounters. Use the mission's roles, since the
 // very same NPC definitions also play allies and non-combat doubles.
-static qboolean CampaignBoss(const gentity_t *actor)
+qboolean JAR_CampaignIsBoss(const gentity_t *actor)
 {
 	static const struct { int mission; const char *role; } roles[] = {
 		{JAR_CP_HOTH3, "npc_alora"},
@@ -28,7 +28,7 @@ static qboolean CampaignBoss(const gentity_t *actor)
 int JAR_CampaignScaleHit(gentity_t *target, gentity_t *attacker, int damage, int flags)
 {
 	if (!story.active || !target || !Playing(target->s.number) || (flags & DAMAGE_NO_PROTECTION) ||
-		JAR_SceneActive() || !CampaignBoss(attacker))
+		JAR_SceneActive() || !JAR_CampaignIsBoss(attacker))
 		return damage;
 	return CampaignBossDamage(damage, PartySize());
 }
@@ -273,7 +273,7 @@ static void EncounterFrame(int players)
 		if (!actor->inuse || actor->s.eType != ET_NPC || actor->health <= 0 ||
 			!actor->client || !actor->NPC || actor->think == NPC_Begin || !JAR_CampaignActor(actor))
 			continue;
-		if (CampaignBoss(actor)) {
+		if (JAR_CampaignIsBoss(actor)) {
 			CampaignScaleBoss(actor, fight, players);
 			continue;
 		}
@@ -310,7 +310,7 @@ static void EncounterFrame(int players)
 		actor = &g_entities[i];
 		if (!id->source || !jarCWMap[id->source].ordinary || id->fight.reserve < 0 ||
 			!actor->inuse || !actor->NPC || !actor->client || actor->health <= 0 ||
-			!JAR_CampaignActor(actor) || CampaignBoss(actor) ||
+			!JAR_CampaignActor(actor) || JAR_CampaignIsBoss(actor) ||
 			!CampaignFighter(actor, jarCWMap[id->source].triggered, id->fight.reserve > 0))
 			continue;
 		if (!id->fight.pair) {
