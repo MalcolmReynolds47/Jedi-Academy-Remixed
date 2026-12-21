@@ -258,6 +258,25 @@ static void JAR_CampaignWeapon(gentity_t *ent, const char *data)
 	ent->s.weapon = wp;
 }
 
+// Like SP, aim from the actor's view height to the target's animated
+// eyes. A cinematic clip can move the skeleton far beyond its origin.
+static void JAR_SceneViewPoint(gentity_t *target, vec3_t point)
+{
+	VectorCopy(target->r.currentOrigin, point);
+	if (!target->client)
+		return;
+	point[2] += target->client->ps.viewheight;
+	if (!JAR_SceneActive() || !JAR_ScenePerformer(target) || !target->ghoul2 ||
+		target->localAnimIndex > 1 || target->client->renderInfo.lastG2 != target->ghoul2)
+		return;
+	const int bolt = target->client->renderInfo.headBolt;
+	mdxaBone_t matrix;
+	vec3_t angles = {0, target->r.currentAngles[YAW], 0};
+	if (bolt >= 0 && trap->G2API_GetBoltMatrix(target->ghoul2, 0, bolt, &matrix,
+		angles, target->r.currentOrigin, level.time, NULL, target->modelScale))
+		BG_GiveMeVectorFromMatrix(&matrix, ORIGIN, point);
+}
+
 static qboolean JAR_CampaignFacing(gentity_t *ent, int taskID, const char *key,
 	const char *data, qboolean *complete)
 {
@@ -297,8 +316,10 @@ static qboolean JAR_CampaignFacing(gentity_t *ent, int taskID, const char *key,
 					trap->ICARUS_TaskIDComplete((sharedEntity_t *)ent, TID_ANGLE_FACE);
 				return qtrue;
 			}
-			VectorSubtract(target->r.currentOrigin, ent->r.currentOrigin, dir);
-			dir[2] += (target->client ? target->client->ps.viewheight : 0) - ent->client->ps.viewheight;
+			vec3_t point;
+			JAR_SceneViewPoint(target, point);
+			VectorSubtract(point, ent->r.currentOrigin, dir);
+			dir[2] -= ent->client->ps.viewheight;
 			vectoangles(dir, angles);
 		} else {
 			angles[!Q_stricmp(key, "SET_DPITCH") ? PITCH : YAW] = (float)atof(data);

@@ -44,6 +44,17 @@ def walk(options, name, origin, target, clip, final, duration):
             # One 50 ms reference step at the faster walk is 3.2 units.
             assert abs(elapsed - duration) <= 250 and distance < 4
         assert abs(paths[0][-1][0] - paths[1][-1][0]) <= 100
+        if name == 't1_inter':
+            # The other actor's animation moves the eyes over 300 units
+            # away from the entity origin. Facing the origin gives +70
+            # degrees here, while the solo shot finishes near -30.
+            party.pump(1.0)
+            for seat, client in enumerate(party.clients):
+                actor = next(row for row in frame(client)[2]
+                             if row[0] == 'npc' and row[1] == actors[seat])
+                yaw = (float(actor[17]) + 180) % 360 - 180
+                print('View target', seat, round(yaw, 1))
+                assert abs(yaw + 30) < 12
 
 
 if __name__ == '__main__':

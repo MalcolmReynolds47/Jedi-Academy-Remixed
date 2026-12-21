@@ -1,3 +1,7 @@
+# JA:R 1.442.0
+
+- Actors look toward a speaker's eyes as the animation moves their head away from the standing position.
+
 # JA:R 1.441.0
 
 - Long walks follow the authored bends between obstacles even when the actor can already see the destination.
