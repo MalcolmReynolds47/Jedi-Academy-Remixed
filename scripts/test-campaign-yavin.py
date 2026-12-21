@@ -265,6 +265,13 @@ class Party:
         fighter = self.nearest_guest(jungle[0])
         if fighter:
             self.walk(fighter, *jungle)
+            # Rosh can stop in the middle of the narrow riverbank.
+            # Pass on the open side using his current position.
+            for _, _, (x, y, z) in self.enemies(fighter, 36):
+                if -3850 < y < -3740 and 902 < x < 976 and 145 < z < 180:
+                    lane = 966 if x < 936 else 906
+                    self.walk(fighter, (lane, -3880, 9), (lane, -3750, 9))
+                    break
         self.walk(fighter, (931, -3710, 28), *river, (222, -2912, 35), (225, -3144, 32), defend=True)
         self.fight(fighter, HOWLER)
         for actor in ('howler1', 'howler2'):
@@ -372,18 +379,21 @@ class Party:
                 raise AssertionError('No guest took over the story')
             self.mark('host returned after handoff')
         self.until(lambda: all(p.hp > 0 for p in self.pose), 27, 'students returning from the range')
-        if student and self.pose[0].pos[0] > 1600 and self.pose[student].pos[0] < 1200:
+        # A regrouped player returns with 25 HP. Let the healthier
+        # student who reached the range take the saber droid.
+        runner = 0
+        if student and self.pose[student].pos[0] < 1200 and (
+                self.pose[0].pos[0] > 1600 or self.pose[student].hp > self.pose[0].hp):
             self.mark(f'Student{student} continues from the range')
-            return student
-
-        # If the last deflection left the guest between the host and the
-        # exit, step aside before the host starts the obstacle course.
+            runner = student
+        # The last deflection can leave a partner blocking the exit.
         if student:
-            x, y, _ = self.pose[student].pos
-            hx, hy, _ = self.pose[0].pos
+            partner = 0 if runner else student
+            x, y, _ = self.pose[partner].pos
+            hx, hy, _ = self.pose[runner].pos
             if -230 < x < hx + 32 and abs(y + 5440) < 64:
-                self.walk(student, (x, -5516 if y < hy else -5364, 16))
-        return 0
+                self.walk(partner, (x, -5516 if y < hy else -5364, 16))
+        return runner
 
     def remotes(self):
         # Stagger throws between players. Let a returning saber
@@ -496,10 +506,12 @@ class Party:
         self.walk(runner, (-148, -64, 18), (-138, -194, 23))
         self.action(runner, 'forcepull -330 -206 -184', .15)
         self.action(runner, IDLE, 1.75)
-        self.walk(runner, (-116, 22, 26), (-130, 118, 22))
+        # A raised piece of rubble crosses the straight path between
+        # the two pulls. Round its west side in both directions.
+        self.walk(runner, (-165, -100, 14), (-160, 26, 11), (-106, 40, 11), (-130, 118, 22))
         self.action(runner, 'forcepull -326 126 -106', .15)
         self.action(runner, IDLE, 2.5)
-        self.walk(runner, (-121, -59, 18), (-128, -204, 11))
+        self.walk(runner, (-106, 40, 11), (-160, 26, 11), (-165, -100, 14), (-128, -204, 11))
         self.platform(runner, 'lower slab', '-274 -205 -140', 127, .82, -146, .18)
         self.platform(runner, 'center ledge', '-296 -60 -56', 127, .77, -110, .08)
         self.walk(runner, (-261, -12, 9))
