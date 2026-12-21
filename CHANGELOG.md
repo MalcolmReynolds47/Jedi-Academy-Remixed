@@ -1,3 +1,7 @@
+# JA:R 1.465.0
+
+- Rocket troopers climb and hover consistently across server rates. Player jetpack controls are unchanged.
+
 # JA:R 1.464.0
 
 - Hazard troopers form squads of up to seven. Officers direct staggered advances and firing positions. Troopers can kneel to clear a shot or shove an opponent who stays in reach.

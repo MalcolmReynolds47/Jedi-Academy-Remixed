@@ -11004,6 +11004,11 @@ void PmoveSingle (pmove_t *pmove) {
 			pm->ps->velocity[1] += Q_irand(-100, 100);
 		}
 
+		// Rocket troopers receive a movement command on every simulation
+		// tick. Apply the original 50 ms impulse in proportion to the time
+		// actually simulated, including any substeps. Preserve player input.
+		const float thrustStep = pm_entSelf && pm_entSelf->s.eType == ET_NPC &&
+			pm_entSelf->s.NPC_class == CLASS_ROCKETTROOPER ? pml.frametime * 20.0f : 1.0f;
 		if (pm->cmd.upmove > 0 && pm->ps->velocity[2] < 256)
 		{ //cap upward velocity off at 256. Seems reasonable.
 			float addIn = 12.0f;
@@ -11032,7 +11037,7 @@ void PmoveSingle (pmove_t *pmove) {
 
 			if (addIn > 0.0f)
 			{
-				pm->ps->velocity[2] += addIn;
+				pm->ps->velocity[2] += addIn * thrustStep;
 			}
 
 			pm->ps->eFlags |= EF_JETPACK_FLAMING; //going up
@@ -11049,7 +11054,7 @@ void PmoveSingle (pmove_t *pmove) {
 				}
 				if (gDist < JETPACK_HOVER_HEIGHT)
 				{ //make sure we're always hovering off the ground somewhat while jetpack is active
-					pm->ps->velocity[2] += 2;
+					pm->ps->velocity[2] += 2.0f * thrustStep;
 				}
 			}
 		}
