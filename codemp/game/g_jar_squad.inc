@@ -3,7 +3,7 @@
 // to search, never a live entity to track through scenery.
 enum {
 	JAR_AI_IDLE, JAR_AI_INVESTIGATE, JAR_AI_REPORTED, JAR_AI_COVER,
-	JAR_AI_FLANK, JAR_AI_WITHDRAW, JAR_AI_ADVANCE, JAR_AI_GUARD
+	JAR_AI_FLANK, JAR_AI_WITHDRAW, JAR_AI_ADVANCE, JAR_AI_GUARD, JAR_AI_LISTEN
 };
 
 static void NPC_SquadReport(gNPC_t *ai, const vec3_t point, int at, int source)
@@ -60,38 +60,22 @@ static void NPC_SquadUpdate(void)
 
 static void NPC_SquadListen(void)
 {
-	gentity_t *self = NPCS.NPC;
 	gNPC_t *ai = NPCS.NPCInfo;
 	if (ai->squad.listenAt > level.time) return;
-	ai->squad.listenAt = level.time + 180 + (self->s.number%5)*13;
-	int alert = NPC_CheckAlertEvents(qtrue,qtrue,ai->lastAlertID,qfalse,AEL_SUSPICIOUS);
+	ai->squad.listenAt = level.time + ALERT_CLEAR_TIME / 2;
+	int alert = NPC_CheckAlertEvents(qtrue, qtrue, ai->lastAlertID, qfalse, AEL_SUSPICIOUS);
+	if (alert < 0)
+		alert = NPC_CheckAlertEvents(qfalse, qtrue, ai->lastAlertID, qtrue, AEL_MINOR);
 	if (alert >= 0) {
-		alertEvent_t *event = &level.alertEvents[alert];
+		const alertEvent_t *event = &level.alertEvents[alert];
 		ai->lastAlertID = event->ID;
 		if (!event->owner || NPC_ValidEnemy(event->owner)) {
-			NPC_SquadReport(ai, event->position,level.time,JAR_AI_INVESTIGATE);
-			return;
+			// A quiet footstep makes a sentry look. Follow the sound
+			// only when its severity warrants an investigation.
+			NPC_SquadReport(ai, event->position, event->timestamp,
+				event->level == AEL_MINOR ? JAR_AI_LISTEN : JAR_AI_INVESTIGATE);
 		}
 	}
-
-	// A running player makes audible footfalls. A crouching, walking or
-	// airborne player does not. Limit this to the same audible area.
-	float nearest = fminf(288, ai->stats.earshot);
-	nearest *= nearest;
-	gentity_t *runner = NULL;
-	for (int i=0; i<level.maxclients; ++i) {
-		gentity_t *other = &g_entities[i];
-		if (!other->client || !NPC_ValidEnemy(other) || other->client->pers.connected != CON_CONNECTED) continue;
-		const playerState_t *ps = &other->client->ps;
-		if (ps->groundEntityNum == ENTITYNUM_NONE || (ps->pm_flags & PMF_DUCKED) ||
-		    VectorLengthSquared(ps->velocity) < 170*170) continue;
-		float d = DistanceSquared(self->r.currentOrigin, other->r.currentOrigin);
-		if (d < nearest && trap->InPVS(self->r.currentOrigin, other->r.currentOrigin)) {
-			nearest = d;
-			runner = other;
-		}
-	}
-	if (runner) NPC_SquadReport(ai, runner->r.currentOrigin,level.time,JAR_AI_INVESTIGATE);
 }
 
 static qboolean NPC_SquadApproach(const vec3_t spot, float stop)
@@ -118,6 +102,7 @@ static qboolean NPC_SquadSearch(void)
 	}
 	ai->attackHoldTime = 0;
 	NPC_FacePosition(ai->squad.contact,qfalse);
+	if (ai->squad.action == JAR_AI_LISTEN) return qtrue;
 	if (NPCS.client->ps.groundEntityNum != ENTITYNUM_NONE && (ai->scriptFlags & SCF_CHASE_ENEMIES))
 		NPC_SquadApproach(ai->squad.contact,56);
 	return qtrue;

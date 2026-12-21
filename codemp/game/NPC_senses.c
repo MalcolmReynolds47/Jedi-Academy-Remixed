@@ -376,7 +376,9 @@ static int G_CheckSoundEvents( gentity_t *self, float maxHearDist, int ignoreAle
 			continue;
 		if ( level.alertEvents[i].type != AET_SOUND )
 			continue;
-		if (self->NPC && level.alertEvents[i].level >= AEL_DANGER &&
+		if (self->client && self->client->NPC_class == CLASS_SAND_CREATURE && !level.alertEvents[i].onGround)
+			continue;
+		if (self->NPC && (level.alertEvents[i].onGround || level.alertEvents[i].level >= AEL_DANGER) &&
 			!G_HostileDanger(self, level.alertEvents[i].owner))
 			continue;
 		//must be at least this noticable
@@ -439,7 +441,7 @@ static int G_CheckSightEvents( gentity_t *self, int hFOV, int vFOV, float maxSee
 			continue;
 		if ( level.alertEvents[i].type != AET_SIGHT )
 			continue;
-		if (self->NPC && level.alertEvents[i].level >= AEL_DANGER &&
+		if (self->NPC && (level.alertEvents[i].onGround || level.alertEvents[i].level >= AEL_DANGER) &&
 			!G_HostileDanger(self, level.alertEvents[i].owner))
 			continue;
 		//must be at least this noticable
@@ -585,7 +587,7 @@ AddSoundEvent
 -------------------------
 */
 static void G_AddAlert(gentity_t *owner, vec3_t position, float radius, alertEventLevel_e priority,
-                       alertEventType_e type, float addLight)
+                       alertEventType_e type, float addLight, qboolean onGround)
 {
 	if (!owner && priority < AEL_DANGER)
 		return;
@@ -607,16 +609,81 @@ static void G_AddAlert(gentity_t *owner, vec3_t position, float radius, alertEve
 	level.curAlertID = level.curAlertID == INT_MAX ? 1 : level.curAlertID + 1;
 	event->ID = level.curAlertID;
 	event->timestamp = level.time;
+	event->onGround = onGround;
 }
 
 void AddSoundEvent(gentity_t *owner, vec3_t position, float radius, alertEventLevel_e priority, qboolean needLOS)
 {
-	G_AddAlert(owner, position, radius, priority, AET_SOUND, needLOS ? 1.0f : 0.0f);
+	G_AddAlert(owner, position, radius, priority, AET_SOUND, needLOS ? 1.0f : 0.0f, qfalse);
 }
 
 void AddSightEvent(gentity_t *owner, vec3_t position, float radius, alertEventLevel_e priority, float addLight)
 {
-	G_AddAlert(owner, position, radius, priority, AET_SIGHT, addLight);
+	G_AddAlert(owner, position, radius, priority, AET_SIGHT, addLight, qfalse);
+}
+
+// Client prediction already plays each footfall. Send one spatial
+// alert to the server AI when the authoritative step clock advances,
+// regardless of how many Pmove substeps produced that footfall.
+void G_PlayerMovementAlerts(gentity_t *player, int previousStep, int oldEventSequence, int buttons)
+{
+	if (!NPC_PlayerInPlay(player) || (player->flags & FL_NOTARGET))
+		return;
+	playerState_t *ps = &player->client->ps;
+	if (ps->pm_type != PM_NORMAL || ps->m_iVehicleNum || ps->emplacedIndex ||
+		(ps->eFlags & EF_NODRAW) || (ps->eFlags2 & EF2_HELD_BY_MONSTER))
+		return;
+
+	int landing = 0;
+	for (int i = Q_max(oldEventSequence, ps->eventSequence - MAX_PS_EVENTS); i < ps->eventSequence; ++i) {
+		const int slot = i & (MAX_PS_EVENTS - 1);
+		switch (ps->events[slot]) {
+		case EV_FOOTSTEP_METAL:
+			AddSoundEvent(player, ps->origin, 128, AEL_MINOR, qtrue);
+			break;
+		case EV_ROLL:
+			landing = 128;
+			break;
+		case EV_FALL:
+			landing = ps->eventParms[slot] >= 40 ? 256 : 128;
+			break;
+		case EV_FOOTSTEP:
+			if (!landing && (!(ps->pm_flags & PMF_DUCKED) || !Q_irand(0, 3)))
+				landing = 32;
+			break;
+		default:
+			break;
+		}
+	}
+
+	const qboolean ground = ps->groundEntityNum == ENTITYNUM_WORLD;
+	vec3_t bottom;
+	VectorCopy(ps->origin, bottom);
+	bottom[2] += player->r.mins[2];
+	if (landing && ps->groundEntityNum != ENTITYNUM_NONE) {
+		G_AddAlert(player, bottom, landing, landing > 128 ? AEL_SUSPICIOUS : AEL_MINOR,
+			AET_SOUND, 0, ground);
+		return;
+	}
+	if (ps->footstepTime == previousStep || ps->groundEntityNum == ENTITYNUM_NONE)
+		return;
+
+	if (player->waterlevel == 1 || player->waterlevel == 2) {
+		const qboolean splash = player->waterlevel == 1;
+		G_AddAlert(player, ps->origin, splash ? 384 : 256, splash ? AEL_SUSPICIOUS : AEL_MINOR,
+			AET_SOUND, 0, ground);
+		G_AddAlert(player, ps->origin, 512, splash ? AEL_MINOR : AEL_SUSPICIOUS, AET_SIGHT, 0, ground);
+	} else if (!player->waterlevel) {
+		if (ps->pm_flags & PMF_DUCKED) {
+			if (!Q_irand(0, 19))
+				G_AddAlert(player, bottom, 16, AEL_MINOR, AET_SOUND, 1, ground);
+		} else if (buttons & BUTTON_WALKING) {
+			if (!Q_irand(0, 9))
+				G_AddAlert(player, bottom, 16, AEL_MINOR, AET_SOUND, 1, ground);
+		} else {
+			G_AddAlert(player, bottom, 256, AEL_MINOR, AET_SOUND, 1, ground);
+		}
+	}
 }
 
 void G_ForgetAlertOwner(gentity_t *owner)

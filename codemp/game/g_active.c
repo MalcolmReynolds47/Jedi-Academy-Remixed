@@ -3235,6 +3235,7 @@ void ClientThink_real( gentity_t *ent ) {
 	}
 	client->previousView[PITCH] = client->ps.viewangles[PITCH];
 	client->previousView[YAW] = client->ps.viewangles[YAW];
+	const int previousStep = client->ps.footstepTime;
 	Pmove (&pmove);
 	if (pmove.jarManualNPCAmmo) {
 		for (int pool = AMMO_BLASTER; pool <= AMMO_ROCKETS; ++pool) {
@@ -3564,6 +3565,10 @@ void ClientThink_real( gentity_t *ent ) {
 
 	ent->waterlevel = pmove.waterlevel;
 	ent->watertype = pmove.watertype;
+
+	if (!isNPC && (previousStep != client->ps.footstepTime || oldEventSequence != client->ps.eventSequence) &&
+		!JAR_SceneActive())
+		G_PlayerMovementAlerts(ent, previousStep, oldEventSequence, pmove.cmd.buttons);
 
 	// execute client events
 	ClientEvents( ent, oldEventSequence );

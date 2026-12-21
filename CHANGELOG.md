@@ -1,3 +1,7 @@
+# JA:R 1.459.0
+
+- Patrols hear running, landing and splashing from any active player. A quiet step can draw a glance. Walls block ordinary footfalls and burrowed hunters listen for ground contact.
+
 # JA:R 1.458.1
 
 - Unarmed NPCs keep their arms up as a standing gesture finishes. This removes a one-frame drop in the middle of a shot.

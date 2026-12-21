@@ -668,6 +668,9 @@ static qboolean NPC_ST_InvestigateEvent( int eventID, qboolean extraSuspicious )
 	}
 	NPCS.NPCInfo->lastAlertID = level.alertEvents[eventID].ID;
 
+	if (level.alertEvents[eventID].type == AET_SOUND)
+		NPCS.NPCInfo->squad.heardAt = level.alertEvents[eventID].timestamp;
+
 	//Must be ready to take another sound event
 	/*
 	if ( NPCInfo->investigateSoundDebounceTime > level.time )

@@ -865,6 +865,7 @@ typedef struct alertEvent_s
 	float				addLight;	//additional light- makes it more noticable, even in darkness
 	int					ID;			//unique... if get a ridiculous number, this will repeat, but should not be a problem as it's just comparing it to your lastAlertID
 	int					timestamp;	//when it was created
+	qboolean            onGround;   // vibration on world geometry
 } alertEvent_t;
 
 //
@@ -1442,6 +1443,7 @@ void JAR_MP_NPCAmmoChanged(gentity_t *ent, int pool);
 // NPC_senses.cpp
 //
 extern void G_ForgetAlertOwner(gentity_t *owner);
+void G_PlayerMovementAlerts(gentity_t *player, int previousStep, int oldEventSequence, int buttons);
 extern void AddSightEvent( gentity_t *owner, vec3_t position, float radius, alertEventLevel_e alertLevel, float addLight ); //addLight = 0.0f
 extern void AddSoundEvent( gentity_t *owner, vec3_t position, float radius, alertEventLevel_e alertLevel, qboolean needLOS ); //needLOS = qfalse
 extern qboolean G_CheckForDanger( gentity_t *self, int alertEvent );

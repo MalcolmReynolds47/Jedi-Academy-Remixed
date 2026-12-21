@@ -19,6 +19,7 @@ char *G_NewString(const char *s) { abort(); }
 void G_UseTargets2(gentity_t *e, gentity_t *a, const char *s) { abort(); }
 void G_FreeEntity(gentity_t *e) { abort(); }
 static int duck, fleeing;
+qboolean NPC_PlayerInPlay(const gentity_t *actor) { return actor && actor->inuse && actor->health > 0; }
 qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *other)
 {
     return self->client->playerTeam != other->client->playerTeam;
@@ -157,6 +158,53 @@ int main(void)
         }
     }
     assert(shortRuns > 0 && duck > 100 && shortRuns + duck == 200);
+    // Only ground vibrations wake a burrowed hunter. A loud airborne
+    // sound must not mask a softer footfall or identify a new target.
+    level.numAlertEvents = 0;
+    wall = qfalse;
+    player->health = 100;
+    player->inuse = qtrue;
+    player->r.mins[2] = -24;
+    VectorSet(thrower.ps.origin, 64, 0, 24);
+    thrower.ps.groundEntityNum = ENTITYNUM_WORLD;
+    thrower.ps.footstepTime = 600;
+    G_PlayerMovementAlerts(player, 600, 0, 0);
+    assert(!level.numAlertEvents);
+    G_PlayerMovementAlerts(player, 300, 0, 0);
+    assert(level.numAlertEvents == 1 && level.alertEvents[0].radius == 256);
+    assert(level.alertEvents[0].onGround && level.alertEvents[0].position[2] == 0);
+    AddSoundEvent(player, front, 180, AEL_DISCOVERED, qfalse);
+    assert(sense(listener, qfalse, qtrue, -1) == 1);
+    client.NPC_class = CLASS_SAND_CREATURE;
+    assert(sense(listener, qfalse, qtrue, -1) == 0);
+    wall = qtrue;
+    assert(sense(listener, qfalse, qtrue, -1) == -1);
+    wall = qfalse;
+    level.numAlertEvents = 0;
+    thrower.ps.groundEntityNum = ENTITYNUM_NONE;
+    G_PlayerMovementAlerts(player, 300, 0, 0);
+    assert(!level.numAlertEvents);
+    thrower.ps.groundEntityNum = 77;
+    G_PlayerMovementAlerts(player, 300, 0, 0);
+    assert(level.numAlertEvents == 1 && !level.alertEvents[0].onGround);
+    assert(sense(listener, qfalse, qtrue, -1) == -1);
+    thrower.ps.groundEntityNum = ENTITYNUM_WORLD;
+    player->waterlevel = 1;
+    G_PlayerMovementAlerts(player, 300, 0, 0);
+    assert(level.numAlertEvents == 3 && level.alertEvents[1].radius == 384);
+    assert(level.alertEvents[2].type == AET_SIGHT && sense(listener, qfalse, qtrue, -1) == 1);
+    player->waterlevel = 0;
+    thrower.ps.eventSequence = 1;
+    thrower.ps.events[0] = EV_FALL;
+    thrower.ps.eventParms[0] = 48;
+    G_PlayerMovementAlerts(player, 300, 0, 0);
+    assert(level.numAlertEvents == 4 && level.alertEvents[3].level == AEL_SUSPICIOUS);
+    for (int k = 0; k < 200; ++k) {
+        level.numAlertEvents = 0;
+        G_PlayerMovementAlerts(player, 300, 1, BUTTON_WALKING);
+        if (level.numAlertEvents)
+            assert(level.numAlertEvents == 1 && level.alertEvents[0].radius == 16);
+    }
     puts("PASS independent sight, hearing, priority, occlusion, expiry, owner lifetime and danger reactions");
     return 0;
 }

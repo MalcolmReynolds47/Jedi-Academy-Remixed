@@ -2,7 +2,7 @@
 // GPL-2.0-only.
 static qboolean ActorInfo(const char *command) {
  if(!Q_stricmp(command,"jar_squad")){
-  static const char *const labels[]={"idle","investigate","reported","cover","flank","withdraw","advance","guard"};
+  static const char *const labels[]={"idle","investigate","reported","cover","flank","withdraw","advance","guard","listen"};
   for(int i=MAX_CLIENTS;i<level.num_entities;++i){
    gentity_t *e=&g_entities[i];gNPC_t *ai=e->NPC;
    if(!e->inuse||!e->client||!ai||e->health<1)continue;
