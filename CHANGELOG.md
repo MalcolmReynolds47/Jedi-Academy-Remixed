@@ -1,3 +1,7 @@
+# JA:R 1.441.0
+
+- Long walks follow the authored bends between obstacles even when the actor can already see the destination.
+
 # JA:R 1.440.0
 
 - Actors carry pistols and rifles in the appropriate ready, resting and moving poses during scripted scenes. The opening pose also plays when a guest reaches the start trigger first.

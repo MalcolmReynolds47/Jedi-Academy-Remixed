@@ -26,6 +26,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "b_local.h"
 #include "g_jar_navigation.h"
 #include "g_jar_campaign_actors.h"
+#include "g_jar_scenes.h"
+#include "g_jar_sandbox.h"
 #include "g_nav.h"
 #include "anims.h"
 
@@ -372,6 +374,114 @@ static qboolean NPC_RancorEscapeTurn(vec3_t out)
 	return VectorNormalize(out) > 0;
 }
 
+// A pair walking in file can fit inside the full 128-unit avoidance
+// trace. On a scripted approach let the trailing performer keep walking
+// while there is room for the next step. At a bend follow the partner
+// around the obstacle, never through a wall or into a stationary actor.
+static qboolean NPC_ScenePace(gentity_t *actor, vec3_t out)
+{
+	if (frameNavInfo.distance < 64)
+		return qfalse;
+	trace_t tr;
+	vec3_t ahead, mins, travel;
+	VectorCopy(actor->r.mins, mins);
+	mins[2] += STEPSIZE;
+	VectorMA(actor->r.currentOrigin, fminf(frameNavInfo.distance, MAX_COLL_AVOID_DIST),
+		frameNavInfo.direction, ahead);
+	trap->Trace(&tr, actor->r.currentOrigin, mins, actor->r.maxs, ahead, actor->s.number,
+		CONTENTS_BODY, qfalse, 0, 0);
+	if (tr.startsolid || tr.entityNum >= ENTITYNUM_WORLD)
+		return qfalse;
+	gentity_t *next = &g_entities[tr.entityNum];
+	if (!next->NPC || !(next->NPC->scriptFlags & SCF_WALKING) || !next->NPC->goalEntity ||
+		!JAR_CampaignActor(next) || next->NPC->goalEntity != next->NPC->tempGoal)
+		return qfalse;
+	VectorSubtract(next->NPC->goalEntity->r.currentOrigin, next->r.currentOrigin, travel);
+	VectorNormalize(travel);
+	if (DotProduct(travel, frameNavInfo.direction) < 0.75f)
+		return qfalse;
+	VectorMA(actor->r.currentOrigin, 18, frameNavInfo.direction, ahead);
+	trap->Trace(&tr, actor->r.currentOrigin, mins, actor->r.maxs, ahead, actor->s.number,
+		actor->clipmask | CONTENTS_BOTCLIP, qfalse, 0, 0);
+	if (tr.startsolid)
+		return qfalse;
+	if (tr.fraction == 1) {
+		VectorCopy(frameNavInfo.direction, out);
+		return qtrue;
+	}
+	VectorSubtract(next->r.currentOrigin, actor->r.currentOrigin, travel);
+	travel[2] = 0;
+	if (VectorNormalize(travel) < 52 || DotProduct(travel, frameNavInfo.direction) < 0.5f)
+		return qfalse;
+	VectorMA(actor->r.currentOrigin, 28, travel, ahead);
+	trap->Trace(&tr, actor->r.currentOrigin, mins, actor->r.maxs, ahead, actor->s.number,
+		actor->clipmask | CONTENTS_BOTCLIP, qfalse, 0, 0);
+	if (tr.startsolid || tr.fraction < 1)
+		return qfalse;
+	VectorCopy(travel, out);
+	return qtrue;
+}
+
+// STEER::SafeToGoTo uses the waypoint path for long scripted walks,
+// even if the destination happens to be visible from the first mark.
+// Retain the next node until the actor is near it. Reselecting the
+// nearest node every think cuts across the middle of wide turns.
+static qboolean NPC_SceneWaypoint(vec3_t out)
+{
+	typedef struct {
+		unsigned int epoch;
+		int id, task, until;
+		vec3_t goal, point;
+	} leg_t;
+	static leg_t legs[64];
+	gentity_t *actor = NPCS.NPC;
+	gentity_t *goal = NPCS.NPCInfo->goalEntity;
+	if (!goal || goal != NPCS.NPCInfo->tempGoal || !(NPCS.NPCInfo->scriptFlags & SCF_WALKING) ||
+		(NPCS.NPCInfo->scriptFlags & SCF_RUNNING) || !actor->client || actor->localAnimIndex > 1 ||
+		!JAR_SceneActive() || !JAR_CampaignActor(actor) || !trap->Nav_GetNumNodes() ||
+		actor->client->ps.groundEntityNum == ENTITYNUM_NONE || actor->client->ps.m_iVehicleNum ||
+		actor->NPC->controlledTime > level.time || JAR_MP_ActorControlled(actor) ||
+		!trap->ICARUS_TaskIDPending((sharedEntity_t *)actor, TID_MOVE_NAV))
+		return qfalse;
+
+	leg_t *leg = &legs[actor->s.number % ARRAY_LEN(legs)];
+	const unsigned int epoch = JAR_MP_EntityEpoch(actor->s.number);
+	if (leg->id != actor->s.number || leg->epoch != epoch || leg->task != actor->taskID[TID_MOVE_NAV] ||
+		!VectorCompare(goal->r.currentOrigin, leg->goal) ||
+		leg->until <= level.time || leg->until > level.time + 6500 ||
+		DistanceSquared(actor->r.currentOrigin, leg->point) <= 48*48)
+	{
+		if (frameNavInfo.distance < 500)
+			return NPC_ScenePace(actor, out);
+		navInfo_t route = frameNavInfo;
+		const int node = NAVNEW_MoveToGoal(actor, &route);
+		if (node == WAYPOINT_NONE)
+			return qfalse;
+		vec3_t point;
+		trap->Nav_GetNodePosition(node, point);
+		if (DistanceSquared(point, actor->r.currentOrigin) <= 48*48 ||
+			fabsf(point[2] - actor->r.currentOrigin[2]) > STEPSIZE)
+			return qfalse;
+		VectorCopy(point, leg->point);
+		VectorCopy(goal->r.currentOrigin, leg->goal);
+		leg->epoch = epoch;
+		leg->id = actor->s.number;
+		leg->task = actor->taskID[TID_MOVE_NAV];
+		leg->until = level.time + 6500;
+	}
+
+	// Check the set here. A partner already on the path does not
+	// invalidate it. The movement step still collides with other actors.
+	trace_t tr;
+	trap->Trace(&tr, actor->r.currentOrigin, actor->r.mins, actor->r.maxs, leg->point,
+		actor->s.number, actor->clipmask & ~CONTENTS_BODY, qfalse, 0, 0);
+	if (tr.startsolid || tr.allsolid || tr.fraction < 1.0f)
+		return qfalse;
+	VectorSubtract(leg->point, actor->r.currentOrigin, out);
+	out[2] = 0;
+	return VectorNormalize(out) > 0 ? qtrue : qfalse;
+}
+
 qboolean NPC_GetMoveDirectionAltRoute( vec3_t out, float *distance, qboolean tryStraight )
 {
 	vec3_t		angles;
@@ -406,6 +516,9 @@ qboolean NPC_GetMoveDirectionAltRoute( vec3_t out, float *distance, qboolean try
 		NPCS.NPCInfo->combatMove = qtrue;
 		return qtrue;
 	}
+
+	if (tryStraight && NPC_SceneWaypoint(out))
+		return qtrue;
 
 	//Attempt a straight move to goal
 	if ( !tryStraight || NPC_ClearPathToGoal( frameNavInfo.direction, NPCS.NPCInfo->goalEntity ) == qfalse )
