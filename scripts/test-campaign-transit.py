@@ -115,6 +115,11 @@ def water_room(p):
     p.targets = {0: (1393, 1676), 1: (1431, 1676)}
     p.pump(7, 'vjun2/pipeEncounter executed')
     p.targets = {}
+    # The runner must find all four actors before sending its opening cues.
+    p.pump(3, 'signal[(] "waterkyle go"')
+    lines = p.log().splitlines()
+    for name in ('npc_waterKyle1', 'npc_waterPlayer1', 'npc_tempKyle', 'npc_fakePlayer2'):
+        assert any(name + '(' in row and 'waitsignal(' in row for row in lines), name
     p.pump(67, r'use\( "pipeClipModelHurt"')
     p.pump(10, 'Campaign scene idle')
     p.pump(1)

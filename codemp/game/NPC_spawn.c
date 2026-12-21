@@ -1755,6 +1755,16 @@ gentity_t *NPC_Spawn_Do( gentity_t *ent )
 
 	newent->think = NPC_Begin;
 	newent->nextthink = level.time + FRAMETIME;
+	// A cutscene can use a group of spawners, wait 100 ms, then issue
+	// orders by name. ICARUS resumes on the first tick *after* the wait.
+	// Round the cast's start down to the last tick within that window
+	// so a lower-numbered script runner cannot get there first.
+	if ((newent->spawnflags & SFB_CINEMATIC) && VALIDSTRING(ent->targetname) &&
+		VALIDSTRING(newent->targetname) && JAR_CampaignActor(newent)) {
+		const int tick = level.time - level.previousTime;
+		if (tick > 0 && tick < FRAMETIME)
+			newent->nextthink -= FRAMETIME % tick;
+	}
 	NPC_DefaultScriptFlags( newent );
 
 	//copy over team variables, too

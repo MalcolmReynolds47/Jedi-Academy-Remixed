@@ -1,3 +1,7 @@
+# JA:R 1.483.1
+
+- Named actors in campaign cutscenes now enter in time for their first orders at server rates such as 30 Hz. This fixes a stall when the pipe breaks in Bast Castle.
+
 # JA:R 1.483.0
 
 - Kyle now steers through the gap above the pumps before landing in the upper vent. This prevents the party getting stuck after the third pump when his approach varies.
