@@ -303,7 +303,11 @@ static void JAR_CameraPathAdvance(void)
 		for (i = 0; i < 3; ++i) {
 			float p = JAR_TrackAt(&jarScene.pos[i], start);
 			float a = JAR_TrackAt(&jarScene.angles[i], start);
-			JAR_TrackSet(&jarScene.pos[i], p, p + f->origin[i], start, cut ? 0 : jarCameraPath.step);
+			// CGCam_StopRoff clears movement on the last frame while the
+			// pan still finishes. Keep the last reached position so the
+			// next command starts there, including after a checkpoint.
+			const float dest = jarCameraPath.next + 1 == jarCameraPath.count ? p : p + f->origin[i];
+			JAR_TrackSet(&jarScene.pos[i], p, dest, start, cut ? 0 : jarCameraPath.step);
 			JAR_TrackSet(&jarScene.angles[i], a, a + f->angles[i], start, cut ? 0 : jarCameraPath.step);
 		}
 		++jarCameraPath.next;
@@ -350,7 +354,6 @@ static int JAR_CameraCommandTime(void)
 
 static void JAR_CameraEnable(void)
 {
-	gentity_t *player = JAR_CampaignLeader();
 	gentity_t *camera;
 	int i, initialMs = 0;
 	if (jarScene.flags & JAR_SCENE_VIEW)
@@ -403,14 +406,9 @@ static void JAR_CameraEnable(void)
 	jarScene.follow[0] = jarScene.track[0] = '\0';
 	jarScene.distance = 0.0f;
 	jarCameraPath.count = 0;
-	for (i = 0; i < 3; ++i) {
-		float p = player ? player->r.currentOrigin[i] : 0.0f;
-		float a = player && player->client ? player->client->ps.viewangles[i] : 0.0f;
-		if (i == 2 && player && player->client)
-			p += player->client->ps.viewheight;
-		JAR_TrackSet(&jarScene.pos[i], p, p, level.time, 0);
-		JAR_TrackSet(&jarScene.angles[i], a, a, level.time, 0);
-	}
+	// SP initializes the camera at map load. Enabling it resets the
+	// lens and bars, leaving position and orientation for the script.
+	// A shot with MOVE but no PAN must not inherit the leader's yaw.
 	JAR_TrackSet(&jarScene.fov, 90.0f, 90.0f, level.time, 0);
 	jarScene.dirty = qtrue;
 }

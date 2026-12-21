@@ -243,8 +243,22 @@ static void Shot(void)
 	JAR_SceneCamera("enable");
 	assert(!JAR_SceneActive());
 	poolFull = qfalse;
+	gentity_t *leader = JAR_CampaignLeader();
+	vec3_t origin, angles;
+	VectorCopy(leader->r.currentOrigin, origin);
+	VectorCopy(leader->client->ps.viewangles, angles);
+	VectorSet(leader->r.currentOrigin, 80, 120, 32);
+	VectorSet(leader->client->ps.viewangles, -14, 135, 0);
 	JAR_SceneCamera("enable");
 	assert(JAR_SceneActive());
+	JAR_CameraUpdate();
+	assert(VectorLengthSquared(g_entities[jarScene.cameraNum].s.origin2) == 0);
+	// The wreck-site camera has a position and zoom but no pan.
+	JAR_SceneCamera("move -1944 -4512 4584 0");
+	JAR_CameraUpdate();
+	assert(VectorLengthSquared(g_entities[jarScene.cameraNum].s.angles2) == 0);
+	VectorCopy(origin, leader->r.currentOrigin);
+	VectorCopy(angles, leader->client->ps.viewangles);
 	cam = &g_entities[jarScene.cameraNum];
 	JAR_SceneCamera("move 0 0 16 0");
 	JAR_SceneCamera("move 100 200 316 1000");
@@ -285,6 +299,13 @@ static void Shot(void)
 	cmd.forwardmove = 51;
 	JAR_SceneInput(&g_entities[2], &cmd);
 	assert(cmd.forwardmove == 51 && !JAR_SceneProtected(&g_entities[2], MOD_BLASTER));
+	level.time += 600;
+	JAR_SceneCamera("enable");
+	JAR_CameraUpdate();
+	cam = &g_entities[jarScene.cameraNum];
+	assert(cam->s.origin2[0] == 100 && cam->s.origin2[2] == 316);
+	assert(fabsf(AngleNormalize180(cam->s.angles2[YAW]) - 10.0f) < 0.02f);
+	JAR_SceneCamera("disable");
 }
 
 static void Movie(void)
@@ -435,18 +456,31 @@ static void RoffAndSkip(void)
 	int start = level.time;
 	memset(blob, 0, sizeof(blob));
 	memcpy(blob, "ROFF", 4);
-	blob[4] = 2; blob[8] = 1; blob[12] = 50; blob[16] = 1;
+	blob[4] = 2; blob[8] = 2; blob[12] = 50; blob[16] = 1;
 	memcpy(blob + 20, &x, sizeof(x));
 	blob[48] = 1;
-	memcpy(blob + 52, "fov 55", 7);
-	length = 59;
+	float yaw = 20;
+	memcpy(blob + 52, &x, sizeof(x));
+	memcpy(blob + 68, &yaw, sizeof(yaw));
+	memcpy(blob + 84, "fov 55", 7);
+	length = 91;
 	JAR_SceneCamera("enable");
+	// ROFF offsets start at the explicitly authored position.
+	JAR_SceneCamera("move 0 0 0 0");
+	JAR_SceneCamera("pan 0 0 0 0 0 0 0");
 	assert(JAR_LoadCameraPath("maps/camera"));
 	JAR_SceneFrame();
 	level.time = start + 25;
 	JAR_SceneFrame();
 	assert(g_entities[jarScene.cameraNum].s.origin2[0] == 30);
 	assert(g_entities[jarScene.cameraNum].s.speed == 55);
+	level.time = start + 75;
+	JAR_SceneFrame();
+	assert(g_entities[jarScene.cameraNum].s.origin2[0] == 60);
+	assert(g_entities[jarScene.cameraNum].s.angles2[YAW] == 10);
+	level.time = start + 100;
+	JAR_SceneCamera("move 100 0 0 1000");
+	assert(jarScene.pos[0].from == 60);
 	blob[48] = 2;
 	assert(!JAR_LoadCameraPath("maps/camera"));
 	assert(!JAR_LoadCameraPath("../bad"));

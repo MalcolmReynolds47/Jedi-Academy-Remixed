@@ -64,6 +64,7 @@ static void Checkpoint(void)
 	JAR_SceneGroup(actor, "cameraGroup");
 	JAR_SceneVisual(actor, JAR_SCENE_BRIGHT, JAR_SCENE_BRIGHT);
 	JAR_CameraEnable();
+	JAR_SceneCamera("move 0 0 0 0");
 	memset(blob, 0, sizeof(blob));
 	memcpy(blob, "ROFF", 4);
 	blob[4] = 2; blob[8] = 2; blob[12] = 50;
@@ -152,6 +153,7 @@ static void Checkpoint(void)
 	assert(filmHold && filmPausedMs == 321 && jarScene.movieStart == 7475);
 	assert(jarScene.fadeStart == 7475 && jarScene.fadeDuration == 600);
 	assert(jarCameraPath.next == 1 && jarCameraPath.start == 7475);
+	assert(JAR_TrackAt(&jarScene.pos[0], level.time) == 10);
 	assert(!strcmp(sceneScale, "0.5") && !strcmp(sceneMusic, "action"));
 	assert(!strcmp(actor->script_targetname, "actor") && !actor->behaviorSet[BSET_SPAWN]);
 	assert(!strcmp(actor->behaviorSet[BSET_DELAYED], "mission/later"));
@@ -168,7 +170,8 @@ static void Checkpoint(void)
 	level.time += 75;
 	JAR_SceneFrame();
 	assert(actor->r.currentOrigin[0] == 120 && lastComplete == 106);
-	assert(jarCameraPath.next == 2 && JAR_TrackAt(&jarScene.pos[0], level.time) == 40);
+	// Actors finish both offsets. SP's camera stops moving as the last key begins.
+	assert(jarCameraPath.next == 2 && JAR_TrackAt(&jarScene.pos[0], level.time) == 20);
 	level.time += 400;
 	JAR_SceneFrame();
 	assert(lastComplete == 107 && filmHold);

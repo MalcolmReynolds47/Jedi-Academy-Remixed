@@ -1,3 +1,7 @@
+# JA:R 1.474.0
+
+- Camera shots use the position and direction set by the script. The wreck-site opening shows the player and ship, and the Wedge flyover stops at the single-player position before the next move.
+
 # JA:R 1.473.0
 
 - The opening line and subtitle begin with the first visible frame. Script waits and signals follow the single-player clock while movement stays smooth. Reaching a mark still starts the next gesture immediately.
