@@ -637,6 +637,19 @@ static void GestureHandoff(void)
 	JAR_ScenePoseFrame(ent, actor);
 	assert(ent->s.legsAnim == BOTH_CIN_4 && ent->s.torsoAnim == BOTH_CIN_4);
 	assert(ps->legsTimer == 100 && ps->torsoTimer == 100);
+	ent->spawnflags = SFB_CINEMATIC | SFB_NOTSOLID | SFB_STARTINSOLID;
+	ent->r.contents = 0;
+	level.time += 125;
+	ps->legsAnim = ps->torsoAnim = BOTH_STAND1;
+	JAR_ScenePoseFrame(ent, actor);
+	assert(ps->legsAnim == BOTH_CIN_4 && ps->torsoAnim == BOTH_CIN_4);
+	assert(!ps->legsTimer && !ps->torsoTimer);
+	assert(ent->s.apos.trTime == JAR_POSE_TIME(level.time - 125));
+	level.time += 25;
+	JAR_SceneAnimate(ent, qtrue, -1, 0);
+	JAR_SceneAnimate(ent, qfalse, -1, 0);
+	JAR_ScenePoseFrame(ent, actor);
+	assert(!ent->s.apos.trTime && !ent->s.apos.trDuration);
 	JAR_CameraDisable();
 	G_FreeEntity(ent);
 }

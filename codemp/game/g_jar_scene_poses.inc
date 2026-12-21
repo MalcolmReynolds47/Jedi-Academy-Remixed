@@ -82,6 +82,22 @@ static void JAR_SceneLimb(gentity_t *ent, jarScenePose_t *pose, qboolean legs, q
 			ent->s.torsoFlip = pose->flip;
 		}
 	}
+	// SP leaves a non-solid cinematic actor placed inside the set on
+	// the last frame. There is no ground pose to resume in that case.
+	// Release the script timers now, retaining only the playback state.
+	const int fixed = SFB_CINEMATIC | SFB_NOTSOLID | SFB_STARTINSOLID;
+	if (expired && finishBoth && (ent->spawnflags & fixed) == fixed &&
+		!(ent->r.contents & CONTENTS_BODY) && !ent->enemy && !ent->NPC->goalEntity &&
+		ps->weapon == WP_NONE && !ps->m_iVehicleNum && VectorLengthSquared(ps->velocity) < 0.25f) {
+		if (legs) {
+			ps->legsAnim = ent->s.legsAnim;
+			ps->legsTimer = 0;
+		} else {
+			ps->torsoAnim = ent->s.torsoAnim;
+			ps->torsoTimer = 0;
+		}
+		return;
+	}
 	if (stop || expired) {
 		if (legs && ps->legsAnim == pose->clip - 1)
 			ps->legsTimer = 0;

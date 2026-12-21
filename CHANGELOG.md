@@ -1,3 +1,7 @@
+# JA:R 1.443.0
+
+- Scripted bodies keep the intended death poses at the crash site. A stationary performer can hold a final frame after the cue expires.
+
 # JA:R 1.442.0
 
 - Actors look toward a speaker's eyes as the animation moves their head away from the standing position.

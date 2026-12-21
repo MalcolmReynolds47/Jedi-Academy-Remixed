@@ -2404,8 +2404,22 @@ static void JAR_ScriptAnimation(gentity_t *ent, int id, qboolean legs)
 {
 	int *timer = legs ? &ent->client->ps.legsTimer : &ent->client->ps.torsoTimer;
 	const animation_t *clips = bgAllAnims[ent->localAnimIndex].anims;
-	G_SetAnim(ent, NULL, legs ? SETANIM_LEGS : SETANIM_TORSO, id,
-		SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD | SETANIM_FLAG_OVERRIDE, 0);
+	// A campaign script may kill an actor and then pose the body in
+	// the same ICARUS block. PMove refuses ordinary clips after death.
+	// Only accept a death clip that exists on this actor's skeleton.
+	playerState_t *ps = &ent->client->ps;
+	if (ent->health <= 0 && ps->pm_type == PM_DEAD && JAR_ScenePerformer(ent) &&
+		BG_InDeathAnim(id) && BG_HasAnimation(ent->localAnimIndex, id)) {
+		if (legs) {
+			if (ps->legsAnim == id) ps->legsFlip = !ps->legsFlip;
+			ps->legsAnim = id;
+		} else {
+			if (ps->torsoAnim == id) ps->torsoFlip = !ps->torsoFlip;
+			ps->torsoAnim = id;
+		}
+	} else
+		G_SetAnim(ent, NULL, legs ? SETANIM_LEGS : SETANIM_TORSO, id,
+			SETANIM_FLAG_RESTART | SETANIM_FLAG_HOLD | SETANIM_FLAG_OVERRIDE, 0);
 	if (!JAR_SceneAnimatedPart(ent, legs) || (legs ? ent->client->ps.legsAnim : ent->client->ps.torsoAnim) != id)
 		return;
 	if (!clips)
