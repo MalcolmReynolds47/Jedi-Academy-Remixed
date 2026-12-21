@@ -1273,6 +1273,28 @@ qboolean G_ActionButtonPressed(int buttons)
 	return qfalse;
 }
 
+// Weapon processing precedes the leg update. On the last frame of a
+// full-body idle, publish the new standing pose on both limbs together.
+static void NPC_EndStandingIdle(gentity_t *ent)
+{
+	playerState_t *ps = &ent->client->ps;
+	if (ps->legsTimer || ps->torsoTimer || !G_StandingAnim(ps->legsAnim) ||
+		!JAR_MP_AutonomousNPC(ent) || ent->localAnimIndex > 1 || ps->m_iVehicleNum)
+		return;
+	switch (ps->torsoAnim)
+	{
+	case BOTH_STAND1IDLE1:
+	case BOTH_STAND2IDLE1:
+	case BOTH_STAND2IDLE2:
+	case BOTH_STAND3IDLE1:
+	case BOTH_STAND5IDLE1:
+		G_SetAnim(ent, NULL, SETANIM_TORSO, ps->legsAnim, SETANIM_FLAG_OVERRIDE, 0);
+		break;
+	default:
+		break;
+	}
+}
+
 void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
 {
 	vec3_t viewChange;
@@ -1295,40 +1317,31 @@ void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
 	}
 	actionPressed = G_ActionButtonPressed(buttons);
 
-	VectorSubtract(ent->client->ps.viewangles, ent->client->idleViewAngles, viewChange);
-	if ( !VectorCompare( vec3_origin, ent->client->ps.velocity )
-		|| actionPressed || ucmd->forwardmove || ucmd->rightmove || ucmd->upmove
-		|| !G_StandingAnim( ent->client->ps.legsAnim )
-		|| vitalsChanged
-		|| VectorLength(viewChange) > 10
-		|| ent->client->ps.legsTimer > 0
-		|| ent->client->ps.torsoTimer > 0
-		|| ent->client->ps.weaponTime > 0
-		|| ent->client->ps.weaponstate == WEAPON_CHARGING
-		|| ent->client->ps.weaponstate == WEAPON_CHARGING_ALT
-		|| ent->client->ps.zoomMode
-		|| (ent->client->ps.weaponstate != WEAPON_READY && ent->client->ps.weapon != WP_SABER)
-		|| ent->client->ps.forceHandExtend != HANDEXTEND_NONE
-		|| ent->client->ps.saberBlocked != BLOCKED_NONE
-		|| ent->client->ps.saberBlocking >= level.time
-		|| ent->client->ps.weapon == WP_MELEE
-		|| (ent->client->ps.weapon != ent->client->pers.cmd.weapon && ent->s.eType != ET_NPC))
-	{//FIXME: also check for turning?
-		qboolean brokeOut = qfalse;
+	const playerState_t *ps = &ent->client->ps;
+	const qboolean actor = ent->NPC && ent->localAnimIndex <= 1 && JAR_MP_AutonomousNPC(ent) &&
+		!ps->m_iVehicleNum && ent->NPC->controlledTime <= level.time;
+	// Float movement leaves a small vertical floor contact velocity.
+	// It must not restart the standing timer on every NPC think.
+	const qboolean moving = actor && ps->groundEntityNum != ENTITYNUM_NONE
+		? VectorLengthSquared(ps->velocity) > 0.25f
+		: !VectorCompare(vec3_origin, ps->velocity);
+	const qboolean handlingWeapon = (ps->weaponstate != WEAPON_READY && ps->weapon != WP_SABER &&
+		!(actor && ps->weaponstate == WEAPON_IDLE)) || (!actor && ps->weapon == WP_MELEE) ||
+		(ps->weapon != ent->client->pers.cmd.weapon && ent->s.eType != ET_NPC);
+	const qboolean interrupt = moving || (actor && ent->enemy) || actionPressed ||
+		ucmd->forwardmove || ucmd->rightmove || ucmd->upmove || vitalsChanged ||
+		ps->zoomMode || handlingWeapon || (ps->weaponTime > 0 && ps->weapon == WP_SABER) ||
+		ps->weaponstate == WEAPON_CHARGING || ps->weaponstate == WEAPON_CHARGING_ALT ||
+		ps->forceHandExtend != HANDEXTEND_NONE || ps->saberBlocked != BLOCKED_NONE ||
+		ps->saberBlocking >= level.time;
 
-		if ( !VectorCompare( vec3_origin, ent->client->ps.velocity )
-			|| actionPressed || ucmd->forwardmove || ucmd->rightmove || ucmd->upmove
-			|| vitalsChanged
-			|| ent->client->ps.zoomMode
-			|| (ent->client->ps.weaponstate != WEAPON_READY && ent->client->ps.weapon != WP_SABER)
-			|| (ent->client->ps.weaponTime > 0 && ent->client->ps.weapon == WP_SABER)
-			|| ent->client->ps.weaponstate == WEAPON_CHARGING
-			|| ent->client->ps.weaponstate == WEAPON_CHARGING_ALT
-			|| ent->client->ps.forceHandExtend != HANDEXTEND_NONE
-			|| ent->client->ps.saberBlocked != BLOCKED_NONE
-			|| ent->client->ps.saberBlocking >= level.time
-			|| ent->client->ps.weapon == WP_MELEE
-			|| (ent->client->ps.weapon != ent->client->pers.cmd.weapon && ent->s.eType != ET_NPC))
+	VectorSubtract(ps->viewangles, ent->client->idleViewAngles, viewChange);
+	if (interrupt || !G_StandingAnim(ps->legsAnim) || (!actor && VectorLength(viewChange) > 10) ||
+		ps->legsTimer > 0 || ps->torsoTimer > 0 || ps->weaponTime > 0 ||
+		(actor && (ps->legsTimer < 0 || ps->torsoTimer < 0 || (ps->eFlags2 & EF2_HELD_BY_MONSTER))))
+	{
+		qboolean brokeOut = qfalse;
+		if (interrupt)
 		{
 			//if in an idle, break out
 			switch ( ent->client->ps.legsAnim )
@@ -1395,7 +1408,8 @@ void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
 			idleAnim = BOTH_STAND2IDLE2;
 		}
 
-		if ( /*PM_HasAnimation( ent, idleAnim )*/idleAnim > 0 && idleAnim < MAX_ANIMATIONS )
+		if (idleAnim > 0 && idleAnim < MAX_ANIMATIONS &&
+			(!actor || BG_AnimLength(ent->localAnimIndex, (animNumber_t)idleAnim) > 0))
 		{
 			G_SetAnim(ent, ucmd, SETANIM_BOTH, idleAnim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, 0);
 
@@ -3430,6 +3444,8 @@ void ClientThink_real( gentity_t *ent ) {
 	}
 
 	// save results of pmove
+	if (isNPC)
+		NPC_EndStandingIdle(ent);
 	if ( ent->client->ps.eventSequence != oldEventSequence ) {
 		ent->eventTime = level.time;
 	}

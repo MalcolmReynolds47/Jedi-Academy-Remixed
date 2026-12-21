@@ -1,3 +1,7 @@
+# JA:R 1.436.0
+
+- Standing actors play their idle gestures and return to a matching full-body pose when a gesture ends or movement resumes.
+
 # JA:R 1.435.0
 
 - Guards react to the blast location of a moving thermal detonator, including one thrown by a guest. A patrol can take cover before seeing the thrower.
