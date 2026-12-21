@@ -1569,7 +1569,7 @@ if pos is NULL, the sound will be dynamically sourced from the entity
 entchannel 0 will never override a playing sound
 ====================
 */
-void S_StartSound(const vec3_t origin, int entityNum, int entchannel, sfxHandle_t sfxHandle )
+static void S_StartSoundAt(const vec3_t origin, int entityNum, int entchannel, sfxHandle_t sfxHandle, int titleMs)
 {
 	channel_t	*ch;
 	/*const*/ sfx_t *sfx;
@@ -1594,7 +1594,11 @@ void S_StartSound(const vec3_t origin, int entityNum, int entchannel, sfxHandle_
 	}
 	SND_TouchSFX(sfx);
 
-	if (scripted) {
+	if (titleMs >= 0) {
+		sceneSamples = int((int64_t(titleMs) * dma.speed) / 1000);
+		if (sceneSamples >= sfx->iSoundLengthInSamples)
+			return;
+	} else if (scripted) {
 		int ms = JAR_VOICE_OFFSET(entchannel);
 		entchannel &= 255;
 		if (entityNum < 0 || entityNum >= ENTITYNUM_WORLD || ms > JAR_ROQ_MAX_MS ||
@@ -1669,6 +1673,9 @@ void S_StartSound(const vec3_t origin, int entityNum, int entchannel, sfxHandle_
 	ch->entchannel = entchannel;
 	ch->thesfx = sfx;
 	ch->sceneVoice = scripted;
+	ch->sceneTitle = titleMs >= 0;
+	if (ch->sceneTitle && s_show->integer == 3)
+		Com_Printf("JA:R opening score offset %d ms, sample %d of %d\n", titleMs, sceneSamples, sfx->iSoundLengthInSamples);
 	ch->sceneSamples = sceneSamples;
 	ch->startSample = START_SAMPLE_IMMEDIATE;
 
@@ -1693,6 +1700,39 @@ void S_StartSound(const vec3_t origin, int entityNum, int entchannel, sfxHandle_
 	{
 		memset(&ch->MP3StreamHeader,0,						sizeof(ch->MP3StreamHeader));
 	}
+}
+
+void S_StartSound(const vec3_t origin, int entityNum, int entchannel, sfxHandle_t handle)
+{
+	S_StartSoundAt(origin, entityNum, entchannel, handle, -1);
+}
+
+// As in solo playback the opening score is a local sound, separate
+// from map music and dialogue. A guest enters at the current sample.
+// Negative offsets stop just this score, including on a vote or reset.
+void S_JAR_TitleScore(int offsetMs)
+{
+	for (auto &channel : s_channels) {
+		if (!channel.sceneTitle)
+			continue;
+#ifdef USE_OPENAL
+		if (s_UseOpenAL && channel.thesfx) {
+			alSourceStop(channel.alSource);
+			alSourcei(channel.alSource, AL_BUFFER, 0);
+			channel.bPlaying = false;
+		}
+#endif
+		channel.sceneTitle = false;
+		channel.sceneSamples = 0;
+		channel.thesfx = nullptr;
+		if (s_show && s_show->integer == 3)
+			Com_Printf("JA:R opening score stopped\n");
+	}
+	if (offsetMs < 0 || offsetMs >= JAR_TITLE_END_MS || !s_soundStarted || s_soundMuted)
+		return;
+	const sfxHandle_t handle = S_RegisterSound("music/cinematic_1.mp3");
+	if (handle > 0)
+		S_StartSoundAt(nullptr, listener_number, CHAN_AUTO, handle, offsetMs);
 }
 
 /*

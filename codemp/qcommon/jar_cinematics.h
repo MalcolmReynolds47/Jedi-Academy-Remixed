@@ -7,6 +7,13 @@
 #define CIN_JAR_SCENE 32
 #define JAR_ROQ_OFFSET_SHIFT 6
 #define JAR_ROQ_MAX_MS 300000
+
+// The opening RoQ ends on a held star field. The scrolling overlay
+// and its separate score continue until the end of the title sequence.
+#define JAR_TITLE_MOVIE 1
+#define JAR_TITLE_ASSET "jk0101_sw"
+#define JAR_TITLE_DELAY_MS 9000
+#define JAR_TITLE_END_MS 81000
 #if ((CIN_system | CIN_loop | CIN_hold | CIN_silent | CIN_shader) & CIN_JAR_SCENE)
 #error Cinematic flag collision
 #endif
@@ -79,7 +86,7 @@ static const char *const jarSceneProp[] = {
 // Only these stock RoQs can be selected over the wire. The client builds
 // the video path locally. Do not forward arbitrary script paths or commands.
 static const char *const jarSceneMovie[] = {
-	"", "jk0101_sw", "ja01", "ja02", "ja03", "ja04", "ja05", "ja06",
+	"", JAR_TITLE_ASSET, "ja01", "ja02", "ja03", "ja04", "ja05", "ja06",
 	"ja07", "ja08", "ja09", "ja10", "ja11", "ja12"
 };
 #define JAR_SCENE_MOVIES ((int)(sizeof(jarSceneMovie) / sizeof(jarSceneMovie[0])))

@@ -18,6 +18,7 @@ typedef struct {
 
 static jarClientScene_t jarClientScene;
 static int jarMovieHandle = -1;
+static qhandle_t jarTitleShader;
 static struct { int index, end; } jarHeard[MAX_GENTITIES];
 
 typedef struct {
@@ -33,6 +34,7 @@ static void CG_JARMovieStop(void)
 	if (jarMovieHandle >= 0)
 		trap->CIN_StopCinematic(jarMovieHandle);
 	jarMovieHandle = -1;
+	jarTitleShader = 0;
 }
 
 void CG_JARSceneReset(void)
@@ -291,6 +293,64 @@ qboolean CG_JARSceneView(void)
 	return view || jarClientScene.movie ? qtrue : qfalse;
 }
 
+// Project the localized title artwork on the same receding plane as
+// solo playback. Use the server movie clock even after a mid-film join.
+static void CG_JARTitle(int elapsed, int width, int height)
+{
+	if (elapsed < JAR_TITLE_DELAY_MS || elapsed >= JAR_TITLE_END_MS)
+		return;
+	if (!jarTitleShader) {
+		char language[MAX_QPATH];
+		trap->Cvar_VariableStringBuffer("se_language", language, sizeof(language));
+		const char *const supported[] = {"french", "german", "spanish"};
+		for (int i = 0; i < ARRAY_LEN(supported); ++i) {
+			if (!Q_stricmp(language, supported[i])) {
+				jarTitleShader = trap->R_RegisterShaderNoMip(va("menu/video/tc_%s", supported[i]));
+				break;
+			}
+		}
+		if (!jarTitleShader)
+			jarTitleShader = trap->R_RegisterShaderNoMip("menu/video/tc_english");
+		if (!jarTitleShader)
+			return;
+	}
+
+	refdef_t view = {0};
+	view.rdflags = RDF_NOWORLDMODEL;
+	AxisClear(view.viewaxis);
+	view.fov_x = view.fov_y = 130;
+	view.width = cgs.glconfig.vidWidth * width / SCREEN_WIDTH;
+	view.height = cgs.glconfig.vidHeight * height / SCREEN_HEIGHT;
+	if (view.width <= 0 || view.height <= 0)
+		return;
+	view.x = (cgs.glconfig.vidWidth - view.width) / 2;
+	view.y = (cgs.glconfig.vidHeight - view.height) / 2;
+	// Solo draws into a double-height viewport starting 50 pixels
+	// above the film. Apply the equivalent projection to the plane
+	// instead so the entire viewport fits the rend2 framebuffer.
+	const float slope = tanf(view.fov_y * M_PI / 360.0f) * (1.0f - 100.0f / view.height);
+	const float fade = Com_Clamp(0.0f, 1.0f, (JAR_TITLE_END_MS - elapsed) / 2480.0f);
+	const float offset = (elapsed - JAR_TITLE_DELAY_MS) * 0.000015f;
+	polyVert_t vertices[4] = {0};
+	for (int i = 0; i < 4; ++i) {
+		polyVert_t *v = &vertices[i];
+		const qboolean farEdge = i >= 2;
+		const float light = farEdge ? 0.1f * fade : fade;
+		const qboolean right = i == 0 || i == 3;
+		VectorSet(v->xyz, farEdge ? 715 : 90, right ? -250 : 250, farEdge ? 2200 : 0);
+		v->xyz[2] -= v->xyz[0] * slope;
+		v->st[0] = right ? 1.0f : 0.0f;
+		v->st[1] = farEdge ? offset - 1.0f : offset;
+		v->modulate[0] = (byte)(255 * light);
+		v->modulate[1] = (byte)(235 * light);
+		v->modulate[2] = (byte)(127 * light);
+		v->modulate[3] = (byte)(255 * fade);
+	}
+	trap->R_ClearScene();
+	trap->R_AddPolysToScene(jarTitleShader, 4, vertices, 1);
+	trap->R_RenderScene(&view);
+}
+
 static void CG_JARMovieDraw(void)
 {
 	int dt = cg.time - jarClientScene.movieStart, remaining = jarClientScene.movieLength - dt;
@@ -300,14 +360,15 @@ static void CG_JARMovieDraw(void)
 		CG_JARMovieStop();
 		return;
 	}
+	// Center the 4:3 video and its overlay in the same viewport.
+	const float aspect = cgs.glconfig.vidHeight > 0 ?
+		(float)cgs.glconfig.vidWidth / cgs.glconfig.vidHeight : 4.0f/3.0f;
+	const int width = (int)(SCREEN_WIDTH * Com_Clamp(0.0f, 1.0f, (4.0f/3.0f) / aspect));
+	const int height = (int)(SCREEN_HEIGHT * Com_Clamp(0.0f, 1.0f, aspect / (4.0f/3.0f)));
 	if (jarMovieHandle == -1) {
-		// The videos were authored for a 4:3 display. Use pillarboxing
-		// on wide displays instead of stretching the original footage.
-		const float aspect = cgs.glconfig.vidHeight > 0 ?
-			(float)cgs.glconfig.vidWidth / cgs.glconfig.vidHeight : 4.0f/3.0f;
-		int width = (int)(SCREEN_WIDTH * Com_Clamp(0.0f, 1.0f, (4.0f/3.0f) / aspect));
-		int height = (int)(SCREEN_HEIGHT * Com_Clamp(0.0f, 1.0f, aspect / (4.0f/3.0f)));
 		int bits = CIN_JAR_SCENE | (dt << JAR_ROQ_OFFSET_SHIFT);
+		if (jarClientScene.movie == JAR_TITLE_MOVIE)
+			bits |= CIN_hold;
 		jarMovieHandle = trap->CIN_PlayCinematic(jarSceneMovie[jarClientScene.movie],
 			(SCREEN_WIDTH - width)/2, (SCREEN_HEIGHT - height)/2, width, height, bits);
 		if (jarMovieHandle < 0)
@@ -316,8 +377,11 @@ static void CG_JARMovieDraw(void)
 	if (jarMovieHandle >= 0) {
 		if (trap->CIN_RunCinematic(jarMovieHandle) == FMV_EOF)
 			jarMovieHandle = -2;
-		else
+		else {
 			trap->CIN_DrawCinematic(jarMovieHandle);
+			if (jarClientScene.movie == JAR_TITLE_MOVIE)
+				CG_JARTitle(dt, width, height);
+		}
 	}
 	if (jarMovieHandle < 0 && remaining > 500) {
 		const char *text = "Joining the next scene...";

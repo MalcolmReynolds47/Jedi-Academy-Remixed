@@ -85,6 +85,10 @@ static qboolean Translate(const char *ref, char *out, int size)
 }
 static void Cvar(const char *name, char *out, int size)
 {
+	if (!strcmp(name, "se_language")) {
+		Q_strncpyz(out, "French", size);
+		return;
+	}
 	assert(!strcmp(name, "cg_jarSubtitles"));
 	Q_strncpyz(out, subs, size);
 }
@@ -187,8 +191,9 @@ static void Visuals(void)
 
 static int Movie(const char *name, int x, int y, int w, int h, int flags)
 {
-	assert(!strcmp(name, "ja01"));
-	assert((flags & CIN_JAR_SCENE) && !(flags & (CIN_loop|CIN_system|CIN_hold|CIN_shader)));
+	assert(!strcmp(name, "ja01") || !strcmp(name, "jk0101_sw"));
+	assert(!!(flags & CIN_hold) == !strcmp(name, "jk0101_sw"));
+	assert((flags & CIN_JAR_SCENE) && !(flags & (CIN_loop | CIN_system | CIN_shader)));
 	assert(w == 480 && h == 480 && x == 80 && y == 0);
 	seek = flags >> JAR_ROQ_OFFSET_SHIFT;
 	++started;
@@ -197,6 +202,36 @@ static int Movie(const char *name, int x, int y, int w, int h, int flags)
 static e_status Run(int id) { assert(id == 3); return film; }
 static void Draw(int id) { assert(id == 3); ++drawn; }
 static e_status Stop(int id) { assert(id == 3); ++stopped; return FMV_EOF; }
+
+static int overlays, languages;
+static float scroll;
+static byte opacity;
+static qhandle_t TitleArt(const char *name)
+{
+	++languages;
+	if (!strcmp(name, "menu/video/tc_french")) return 0;
+	assert(!strcmp(name, "menu/video/tc_english"));
+	return 55;
+}
+
+static void Clear(void) {}
+
+static void TitlePlane(qhandle_t shader, int count, const polyVert_t *p, int num)
+{
+	assert(shader == 55 && count == 4 && num == 1);
+	assert(p[0].xyz[0] == 90 && p[2].xyz[0] == 715);
+	assert(p[0].st[0] == 1 && p[1].st[0] == 0);
+	assert(fabsf(p[0].st[1] - p[2].st[1] - 1.0f) < .001f);
+	scroll = p[0].st[1];
+	opacity = p[0].modulate[3];
+}
+
+static void TitleScene(const refdef_t *view)
+{
+	assert(view->rdflags == RDF_NOWORLDMODEL);
+	assert(view->width == 1440 && view->x == 240 && view->height == 1080 && view->y == 0);
+	++overlays;
+}
 
 static void SetCvar(const char *name, const char *value)
 {
@@ -277,6 +312,10 @@ int main(void)
 	MissionHUD();
 	imports.Cvar_VariableStringBuffer = Cvar;
 	imports.SE_GetStringTextString = Translate;
+	imports.R_RegisterShaderNoMip = TitleArt;
+	imports.R_ClearScene = Clear;
+	imports.R_AddPolysToScene = TitlePlane;
+	imports.R_RenderScene = TitleScene;
 	imports.CIN_PlayCinematic = Movie;
 	imports.CIN_RunCinematic = Run;
 	imports.CIN_DrawCinematic = Draw;
@@ -365,5 +404,18 @@ int main(void)
 	assert(cleaned == 1 && stopped == 1 && !CG_JARSceneView() && !CG_JARSceneDraw());
 	assert(Command("jar_scene 0 0 999 123 8000 0 0 0 0 0 0 0 0 0 0 0 0 0"));
 	assert(!CG_JARSceneView() && !CG_JARSceneDraw() && started == 1);
+	cg.time = 9000;
+	assert(Command("jar_scene 0 0 1 100 81000 0 0 0 0 0 0 0 0 0 0 0 0 0"));
+	assert(CG_JARSceneDraw() && !overlays && !languages);
+	film = FMV_IDLE;
+	cg.time = 50100;
+	assert(CG_JARSceneDraw() && overlays == 1 && languages == 2 && opacity == 255);
+	assert(fabsf(scroll - 0.615f) < .001f);
+	cg.time = 80100;
+	assert(CG_JARSceneDraw() && overlays == 2 && languages == 2 && opacity > 0 && opacity < 128);
+	cg.time = 81100;
+	assert(CG_JARSceneDraw() && overlays == 2 && stopped == 2);
+	CG_JARSceneReset();
+	assert(stopped == 2 && !jarTitleShader);
 	return 0;
 }

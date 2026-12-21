@@ -306,6 +306,24 @@ static void Movie(void)
 	level.time += 20;
 	assert(JAR_SceneSkip());
 	assert(!filmHold && filmPausedMs == 120 && !JAR_SceneActive());
+	// The opening holds for its text and score, even with a short
+	// video track. Joins receive its original start, duration and ID.
+	start = level.time;
+	JAR_SceneMovie("jk0101_sw");
+	assert(filmHold && jarScene.movieLength == 81000);
+	level.time += 57000;
+	JAR_SceneFrame();
+	JAR_SceneJoin(0);
+	assert(filmHold && to == 0 && strstr(message, va(" 1 %d 81000 ", start)));
+	level.time += 23999;
+	JAR_SceneFrame();
+	assert(filmHold);
+	++level.time;
+	JAR_SceneFrame();
+	assert(!filmHold && filmPausedMs == 81120 && !JAR_SceneActive());
+	JAR_SceneMovie("jk0101_sw");
+	level.time += 10000;
+	assert(JAR_SceneSkip() && !filmHold && filmPausedMs == 91120);
 	length = 9;
 	JAR_SceneMovie("ja03");
 	assert(!filmHold && !JAR_SceneActive());

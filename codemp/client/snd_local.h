@@ -132,6 +132,7 @@ typedef struct channel_s {
 //
 	unsigned int startSample;	// START_SAMPLE_IMMEDIATE = set immediately on next mix
 	bool sceneVoice;
+	bool sceneTitle;
 	int sceneSamples;			// Intro already heard on the server clock.
 	int			entnum;			// to allow overriding a specific sound
 	int			entchannel;		// to allow overriding a specific sound

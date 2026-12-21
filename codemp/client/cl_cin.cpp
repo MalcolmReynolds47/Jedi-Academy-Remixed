@@ -1305,6 +1305,8 @@ static void RoQShutdown( void ) {
 		return;
 	const bool wasScene = currentHandle == sceneHandle;
 	if (wasScene) {
+		if (cinTable[currentHandle].holdAtEnd)
+			S_JAR_TitleScore(-1);
 		// A server skip can arrive before the first frame was drawn.
 		sceneHandle = -1;
 		cinTable[currentHandle].scene = qfalse;
@@ -1429,7 +1431,9 @@ e_status CIN_RunCinematic (int handle)
 				break;
 		}
 		movie.silent = silent;
-		movie.sceneCatchup = (movie.numQuads + 1 < target) ? qtrue : qfalse;
+		// A valid held final frame is current for the entire text crawl,
+		// including when a guest arrived after the video finished.
+		movie.sceneCatchup = (movie.status == FMV_PLAY && movie.numQuads + 1 < target) ? qtrue : qfalse;
 		if (movie.status == FMV_EOF) {
 			RoQShutdown();
 			return FMV_EOF;
@@ -1574,6 +1578,8 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 			cls.state = CA_CINEMATIC;
 		}
 
+		if (scene && cinTable[currentHandle].holdAtEnd && !Q_stricmp(name, "video/" JAR_TITLE_ASSET ".roq"))
+			S_JAR_TitleScore(cinTable[currentHandle].sceneSeekMs);
 		if (!scene)
 			Con_Close();
 

@@ -1,3 +1,7 @@
+# JA:R 1.450.0
+
+- The localized opening crawl and score continue over the star field. Late arrivals join at the current cue and can vote to skip with Use.
+
 # JA:R 1.449.0
 
 - The camera hides the live party while the scripted cast performs, keeping the foreground clear for speakers.

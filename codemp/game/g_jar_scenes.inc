@@ -182,7 +182,7 @@ static void JAR_SceneMovie(const char *name)
 	JAR_SceneBoundary();
 	jarScene.movie = id;
 	jarScene.movieStart = level.time;
-	jarScene.movieLength = jarScene.durations[id];
+	jarScene.movieLength = id == JAR_TITLE_MOVIE ? JAR_TITLE_END_MS : jarScene.durations[id];
 	jarScene.dirty = qtrue;
 	trap->Cvar_Set(JAR_SCENE_PAUSED, "1");
 }
