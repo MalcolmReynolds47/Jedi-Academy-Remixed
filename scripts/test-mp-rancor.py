@@ -134,7 +134,13 @@ def examine(args, mode, seat, kind, rate):
                     release = elapsed
                 if release is not None and elapsed - release > 450:
                     break
-                if not held and math.hypot(x-mx, y-my) > 250 and elapsed > reposition:
+                # A leap can land inside the grab radius. Back the player
+                # into reach or the only legal attack is a ground slam.
+                gap = math.hypot(x-mx, y-my)
+                party.command = 'move 0 0 0'
+                if not held and swing is None and gap < 148 and elapsed > reposition:
+                    party.command = f'gunshot 3 0 {mx} {my} 50 -85 0 0'
+                if not held and gap > 250 and elapsed > reposition:
                     send(player, f'setviewpos {mx-290:.0f} {my:.0f} 25 0')
                     reposition = elapsed + 800
 
