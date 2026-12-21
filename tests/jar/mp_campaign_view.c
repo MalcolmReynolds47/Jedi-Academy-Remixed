@@ -166,7 +166,7 @@ static void Visuals(void)
 	tag->eType = ET_INVISIBLE;
 	tag->time2 = JAR_SCENE_VISUAL_TAG;
 	tag->otherEntityNum = 2;
-	tag->frame = 2 | JAR_SCENE_WINTER | JAR_SCENE_BRIGHT;
+	tag->frame = 2 | JAR_SCENE_WINTER | JAR_SCENE_BRIGHT | JAR_SceneRadiusFlags(1000);
 	actor->currentState.eType = ET_PLAYER;
 	actor->ghoul2 = actor;
 	info->bolt_lhand = 7;
@@ -183,6 +183,16 @@ static void Visuals(void)
 	assert(!CG_JARSceneHidePlayer(ET_PLAYER));
 	CG_JARSceneView();
 	assert(CG_JARSceneBright(2) && !CG_JARSceneBright(1) && !CG_JARSceneBright(ENTITYNUM_WORLD));
+	assert(CG_JARSceneRadius(2, 64) == 1000);
+	assert(CG_JARSceneRadius(1, 128) == 128 && CG_JARSceneRadius(-1, 40) == 40);
+	const int sizes[] = {500, 1000, 1024, 1200, 1500, 1700, 2000, 3000, 4000, 10000};
+	for (unsigned int i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i) {
+		const int encoded = JAR_SceneRadiusFlags((float)sizes[i]);
+		assert((encoded & ~JAR_SCENE_RADIUS) == 0);
+		assert(JAR_SceneRadiusValue(encoded, 64) == sizes[i]);
+	}
+	assert(JAR_SceneRadiusValue(JAR_SCENE_RADIUS, 64) == 64);
+	assert(JAR_SceneRadiusValue(JAR_SceneRadiusFlags(-1), 64) == 64);
 	CG_JARSceneVisuals();
 	CG_JARSceneVisuals();
 	assert(rendered == 2 && !light && applied == 1);
@@ -191,8 +201,10 @@ static void Visuals(void)
 	assert(rendered == 2 && !light && applied == 1);
 	tag->frame &= ~JAR_SCENE_BRIGHT;
 	CG_JARSceneView();
-	assert(!CG_JARSceneBright(2));
+	assert(!CG_JARSceneBright(2) && CG_JARSceneRadius(2, 64) == 1000);
 	current.numEntities = 0;
+	CG_JARSceneView();
+	assert(CG_JARSceneRadius(2, 64) == 64);
 }
 
 static void Duelist(void)

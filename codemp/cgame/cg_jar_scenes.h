@@ -12,6 +12,7 @@ qboolean CG_JARSceneView(void);
 qboolean CG_JARSceneFilming(void);
 qboolean CG_JARSceneHidePlayer(int type);
 qboolean CG_JARSceneBright(int number);
+float CG_JARSceneRadius(int number, float fallback);
 qboolean CG_JARSceneDraw(void);
 void CG_JARSceneVisuals(void);
 void CG_JARSceneInput(usercmd_t *cmd, const playerState_t *ps);

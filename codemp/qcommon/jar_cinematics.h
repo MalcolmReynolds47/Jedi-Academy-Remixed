@@ -90,6 +90,31 @@ static inline void JAR_MaskSceneInput(usercmd_t *cmd, const playerState_t *ps, i
 #define JAR_SCENE_BRIGHT (1 << 8)
 #define JAR_SCENE_LEFT_ARM (1 << 9)
 #define JAR_SCENE_SCEPTER 3
+// The original g2radius field is only eight bits. Pack a radius index
+// alongside the actor's visual flags so saves and late arrivals retain it.
+// Indices are stable checkpoint values. Round custom requests up.
+#define JAR_SCENE_RADIUS_SHIFT 10
+#define JAR_SCENE_RADIUS (31 << JAR_SCENE_RADIUS_SHIFT)
+static const unsigned short jarSceneRadii[] = {
+	0, 32, 48, 64, 80, 96, 128, 192, 256, 384, 500, 512, 768,
+	1000, 1024, 1200, 1500, 1700, 2000, 2048, 3000, 4000, 4096,
+	6000, 8000, 8192, 10000, 16384
+};
+
+static inline int JAR_SceneRadiusFlags(float radius)
+{
+	unsigned int i = 0;
+	while (i + 1 < sizeof(jarSceneRadii) / sizeof(jarSceneRadii[0]) && radius > jarSceneRadii[i])
+		++i;
+	return (int)i << JAR_SCENE_RADIUS_SHIFT;
+}
+
+static inline float JAR_SceneRadiusValue(int flags, float fallback)
+{
+	const unsigned int i = (flags & JAR_SCENE_RADIUS) >> JAR_SCENE_RADIUS_SHIFT;
+	return i && i < sizeof(jarSceneRadii) / sizeof(jarSceneRadii[0]) ? jarSceneRadii[i] : fallback;
+}
+
 static const char *const jarSceneProp[] = {
 	"", "models/map_objects/cinematics/comlink.glm", "models/items/datapad.glm",
 	"models/weapons2/sith_scepter/sith_scepter_w.glm",

@@ -14,7 +14,7 @@ typedef struct {
 	int votes, players, voted, voteState, promptUntil;
 	char lines[12][256];
 	qboolean cameraFound, received;
-	byte bright[(MAX_GENTITIES + 7) / 8];
+	unsigned short visual[MAX_GENTITIES];
 } jarClientScene_t;
 
 static jarClientScene_t jarClientScene;
@@ -252,26 +252,33 @@ qboolean CG_JARSceneHidePlayer(int type)
 // Read all visual tags before submitting any models. A helper may
 // follow its actor in the snapshot. Rebuild from this snapshot so a
 // cleared flag or recycled slot cannot illuminate an unrelated actor.
-static void CG_JARSceneLighting(void)
+static void CG_JARSceneFlags(void)
 {
 	if (!jarClientScene.received)
 		return;
-	memset(jarClientScene.bright, 0, sizeof(jarClientScene.bright));
+	memset(jarClientScene.visual, 0, sizeof(jarClientScene.visual));
 	if (!cg.snap)
 		return;
 	for (int i = 0; i < cg.snap->numEntities; ++i) {
 		const entityState_t *tag = &cg.snap->entities[i];
 		const int n = tag->otherEntityNum;
 		if (tag->eType == ET_INVISIBLE && tag->time2 == JAR_SCENE_VISUAL_TAG &&
-			(tag->frame & JAR_SCENE_BRIGHT) && n >= 0 && n < ENTITYNUM_WORLD)
-			jarClientScene.bright[n >> 3] |= 1 << (n & 7);
+			n >= 0 && n < ENTITYNUM_WORLD)
+			jarClientScene.visual[n] = (unsigned short)tag->frame;
 	}
+}
+
+float CG_JARSceneRadius(int n, float fallback)
+{
+	if (!jarClientScene.received || n < 0 || n >= ENTITYNUM_WORLD)
+		return fallback;
+	return JAR_SceneRadiusValue(jarClientScene.visual[n], fallback);
 }
 
 qboolean CG_JARSceneBright(int n)
 {
 	return jarClientScene.received && n >= 0 && n < ENTITYNUM_WORLD &&
-		(jarClientScene.bright[n >> 3] & (1 << (n & 7)));
+		(jarClientScene.visual[n] & JAR_SCENE_BRIGHT);
 }
 
 qboolean CG_JARSceneView(void)
@@ -279,7 +286,7 @@ qboolean CG_JARSceneView(void)
 	const int n = jarClientScene.cameraNum;
 	qboolean view = (jarClientScene.flags & JAR_SCENE_VIEW) ? qtrue : qfalse;
 	int dt = cg.time - jarClientScene.shakeStart;
-	CG_JARSceneLighting();
+	CG_JARSceneFlags();
 	jarClientScene.cameraFound = qfalse;
 	if (view && cg.snap && n >= MAX_CLIENTS && n < ENTITYNUM_WORLD) {
 		const centity_t *cent = &cg_entities[n];

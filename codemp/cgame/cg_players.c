@@ -9150,7 +9150,7 @@ void CG_Player( centity_t *cent ) {
 	CG_SetGhoul2Info(&legs, cent);
 
 	VectorCopy(cent->modelScale, legs.modelScale);
-	legs.radius = CG_RadiusForCent( cent );
+	legs.radius = CG_JARSceneRadius(cent->currentState.number, CG_RadiusForCent(cent));
 	VectorClear(legs.angles);
 
 	if (ci->colorOverride[0] != 0.0f ||

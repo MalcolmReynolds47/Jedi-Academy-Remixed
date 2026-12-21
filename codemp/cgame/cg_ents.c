@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // cg_ents.c -- present snapshot entities, happens every single frame
 
 #include "cg_local.h"
+#include "cg_jar_scenes.h"
 #include "game/jar_mp_controller.h"
 #include "game/jar_mp_emplaced.h"
 #include "../game/jar_mp_prop.h"
@@ -1462,6 +1463,9 @@ Ghoul2 Insert End
 	{
 		ent.hModel = cgs.gameModels[s1->modelindex];
 	}
+
+	if (cent->ghoul2)
+		ent.radius = CG_JARSceneRadius(s1->number, ent.radius);
 
 	// player model
 	if (s1->number == cg.snap->ps.clientNum) {

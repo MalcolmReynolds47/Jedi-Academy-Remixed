@@ -1,3 +1,7 @@
+# JA:R 1.468.0
+
+- Actors stay visible when a cinematic moves their body far from its starting point. Both renderers use the scripted distances, including on late joins and restored scenes.
+
 # JA:R 1.467.0
 
 - In cold air, speech interrupts the idle breath cycle and each puff follows the mouth before drifting away. Underwater bubbles use the same map settings as single-player.

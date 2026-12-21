@@ -100,6 +100,9 @@ class Laboratory:
             self.suite['link_asset'](args.game_data / 'base' / name, self.game / 'base' / name)
         replacements = ('jar_mp.x86_64.exe', 'jar_server.x86_64.exe', 'jampgamex86_64.dll',
                         'cgamex86_64.dll', 'uix86_64.dll')
+        # Exercise the renderers from the same build as cgame when present.
+        if args.build:
+            replacements += tuple(p.name for p in args.build.glob('rdjar-mp-*_x86_64.dll'))
         for path in args.package.iterdir():
             if args.build and path.name in replacements:
                 continue

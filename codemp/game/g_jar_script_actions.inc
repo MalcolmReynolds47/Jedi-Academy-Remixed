@@ -460,6 +460,10 @@ static qboolean JAR_CampaignAction(gentity_t *ent, int taskID, const char *key, 
 	} else if (!Q_stricmp(key, "SET_NO_IMPACT_DAMAGE")) {
 		actor->noImpact = on;
 	} else if (!Q_stricmp(key, "SET_NO_PVS_CULL") || !Q_stricmp(key, "SET_RENDER_CULL_RADIUS")) {
+		// Broadcasting keeps the actor in the snapshot. The renderer also
+		// needs the full reach of animations that travel away from the root.
+		if (!Q_stricmp(key, "SET_RENDER_CULL_RADIUS"))
+			JAR_SceneVisual(ent, JAR_SCENE_RADIUS, JAR_SceneRadiusFlags((float)atof(data)));
 		if (on && !(ent->r.svFlags & SVF_BROADCAST)) {
 			ent->r.svFlags |= SVF_BROADCAST;
 			actor->scriptBroadcast = qtrue;
