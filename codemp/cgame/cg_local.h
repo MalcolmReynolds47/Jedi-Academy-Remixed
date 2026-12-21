@@ -1592,6 +1592,7 @@ typedef struct cgs_s {
 	char			teamVoteString[2][MAX_STRING_TOKENS];
 
 	int				levelStartTime;
+	int				breathEffects; // Worldspawn: 1 both, 2 cold air, 3 underwater
 
 	int				scores1, scores2;		// from configstrings
 	int				jediMaster;

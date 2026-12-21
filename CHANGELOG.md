@@ -1,3 +1,7 @@
+# JA:R 1.467.0
+
+- In cold air, speech interrupts the idle breath cycle and each puff follows the mouth before drifting away. Underwater bubbles use the same map settings as single-player.
+
 # JA:R 1.466.0
 
 - Rocket troopers check both sides for open flight paths, brake near their flanks and adjust hovering height to the target. Officers can stay airborne during a fight while recruits land to recharge.

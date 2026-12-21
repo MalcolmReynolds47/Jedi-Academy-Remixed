@@ -4213,6 +4213,9 @@ qboolean CG_G2PlayerHeadAnims( centity_t *cent )
 		}
 
 		voiceVolume = trap->S_GetVoiceVolume(cent->currentState.number);
+		// Speech interrupts the idle breath interval, but never a syllable in progress.
+		if (voiceVolume > 0 && cent->jarColdBreathTime > cg.time + 300)
+			cent->jarColdBreathTime = cg.time;
 
 		if (cent->currentState.eType == ET_NPC || CG_JARMissionActive()) {
 			anim = CG_JARFacePose(ci, voiceVolume);
@@ -8518,11 +8521,15 @@ static void CG_MutantBreath(centity_t *cent)
 		trap->FX_PlayBoltedEffectID(fx, cent->lerpOrigin, cent->ghoul2, jaw, state->number, 0, 0, qfalse);
 }
 
-static void CG_RiftBreath(centity_t *cent) {
+static void CG_BreathPuffs(centity_t *cent) {
 	if (!cent->ghoul2 || (cent->currentState.eFlags & (EF_DEAD | EF_NODRAW)) ||
-		(!cg.renderingThirdPerson && cent->currentState.number == cg.snap->ps.clientNum) ||
-		cent->jarColdBreathTime > cg.time || !CG_RiftSectionAir(cent->lerpOrigin)) return;
-	cent->jarColdBreathTime = cg.time + (trap->S_GetVoiceVolume(cent->currentState.number) > 0 ? 300 : 3000);
+	    (!cg.renderingThirdPerson && cent->currentState.number == cg.snap->ps.clientNum) ||
+	    cent->jarColdBreathTime > cg.time) return;
+
+	const qboolean localCold = CG_RiftSectionAir(cent->lerpOrigin);
+	if (!cgs.breathEffects && !localCold) return;
+	const int voice = trap->S_GetVoiceVolume(cent->currentState.number);
+	cent->jarColdBreathTime = cg.time + (voice > 0 ? 300 : 3000);
 	const int bolt = trap->G2API_AddBolt(cent->ghoul2, 0, "*head_front");
 	if (bolt < 0) return;
 	mdxaBone_t matrix;
@@ -8530,9 +8537,26 @@ static void CG_RiftBreath(centity_t *cent) {
 		cg.time, cgs.gameModels, cent->modelScale)) return;
 	vec3_t mouth;
 	BG_GiveMeVectorFromMatrix(&matrix, ORIGIN, mouth);
-	if (CG_PointContents(mouth, cent->currentState.number) & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA)) return;
-	const int effect = trap->FX_RegisterEffect("misc/breath");
-	if (effect) trap->FX_PlayBoltedEffectID(effect, mouth, cent->ghoul2, bolt, cent->currentState.number, 0, 0, qtrue);
+	// Both retail effects specify cullrange 400. MP ignores that primitive key.
+	if (DistanceSquared(mouth, cg.refdef.vieworg) > 400 * 400) return;
+	const int contents = localCold ? CG_PointContents(mouth, cent->currentState.number) :
+	                                trap->CM_PointContents(mouth, 0);
+	if (contents & (CONTENTS_SLIME | CONTENTS_LAVA)) return;
+
+	const qboolean submerged = (contents & CONTENTS_WATER) != 0;
+	const char *name;
+	if (submerged && (cgs.breathEffects == 1 || cgs.breathEffects == 3))
+		name = "misc/waterbreath";
+	else if (localCold ? !submerged : (cgs.breathEffects == 1 || cgs.breathEffects == 2))
+		name = "misc/breath";
+	else
+		return;
+	const int effect = trap->FX_RegisterEffect(name);
+	if (!effect) return;
+	// Sample the bolt when emitting each particle, then let it drift in world space.
+	if (trap->FX_PlayBoltedEffectID(effect, mouth, cent->ghoul2, bolt, cent->currentState.number, 0, 0, qfalse) &&
+	    cg_debugAnim.integer < -1)
+		trap->Print("JA:R breath %d %d %d %s\n", cg.time, cent->currentState.number, voice, name);
 }
 
 centity_t *CG_HoldingMonster(int flags, qboolean hasTarget, int target)
@@ -9876,7 +9900,7 @@ void CG_Player( centity_t *cent ) {
 		if (cent->currentState.NPC_class == CLASS_RANCOR)
 			CG_MutantBreath(cent);
 		else
-			CG_RiftBreath(cent);
+			CG_BreathPuffs(cent);
 	}
 
 	if (cgs.gametype == GT_HOLOCRON && cent->currentState.time2 && (cg.renderingThirdPerson || cg.snap->ps.clientNum != cent->currentState.number))
