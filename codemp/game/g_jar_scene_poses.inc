@@ -59,17 +59,30 @@ static void JAR_SceneGaze(gentity_t *ent, int target)
 		ent->client->ps.hasLookTarget = ent->s.hasLookTarget = qfalse;
 }
 
-static void JAR_SceneLimb(gentity_t *ent, jarScenePose_t *pose, qboolean legs, qboolean stop)
+static void JAR_SceneLimb(gentity_t *ent, jarScenePose_t *pose, qboolean legs, qboolean stop, qboolean finishBoth)
 {
 	playerState_t *ps = &ent->client->ps;
 	int *stamp = legs ? &ent->s.apos.trTime : &ent->s.apos.trDuration;
 	int left;
+	qboolean expired;
 	if (ent->s.apos.trType == TR_INTERPOLATE && *stamp < 0)
 		*stamp = 0;
 	if (!pose->clip)
 		return;
 	left = pose->duration - (level.time - pose->start);
-	if (stop || (pose->duration && left <= 0)) {
+	expired = pose->duration && left <= 0 ? qtrue : qfalse;
+	if (!stop && (!expired || finishBoth)) {
+		if (ent->s.apos.trType == TR_INTERPOLATE)
+			*stamp = JAR_POSE_TIME(pose->start);
+		if (legs) {
+			ent->s.legsAnim = pose->clip - 1;
+			ent->s.legsFlip = pose->flip;
+		} else {
+			ent->s.torsoAnim = pose->clip - 1;
+			ent->s.torsoFlip = pose->flip;
+		}
+	}
+	if (stop || expired) {
 		if (legs && ps->legsAnim == pose->clip - 1)
 			ps->legsTimer = 0;
 		if (!legs && ps->torsoAnim == pose->clip - 1)
@@ -77,15 +90,13 @@ static void JAR_SceneLimb(gentity_t *ent, jarScenePose_t *pose, qboolean legs, q
 		memset(pose, 0, sizeof(*pose));
 		return;
 	}
-	if (ent->s.apos.trType == TR_INTERPOLATE)
-		*stamp = JAR_POSE_TIME(pose->start);
 	if (legs) {
-		ent->s.legsAnim = ps->legsAnim = pose->clip - 1;
-		ent->s.legsFlip = ps->legsFlip = pose->flip;
+		ps->legsAnim = ent->s.legsAnim;
+		ps->legsFlip = pose->flip;
 		ps->legsTimer = pose->duration ? left : -1;
 	} else {
-		ent->s.torsoAnim = ps->torsoAnim = pose->clip - 1;
-		ent->s.torsoFlip = ps->torsoFlip = pose->flip;
+		ps->torsoAnim = ent->s.torsoAnim;
+		ps->torsoFlip = pose->flip;
 		ps->torsoTimer = pose->duration ? left : -1;
 	}
 }
@@ -93,7 +104,7 @@ static void JAR_SceneLimb(gentity_t *ent, jarScenePose_t *pose, qboolean legs, q
 static void JAR_ScenePoseFrame(gentity_t *ent, jarSceneActor_t *actor)
 {
 	playerState_t *ps = &ent->client->ps;
-	qboolean stop;
+	qboolean stop, finishBoth;
 	int target;
 	if (!actor->legs.clip && !actor->torso.clip && !actor->gaze &&
 		ent->s.apos.trTime >= 0 && ent->s.apos.trDuration >= 0)
@@ -101,8 +112,14 @@ static void JAR_ScenePoseFrame(gentity_t *ent, jarSceneActor_t *actor)
 	stop = ent->health <= 0 || (ps->eFlags & (EF_DEAD | EF_RAG)) ||
 		(ps->eFlags2 & EF2_HELD_BY_MONSTER) || (!JAR_SceneActive() && ent->enemy &&
 		ent->NPC->behaviorState != BS_CINEMATIC) ? qtrue : qfalse;
-	JAR_SceneLimb(ent, &actor->legs, qtrue, stop);
-	JAR_SceneLimb(ent, &actor->torso, qfalse, stop);
+	// PMove can resume a standing leg pose one tick before ICARUS issues
+	// the next gesture. Keep the outgoing full-body pose in this snapshot
+	// while letting both timers expire and the task complete normally.
+	finishBoth = !stop && actor->legs.clip && actor->legs.clip == actor->torso.clip &&
+		actor->legs.start == actor->torso.start && actor->legs.duration == actor->torso.duration &&
+		JAR_SceneActive() ? qtrue : qfalse;
+	JAR_SceneLimb(ent, &actor->legs, qtrue, stop, finishBoth);
+	JAR_SceneLimb(ent, &actor->torso, qfalse, stop, finishBoth);
 	if (!actor->gaze)
 		return;
 	target = actor->gaze - 1;

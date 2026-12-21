@@ -1,3 +1,7 @@
+# JA:R 1.438.0
+
+- An actor holds the last full-body pose between consecutive gestures so the legs no longer snap to standing a frame early.
+
 # JA:R 1.437.0
 
 - Opening pans, zooms and fades begin at the same point in the level clock as in single-player. Later cuts and restored scenes keep their own timing.

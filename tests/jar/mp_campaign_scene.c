@@ -605,6 +605,42 @@ static void Poses(void)
 	G_FreeEntity(ent);
 }
 
+static void GestureHandoff(void)
+{
+	static gclient_t client;
+	static gNPC_t npc;
+	gentity_t *ent = G_TrySpawn();
+	jarSceneActor_t *actor = &jarActor[ent->s.number];
+	playerState_t *ps = &client.ps;
+	int now;
+	ent->client = &client;
+	ent->NPC = &npc;
+	ent->s.eType = ET_NPC;
+	ent->s.apos.trType = TR_INTERPOLATE;
+	ent->health = 100;
+	JAR_SceneCamera("enable");
+	now = level.time;
+	JAR_SceneAnimate(ent, qtrue, BOTH_CIN_3, 150);
+	JAR_SceneAnimate(ent, qfalse, BOTH_CIN_3, 150);
+	JAR_ScenePoseFrame(ent, actor);
+	level.time += 150;
+	ent->s.legsAnim = ps->legsAnim = BOTH_STAND1;
+	ps->legsTimer = 0;
+	JAR_ScenePoseFrame(ent, actor);
+	assert(!actor->legs.clip && !actor->torso.clip && !ps->legsTimer && !ps->torsoTimer);
+	assert(ent->s.legsAnim == BOTH_CIN_3 && ent->s.torsoAnim == BOTH_CIN_3);
+	assert(ps->legsAnim == BOTH_STAND1 && ent->s.apos.trTime == JAR_POSE_TIME(now));
+	assert(ent->s.apos.trDuration == ent->s.apos.trTime);
+	level.time += 25;
+	JAR_SceneAnimate(ent, qtrue, BOTH_CIN_4, 100);
+	JAR_SceneAnimate(ent, qfalse, BOTH_CIN_4, 100);
+	JAR_ScenePoseFrame(ent, actor);
+	assert(ent->s.legsAnim == BOTH_CIN_4 && ent->s.torsoAnim == BOTH_CIN_4);
+	assert(ps->legsTimer == 100 && ps->torsoTimer == 100);
+	JAR_CameraDisable();
+	G_FreeEntity(ent);
+}
+
 static void EntryShot(void)
 {
 	gentity_t *actor = G_TrySpawn();
@@ -681,6 +717,7 @@ int main(void)
 	HandOffOrders();
 	Vote();
 	EntryShot();
+	GestureHandoff();
 	campaign = qfalse;
 	count = commands;
 	JAR_SceneFrame();
