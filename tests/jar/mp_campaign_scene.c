@@ -735,16 +735,24 @@ static void EntryShot(void)
 	performer.ps.groundEntityNum = ENTITYNUM_WORLD;
 	JAR_SceneMissionStart(qfalse);
 	level.time += 25;
+	++level.framenum;
 	JAR_SceneCamera("enable");
 	assert(JAR_SceneOpeningAim());
-	assert(performer.idleTime == level.time - 500);
+	assert(performer.idleTime == level.time - 350);
+	assert(advancing && !JAR_SceneAdvancing() && JAR_SceneCanSkip());
 	G_FreeEntity(actor);
 	gentity_t *cam = &g_entities[jarScene.cameraNum];
 	JAR_SceneCamera("move 0 0 0 0");
 	JAR_SceneCamera("move 600 0 0 6000");
 	JAR_SceneCamera("zoom 40 5000");
 	JAR_SceneCamera("fade 0 0 0 1 0 0 0 0 2000");
-	JAR_CameraUpdate();
+	assert(cam->s.time == level.time - 1950);
+	level.time += 125;
+	JAR_SceneFrame();
+	assert(advancing && !JAR_SceneAdvancing());
+	level.time += 25;
+	JAR_SceneFrame();
+	assert(!advancing && !JAR_SceneAdvancing() && JAR_SceneCanSkip());
 	assert(cam->s.time == level.time - 2100 && jarScene.fadeStart == cam->s.time);
 	assert(fabsf(cam->s.origin2[0] - 210.0f) < 0.001f);
 	assert(fabsf(cam->s.speed - 69.0f) < 0.001f);
@@ -757,6 +765,30 @@ static void EntryShot(void)
 	++level.time;
 	assert(!JAR_SceneOpeningAim());
 	JAR_CameraDisable();
+
+	// A touch script starts on the same tick as entry, one SP
+	// frame earlier than a scheduled runner. A vote still interrupts.
+	JAR_SceneMissionStart(qfalse);
+	JAR_CameraEnable();
+	assert(g_entities[jarScene.cameraNum].s.time == level.time - 1900);
+	assert(advancing && !JAR_SceneAdvancing());
+	level.time += 100;
+	assert(JAR_CameraCommandTime() == level.time - 2000);
+	assert(JAR_SceneSkip() && !jarSceneEntryUntil && JAR_SceneAdvancing());
+	JAR_CameraDisable();
+	assert(!advancing && !JAR_SceneAdvancing());
+
+	// Two linked runners take the same two SP steps at every rate.
+	for (int step = 16; step <= 50; ++step) {
+		JAR_SceneMissionStart(qfalse);
+		level.time += 2 * step;
+		level.framenum += 2;
+		JAR_CameraEnable();
+		assert(g_entities[jarScene.cameraNum].s.time == level.time - 2000);
+		assert(jarSceneEntryUntil == level.time + 100);
+		JAR_CameraDisable();
+		assert(!advancing);
+	}
 
 	// A guest can trigger the opening before the leader sends a command.
 	const int maxclients = level.maxclients;
@@ -778,20 +810,25 @@ static void EntryShot(void)
 	assert(!jarWaitForTouch && jarEntryTime == level.time);
 	guest->client->sess.sessionTeam = team;
 	level.time += 25;
+	++level.framenum;
 	JAR_CameraEnable();
-	assert(g_entities[jarScene.cameraNum].s.time == level.time - 2100);
+	assert(g_entities[jarScene.cameraNum].s.time == level.time - 1950);
+	assert(advancing && !JAR_SceneAdvancing());
 	JAR_CameraDisable();
+	assert(!advancing);
 	level.maxclients = maxclients;
 
 	JAR_SceneMissionStart(qfalse);
 	restoring = qtrue;
 	JAR_CameraEnable();
+	assert(!advancing && !jarSceneEntryUntil);
 	assert(g_entities[jarScene.cameraNum].s.time == level.time);
 	JAR_CameraDisable();
 	restoring = qfalse;
 	JAR_SceneMissionStart(qfalse);
 	level.time += 1000;
 	JAR_CameraEnable();
+	assert(!advancing && !jarSceneEntryUntil);
 	assert(g_entities[jarScene.cameraNum].s.time == level.time);
 	JAR_CameraDisable();
 }

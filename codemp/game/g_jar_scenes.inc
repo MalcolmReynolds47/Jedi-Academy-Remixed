@@ -72,13 +72,15 @@ static jarSceneState_t jarScene;
 // outside the serialized scene, including on restores in the same map.
 static unsigned jarSceneGeneration;
 static int jarSceneAdvanceUntil;
+static int jarSceneEntryUntil;
 unsigned JAR_SceneGeneration(void) { return jarSceneGeneration; }
 qboolean JAR_SceneAdvancing(void) { return jarSceneAdvanceUntil != 0 ? qtrue : qfalse; }
 
 void JAR_SceneCancelAdvance(void)
 {
-	if (jarSceneAdvanceUntil)
+	if (jarSceneAdvanceUntil || jarSceneEntryUntil)
 		trap->Cvar_Set(JAR_SCENE_FAST, "0");
+	jarSceneEntryUntil = 0;
 	jarSceneAdvanceUntil = 0;
 }
 
@@ -317,11 +319,10 @@ static void JAR_CameraDestroy(void)
 		G_FreeEntity(&g_entities[n]);
 }
 
-// Single-player starts the level clock before the first client frame.
-// A camera move issued by the entry script has already advanced 2100 ms
-// when that frame is rendered. Subsequent commands use the live clock.
-enum { SP_FIRST_VIEW_MS = 2100 };
-static int jarEntryTime;
+// SP touches the entrance at 1900 ms, steps each link of a
+// runner chain every 50 ms and draws the first frame at 2100 ms.
+enum { SP_FIRST_VIEW_MS = 2100, SP_ENTRY_MS = 1900, SP_STEP_MS = 50 };
+static int jarEntryTime, jarEntryFrame;
 static int jarFirstViewTime;
 static qboolean jarWaitForTouch;
 
@@ -329,6 +330,7 @@ void JAR_SceneMissionStart(qboolean touchStart)
 {
 	jarFirstViewTime = -1;
 	jarEntryTime = level.time;
+	jarEntryFrame = level.framenum;
 	jarWaitForTouch = touchStart;
 }
 
@@ -342,14 +344,15 @@ qboolean JAR_SceneOpeningAim(void)
 
 static int JAR_CameraCommandTime(void)
 {
-	return level.time == jarFirstViewTime ? level.time - SP_FIRST_VIEW_MS : level.time;
+	// All camera commands before that render see the same cg.time of zero.
+	return level.time <= jarFirstViewTime ? jarFirstViewTime - SP_FIRST_VIEW_MS : level.time;
 }
 
 static void JAR_CameraEnable(void)
 {
 	gentity_t *player = JAR_CampaignLeader();
 	gentity_t *camera;
-	int i;
+	int i, initialMs = 0;
 	if (jarScene.flags & JAR_SCENE_VIEW)
 		return;
 	camera = G_TrySpawn();
@@ -357,9 +360,14 @@ static void JAR_CameraEnable(void)
 		return;
 	camera->classname = "jar_scene_camera";
 	camera->s.eType = ET_INVISIBLE;
-	if (jarEntryTime >= 0 && level.time - jarEntryTime <= FRAMETIME && !JAR_CampaignRestoring())
+	const int steps = level.framenum - jarEntryFrame;
+	if (jarEntryTime >= 0 && level.time - jarEntryTime <= FRAMETIME &&
+		steps >= 0 && steps <= (SP_FIRST_VIEW_MS - SP_ENTRY_MS) / SP_STEP_MS &&
+		!JAR_CampaignRestoring())
 	{
-		jarFirstViewTime = level.time;
+		if (!jarScene.movie)
+			initialMs = SP_FIRST_VIEW_MS - SP_ENTRY_MS - steps * SP_STEP_MS;
+		jarFirstViewTime = level.time + initialMs;
 		// Standing actors have the same head start on their first idle.
 		for (i = level.maxclients; i < level.num_entities; ++i)
 		{
@@ -383,6 +391,13 @@ static void JAR_CameraEnable(void)
 	jarScene.cameraNum = camera->s.number;
 	JAR_SceneBoundary();
 	jarScene.flags |= JAR_SCENE_VIEW;
+	if (initialMs)
+	{
+		// Run ordinary simulation ticks between packets. The opening
+		// stays interactive and speech and skip voting remain active.
+		jarSceneEntryUntil = jarFirstViewTime;
+		trap->Cvar_Set(JAR_SCENE_FAST, "1");
+	}
 	trap->Cvar_Set(JAR_SCENE_FILMING, "1");
 	++jarScene.shot;
 	jarScene.follow[0] = jarScene.track[0] = '\0';
@@ -970,6 +985,7 @@ void JAR_SceneInput(gentity_t *ent, usercmd_t *cmd)
 			ent->client->pers.connected == CON_CONNECTED &&
 			ent->client->sess.sessionTeam != TEAM_SPECTATOR && !(ent->r.svFlags & SVF_BOT)) {
 			jarEntryTime = level.time;
+			jarEntryFrame = level.framenum;
 			jarWaitForTouch = qfalse;
 		}
 		JAR_MaskSceneInput(cmd, &ent->client->ps, jarScene.flags, jarScene.movie);
@@ -1001,6 +1017,8 @@ qboolean JAR_SceneSkip(void)
 {
 	if (!JAR_SceneCanSkip())
 		return qfalse;
+	if (jarSceneEntryUntil)
+		JAR_SceneCancelAdvance();
 	if (jarScene.movie) {
 		JAR_SceneMovieEnd();
 		return qtrue;
@@ -1058,6 +1076,8 @@ void JAR_SceneFrame(void)
 	int i;
 	if (!JAR_CampaignActive())
 		return;
+	if (jarSceneEntryUntil && level.time >= jarSceneEntryUntil)
+		JAR_SceneCancelAdvance();
 	if (jarScene.movie && level.time - jarScene.movieStart >= jarScene.movieLength)
 		JAR_SceneMovieEnd();
 	if (jarSceneAdvanceUntil) {

@@ -1,3 +1,7 @@
+# JA:R 1.471.0
+
+- Opening camera moves, fades and performances now begin together. The campaign runs the same initial script ticks as single-player and keeps speech and the skip vote active. Later cuts and checkpoint restores use their own timing.
+
 # JA:R 1.470.0
 
 - Rocket troopers sometimes hold their aim for a guided shot. They cancel the launch if the target disappears, an ally gets in the way or a restored checkpoint changes who occupies that slot.
