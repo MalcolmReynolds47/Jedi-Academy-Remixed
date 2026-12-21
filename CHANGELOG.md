@@ -1,3 +1,7 @@
+# JA:R 1.458.1
+
+- Unarmed NPCs keep their arms up as a standing gesture finishes. This removes a one-frame drop in the middle of a shot.
+
 # JA:R 1.458.0
 
 - Running actors follow the linked corners between their marks and can watch another actor while approaching a rising door. The eye position uses the rendered body turn.

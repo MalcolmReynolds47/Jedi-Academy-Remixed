@@ -1349,7 +1349,12 @@ static void NPC_EndStandingIdle(gentity_t *ent)
 	case BOTH_STAND2IDLE2:
 	case BOTH_STAND3IDLE1:
 	case BOTH_STAND5IDLE1:
-		G_SetAnim(ent, NULL, SETANIM_TORSO, ps->legsAnim, SETANIM_FLAG_OVERRIDE, 0);
+		// Restore the same melee stance PM_Weapon uses. Otherwise an
+		// actor drops both arms for a snapshot at the end of each idle.
+		if (ps->weapon == WP_MELEE && (ps->legsAnim == BOTH_STAND1 || ps->legsAnim == BOTH_STAND2))
+			G_SetAnim(ent, NULL, SETANIM_TORSO, BOTH_STAND6, SETANIM_FLAG_OVERRIDE, 0);
+		else
+			G_SetAnim(ent, NULL, SETANIM_TORSO, ps->legsAnim, SETANIM_FLAG_OVERRIDE, 0);
 		break;
 	default:
 		break;
