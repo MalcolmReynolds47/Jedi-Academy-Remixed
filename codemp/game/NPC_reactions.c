@@ -635,10 +635,9 @@ void NPC_Touch(gentity_t *self, gentity_t *other, trace_t *trace)
 		{
 			if ( self->client->enemyTeam )
 			{//See if we bumped into an enemy
-				// A Jedi ordered to fight the player still shares a faction
-				// with the other Jedi. Bumping one must not start a duel.
-				if ( other->client->playerTeam == self->client->enemyTeam &&
-					(!JAR_CampaignActor(self) || NPC_ValidEnemyFor(self, other)) )
+				// A player's session team can differ from their raw NPC
+				// faction. Use the same rule on contact and on patrol.
+				if (NPC_ValidEnemyFor(self, other))
 				{//bumped into an enemy
 					if( NPCS.NPCInfo->behaviorState != BS_HUNT_AND_KILL && !NPCS.NPCInfo->tempBehavior )
 					{//MCG - Begin: checking specific BS mode here, this is bad, a HACK

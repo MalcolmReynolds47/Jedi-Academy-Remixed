@@ -2041,7 +2041,17 @@ static qboolean PM_CheckEnemyPresence( int dir, float radius )
 
 		if (bgEnt &&
 			(bgEnt->s.eType == ET_PLAYER || bgEnt->s.eType == ET_NPC))
-		{ //this guy can be considered an "enemy"... if he is on the same team, oh well. can't bg-check that (without a whole lot of hassle).
+		{
+#ifdef _GAME
+			// Prediction for human players is unchanged. On the server
+			// a duelist must find enemies on both sides for a double cut.
+			if (pm->ps->clientNum >= MAX_CLIENTS && pm->ps->clientNum < ENTITYNUM_WORLD) {
+				extern qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *ent);
+				gentity_t *self = &g_entities[pm->ps->clientNum];
+				if (JAR_MP_AutonomousNPC(self) && pm->ps == &self->client->ps)
+					return NPC_ValidEnemyFor(self, &g_entities[tr.entityNum]);
+			}
+#endif
 			return qtrue;
 		}
 	}

@@ -1,3 +1,7 @@
+# JA:R 1.430.1
+
+- Duelists recognize opposing players on contact and check both sides for enemies before making a double cut.
+
 # JA:R 1.430.0
 
 - A Rancor can catch its first victim, who hangs from its hand and can still fight back. The mutant aims its breath and the visible jet follows its jaw.
