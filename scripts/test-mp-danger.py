@@ -11,8 +11,7 @@ from mp_network_smoke import SECTION_MAP, section_map_data, send
 from mp_scenario_server import scenario
 
 
-def challenge(args, mode, *, ally=False):
-    kind = "rebel" if ally else "stormtrooper"
+def challenge(args, mode, kind):
     name = 'academy1' if mode == 'campaign' else SECTION_MAP
 
     def setup(mod):
@@ -65,8 +64,11 @@ def challenge(args, mode, *, ally=False):
         after = math.dist(live[-1][1], blast)
         print(mode, kind, round(before, 1), 'to', round(after, 1), 'units', flush=True)
         assert before < 128
-        if ally:
+        if kind == "rebel":
             assert abs(after - before) < 10
+        elif kind == "reelo":
+            # The solo class can strafe and fight but never flees the blast.
+            assert after < 128
         else:
             assert after > 128 and after > before + 60
 
@@ -75,7 +77,8 @@ if __name__ == '__main__':
     ensure_test_desktop()
     options = arguments()
     options.players = 4
-    for game, ally in [('campaign', True), ('campaign', False), ('sandbox', False), ('ffa', False)]:
+    for mode, npc in [('campaign', 'rebel'), ('campaign', 'reelo'),
+                      ('campaign', 'stormtrooper'), ('sandbox', 'stormtrooper'), ('ffa', 'stormtrooper')]:
         trial = copy.copy(options)
-        trial.results = options.results / (game + ('-ally' if ally else ''))
-        challenge(trial, game, ally=ally)
+        trial.results = options.results / f'{mode}-{npc}'
+        challenge(trial, mode, npc)

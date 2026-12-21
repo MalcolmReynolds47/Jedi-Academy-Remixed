@@ -231,12 +231,36 @@ extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponMod
 #include "g_jar_campaign_bosses.h"
 #include "g_jar_campaign_actors.inc"
 
+// Solo classes which do not break ranks on danger alerts. Seed the
+// script flag at spawn so a later SET_DONT_FLEE can still override it.
+// The Alora and player templates resolve to Reborn and Jedi here.
+static qboolean NPC_HoldsGround(const gentity_t *ent)
+{
+	switch (ent->client->NPC_class) {
+	case CLASS_ATST: case CLASS_CLAW: case CLASS_DESANN: case CLASS_FISH:
+	case CLASS_FLIER2: case CLASS_GALAK: case CLASS_GLIDER: case CLASS_RANCOR:
+	case CLASS_SAND_CREATURE: case CLASS_INTERROGATOR: case CLASS_JAN:
+	case CLASS_JEDI: case CLASS_KYLE: case CLASS_LANDO: case CLASS_LIZARD:
+	case CLASS_LUKE: case CLASS_MARK1: case CLASS_MARK2: case CLASS_GALAKMECH:
+	case CLASS_MONMOTHA: case CLASS_MORGANKATARN: case CLASS_MURJJ:
+	case CLASS_PROBE: case CLASS_REBORN: case CLASS_REELO: case CLASS_REMOTE:
+	case CLASS_SEEKER: case CLASS_SENTRY: case CLASS_SHADOWTROOPER:
+	case CLASS_SWAMP: case CLASS_TAVION: case CLASS_BOBAFETT:
+	case CLASS_SABER_DROID: case CLASS_ASSASSIN_DROID: case CLASS_VEHICLE:
+		return qtrue;
+	default:
+		return JAR_CampaignIsBoss(ent);
+	}
+}
+
 void NPC_SetMiscDefaultData( gentity_t *ent )
 {
 	if ( ent->spawnflags & SFB_CINEMATIC )
 	{//if a cinematic guy, default us to wait bState
 		ent->NPC->behaviorState = BS_CINEMATIC;
 	}
+	if (NPC_HoldsGround(ent))
+		ent->NPC->scriptFlags |= SCF_DONT_FLEE;
 	if (ent->client->NPC_class==CLASS_GALAKMECH) NPC_GalakMech_Init(ent);
 	if (ent->client->NPC_class == CLASS_SABOTEUR)
 	{

@@ -1548,7 +1548,9 @@ void NPC_RunBehavior( int team, int bState )
 				break;
 			}
 
-			if ( NPCS.NPC->enemy && NPCS.NPC->s.weapon == WP_NONE && bState != BS_HUNT_AND_KILL && !trap->ICARUS_TaskIDPending( (sharedEntity_t *)NPCS.NPC, TID_MOVE_NAV ) )
+			if (NPCS.NPC->enemy && NPCS.NPC->s.weapon == WP_NONE && bState != BS_HUNT_AND_KILL &&
+				!(NPCS.NPCInfo->scriptFlags & SCF_DONT_FLEE) &&
+				!trap->ICARUS_TaskIDPending((sharedEntity_t *)NPCS.NPC, TID_MOVE_NAV))
 			{//if in battle and have no weapon, run away, fixme: when in BS_HUNT_AND_KILL, they just stand there
 				if ( bState != BS_FLEE )
 				{
@@ -1588,12 +1590,31 @@ void NPC_RunBehavior( int team, int bState )
 
 		case NPCTEAM_NEUTRAL:
 
-			// special cases for enemy droids
-			if ( NPCS.NPC->client->NPC_class == CLASS_PROTOCOL || NPCS.NPC->client->NPC_class == CLASS_UGNAUGHT ||
-				NPCS.NPC->client->NPC_class == CLASS_JAWA)
+			if (NPCS.client->NPC_class == CLASS_UGNAUGHT || NPCS.client->NPC_class == CLASS_JAWA)
 			{
-				NPC_BehaviorSet_Default(bState);
+				gentity_t *self = NPCS.NPC;
+				gentity_t *foe = self->enemy;
+				playerState_t *ps = &self->client->ps;
+				if (ps->weapon == WP_NONE && NPC_CheckSurrender())
+					return;
+				if (foe && foe->inuse && foe->health > 0 && !(foe->flags & FL_NOTARGET) &&
+					(foe->s.number >= MAX_CLIENTS || NPC_PlayerInPlay(foe)) && ps->weapon == WP_NONE &&
+					bState != BS_HUNT_AND_KILL && !(self->NPC->scriptFlags & SCF_DONT_FLEE) &&
+					!trap->ICARUS_TaskIDPending((sharedEntity_t *)self, TID_MOVE_NAV))
+				{
+					if (bState == BS_FLEE)
+						NPC_BSFlee();
+					else
+						NPC_StartFlee(foe, foe->r.currentOrigin, AEL_DANGER_GREAT, 5000, 10000);
+				}
+				else
+					NPC_BehaviorSet_Default(bState);
+				if (ps->legsAnim == BOTH_COWER1 && !VectorCompare(ps->moveDir, vec3_origin))
+					ps->legsTimer = 0;
+				return;
 			}
+			else if (NPCS.client->NPC_class == CLASS_PROTOCOL)
+				NPC_BehaviorSet_Default(bState);
 			else if ( NPCS.NPC->client->NPC_class == CLASS_VEHICLE )
 			{
 				// TODO: Add vehicle behaviors here.

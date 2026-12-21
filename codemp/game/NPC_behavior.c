@@ -30,6 +30,7 @@ we need it...
 
 #include "b_local.h"
 #include "g_jar_script_jump.h"
+#include "g_jar_campaign_bosses.h"
 #include "g_nav.h"
 #include "icarus/Q3_Interface.h"
 
@@ -41,7 +42,6 @@ extern void NPC_CheckGetNewWeapon( void );
 extern qboolean PM_InKnockDown( playerState_t *ps );
 
 extern void NPC_AimAdjust( int change );
-extern qboolean NPC_SomeoneLookingAtMe(gentity_t *ent);
 /*
  void NPC_BSAdvanceFight (void)
 
@@ -1328,139 +1328,175 @@ void NPC_BSFaceLeader (void)
 	NPC_UpdateAngles(qtrue, qtrue);
 }
 */
-/*
--------------------------
-NPC_BSFlee
--------------------------
-*/
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );
-extern void WP_DropWeapon( gentity_t *dropper, vec3_t velocity );
-extern void ChangeWeapon( gentity_t *ent, int newWeapon );
-void NPC_Surrender( void )
-{//FIXME: say "don't shoot!" if we weren't already surrendering
-	if ( NPCS.NPC->client->ps.weaponTime || PM_InKnockDown( &NPCS.NPC->client->ps ) )
-	{
-		return;
+
+// SP lets the two civilian classes surrender even with the wider
+// infantry option off. Keep special characters and script tasks in control.
+static qboolean NPC_CanSurrender(gentity_t *self)
+{
+	const playerState_t *ps = &self->client->ps;
+	if (!JAR_MP_AutonomousNPC(self) || self->NPC->controlledTime > level.time ||
+		self->health <= 0 || self->localAnimIndex > 1 || ps->pm_type != PM_NORMAL ||
+		self->NPC->behaviorState == BS_CINEMATIC || ps->m_iVehicleNum ||
+		(ps->eFlags2 & EF2_HELD_BY_MONSTER) || ps->weapon == WP_SABER ||
+		(self->NPC->scriptFlags & (SCF_DONT_FLEE | SCF_FORCED_MARCH | SCF_LOCKED_ENEMY)) ||
+		trap->ICARUS_TaskIDPending((sharedEntity_t *)self, TID_MOVE_NAV) ||
+		JAR_CampaignIsBoss(self))
+		return qfalse;
+	switch (self->client->NPC_class) {
+	case CLASS_UGNAUGHT: case CLASS_JAWA:
+		return qtrue;
+	case CLASS_BARTENDER: case CLASS_BESPIN_COP: case CLASS_COMMANDO:
+	case CLASS_GRAN: case CLASS_IMPERIAL: case CLASS_IMPWORKER:
+	case CLASS_PRISONER: case CLASS_REBEL: case CLASS_RODIAN:
+	case CLASS_STORMTROOPER: case CLASS_SWAMPTROOPER:
+	case CLASS_TRANDOSHAN: case CLASS_WEEQUAY:
+		return ps->weapon == WP_NONE || g_AIsurrender.integer;
+	default:
+		return qfalse;
 	}
-	if ( NPCS.NPC->s.weapon != WP_NONE &&
-		NPCS.NPC->s.weapon != WP_STUN_BATON &&
-		NPCS.NPC->s.weapon != WP_SABER )
-	{
-		//WP_DropWeapon( NPC, NULL ); //rwwFIXMEFIXME: Do this (gonna need a system for notifying client of removal)
-	}
-	if ( NPCS.NPCInfo->surrenderTime < level.time - 5000 )
-	{//haven't surrendered for at least 6 seconds, tell them what you're doing
-		//FIXME: need real dialogue EV_SURRENDER
-		NPCS.NPCInfo->blockedSpeechDebounceTime = 0;//make sure we say this
-		G_AddVoiceEvent( NPCS.NPC, Q_irand( EV_PUSHED1, EV_PUSHED3 ), 3000 );
-	}
-//	NPC_SetAnim( NPC, SETANIM_TORSO, TORSO_SURRENDER_START, SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE );
-//	NPC->client->ps.torsoTimer = 1000;
-	NPCS.NPCInfo->surrenderTime = level.time + 1000;//stay surrendered for at least 1 second
-	//FIXME: while surrendering, make a big sight/sound alert? Or G_AlertTeam?
 }
 
-qboolean NPC_CheckSurrender( void )
+// The server has no shared crosshair. Use only this actor's opponent,
+// including a guest, and let intervening walls or actors block the ray.
+static qboolean NPC_UnderAim(gentity_t *self, gentity_t *player)
 {
-	if ( !trap->ICARUS_TaskIDPending( (sharedEntity_t *)NPCS.NPC, TID_MOVE_NAV )
-		&& NPCS.NPC->client->ps.groundEntityNum != ENTITYNUM_NONE
-		&& !NPCS.NPC->client->ps.weaponTime && !PM_InKnockDown( &NPCS.NPC->client->ps )
-		&& NPCS.NPC->enemy && NPCS.NPC->enemy->client && NPCS.NPC->enemy->enemy == NPCS.NPC && NPCS.NPC->enemy->s.weapon != WP_NONE && NPCS.NPC->enemy->s.weapon != WP_STUN_BATON
-		&& NPCS.NPC->enemy->health > 20 && NPCS.NPC->enemy->painDebounceTime < level.time - 3000 && NPCS.NPC->enemy->client->ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] < level.time - 1000 )
-	{//don't surrender if scripted to run somewhere or if we're in the air or if we're busy or if we don't have an enemy or if the enemy is not mad at me or is hurt or not a threat or busy being attacked
-		//FIXME: even if not in a group, don't surrender if there are other enemies in the PVS and within a certain range?
-		if ( NPCS.NPC->s.weapon != WP_ROCKET_LAUNCHER
-			&& NPCS.NPC->s.weapon != WP_REPEATER
-			&& NPCS.NPC->s.weapon != WP_FLECHETTE
-			&& NPCS.NPC->s.weapon != WP_SABER )
-		{//jedi and heavy weapons guys never surrender
-			//FIXME: rework all this logic into some orderly fashion!!!
-			if ( NPCS.NPC->s.weapon != WP_NONE )
-			{//they have a weapon so they'd have to drop it to surrender
-				//don't give up unless low on health
-				if ( NPCS.NPC->health > 25 /*|| NPC->health >= NPC->max_health*/ )
-				{ //rwwFIXMEFIXME: Keep max health not a ps state?
-					return qfalse;
-				}
-				//if ( g_crosshairEntNum == NPC->s.number && NPC->painDebounceTime > level.time )
-				if (NPC_SomeoneLookingAtMe(NPCS.NPC) && NPCS.NPC->painDebounceTime > level.time)
-				{//if he just shot me, always give up
-					//fall through
-				}
-				else
-				{//don't give up unless facing enemy and he's very close
-					if ( !InFOV( NPCS.NPC->enemy, NPCS.NPC, 60, 30 ) )
-					{//I'm not looking at them
-						return qfalse;
-					}
-					else if ( DistanceSquared( NPCS.NPC->r.currentOrigin, NPCS.NPC->enemy->r.currentOrigin ) < 65536/*256*256*/ )
-					{//they're not close
-						return qfalse;
-					}
-					else if ( !trap->InPVS( NPCS.NPC->r.currentOrigin, NPCS.NPC->enemy->r.currentOrigin ) )
-					{//they're not in the same room
-						return qfalse;
-					}
-				}
-			}
-			//fixme: this logic keeps making npc's randomly surrender
-			/*
-			if ( NPCInfo->group && NPCInfo->group->numGroup <= 1 )
-			{//I'm alone but I was in a group//FIXME: surrender anyway if just melee or no weap?
-				if ( NPC->s.weapon == WP_NONE
-					//NPC has a weapon
-					|| (NPC->enemy && NPC->enemy->s.number < MAX_CLIENTS)
-					|| (NPC->enemy->s.weapon == WP_SABER&&NPC->enemy->client&&!NPC->enemy->client->ps.saberHolstered)
-					|| (NPC->enemy->NPC && NPC->enemy->NPC->group && NPC->enemy->NPC->group->numGroup > 2) )
-				{//surrender only if have no weapon or fighting a player or jedi or if we are outnumbered at least 3 to 1
-					if ( (NPC->enemy && NPC->enemy->s.number < MAX_CLIENTS) )
-					{//player is the guy I'm running from
-						//if ( g_crosshairEntNum == NPC->s.number )
-						if (NPC_SomeoneLookingAtMe(NPC))
-						{//give up if player is aiming at me
-							NPC_Surrender();
-							NPC_UpdateAngles( qtrue, qtrue );
-							return qtrue;
-						}
-						else if ( NPC->enemy->s.weapon == WP_SABER )
-						{//player is using saber
-							if ( InFOV( NPC, NPC->enemy, 60, 30 ) )
-							{//they're looking at me
-								if ( DistanceSquared( NPC->r.currentOrigin, NPC->enemy->r.currentOrigin ) < 16384 )
-								{//they're close
-									if ( trap->InPVS( NPC->r.currentOrigin, NPC->enemy->r.currentOrigin ) )
-									{//they're in the same room
-										NPC_Surrender();
-										NPC_UpdateAngles( qtrue, qtrue );
-										return qtrue;
-									}
-								}
-							}
-						}
-					}
-					else if ( NPC->enemy )
-					{//???
-						//should NPC's surrender to others?
-						if ( InFOV( NPC, NPC->enemy, 30, 30 ) )
-						{//they're looking at me
-							if ( DistanceSquared( NPC->r.currentOrigin, NPC->enemy->r.currentOrigin ) < 4096 )
-							{//they're close
-								if ( trap->InPVS( NPC->r.currentOrigin, NPC->enemy->r.currentOrigin ) )
-								{//they're in the same room
-									//FIXME: should player-team NPCs not fire on surrendered NPCs?
-									NPC_Surrender();
-									NPC_UpdateAngles( qtrue, qtrue );
-									return qtrue;
-								}
-							}
-						}
-					}
-				}
-			}
-			*/
-		}
+	vec3_t eye, dir, end;
+	trace_t tr;
+	VectorCopy(player->client->ps.origin, eye);
+	eye[2] += player->client->ps.viewheight;
+	AngleVectors(player->client->ps.viewangles, dir, NULL, NULL);
+	VectorMA(eye, 4096, dir, end);
+	trap->Trace(&tr, eye, NULL, NULL, end, player->s.number, MASK_SHOT, qfalse, 0, 0);
+	return tr.entityNum == self->s.number;
+}
+
+// A pistol is normally a permanent starting weapon for MP players.
+// Only a surrendering NPC can give it up here. Do not remove anything
+// from the actor if the entity pool cannot accept the dropped weapon.
+static qboolean NPC_YieldWeapon(gentity_t *self)
+{
+	playerState_t *ps = &self->client->ps;
+	const int weapon = ps->weapon;
+	switch (weapon) {
+	case WP_NONE:
+		return qtrue;
+	case WP_BRYAR_PISTOL: case WP_BRYAR_OLD: case WP_BLASTER:
+	case WP_DISRUPTOR: case WP_BOWCASTER: case WP_DEMP2:
+		break;
+	default:
+		return qfalse;
 	}
-	return qfalse;
+	if (level.gametype == GT_SIEGE || self->s.weapon != weapon)
+		return qfalse;
+	gitem_t *item = BG_FindItemForWeapon(weapon);
+	const int ammo = weaponData[weapon].ammoIndex;
+	if (!item || ps->ammo[ammo] <= 0)
+		return qfalse;
+	vec3_t up = {0, 0, 75};
+	gentity_t *drop = JAR_MP_TryLaunchItem(item, ps->origin, up);
+	if (!drop)
+		return qfalse;
+	drop->s.time = level.time;
+	drop->s.generic1 = self->s.number;
+	drop->s.powerups = level.time + 1500;
+	drop->count = Q_min(item->quantity, ps->ammo[ammo]);
+	ps->ammo[ammo] -= drop->count;
+	ps->stats[STAT_WEAPONS] &= ~(1 << weapon);
+	self->s.weapon = ps->weapon = WP_NONE;
+	G_AddEvent(self, EV_NOAMMO, weapon);
+	return qtrue;
+}
+
+static qboolean NPC_Surrender(void)
+{
+	gentity_t *self = NPCS.NPC;
+	gNPC_t *info = self->NPC;
+	playerState_t *ps = &self->client->ps;
+	const int flags = SETANIM_FLAG_HOLD | SETANIM_FLAG_OVERRIDE;
+	if (!NPC_CanSurrender(self) || ps->weaponTime || PM_InKnockDown(ps))
+		return qfalse;
+	if (info->surrenderTime > level.time) {
+		if (ps->torsoTimer <= 100 && (ps->torsoAnim == BOTH_COWER1_START || ps->torsoAnim == BOTH_COWER1)) {
+			int next = ps->torsoAnim == BOTH_COWER1_START ? BOTH_COWER1 : BOTH_COWER1_STOP;
+			NPC_SetAnim(self, SETANIM_BOTH, next, flags);
+			info->surrenderTime = level.time + ps->torsoTimer;
+		}
+	} else {
+		if (!NPC_YieldWeapon(self))
+			return qfalse;
+		if (info->surrenderTime < level.time - 5000) {
+			info->blockedSpeechDebounceTime = 0;
+			G_AddVoiceEvent(self, Q_irand(EV_PUSHED1, EV_PUSHED3), 3000);
+		}
+		if (self->client->NPC_class == CLASS_JAWA && ps->weapon == WP_NONE)
+			NPC_SetAnim(self, SETANIM_BOTH, BOTH_COWER1, flags);
+		else if ((self->enemy && self->enemy->client && self->enemy->client->NPC_class == CLASS_RANCOR) ||
+			!TIMER_Done(self, "rocketChasing"))
+			NPC_SetAnim(self, SETANIM_BOTH, BOTH_COWER1_START, flags);
+		else {
+			NPC_SetAnim(self, SETANIM_TORSO, TORSO_SURRENDER_START, flags);
+			ps->torsoTimer = Q_irand(3000, 8000);
+		}
+		info->surrenderTime = level.time + ps->torsoTimer + 1000;
+	}
+	info->attackHoldTime = 0;
+	NPCS.ucmd.buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);
+	NPCS.ucmd.forwardmove = NPCS.ucmd.rightmove = 0;
+	VectorClear(ps->moveDir);
+	return qtrue;
+}
+
+qboolean NPC_CheckSurrender(void)
+{
+	gentity_t *self = NPCS.NPC;
+	gentity_t *foe = self->enemy;
+	gNPC_t *info = self->NPC;
+	playerState_t *ps = &self->client->ps;
+	if (info->surrenderTime > level.time && NPC_Surrender()) {
+		NPC_UpdateAngles(qtrue, qtrue);
+		return qtrue;
+	}
+	if ((!g_AIsurrender.integer && self->client->NPC_class != CLASS_JAWA &&
+		self->client->NPC_class != CLASS_UGNAUGHT) ||
+		!foe || !foe->inuse || !foe->client || foe->health <= 20 ||
+		foe->painDebounceTime > level.time - 3000 || (foe->flags & FL_NOTARGET) ||
+		foe->client->ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] > level.time - 1000 ||
+		ps->groundEntityNum == ENTITYNUM_NONE || ps->weaponTime || PM_InKnockDown(ps) ||
+		(info->group && info->group->numGroup > 1) || !NPC_CanSurrender(self))
+		return qfalse;
+	const int weapon = foe->client->ps.weapon;
+	if (weapon == WP_NONE || weapon == WP_STUN_BATON ||
+		(weapon == WP_MELEE && foe->client->NPC_class != CLASS_RANCOR && foe->client->NPC_class != CLASS_WAMPA))
+		return qfalse;
+	if (ps->weapon != WP_NONE && (ps->weapon == WP_ROCKET_LAUNCHER || ps->weapon == WP_CONCUSSION ||
+		ps->weapon == WP_REPEATER || ps->weapon == WP_FLECHETTE ||
+		self->health > 25 || self->health >= ps->stats[STAT_MAX_HEALTH]))
+		return qfalse;
+
+	if (!trap->InPVS(self->r.currentOrigin, foe->r.currentOrigin) || !NPC_ClearLOS4(foe))
+		return qfalse;
+	float distance = DistanceSquared(self->r.currentOrigin, foe->r.currentOrigin);
+	if (NPC_PlayerInPlay(foe)) {
+		qboolean aimed = NPC_UnderAim(self, foe);
+		qboolean closeBlade = weapon == WP_SABER && !foe->client->ps.saberHolstered &&
+			distance < 128 * 128 && InFOV(self, foe, 60, 30);
+		if (!aimed && !closeBlade)
+			return qfalse;
+		if (ps->weapon != WP_NONE && !(aimed && self->painDebounceTime > level.time) &&
+			(distance < 256 * 256 || !InFOV(foe, self, 60, 30)))
+			return qfalse;
+	} else {
+		float reach = 64 + 1.5f * (self->r.maxs[0] + foe->r.maxs[0]);
+		if (!foe->NPC || foe->enemy != self || distance >= reach * reach || !InFOV(self, foe, 30, 30) ||
+			(ps->weapon != WP_NONE && !(weapon == WP_SABER && !foe->client->ps.saberHolstered) &&
+			(!foe->NPC->group || foe->NPC->group->numGroup <= 2)))
+			return qfalse;
+	}
+	if (!NPC_Surrender())
+		return qfalse;
+	NPC_UpdateAngles(qtrue, qtrue);
+	return qtrue;
 }
 
 void NPC_BSFlee( void )

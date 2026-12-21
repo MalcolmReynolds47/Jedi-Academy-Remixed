@@ -6846,6 +6846,9 @@ static void PM_Weapon( void )
 		if (gent->inuse && gent->client &&
 			!gent->localAnimIndex)
 		{ //humanoid
+			// The unarmed surrender gesture is upper-body only.
+			if (pm->ps->torsoTimer > 0 && pm->ps->torsoAnim == TORSO_SURRENDER_START)
+				return;
 			pm->ps->torsoAnim = pm->ps->legsAnim;
 			pm->ps->torsoTimer = pm->ps->legsTimer;
 			return;

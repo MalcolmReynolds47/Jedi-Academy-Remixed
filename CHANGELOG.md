@@ -1,3 +1,7 @@
+# JA:R 1.448.0
+
+- Civilians can raise their hands when threatened. Servers can also allow wounded infantry to surrender. Scripted orders still take priority.
+
 # JA:R 1.447.0
 
 - Trained opponents with Force Jump can recover into the direction of a knockdown. Untrained opponents still fall.
