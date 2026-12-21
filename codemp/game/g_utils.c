@@ -1796,6 +1796,13 @@ qboolean G_CheckInSolid (gentity_t *self, qboolean fix)
 			VectorCopy(trace.endpos, neworg);
 			neworg[2] -= self->r.mins[2];
 			G_SetOrigin(self, neworg);
+			// Like SP, keep the NPC's movement origin on the corrected
+			// floor. The first ClientThink otherwise starts inside the
+			// brush and can drop a performer through a thin ledge.
+			if (self->NPC && self->client) {
+				VectorCopy(neworg, self->client->ps.origin);
+				VectorCopy(neworg, self->s.origin);
+			}
 			trap->LinkEntity((sharedEntity_t *)self);
 
 			return G_CheckInSolid(self, qfalse);

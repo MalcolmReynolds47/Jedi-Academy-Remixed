@@ -3489,6 +3489,19 @@ static void PM_WalkMove( void ) {
 	//Com_Printf("velocity = %1.1f %1.1f %1.1f\n", pm->ps->velocity[0], pm->ps->velocity[1], pm->ps->velocity[2]);
 	//Com_Printf("velocity1 = %1.1f\n", VectorLength(pm->ps->velocity));
 
+#ifdef _GAME
+	// SP suppresses gravity at rest on level ground. An NPC settling
+	// after a SET_ORIGIN can have a fractional landing velocity. Do
+	// not normalize its contact impulse back into a full upward kick.
+	if (!pm->ps->velocity[0] && !pm->ps->velocity[1] && pm->ps->velocity[2] < 1.0f &&
+		pm->ps->gravity >= 0 && pm->ps->groundEntityNum != ENTITYNUM_NONE &&
+		pml.groundTrace.plane.normal[2] == 1.0f && NPC_UsesAuthoredSpeed(pm->ps))
+	{
+		pm->ps->velocity[2] = 0;
+		return;
+	}
+#endif
+
 	if ( ( pml.groundTrace.surfaceFlags & SURF_SLICK ) || pm->ps->pm_flags & PMF_TIME_KNOCKBACK )
 	{
 		pm->ps->velocity[2] -= pm->ps->gravity * pml.frametime;

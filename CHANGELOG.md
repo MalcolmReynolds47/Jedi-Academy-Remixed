@@ -1,3 +1,7 @@
+# JA:R 1.445.0
+
+- Performers enter on their scripted marks without a spawn shove. Corrected floor positions keep the rescue scene on the pipe.
+
 # JA:R 1.444.0
 
 - Scripted characters carry an unlit hilt until the activation cue, draw or put away their saber on cue, and keep their running motion while crossing the shot.

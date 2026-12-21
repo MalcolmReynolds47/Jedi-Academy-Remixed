@@ -1112,9 +1112,13 @@ void NPC_Begin (gentity_t *ent)
 		trap->LinkEntity ((sharedEntity_t *)ent);
 	}
 
-	// don't allow full run speed for a bit
-	client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
-	client->ps.pm_time = 100;
+	// A stand-in enters at its script mark. Applying the normal
+	// spawn knockback lets gravity slide it down slopes before the
+	// opening shot. Keep the delay for combatants and other NPCs.
+	if (!JAR_CampaignActor(ent) || !jarCast[ent->s.number].performer) {
+		client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
+		client->ps.pm_time = 100;
+	}
 
 	client->respawnTime = level.time;
 	client->inactivityTime = level.time + g_inactivity.value * 1000;

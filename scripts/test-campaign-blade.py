@@ -14,7 +14,8 @@ def check_draw(options):
         party = Party(server, 2)
         actors = [None, None]
         seen = [[], []]
-        end = time.monotonic() + 46
+        settled = [[], []]
+        end = time.monotonic() + 54
         while time.monotonic() < end:
             party.pump(.025)
             for seat, client in enumerate(party.clients):
@@ -29,17 +30,29 @@ def check_draw(options):
                             actors[seat] = row[1]
                     if row[1] != actors[seat]:
                         continue
-                    if not seen[seat] or seen[seat][-1][1:] != [legs, torso]:
-                        seen[seat].append([now, legs, torso])
-            if all(events and events[-1][1:] == [1114, 1114] for events in seen):
+                    # At the final cut the actor lands two units above
+                    # the floor. A spurious launch used to repeat forever.
+                    if abs(x - 440) < 3 and abs(y - 456) < 3:
+                        if not settled[seat] or settled[seat][-1][0] < now:
+                            settled[seat].append([now, legs, torso, z])
+                    elif not seen[seat] or seen[seat][-1][1:] != [legs, torso]:
+                        if not seen[seat] or seen[seat][-1][1:] != [1114, 1114]:
+                            seen[seat].append([now, legs, torso])
+            if all(rows and rows[-1][0] - rows[0][0] >= 2000 for rows in settled):
                 break
-        print('Saber cue', actors, seen)
-        (server.results / 'draw.json').write_text(json.dumps(seen) + '\n')
+        print('Saber cue', actors, seen, 'landing samples', list(map(len, settled)))
+        record = dict(draw=seen, landing=settled)
+        (server.results / 'draw.json').write_text(json.dumps(record) + '\n')
         assert actors[0] and actors[0] == actors[1]
         for events in seen:
             assert [e[1:] for e in events] == [[915, 915], [927, 927], [917, 917], [1114, 1114]]
             assert 600 <= events[2][0] - events[1][0] <= 900
             assert 1300 <= events[3][0] - events[1][0] <= 1800
+        for rows in settled:
+            assert len(rows) >= 15 and rows[-1][0] - rows[0][0] >= 2000
+            for now, legs, torso, z in rows:
+                if now - rows[0][0] >= 200:
+                    assert (legs, torso) == (917, 917) and abs(z - 88.125) < .15, rows
 
 
 def check_hilt(options):
