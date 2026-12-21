@@ -11,6 +11,7 @@ void JAR_SceneGroup(gentity_t *actor, const char *group);
 void JAR_SceneScepter(gentity_t *actor);
 void JAR_SceneHandoff(int from, int to);
 void JAR_SceneForget(int entityNum);
+qboolean JAR_SceneTemporaryPoint(int entityNum);
 qboolean JAR_SceneProtected(gentity_t *ent, int mod);
 void JAR_SceneJoin(int clientNum);
 void JAR_SceneInput(gentity_t *ent, usercmd_t *cmd);

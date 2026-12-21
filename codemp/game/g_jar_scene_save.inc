@@ -405,6 +405,7 @@ static qboolean JAR_SceneRestoreState(jarSceneSnapshot_t *snap)
 		JAR_CameraDisable();
 	}
 	snap->state.cameraNum = jarScene.cameraNum;
+	JAR_SceneRetireMarks(qtrue);
 	// Rebuild helper slots instead of persisting their entity numbers.
 	for (i = 0; i < level.num_entities; ++i) {
 		gentity_t *helper = JAR_VisualHelper(i);

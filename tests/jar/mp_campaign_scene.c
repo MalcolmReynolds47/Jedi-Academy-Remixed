@@ -141,6 +141,7 @@ static int Read(void *out, int bytes, fileHandle_t file)
 }
 static void Close(fileHandle_t file) { assert(file == 1); }
 static void Link(sharedEntity_t *e) { e->r.linked = qtrue; }
+static void Unlink(sharedEntity_t *e) { e->r.linked = qfalse; }
 static void Task(sharedEntity_t *ent, int type, int task) { ent->taskID[type] = task; }
 static void Complete(sharedEntity_t *ent, int type)
 {
@@ -167,6 +168,7 @@ static void Setup(void)
 	imports.Cvar_Register = Reg;
 	imports.Cvar_Set = Set;
 	imports.LinkEntity = Link;
+	imports.UnlinkEntity = Unlink;
 	imports.SendServerCommand = Send;
 	imports.FS_Open = Open;
 	imports.FS_Read = Read;
@@ -569,6 +571,36 @@ static void Vote(void)
 	assert(!advancing && !SceneVoteCast(0));
 }
 
+static void LookPoints(void)
+{
+	gentity_t *mark = G_TrySpawn();
+	int n = mark->s.number;
+	mark->classname = "info_notnull";
+	JAR_SceneShowMark(n);
+	assert(!mark->r.linked);
+	JAR_CameraEnable();
+	JAR_SceneShowMark(n);
+	JAR_SceneShowMark(n);
+	JAR_SceneRetireMarks(qfalse);
+	assert(mark->r.linked && mark->r.svFlags == SVF_BROADCAST && JAR_SceneTemporaryPoint(n));
+	JAR_SceneShowMark(n);
+	JAR_SceneRetireMarks(qfalse);
+	assert(mark->r.linked);
+	JAR_SceneRetireMarks(qfalse);
+	assert(!mark->r.linked && !mark->r.svFlags);
+	mark->r.svFlags = SVF_NOCLIENT;
+	JAR_SceneShowMark(n);
+	assert(!mark->r.linked && mark->r.svFlags == SVF_NOCLIENT);
+	mark->r.svFlags = 0;
+	mark->classname = "target_position";
+	JAR_SceneShowMark(n);
+	assert(mark->r.linked);
+	JAR_SceneRetireMarks(qtrue);
+	assert(!mark->r.linked && !mark->r.svFlags && !JAR_SceneTemporaryPoint(n));
+	JAR_CameraDisable();
+	G_FreeEntity(mark);
+}
+
 static void Poses(void)
 {
 	static gclient_t client;
@@ -761,6 +793,7 @@ int main(void)
 	Vote();
 	EntryShot();
 	GestureHandoff();
+	LookPoints();
 	campaign = qfalse;
 	count = commands;
 	JAR_SceneFrame();

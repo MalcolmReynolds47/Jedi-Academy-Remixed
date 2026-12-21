@@ -155,8 +155,17 @@ static int JAR_CW_EntityFields(jarCWContext_t *c, gentity_t *e, int type)
 	int i;
 	entityState_t *v = &e->s;
 	qboolean linked = e->r.linked;
+	int flags = e->r.svFlags;
+	// Looking at a point temporarily publishes it. Save the original
+	// map state and let the restored gaze cue request its own snapshot.
+	if (!c->io.src && JAR_SceneTemporaryPoint(e->s.number)) {
+		linked = qfalse;
+		flags &= ~SVF_BROADCAST;
+	}
 	CW_BIT(linked);
-	CW_INT(e->r.svFlags);
+	CW_INT(flags);
+	if (c->io.src)
+		e->r.svFlags = flags;
 	if (e->r.svFlags & (SVF_SINGLECLIENT | SVF_NOTSINGLECLIENT))
 		CW_NUM(e->r.singleClient, ENTITYNUM_NONE);
 	CW_VECTOR(e->r.mins);

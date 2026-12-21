@@ -794,6 +794,7 @@ static void JAR_SceneTimeScale(float value)
 
 void JAR_SceneShutdown(void)
 {
+	JAR_SceneRetireMarks(qtrue);
 	JAR_SceneBoundary();
 	JAR_SceneTimeScale(1.0f);
 	if (jarScene.movie)
@@ -808,6 +809,7 @@ void JAR_SceneInit(void)
 	jarWaitForTouch = qfalse;
 	memset(&jarScene, 0, sizeof(jarScene));
 	memset(&jarCameraPath, 0, sizeof(jarCameraPath));
+	memset(jarSceneMarks, 0, sizeof(jarSceneMarks));
 	memset(jarActor, 0, sizeof(jarActor));
 	jarScene.skipOwner = jarScene.cameraNum = ENTITYNUM_NONE;
 	jarScene.flags = JAR_SCENE_VIDEO_IN | JAR_SCENE_VIDEO_OUT;
@@ -910,6 +912,7 @@ void JAR_SceneForget(int n)
 {
 	if (!JAR_CampaignActive() || n < 0 || n >= ENTITYNUM_MAX_NORMAL)
 		return;
+	jarSceneMarks[n] = MARK_UNUSED;
 	if (jarActor[n].visual) {
 		gentity_t *helper = JAR_VisualHelper(n);
 		jarActor[n].visual = 0;
@@ -1065,6 +1068,7 @@ void JAR_SceneFrame(void)
 		if (g_entities[i].inuse)
 			JAR_SceneActorFrame(&g_entities[i]);
 	}
+	JAR_SceneRetireMarks(qfalse);
 	if (jarScene.dirty) {
 		JAR_SceneSend(-1);
 		jarScene.dirty = qfalse;

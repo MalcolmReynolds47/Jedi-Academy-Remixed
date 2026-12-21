@@ -57,7 +57,8 @@ static int NetworkProbe(){
  int serverId=0;
  int snapshotTime=0;
  playerState_t latestPlayer{};
- std::string arsenalFrame, mountFrame;
+ std::string arsenalFrame, mountFrame, gazeFrame;
+ bool inspectGaze = false;
  bool inspectMounts = false;
  bool inspectArsenal = false, includeDeaths = false;
  std::string gameDir,music,pakNames,pakSums;
@@ -174,6 +175,9 @@ static int NetworkProbe(){
   }else if(action=="pose"){
    std::cout<<"pose "<<latestPlayer.legsAnim<<' '<<latestPlayer.torsoAnim<<' '
             <<latestPlayer.legsTimer<<' '<<latestPlayer.torsoTimer<<' '<<latestPlayer.weaponTime<<std::endl;
+  }else if(action=="gaze"){
+   inspectGaze = true;
+   std::cout<<"gaze "<<(gazeFrame.empty()?"-":gazeFrame)<<std::endl;
   }else if(action=="arsenal"){
    inspectArsenal = true;
    std::cout << "arsenal " << latestPlayer.weapon << ' ' << latestPlayer.stats[STAT_WEAPONS] << ' ' << (arsenalFrame.empty()?"-":arsenalFrame) << std::endl;
@@ -462,6 +466,7 @@ static int NetworkProbe(){
      latestPlayer = {};
      latestProps.clear();
      arsenalFrame.clear();
+     gazeFrame.clear();
      mountFrame.clear();
      std::fill(baselines.begin(), baselines.end(), entityState_t{});
      equippedWeapon = selectedHealth = 0;
@@ -517,6 +522,7 @@ static int NetworkProbe(){
      std::string constructMirror,portablePortals,angularMovers,sandboxActors,gunEndpoints,gelPatches;
      std::vector<PropTarget> propTargets;
      if(inspectArsenal)arsenalFrame.clear();
+     if(inspectGaze)gazeFrame.clear();
      if(inspectMounts)mountFrame.clear();
      for(;;){
       const int index=MSG_ReadBits(&message,GENTITYNUM_BITS);
@@ -527,6 +533,12 @@ static int NetworkProbe(){
       if(inspectMounts && active && current.eType==ET_NPC && current.m_iVehicleNum) {
        if(!mountFrame.empty())mountFrame+=';';
        mountFrame+=std::to_string(index)+','+std::to_string(current.m_iVehicleNum)+','+std::to_string(current.owner);
+      }
+      if(inspectGaze && active && ((current.eType==ET_NPC && current.hasLookTarget) ||
+         (current.eType==ET_GENERAL && !current.modelindex))) {
+       if(!gazeFrame.empty())gazeFrame+=';';
+       gazeFrame+=std::to_string(index)+','+std::to_string(current.eType==ET_NPC?current.lookTarget:-1);
+       for(float coord:current.pos.trBase)gazeFrame+=','+std::to_string(coord);
       }
       if(inspectArsenal && active) {
        const bool panel=current.eType==ET_INVISIBLE && current.time2==JAR_CAMPAIGN_VIEW_TAG && (current.frame&JAR_VIEW_TURRET);

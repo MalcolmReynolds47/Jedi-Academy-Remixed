@@ -217,6 +217,10 @@ static gentity_t *NPC_Spawn_Do(gentity_t *source)
 #include "game/g_jar_campaign_world_actor.inc"
 
 static int oldActor;
+qboolean JAR_SceneTemporaryPoint(int n)
+{
+	return g_entities[n].classname && !strcmp(g_entities[n].classname, "info_notnull") ? qtrue : qfalse;
+}
 int JAR_SceneSave(void *out, int capacity)
 {
 	if (out) {
@@ -360,6 +364,7 @@ static void baseMap(int time, int extra)
 	pickup->s.eType = ET_ITEM;
 	pickup->s.modelindex = 1;
 	pickup->touch = Touch;
+	mapEntity("info_notnull", NULL)->r.svFlags = SVF_BROADCAST;
 	counter = mapEntity("target_counter", NULL);
 	counter->count = 3;
 	counter->use = Use;
@@ -506,6 +511,7 @@ static void verifyWorld(int restoredTime)
 	CHECK(door->think == Think && door->reached == Reached && door->blocked == Blocked);
 	CHECK(door->touch == Touch && door->use == Use && door->pain == Pain && door->die == Die);
 	CHECK(!callbacks);
+	CHECK(!findEntity("info_notnull", NULL)->r.linked && !findEntity("info_notnull", NULL)->r.svFlags);
 	door->think(door);
 	door->reached(door);
 	door->blocked(door, counter);

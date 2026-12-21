@@ -47,6 +47,49 @@ static void JAR_SceneAnimate(gentity_t *ent, qboolean legs, int anim, int durati
 		(float)(level.time - pose->start) + duration);
 }
 
+// Map-only points normally have no snapshot. Publish their coordinates
+// only while the camera needs them. Several actors can share a point and
+// the last one to look away releases it, regardless of entity order.
+enum { MARK_UNUSED, MARK_VISIBLE, MARK_EXPIRE };
+static byte jarSceneMarks[ENTITYNUM_MAX_NORMAL];
+
+qboolean JAR_SceneTemporaryPoint(int n)
+{
+	return n >= 0 && n < ENTITYNUM_MAX_NORMAL && jarSceneMarks[n] ? qtrue : qfalse;
+}
+
+static void JAR_SceneShowMark(int n)
+{
+	gentity_t *point = &g_entities[n];
+	if (!JAR_SceneActive())
+		return;
+	if (!jarSceneMarks[n]) {
+		if (point->r.linked || point->r.contents || point->r.svFlags || point->client ||
+			point->s.eType != ET_GENERAL || point->s.modelindex || !point->classname ||
+			(Q_stricmp(point->classname, "info_notnull") && Q_stricmp(point->classname, "target_position")))
+			return;
+		point->r.svFlags |= SVF_BROADCAST;
+		trap->LinkEntity((sharedEntity_t *)point);
+	}
+	jarSceneMarks[n] = MARK_VISIBLE;
+}
+
+static void JAR_SceneRetireMarks(qboolean all)
+{
+	int n;
+	for (n = 0; n < level.num_entities; ++n) {
+		if (!jarSceneMarks[n])
+			continue;
+		if (!all && jarSceneMarks[n] == MARK_VISIBLE) {
+			jarSceneMarks[n] = MARK_EXPIRE;
+			continue;
+		}
+		jarSceneMarks[n] = MARK_UNUSED;
+		g_entities[n].r.svFlags &= ~SVF_BROADCAST;
+		trap->UnlinkEntity((sharedEntity_t *)&g_entities[n]);
+	}
+}
+
 static void JAR_SceneGaze(gentity_t *ent, int target)
 {
 	jarSceneActor_t *a;
@@ -144,6 +187,7 @@ static void JAR_ScenePoseFrame(gentity_t *ent, jarSceneActor_t *actor)
 		JAR_SceneGaze(ent, -1);
 		return;
 	}
+	JAR_SceneShowMark(target);
 	ps->hasLookTarget = ent->s.hasLookTarget = qtrue;
 	ps->lookTarget = ent->s.lookTarget = target;
 }

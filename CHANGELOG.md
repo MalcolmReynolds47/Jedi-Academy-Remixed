@@ -1,3 +1,7 @@
+# JA:R 1.456.0
+
+- Close-ups follow the actor's scripted gaze even when the target has no visible model. All players see the same turn, including after loading a save.
+
 # JA:R 1.455.0
 
 - Each map weapon fires from its own muzzle and tracks its own target. The market runner can cross the doorway on cue.
