@@ -2230,7 +2230,7 @@ void ForceJumpCharge( gentity_t *self, usercmd_t *ucmd )
 	//trap->Print("%f\n", self->client->ps.fd.forceJumpCharge);
 }
 
-int WP_GetVelocityForForceJump( gentity_t *self, vec3_t jumpVel, usercmd_t *ucmd )
+static int WP_JumpVelocity(gentity_t *self, vec3_t jumpVel, usercmd_t *ucmd, qboolean recovery)
 {
 	float pushFwd = 0, pushRt = 0;
 	vec3_t	view, forward, right;
@@ -2280,7 +2280,7 @@ int WP_GetVelocityForForceJump( gentity_t *self, vec3_t jumpVel, usercmd_t *ucmd
 
 	G_PreDefSound(self->client->ps.origin, PDSOUND_FORCEJUMP);
 
-	if (self->client->ps.fd.forceJumpCharge < JUMP_VELOCITY+40)
+	if (!recovery && self->client->ps.fd.forceJumpCharge < JUMP_VELOCITY+40)
 	{ //give him at least a tiny boost from just a tap
 		self->client->ps.fd.forceJumpCharge = JUMP_VELOCITY+400;
 	}
@@ -2291,7 +2291,10 @@ int WP_GetVelocityForForceJump( gentity_t *self, vec3_t jumpVel, usercmd_t *ucmd
 	}
 
 	VectorMA( self->client->ps.velocity, pushFwd, forward, jumpVel );
-	VectorMA( self->client->ps.velocity, pushRt, right, jumpVel );
+	if (recovery)
+		VectorMA(jumpVel, pushRt, right, jumpVel);
+	else
+		VectorMA(self->client->ps.velocity, pushRt, right, jumpVel);
 	jumpVel[2] += self->client->ps.fd.forceJumpCharge;
 	if ( pushFwd > 0 && self->client->ps.fd.forceJumpCharge > 200 )
 	{
@@ -2315,33 +2318,40 @@ int WP_GetVelocityForForceJump( gentity_t *self, vec3_t jumpVel, usercmd_t *ucmd
 	}
 }
 
-void ForceJump( gentity_t *self, usercmd_t *ucmd )
+int WP_GetVelocityForForceJump( gentity_t *self, vec3_t jumpVel, usercmd_t *ucmd )
+{
+	return WP_JumpVelocity(self, jumpVel, ucmd, qfalse);
+}
+
+qboolean ForceJump(gentity_t *self, usercmd_t *ucmd, qboolean recovery)
 {
 	float forceJumpChargeInterval;
 	vec3_t	jumpVel;
 
 	if ( self->client->ps.fd.forcePowerDuration[FP_LEVITATION] > level.time )
 	{
-		return;
+		return qfalse;
 	}
 	if ( !WP_ForcePowerUsable( self, FP_LEVITATION ) )
 	{
-		return;
+		return qfalse;
 	}
 	if ( self->s.groundEntityNum == ENTITYNUM_NONE )
 	{
-		return;
+		return qfalse;
 	}
 	if ( self->health <= 0 )
 	{
-		return;
+		return qfalse;
 	}
 
 	self->client->fjDidJump = qtrue;
 
 	forceJumpChargeInterval = forceJumpStrength[self->client->ps.fd.forcePowerLevel[FP_LEVITATION]]/(FORCE_JUMP_CHARGE_TIME/FRAMETIME);
 
-	WP_GetVelocityForForceJump( self, jumpVel, ucmd );
+	if (recovery)
+		self->client->ps.fd.forceJumpCharge = 280;
+	WP_JumpVelocity(self, jumpVel, ucmd, recovery);
 
 	//FIXME: sound effect
 	self->client->ps.fd.forceJumpZStart = self->client->ps.origin[2];//remember this for when we land
@@ -2357,6 +2367,7 @@ void ForceJump( gentity_t *self, usercmd_t *ucmd )
 	// We've just jumped, we're not gonna be on the ground in the following frames.
 	// This makes sure npc's wont trigger the ForceJump function multiple times before detecting that they have left the ground.
 	self->client->ps.groundEntityNum = ENTITYNUM_NONE;
+	return qtrue;
 }
 
 void WP_AddAsMindtricked(forcedata_t *fd, int entNum)
@@ -3369,6 +3380,7 @@ void ForceThrow( gentity_t *self, qboolean pull )
 			{//FIXME: make enemy jedi able to hunker down and resist this?
 				int otherPushPower = push_list[x]->client->ps.fd.forcePowerLevel[powerUse];
 				qboolean canPullWeapon = qtrue;
+			qboolean knockdown = qfalse;
 				float dirLen = 0;
 
 				if ( g_debugMelee.integer )
@@ -3501,10 +3513,7 @@ void ForceThrow( gentity_t *self, qboolean pull )
 						if (BG_KnockDownable(&push_list[x]->client->ps) &&
 							dirLen <= (64*((modPowerLevel - otherPushPower)-1)))
 						{ //can only do a knockdown if fairly close
-							push_list[x]->client->ps.forceHandExtend = HANDEXTEND_KNOCKDOWN;
-							push_list[x]->client->ps.forceHandExtendTime = level.time + 700;
-							push_list[x]->client->ps.forceDodgeAnim = 0; //this toggles between 1 and 0, when it's 1 we should play the get up anim
-							push_list[x]->client->ps.quickerGetup = qtrue;
+							knockdown = qtrue;
 						}
 						else if (push_list[x]->s.number < MAX_CLIENTS && push_list[x]->client->ps.m_iVehicleNum &&
 							dirLen <= 128.0f )
@@ -3573,6 +3582,16 @@ void ForceThrow( gentity_t *self, qboolean pull )
 					else
 					{
 						push_list[x]->client->ps.velocity[2] = pushDir[2]*pushPowerMod;
+					}
+					// Apply the impulse first. A successful recovery jump adds
+					// to that velocity instead of being overwritten by it.
+					if (knockdown && !NPC_AvoidKnockdown(push_list[x], pushDir, self))
+					{
+						playerState_t *ps = &push_list[x]->client->ps;
+						ps->forceHandExtend = HANDEXTEND_KNOCKDOWN;
+						ps->forceHandExtendTime = level.time + 700;
+						ps->forceDodgeAnim = 0;
+						ps->quickerGetup = qtrue;
 					}
 				}
 			}
@@ -4420,7 +4439,7 @@ int WP_DoSpecificPower( gentity_t *self, usercmd_t *ucmd, forcePowers_t forcepow
 		}
 		else
 		{//still on ground, so jump
-			ForceJump( self, ucmd );
+			ForceJump(self, ucmd, qfalse);
 		}
 		break;
 	case FP_SPEED:
@@ -5026,7 +5045,9 @@ void WP_ForcePowersUpdate( gentity_t *self, usercmd_t *ucmd )
 		self->client->ps.fd.saberAnimLevel = FORCE_LEVEL_1;
 	}
 
-	if (level.gametype != GT_SIEGE && !JAR_LoadoutManaged(self->s.number))
+	// The multiplayer minimum belongs to player loadouts. Giving it
+	// to every NPC lets untrained actors perform Force recoveries.
+	if (self->s.eType != ET_NPC && level.gametype != GT_SIEGE && !JAR_LoadoutManaged(self->s.number))
 	{
 		if (!(self->client->ps.fd.forcePowersKnown & (1 << FP_LEVITATION)))
 		{

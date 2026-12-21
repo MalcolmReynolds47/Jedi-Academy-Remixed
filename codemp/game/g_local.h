@@ -1509,6 +1509,7 @@ void InitSiegeMode(void);
 void G_SiegeClientExData(gentity_t *msgTarg);
 
 // NPC_AI_Jedi.c
+qboolean NPC_AvoidKnockdown(gentity_t *self, const vec3_t pushDir, gentity_t *pusher);
 void		Jedi_Cloak(gentity_t *self);
 void		Jedi_Decloak(gentity_t *self);
 

@@ -30,7 +30,7 @@ extern qboolean BG_SabersOff( playerState_t *ps );
 
 extern void CG_DrawAlert( vec3_t origin, float rating );
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );
-extern void ForceJump( gentity_t *self, usercmd_t *ucmd );
+extern qboolean ForceJump(gentity_t *self, usercmd_t *ucmd, qboolean recovery);
 
 #define	MAX_VIEW_DIST		2048
 #define MAX_VIEW_SPEED		100
@@ -288,76 +288,70 @@ void WP_ResistForcePush( gentity_t *self, gentity_t *pusher, qboolean noPenalty 
 	Jedi_PlayBlockedPushSound( self );
 }
 
-qboolean Boba_StopKnockdown( gentity_t *self, gentity_t *pusher, vec3_t pushDir, qboolean forceKnockdown ) //forceKnockdown = qfalse
+// SP lets trained fighters turn a knockdown into movement along
+// the hit. Damage can be evaluated on another actor's turn, so do
+// not read or mutate the current thinker or its command.
+qboolean NPC_AvoidKnockdown(gentity_t *self, const vec3_t pushDir, gentity_t *pusher)
 {
-	vec3_t	pDir, fwd, right, ang;
-	float	fDot, rDot;
-	int		strafeTime;
-
-	if ( self->client->NPC_class != CLASS_BOBAFETT )
-	{
+	if (!JAR_MP_AutonomousNPC(self) || self->NPC->controlledTime > level.time ||
+		self->health <= 0 || self->NPC->behaviorState == BS_CINEMATIC)
 		return qfalse;
-	}
-
-	if ( (self->client->ps.eFlags2&EF2_FLYING) )//moveType == MT_FLYSWIM )
-	{//can't knock me down when I'm flying
+	playerState_t *ps = &self->client->ps;
+	if (ps->m_iVehicleNum || ps->saberLockTime > level.time ||
+		(ps->eFlags2 & EF2_HELD_BY_MONSTER) || ps->forceHandExtend != HANDEXTEND_NONE ||
+		ps->fd.forcePowerLevel[FP_LEVITATION] < FORCE_LEVEL_1 ||
+		ps->fd.forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_3 ||
+		!(ps->fd.forcePowersKnown & (1 << FP_LEVITATION)))
+		return qfalse;
+	if (ps->eFlags2 & EF2_FLYING)
 		return qtrue;
-	}
+	if (ps->groundEntityNum == ENTITYNUM_NONE || ps->pm_type != PM_NORMAL)
+		return qfalse;
 
-	VectorSet(ang, 0, self->r.currentAngles[YAW], 0);
-	strafeTime = Q_irand( 1000, 2000 );
-
-	AngleVectors( ang, fwd, right, NULL );
-	VectorNormalize2( pushDir, pDir );
-	fDot = DotProduct( pDir, fwd );
-	rDot = DotProduct( pDir, right );
-
-	if ( Q_irand( 0, 2 ) )
-	{//flip or roll with it
-		usercmd_t	tempCmd;
-		if ( fDot >= 0.4f )
-		{
-			tempCmd.forwardmove = 127;
-			TIMER_Set( self, "moveforward", strafeTime );
+	const int kind = self->client->NPC_class;
+	if (kind == CLASS_BOBAFETT) {
+		if (!Q_irand(0, 2)) {
+			if (!pusher || Q_irand(0, 1))
+				return qfalse;
+			WP_ResistForcePush(self, pusher, qtrue);
+			return qtrue;
 		}
-		else if ( fDot <= -0.4f )
-		{
-			tempCmd.forwardmove = -127;
-			TIMER_Set( self, "moveback", strafeTime );
-		}
-		else if ( rDot > 0 )
-		{
-			tempCmd.rightmove = 127;
-			TIMER_Set( self, "strafeRight", strafeTime );
-			TIMER_Set( self, "strafeLeft", -1 );
-		}
-		else
-		{
-			tempCmd.rightmove = -127;
-			TIMER_Set( self, "strafeLeft", strafeTime );
-			TIMER_Set( self, "strafeRight", -1 );
-		}
-		G_AddEvent( self, EV_JUMP, 0 );
-		if ( !Q_irand( 0, 1 ) )
-		{//flip
-			self->client->ps.fd.forceJumpCharge = 280;//FIXME: calc this intelligently?
-			ForceJump( self, &tempCmd );
-		}
-		else
-		{//roll
-			TIMER_Set( self, "duck", strafeTime );
-		}
-		self->painDebounceTime = 0;//so we do something
-	}
-	else if ( !Q_irand( 0, 1 ) && forceKnockdown )
-	{//resist
-		WP_ResistForcePush( self, pusher, qtrue );
-	}
-	else
-	{//fall down
+	} else if (kind != CLASS_DESANN && kind != CLASS_TAVION &&
+		kind != CLASS_LUKE && kind != CLASS_KYLE &&
+		(!self->NPC_type || (Q_stricmp(self->NPC_type, "alora_dual") &&
+			Q_stricmp(self->NPC_type, "tavion_scepter"))) &&
+		Q_irand(0, RANK_CAPTAIN + 5) > self->NPC->rank) {
 		return qfalse;
 	}
 
+	vec3_t dir, forward, right, angles = {0, ps->viewangles[YAW], 0};
+	usercmd_t cmd = {0};
+	const int duration = Q_irand(1000, 2000);
+	AngleVectors(angles, forward, right, NULL);
+	VectorNormalize2(pushDir, dir);
+	float dot = DotProduct(dir, forward);
+	if (fabsf(dot) >= 0.4f) {
+		cmd.forwardmove = dot > 0 ? 127 : -127;
+		TIMER_Set(self, "moveforward", dot > 0 ? duration : -1);
+		TIMER_Set(self, "moveback", dot < 0 ? duration : -1);
+		TIMER_Set(self, "movenone", -1);
+	} else {
+		cmd.rightmove = DotProduct(dir, right) > 0 ? 127 : -127;
+		TIMER_Set(self, "strafeRight", cmd.rightmove > 0 ? duration : -1);
+		TIMER_Set(self, "strafeLeft", cmd.rightmove < 0 ? duration : -1);
+	}
+	const qboolean leap = !(self->NPC->scriptFlags & SCF_NO_ACROBATICS) &&
+		!(ps->pm_flags & PMF_JUMP_HELD) && !ps->fd.forceJumpCharge &&
+		ps->fd.forcePower >= forcePowerNeeded[ps->fd.forcePowerLevel[FP_LEVITATION]][FP_LEVITATION] &&
+		!Q_irand(0, 1) && ForceJump(self, &cmd, qtrue);
+	if (leap)
+		G_AddEvent(self, EV_JUMP, 0);
+	else
+		TIMER_Set(self, "duck", duration);
+	self->painDebounceTime = 0;
+	if (d_JediAI.integer)
+		trap->Print("Jedi balance %d %s %d %d\n", self->s.number,
+			leap ? "jump" : "duck", cmd.forwardmove, cmd.rightmove);
 	return qtrue;
 }
 

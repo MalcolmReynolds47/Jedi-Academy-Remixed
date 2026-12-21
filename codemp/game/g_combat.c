@@ -4419,7 +4419,8 @@ qboolean G_ThereIsAMaster(void)
 
 void G_Knockdown( gentity_t *victim )
 {
-	if ( victim && victim->client && BG_KnockDownable(&victim->client->ps) )
+	if (victim && victim->client && BG_KnockDownable(&victim->client->ps) &&
+		!NPC_AvoidKnockdown(victim, victim->client->ps.velocity, NULL))
 	{
 		victim->client->ps.forceHandExtend = HANDEXTEND_KNOCKDOWN;
 		victim->client->ps.forceDodgeAnim = 0;

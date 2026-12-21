@@ -1,3 +1,7 @@
+# JA:R 1.447.0
+
+- Trained opponents with Force Jump can recover into the direction of a knockdown. Untrained opponents still fall.
+
 # JA:R 1.446.0
 
 - Rancors and Wampas resume the appropriate stance after a scripted move, including creatures that start alert.
