@@ -10323,7 +10323,7 @@ void PM_MoveForKata(usercmd_t *ucmd)
 
 // The Wampa's animated hand owns the position. Keep the same animation
 // and weapon timing on the server and in local movement prediction.
-static qboolean PM_WampaHeld(void)
+static qboolean PM_MonsterHeld(void)
 {
 	playerState_t *ps = pm->ps;
 	if (!(ps->eFlags2 & EF2_HELD_BY_MONSTER) || !ps->hasLookTarget ||
@@ -10331,9 +10331,10 @@ static qboolean PM_WampaHeld(void)
 		ps->pm_type != PM_NORMAL || ps->stats[STAT_HEALTH] <= 0)
 		return qfalse;
 	const bgEntity_t *monster = PM_BGEntForNum(ps->lookTarget);
-	if (!monster || monster->s.NPC_class != CLASS_WAMPA)
+	if (!monster || (monster->s.NPC_class != CLASS_WAMPA && monster->s.NPC_class != CLASS_SAND_CREATURE))
 		return qfalse;
-	pm->cmd.buttons &= BUTTON_ATTACK;
+	const qboolean sand = monster->s.NPC_class == CLASS_SAND_CREATURE;
+	pm->cmd.buttons &= sand ? 0 : BUTTON_ATTACK;
 	pm->cmd.forwardmove = pm->cmd.rightmove = pm->cmd.upmove = 0;
 	VectorClear(ps->velocity);
 	ps->groundEntityNum = ENTITYNUM_NONE;
@@ -10341,6 +10342,14 @@ static qboolean PM_WampaHeld(void)
 	// while the hand is moving the player.
 	PM_CheckDuck();
 	PM_DropTimers();
+	if (sand)
+	{
+		if (ps->legsAnim != BOTH_SWIM_IDLE1)
+			PM_SetAnim(SETANIM_LEGS, BOTH_SWIM_IDLE1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		if (ps->torsoAnim != BOTH_FALLDEATH1)
+			PM_SetAnim(SETANIM_TORSO, BOTH_FALLDEATH1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		return qtrue;
+	}
 	if (ps->legsTimer <= 0 && (ps->legsAnim != BOTH_HANG_IDLE || ps->torsoAnim != BOTH_HANG_IDLE))
 		PM_SetAnim(SETANIM_BOTH, BOTH_HANG_IDLE, SETANIM_FLAG_OVERRIDE);
 	if (ps->weaponTime > 0)
@@ -10784,7 +10793,7 @@ void PmoveSingle (pmove_t *pmove) {
 	*/
 
 	pm->ps->commandTime = pmove->cmd.serverTime;
-	if (PM_WampaHeld())
+	if (PM_MonsterHeld())
 		return;
 
 	// save old org in case we get stuck

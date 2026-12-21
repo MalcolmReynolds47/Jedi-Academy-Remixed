@@ -374,6 +374,7 @@ static void JAR_CastImmediateAttack(gentity_t *actor) {
 	int i;
 	vec3_t start;
 	if (actor->enemy || actor->NPC->behaviorState != BS_DEFAULT ||
+		actor->client->NPC_class == CLASS_SAND_CREATURE ||
 		actor->client->playerTeam != NPCTEAM_ENEMY || !(actor->NPC->scriptFlags & SCF_LOOK_FOR_ENEMIES) ||
 		(actor->NPC->scriptFlags & (SCF_FORCED_MARCH | SCF_DONT_FIRE | SCF_LOCKED_ENEMY)) ||
 		(actor->r.svFlags & SVF_ICARUS_FREEZE) || JAR_SceneActive() ||

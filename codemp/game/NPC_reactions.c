@@ -517,15 +517,14 @@ void NPC_Pain(gentity_t *self, gentity_t *attacker, int damage)
 	if ( NPCS.NPCInfo->ignorePain == qfalse )
 	{
 		NPCS.NPCInfo->confusionTime = 0;//clear any charm or confusion, regardless
-		if ( damage != -1 )
-		{//-1 == don't play pain anim
-			//Set our proper pain animation
-			NPC_ChoosePainAnimation( self, other, point, damage, mod, hitLoc, voiceEvent );
-		}
-		//Check to take a new enemy
-		if ( NPCS.NPC->enemy != other && NPCS.NPC != other )
-		{//not already mad at them
-			NPC_CheckAttacker( other, mod );
+		if (self->client->NPC_class == CLASS_SAND_CREATURE)
+			NPC_SandPain(damage);
+		else
+		{
+			if (damage != -1)
+				NPC_ChoosePainAnimation(self, other, point, damage, mod, hitLoc, voiceEvent);
+			if (self->enemy != other && self != other)
+				NPC_CheckAttacker(other, mod);
 		}
 	}
 
@@ -635,7 +634,7 @@ void NPC_Touch(gentity_t *self, gentity_t *other, trace_t *trace)
 			{//See if we bumped into an enemy
 				// A player's session team can differ from their raw NPC
 				// faction. Use the same rule on contact and on patrol.
-				if (NPC_ValidEnemyFor(self, other))
+				if (self->client->NPC_class != CLASS_SAND_CREATURE && NPC_ValidEnemyFor(self, other))
 				{//bumped into an enemy
 					if( NPCS.NPCInfo->behaviorState != BS_HUNT_AND_KILL && !NPCS.NPCInfo->tempBehavior )
 					{//MCG - Begin: checking specific BS mode here, this is bad, a HACK

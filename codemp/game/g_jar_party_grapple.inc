@@ -10,6 +10,10 @@ static void ReleasePartyGrapple(gclient_t *client) {
         ps->hasLookTarget = qfalse;
         ps->lookTarget = ENTITYNUM_NONE;
         ps->viewangles[ROLL] = 0;
+        if (ps->legsAnim == BOTH_SWIM_IDLE1 && ps->torsoAnim == BOTH_FALLDEATH1) {
+            ps->legsAnim = ps->torsoAnim = BOTH_STAND1;
+            ps->legsTimer = ps->torsoTimer = ps->weaponTime = 0;
+        }
     }
     if (BG_InGrappleMove(ps->torsoAnim) || BG_InGrappleMove(ps->legsAnim) ||
         ps->legsAnim == BOTH_GRABBED || ps->legsAnim == BOTH_HANG_IDLE ||

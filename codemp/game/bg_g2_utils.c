@@ -33,26 +33,20 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 	#include "cgame/cg_local.h"
 #endif
 
-void BG_AttachToRancor( void *ghoul2, float rancYaw, vec3_t rancOrigin, int time, qhandle_t *modelList, vec3_t modelScale, qboolean inMouth, vec3_t out_origin, vec3_t out_angles, matrix3_t out_axis )
+qboolean BG_AttachToMonster(void *ghoul2, float yaw, vec3_t origin, int time, qhandle_t *modelList,
+	vec3_t modelScale, int kind, qboolean inMouth, vec3_t out_origin, vec3_t out_angles, matrix3_t out_axis)
 {
 	mdxaBone_t	boltMatrix;
 	int boltIndex;
 	vec3_t rancAngles;
 	matrix3_t localAxes;
 
-	if (!ghoul2) return;
-	// Getting the bolt here
-	if ( inMouth )
-	{//in mouth
-		boltIndex = trap->G2API_AddBolt(ghoul2, 0, "jaw_bone");
-	}
-	else
-	{//in right hand
-		boltIndex = trap->G2API_AddBolt(ghoul2, 0, "*r_hand");
-	}
-	VectorSet( rancAngles, 0, rancYaw, 0 );
-	if (boltIndex < 0 || !trap->G2API_GetBoltMatrix(ghoul2, 0, boltIndex, &boltMatrix, rancAngles, rancOrigin, time, modelList, modelScale))
-		return;
+	if (!ghoul2) return qfalse;
+	const char *bone = kind == CLASS_SAND_CREATURE ? "*mouth" : (inMouth ? "jaw_bone" : "*r_hand");
+	boltIndex = trap->G2API_AddBolt(ghoul2, 0, bone);
+	VectorSet(rancAngles, 0, yaw, 0);
+	if (boltIndex < 0 || !trap->G2API_GetBoltMatrix(ghoul2, 0, boltIndex, &boltMatrix, rancAngles, origin, time, modelList, modelScale))
+		return qfalse;
 	// Storing ent position, bolt position, and bolt axis
 	if ( out_origin )
 	{
@@ -60,6 +54,8 @@ void BG_AttachToRancor( void *ghoul2, float rancYaw, vec3_t rancOrigin, int time
 	}
 	if (!out_axis)
 		out_axis = localAxes;
+	// The sand creature's mouth has the same forward and up as a
+	// gripping hand. Keep a right-handed basis for the victim mesh.
 	if (inMouth)
 	{
 		BG_GiveMeVectorFromMatrix(&boltMatrix, POSITIVE_Z, out_axis[0]);
@@ -81,6 +77,7 @@ void BG_AttachToRancor( void *ghoul2, float rancYaw, vec3_t rancOrigin, int time
 		AngleVectors(out_angles, NULL, NULL, up);
 		out_angles[ROLL] = RAD2DEG(atan2f(DotProduct(up, out_axis[1]), DotProduct(up, out_axis[2])));
 	}
+	return qtrue;
 }
 
 #define	MAX_VARIANTS 8

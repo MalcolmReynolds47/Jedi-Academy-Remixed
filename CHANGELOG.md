@@ -1,3 +1,8 @@
+# JA:R 1.460.0
+
+- Sand creatures follow movement on the ground and can be lured by a thermal detonator. They breach, miss and seize players at close range.
+- A teammate can free a captive or revive a downed player. Restoring a checkpoint releases a captive on safe ground.
+
 # JA:R 1.459.1
 
 - A new player receives the mod directory alongside the starting map data. This also works if the first separate message arrives late or gets lost.

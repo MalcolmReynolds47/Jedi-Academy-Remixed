@@ -789,6 +789,7 @@ void G_FreeEntity( gentity_t *ed ) {
 	NPC_GalakMech_ClearBeam(ed);
 	Wampa_DropVictim(ed);
 	Rancor_DropVictim(ed);
+	SandCreature_DropVictim(ed);
 	//gentity_t *te;
 
 	if (ed->isSaberEntity)

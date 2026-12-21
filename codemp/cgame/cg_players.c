@@ -8548,7 +8548,8 @@ centity_t *CG_HoldingMonster(int flags, qboolean hasTarget, int target)
 		return NULL;
 	centity_t *monster = &cg_entities[target];
 	if (!monster->currentValid || monster->currentState.eType != ET_NPC ||
-		(monster->currentState.NPC_class != CLASS_RANCOR && monster->currentState.NPC_class != CLASS_WAMPA))
+		(monster->currentState.NPC_class != CLASS_RANCOR && monster->currentState.NPC_class != CLASS_WAMPA &&
+		 monster->currentState.NPC_class != CLASS_SAND_CREATURE))
 		return NULL;
 	return monster;
 }
@@ -9335,8 +9336,9 @@ void CG_Player( centity_t *cent ) {
 	if (holder && holder->ghoul2)
 	{
 		// Single-player uses all three axes of the hand or jaw, including roll.
-		BG_AttachToRancor(holder->ghoul2, holder->lerpAngles[YAW], holder->lerpOrigin,
-			cg.time, cgs.gameModels, holder->modelScale, holder->currentState.NPC_class == CLASS_RANCOR &&
+		BG_AttachToMonster(holder->ghoul2, holder->lerpAngles[YAW], holder->lerpOrigin,
+			cg.time, cgs.gameModels, holder->modelScale, holder->currentState.NPC_class,
+			holder->currentState.NPC_class == CLASS_RANCOR &&
 			(holder->currentState.eFlags2 & EF2_GENERIC_NPC_FLAG), legs.origin, legs.angles, legs.axis);
 		if (cent->isRagging)
 			VectorMA(legs.origin, 32, legs.axis[2], legs.origin);
@@ -10594,28 +10596,7 @@ stillDoSaber:
 
 			if (cent->currentState.eFlags2&EF2_HELD_BY_MONSTER)
 			{
-				//vectoangles(legs.axis[0], rootAngles);
-#if 0
-				if ( cent->currentState.hasLookTarget )//NOTE: lookTarget is an entity number, so this presumes that client 0 is NOT a Rancor...
-				{
-					centity_t	*rancor = &cg_entities[cent->currentState.lookTarget];
-					if ( rancor && rancor->ghoul2 )
-					{
-						BG_AttachToRancor( rancor->ghoul2, //ghoul2 info
-							rancor->lerpAngles[YAW],
-							rancor->lerpOrigin,
-							cg.time,
-							cgs.gameModels,
-							rancor->modelScale,
-							(rancor->currentState.eFlags2&EF2_GENERIC_NPC_FLAG),
-							legs.origin,
-							rootAngles,
-							NULL );
-					}
-				}
-#else
 				vectoangles(legs.axis[0], rootAngles);
-#endif
 			}
 
 			while (k < ci->saber[l].numBlades)

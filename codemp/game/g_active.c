@@ -1736,7 +1736,8 @@ void G_HeldByMonster( gentity_t *ent, usercmd_t *ucmd )
 		ps->lookTarget < ENTITYNUM_WORLD ? &g_entities[ps->lookTarget] : NULL;
 	if (!monster || !monster->inuse || !monster->client || !monster->ghoul2 ||
 		monster->activator != ent || monster->health <= 0 ||
-		(monster->s.NPC_class != CLASS_RANCOR && monster->s.NPC_class != CLASS_WAMPA))
+		(monster->s.NPC_class != CLASS_RANCOR && monster->s.NPC_class != CLASS_WAMPA &&
+		 monster->s.NPC_class != CLASS_SAND_CREATURE))
 	{
 		ps->eFlags2 &= ~EF2_HELD_BY_MONSTER;
 		ps->hasLookTarget = qfalse;
@@ -1746,14 +1747,37 @@ void G_HeldByMonster( gentity_t *ent, usercmd_t *ucmd )
 	}
 	ent->waypoint = monster->waypoint;
 	const qboolean wampa = monster->s.NPC_class == CLASS_WAMPA;
-	BG_AttachToRancor(monster->ghoul2, monster->client->ps.viewangles[YAW],
-		monster->r.currentOrigin, level.time, NULL, monster->modelScale,
-		!wampa && (monster->client->ps.eFlags2 & EF2_GENERIC_NPC_FLAG), ps->origin, ps->viewangles, NULL);
+	const int kind = monster->s.NPC_class;
+	if (!BG_AttachToMonster(monster->ghoul2, monster->client->ps.viewangles[YAW],
+		monster->r.currentOrigin, level.time, NULL, monster->modelScale, kind,
+		kind == CLASS_RANCOR && (monster->client->ps.eFlags2 & EF2_GENERIC_NPC_FLAG),
+		ps->origin, ps->viewangles, NULL) && kind == CLASS_SAND_CREATURE)
+	{
+		SandCreature_DropVictim(monster);
+		return;
+	}
+	if (kind == CLASS_SAND_CREATURE)
+	{
+		// The mouth disappears under the sand on the last few frames.
+		// The renderer still follows it exactly. Keep the authoritative
+		// hull in open space, so rescue and save positions remain valid.
+		vec3_t base;
+		VectorCopy(monster->r.currentOrigin, base);
+		base[2] += monster->r.mins[2] - ent->r.mins[2] + 1;
+		trace_t wall;
+		trap->Trace(&wall, base, ent->r.mins, ent->r.maxs, ps->origin, ent->s.number,
+			MASK_PLAYERSOLID & ~CONTENTS_BODY, qfalse, 0, 0);
+		if (!wall.startsolid && !wall.allsolid)
+			VectorCopy(wall.endpos, ps->origin);
+		else
+			VectorCopy(ent->r.currentOrigin, ps->origin);
+	}
 	VectorClear(ps->velocity);
 	G_SetOrigin(ent, ps->origin);
 	SetClientViewAngle(ent, ps->viewangles);
 	G_SetAngles(ent, ps->viewangles);
 	trap->LinkEntity((sharedEntity_t *)ent);
+	if (kind == CLASS_SAND_CREATURE) ucmd->buttons = 0;
 	if (wampa)
 		ucmd->buttons &= BUTTON_ATTACK;
 	// don't allow movement, weapon switching, and most kinds of button presses
@@ -2983,6 +3007,11 @@ void ClientThink_real( gentity_t *ent ) {
 	if ( pmove.ps->pm_type == PM_DEAD ) {
 		pmove.tracemask = MASK_PLAYERSOLID & ~CONTENTS_BODY;
 	}
+	else if (isNPC && client->NPC_class == CLASS_SAND_CREATURE && JAR_MP_AutonomousNPC(ent) &&
+		ent->clipmask == (CONTENTS_SOLID | CONTENTS_MONSTERCLIP)) {
+		// Buried movement must pass under bodies, including the prey.
+		pmove.tracemask = ent->clipmask;
+	}
 	else if (JAR_ScriptJump(ent)) {
 		// Authored jumps can leave a ledge sealed to players. Use the
 		// campaign NPC hull mask, including the map's monster clips.
@@ -3587,7 +3616,7 @@ void ClientThink_real( gentity_t *ent ) {
 
 	// link entity now, after any personal teleporters have been used
 	trap->LinkEntity ((sharedEntity_t *)ent);
-	if ( !ent->client->noclip ) {
+	if (!ent->client->noclip && !(client->ps.eFlags2 & EF2_HELD_BY_MONSTER)) {
 		JAR_MP_DirectionalCrossings(ent, directionalTeleportBit);
 		G_TouchTriggers( ent );
 	}

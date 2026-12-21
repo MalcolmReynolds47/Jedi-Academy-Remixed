@@ -243,6 +243,12 @@ typedef struct
 		int reportedAt, heardAt;
 		vec3_t contact, destination;
 	} squad;
+	struct {
+		int lure, sampleAt, sampleNumber, teleport, releaseBy;
+		unsigned lureEpoch, sampleEpoch, captiveEpoch;
+		qboolean holding;
+		vec3_t previous, lastMiss;
+	} sand;
 	int			phaseLockUntil;
 	int			blockedDebounceTime;
 	int			shoveCount;

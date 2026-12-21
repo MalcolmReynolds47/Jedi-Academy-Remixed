@@ -2293,6 +2293,8 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 			Rancor_DropVictim( self );
 		else if (self->s.NPC_class == CLASS_WAMPA)
 			Wampa_DropVictim(self);
+		else if (self->s.NPC_class == CLASS_SAND_CREATURE)
+			SandCreature_DropVictim(self);
 	}
 	if ( attacker && attacker->NPC && attacker->NPC->group && attacker->NPC->group->enemy == self )
 	{

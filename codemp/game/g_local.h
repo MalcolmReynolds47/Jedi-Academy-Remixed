@@ -1114,6 +1114,7 @@ void Rancor_DropVictim(gentity_t *self);
 qboolean G_MonsterLinked(const gentity_t *self, const gentity_t *victim);
 qboolean G_MonsterLanding(const gentity_t *self, const gentity_t *victim, vec3_t landing);
 void Wampa_DropVictim(gentity_t *self);
+void SandCreature_DropVictim(gentity_t *self);
 void Wampa_SetBolts(gentity_t *self);
 void Rancor_SetBolts(gentity_t *self);
 qboolean Rancor_InChargeRange(gentity_t *self, gentity_t *enemy);

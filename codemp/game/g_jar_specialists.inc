@@ -346,162 +346,7 @@ static void NPC_TuskenRifle(qboolean canFire, float range)
 	}
 }
 
-static void NPC_SandSignal(void)
-{
-	gentity_t *npc = NPCS.NPC;
-	gNPC_t *info = NPCS.NPCInfo;
-	if (!TIMER_Done(npc, "sandListen")) return;
-	TIMER_Set(npc, "sandListen", 180);
-
-	// Sound draws the creature toward the noise, never toward an unseen
-	// owner's current position. Ignore airborne or stationary footsteps.
-	gentity_t *best = NULL;
-	float score = 0;
-	vec3_t position, mins, maxs;
-	const float radius = fminf(info->stats.earshot, 1536);
-	if (!(info->scriptFlags & SCF_IGNORE_ALERTS))
-	{
-		const int index = NPC_CheckAlertEvents(qfalse, qtrue, -1, qtrue, AEL_MINOR);
-		if (index >= 0)
-		{
-			const alertEvent_t *sound = &level.alertEvents[index];
-			if (NPC_SpecialistHostile(sound->owner) && level.time - sound->timestamp <= 500 &&
-			    JAR_CampaignActorInTurf(npc, sound->position))
-			{
-				best = sound->owner;
-				VectorCopy(sound->position, position);
-				score = 0.4f + 0.2f * sound->level;
-			}
-		}
-	}
-	if (radius > 0)
-	{
-		VectorSet(mins, npc->r.currentOrigin[0] - radius, npc->r.currentOrigin[1] - radius, npc->r.currentOrigin[2] - 128);
-		VectorSet(maxs, npc->r.currentOrigin[0] + radius, npc->r.currentOrigin[1] + radius, npc->r.currentOrigin[2] + 128);
-		static int nearby[MAX_GENTITIES];
-		const int count = trap->EntitiesInBox(mins, maxs, nearby, ARRAY_LEN(nearby));
-		for (int i = 0; i < count; ++i)
-		{
-			gentity_t *other = &g_entities[nearby[i]];
-			if (!NPC_SpecialistHostile(other) || other->client->ps.groundEntityNum == ENTITYNUM_NONE ||
-			    other->client->NPC_class == CLASS_SAND_CREATURE)
-				continue;
-			const float speed = VectorLength(other->client->ps.velocity);
-			const float distance = Distance(npc->r.currentOrigin, other->r.currentOrigin);
-			if (speed < 32 || distance > radius || !JAR_CampaignActorInTurf(npc, other->r.currentOrigin)) continue;
-			const float weight = speed / (96 + distance);
-			if (weight <= score) continue;
-			best = other;
-			VectorCopy(other->r.currentOrigin, position);
-			score = weight;
-		}
-	}
-	if (best)
-	{
-		if (npc->enemy != best) G_SetEnemy(npc, best);
-		info->enemyLastSeenTime = level.time;
-		VectorCopy(position, info->enemyLastSeenLocation);
-	}
-}
-
-static void NPC_SandSurface(qboolean breach)
-{
-	gentity_t *npc = NPCS.NPC;
-	if (breach)
-	{
-		if (!(NPCS.client->ps.eFlags & EF_NODRAW)) return;
-		NPCS.client->ps.eFlags &= ~EF_NODRAW;
-		npc->s.eFlags &= ~EF_NODRAW;
-		// Do not entomb a player standing over the burrow.
-		trace_t tr;
-		trap->Trace(&tr, npc->r.currentOrigin, npc->r.mins, npc->r.maxs, npc->r.currentOrigin,
-		            npc->s.number, MASK_NPCSOLID, qfalse, 0, 0);
-		npc->r.contents = tr.startsolid ? CONTENTS_CORPSE : CONTENTS_BODY;
-	}
-	else
-	{
-		if (NPCS.client->ps.eFlags & EF_NODRAW) return;
-		NPCS.client->ps.eFlags |= EF_NODRAW;
-		npc->s.eFlags |= EF_NODRAW;
-		npc->r.contents = 0;
-	}
-	trap->LinkEntity((sharedEntity_t *)npc);
-}
-
-static void NPC_SandHunter(qboolean locked)
-{
-	gentity_t *npc = NPCS.NPC;
-	playerState_t *ps = &NPCS.client->ps;
-	gNPC_t *info = NPCS.NPCInfo;
-	vec3_t up = {0, 0, 1}, sand;
-	VectorCopy(npc->r.currentOrigin, sand);
-	sand[2] += npc->r.mins[2] + 3;
-	npc->s.loopSound = 0;
-	if (!TIMER_Done(npc, "sandBreach"))
-	{
-		if (TIMER_Done2(npc, "sandBite", qtrue) && NPC_SpecialistHostile(npc->enemy) &&
-		    DistanceSquared(npc->r.currentOrigin, npc->enemy->r.currentOrigin) < 110 * 110)
-		{
-			G_Sound(npc, CHAN_BODY, G_SoundIndex("sound/chars/sand_creature/bite.mp3"));
-			NPC_SpecialistHit(npc->enemy, 65, 78);
-		}
-		return;
-	}
-	NPC_SandSurface(qfalse);
-	// An authored sand trap follows its assigned victim even at rest.
-	// Do not replace the target with a louder bystander or drop the lock.
-	if (locked)
-	{
-		if (!NPC_SpecialistHostile(npc->enemy) || !JAR_CampaignActorInTurf(npc, npc->enemy->r.currentOrigin))
-			return;
-		info->enemyLastSeenTime = level.time;
-		VectorCopy(npc->enemy->r.currentOrigin, info->enemyLastSeenLocation);
-	}
-	else if (info->scriptFlags & SCF_LOOK_FOR_ENEMIES)
-		NPC_SandSignal();
-	if (!NPC_SpecialistHostile(npc->enemy) || !info->enemyLastSeenTime ||
-	    !JAR_CampaignActorInTurf(npc, info->enemyLastSeenLocation) ||
-	    level.time - info->enemyLastSeenTime > 4500)
-	{
-		if (npc->enemy) G_ClearEnemy(npc);
-		if (TIMER_Done(npc, "sandVoice"))
-		{
-			G_Sound(npc, CHAN_VOICE, G_SoundIndex(va("sound/chars/sand_creature/voice%d.mp3", Q_irand(1, 3))));
-			TIMER_Set(npc, "sandVoice", Q_irand(3500, 9000));
-		}
-		return;
-	}
-
-	vec3_t heading;
-	VectorSubtract(info->enemyLastSeenLocation, npc->r.currentOrigin, heading);
-	heading[2] = 0;
-	const float range = VectorNormalize(heading);
-	info->desiredYaw = vectoyaw(heading);
-	NPC_UpdateAngles(qtrue, qtrue);
-	if (ps->groundEntityNum == ENTITYNUM_NONE) return;
-	if (range <= 92 && TIMER_Done(npc, "sandRest") &&
-	    DistanceSquared(npc->r.currentOrigin, npc->enemy->r.currentOrigin) < 100 * 100 &&
-	    NPC_ClearLOS4(npc->enemy))
-	{
-		NPC_SandSurface(qtrue);
-		NPC_SetAnim(npc, SETANIM_BOTH, BOTH_ATTACK1, SETANIM_FLAG_HOLD | SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_RESTART);
-		const int duration = ps->legsTimer > 800 ? ps->legsTimer : 2000;
-		TIMER_Set(npc, "sandBreach", duration);
-		TIMER_Set(npc, "sandBite", duration / 4);
-		TIMER_Set(npc, "sandRest", duration + 1300);
-		G_PlayEffectID(G_EffectIndex("env/sand_move_breach"), sand, up);
-		G_Sound(npc, CHAN_BODY, G_SoundIndex("sound/chars/sand_creature/surface1.mp3"));
-		return;
-	}
-	if (range < 32 || !(info->scriptFlags & SCF_CHASE_ENEMIES)) return;
-	NPC_SpecialistApproach(info->enemyLastSeenLocation, heading, range);
-	if (TIMER_Done(npc, "sandTrail"))
-	{
-		G_PlayEffectID(G_EffectIndex("env/sand_move"), sand, up);
-		TIMER_Set(npc, "sandTrail", 150);
-	}
-	npc->s.loopSound = G_SoundIndex("sound/chars/sand_creature/slither.wav");
-}
+#include "g_jar_sand.inc"
 
 static qboolean NPC_RunJARSpecialist(void)
 {
@@ -531,7 +376,12 @@ static qboolean NPC_RunJARSpecialist(void)
 	    trap->ICARUS_TaskIDPending((sharedEntity_t *)npc, TID_SHOOT))
 	{
 		if (kind == CLASS_ROCKETTROOPER) Jetpack_Off(npc);
-		if (kind == CLASS_SAND_CREATURE && TIMER_Exists(npc, "sandListen")) NPC_SandSurface(qtrue);
+		if (kind == CLASS_SAND_CREATURE)
+		{
+			SandCreature_DropVictim(npc);
+			if (!npc->r.contents && npc->clipmask == (CONTENTS_SOLID | CONTENTS_MONSTERCLIP))
+				NPC_SandSurface(qtrue);
+		}
 		if (kind == CLASS_ASSASSIN_DROID && (npc->flags & FL_SHIELDED))
 		{
 			npc->flags &= ~FL_SHIELDED;
@@ -545,7 +395,7 @@ static qboolean NPC_RunJARSpecialist(void)
 	{
 		NPC_CeaseOrderedAttack();
 		TIMER_Remove(npc, "staffStrike");
-		TIMER_Remove(npc, "sandBite");
+		if (kind == CLASS_SAND_CREATURE) SandCreature_DropVictim(npc);
 		if (kind == CLASS_ROCKETTROOPER) Jetpack_Off(npc);
 		if (kind == CLASS_SAND_CREATURE) NPC_SandSurface(qtrue);
 		return qtrue;

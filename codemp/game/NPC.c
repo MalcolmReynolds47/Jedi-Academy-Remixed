@@ -1967,6 +1967,12 @@ void NPC_Think ( gentity_t *self)//, int msec )
 	gentity_t *player;
 
 	self->nextthink = level.time + FRAMETIME;
+	// Possession, scripts and freezes can supersede the attack. Never
+	// leave a player attached if its completion callback cannot run.
+	if (self->NPC && self->NPC->sand.holding && (!G_MonsterLinked(self, self->activator) ||
+		self->NPC->sand.releaseBy < level.time || !JAR_MP_AutonomousNPC(self) ||
+		self->r.mIsRoffing || self->NPC->behaviorState != BS_DEFAULT))
+		SandCreature_DropVictim(self);
 	if (JAR_CampaignActorThink(self)) return;
 	if (JAR_MP_ActorThink(self, NULL)) return;
 
