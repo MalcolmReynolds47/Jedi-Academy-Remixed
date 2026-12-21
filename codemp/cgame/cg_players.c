@@ -8752,6 +8752,21 @@ void CG_Player( centity_t *cent ) {
 				cent->npcClient->bolt_motion = -1;
 				cent->npcClient->bolt_llumbar = -1;
 				cent->npcClient->bolt_eyes = -1;
+				// These skeletons can be targets of scripted looks even though
+				// they do not use the humanoid neck and face animation code.
+				const char *anchor = NULL;
+				switch (cent->currentState.NPC_class)
+				{
+				case CLASS_RANCOR:
+				case CLASS_WAMPA:
+				case CLASS_GALAKMECH: anchor = "*head_eyes"; break;
+				case CLASS_MINEMONSTER: anchor = "*head_f1"; break;
+				case CLASS_PROBE: anchor = "cranium"; break;
+				case CLASS_ATST: anchor = "*head"; break;
+				default: break;
+				}
+				if (anchor)
+					cent->npcClient->bolt_eyes = trap->G2API_AddBolt(cent->ghoul2, 0, anchor);
 			}
 			cent->npcClient->team = TEAM_FREE;
 			cent->npcClient->infoValid = qtrue;

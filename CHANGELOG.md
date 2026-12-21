@@ -1,3 +1,7 @@
+# JA:R 1.462.0
+
+- Characters looking at large creatures, probes and walkers in co-op can follow the moving head instead of a point above the feet.
+
 # JA:R 1.461.1
 
 - Recheck the face and torso bones when a character model changes. Reusing a droid or vehicle slot no longer leaves a humanoid without facial animation.

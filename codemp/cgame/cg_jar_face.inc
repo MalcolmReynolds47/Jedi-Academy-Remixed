@@ -61,22 +61,26 @@ static qboolean CG_JARLookPoint(centity_t *cent, vec3_t out, vec3_t facing)
 	// The spine already turns from the animated root toward the view.
 	// Sampling the eyes in view space adds this turn a second time
 	// when a cast member runs while watching another actor.
-	if (state->eType == ET_NPC && CG_JARSceneFilming() &&
+	if (state->eType == ET_NPC && cent->localAnimIndex <= 1 && CG_JARSceneFilming() &&
 		fabsf(AngleDelta(cent->turAngles[YAW], cent->lerpAngles[YAW])) <= 60.01f)
 		angles[YAW] = cent->turAngles[YAW];
-	const int bolt = !ci ? -1 : (ci->bolt_eyes > 0 ? ci->bolt_eyes : ci->bolt_head);
-	if (bolt >= 0 && cent->ghoul2 && cent->localAnimIndex <= 1 &&
+	// Non-humanoid models may have the eyes as their first (zero) bolt.
+	const qboolean attached = ci && (ci->bolt_eyes > 0 ||
+		(cent->localAnimIndex > 1 && ci->bolt_eyes == 0 && ci->ghoul2Model == cent->ghoul2));
+	const int bolt = !ci ? -1 : (attached ? ci->bolt_eyes : ci->bolt_head);
+	if (bolt >= 0 && cent->ghoul2 &&
 		trap->G2API_GetBoltMatrix(cent->ghoul2, 0, bolt, &head, angles, cent->lerpOrigin,
 			cg.time, cgs.gameModels, cent->modelScale)) {
 		BG_GiveMeVectorFromMatrix(&head, ORIGIN, out);
-		if (facing && ci->bolt_eyes > 0) {
+		if (facing && attached) {
 			vec3_t forward;
 			// Both MP renderers rotate a normal bolt matrix after
 			// reconstruction. SP's negative Y is MP's positive X.
-			BG_GiveMeVectorFromMatrix(&head, POSITIVE_X, forward);
+			// The rancor uses its own positive X, which becomes positive Y.
+			BG_GiveMeVectorFromMatrix(&head, state->NPC_class == CLASS_RANCOR ? POSITIVE_Y : POSITIVE_X, forward);
 			vectoangles(forward, facing);
 		}
-		return ci->bolt_eyes > 0;
+		return attached;
 	}
 	VectorCopy(cent->lerpOrigin, out);
 	if (ci)
