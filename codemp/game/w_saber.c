@@ -7595,7 +7595,6 @@ void UpdateClientRenderinfo(gentity_t *self, vec3_t renderOrigin, vec3_t renderA
 	}
 }
 
-#define STAFF_KICK_RANGE 16
 extern void G_GetBoltPosition( gentity_t *self, int boltIndex, vec3_t pos, int modelIndex ); //NPC_utils.c
 
 extern qboolean BG_InKnockDown( int anim );
@@ -7652,6 +7651,8 @@ static void G_TossTheMofo(gentity_t *ent, vec3_t tossDir, float tossStr)
 	}
 }
 
+extern qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *ent);
+
 static gentity_t *G_KickTrace( gentity_t *ent, vec3_t kickDir, float kickDist, vec3_t kickEnd, int kickDamage, float kickPush )
 {
 	vec3_t	traceOrg, traceEnd, kickMins, kickMaxs;
@@ -7684,6 +7685,9 @@ static gentity_t *G_KickTrace( gentity_t *ent, vec3_t kickDir, float kickDist, v
 	//G_TestLine(traceOrg, traceEnd, 0x0000ff, 5000);
 	if ( trace.fraction < 1.0f && !trace.startsolid && !trace.allsolid )
 	{
+		hitEnt = &g_entities[trace.entityNum];
+		if (hitEnt->client && JAR_MP_AutonomousNPC(ent) && !NPC_ValidEnemyFor(ent, hitEnt))
+			return NULL;
 		if (ent->client->jediKickTime > level.time)
 		{
 			if (trace.entityNum == ent->client->jediKickIndex)
@@ -7693,8 +7697,6 @@ static gentity_t *G_KickTrace( gentity_t *ent, vec3_t kickDir, float kickDist, v
 		}
 		ent->client->jediKickIndex = trace.entityNum;
 		ent->client->jediKickTime = level.time + ent->client->ps.legsTimer;
-
-		hitEnt = &g_entities[trace.entityNum];
 		//FIXME: regardless of what we hit, do kick hit sound and impact effect
 		//G_PlayEffect( "misc/kickHit", trace.endpos, trace.plane.normal );
 		if ( ent->client->ps.torsoAnim == BOTH_A7_HILT )
@@ -8091,7 +8093,6 @@ static QINLINE qboolean G_PrettyCloseIGuess(float a, float b, float tolerance)
 	return qfalse;
 }
 
-extern qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *ent);
 static void G_GrabSomeMofos(gentity_t *self)
 {
 	renderInfo_t *ri = &self->client->renderInfo;

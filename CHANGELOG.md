@@ -1,3 +1,7 @@
+# JA:R 1.431.0
+
+- At close range, trained duelists can counter with a kick chosen for their facing and the opponents within reach.
+
 # JA:R 1.430.1
 
 - Duelists recognize opposing players on contact and check both sides for enemies before making a double cut.

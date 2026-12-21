@@ -1428,6 +1428,122 @@ static void Jedi_CheckDecreaseSaberAnimLevel( void )
 }
 
 extern void ForceDrain( gentity_t *self );
+// Single-player uses facing, the nearby opponents and the wielder's
+// training to decide which kick, if any, should replace a retreat.
+static saberMoveName_t Jedi_KickDirection(gentity_t *self, gentity_t *target)
+{
+	vec3_t dir, forward, right, angles = { 0, self->client->ps.viewangles[YAW], 0 };
+	VectorSubtract(target->r.currentOrigin, self->r.currentOrigin, dir);
+	VectorNormalize(dir);
+	AngleVectors(angles, forward, right, NULL);
+	const float front = DotProduct(dir, forward);
+	const float side = DotProduct(dir, right);
+	if (fabsf(side) > 0.5f && fabsf(front) < 0.5f)
+		return side > 0 ? LS_KICK_R : LS_KICK_L;
+	if (fabsf(front) > 0.5f && fabsf(side) < 0.5f)
+		return front > 0 ? LS_KICK_F : LS_KICK_B;
+	return LS_NONE;
+}
+
+static saberMoveName_t Jedi_GroupKick(gentity_t *self)
+{
+	const float radius = self->r.maxs[0] * 3 + STAFF_KICK_RANGE + 24;
+	vec3_t mins, maxs;
+	for (int axis = 0; axis < 3; ++axis) {
+		mins[axis] = self->r.currentOrigin[axis] - radius;
+		maxs[axis] = self->r.currentOrigin[axis] + radius;
+	}
+	int nearby[MAX_GENTITIES];
+	const int count = trap->EntitiesInBox(mins, maxs, nearby, MAX_GENTITIES);
+	int front = 0, back = 0, left = 0, right = 0, diagonal = 0;
+	for (int i = 0; i < count; ++i) {
+		gentity_t *other = &g_entities[nearby[i]];
+		if (!other->client || !NPC_ValidEnemyFor(self, other) || other->r.ownerNum == self->s.number ||
+			DistanceSquared(other->r.currentOrigin, self->r.currentOrigin) > radius * radius ||
+			PM_InKnockDown(&other->client->ps) || !NPC_ClearLOS4(other))
+			continue;
+		switch (Jedi_KickDirection(self, other)) {
+		case LS_KICK_F: ++front; break;
+		case LS_KICK_B: ++back; break;
+		case LS_KICK_L: ++left; break;
+		case LS_KICK_R: ++right; break;
+		default: ++diagonal; break;
+		}
+	}
+	if (front && back && front + back > left + right + 1) return LS_KICK_BF;
+	if (left && right && left + right > front + back + 1) return LS_KICK_RL;
+	if (((front || back) && (left || right)) || diagonal > 1) return LS_KICK_S;
+	return LS_NONE;
+}
+
+static saberMoveName_t Jedi_PickKick(gentity_t *self)
+{
+	playerState_t *ps = &self->client->ps;
+	if (ps->groundEntityNum != ENTITYNUM_NONE) {
+		const saberMoveName_t group = Jedi_GroupKick(self);
+		if (group != LS_NONE) return group;
+	}
+	gentity_t *other = self->enemy;
+	const float reach = STAFF_KICK_RANGE + 8 + 1.5f * (self->r.maxs[0] + other->r.maxs[0]);
+	if (fabsf(self->r.currentOrigin[2] - other->r.currentOrigin[2]) >= 32 ||
+		DistanceHorizontalSquared(self->r.currentOrigin, other->r.currentOrigin) > reach * reach ||
+		PM_InKnockDown(&other->client->ps) || !NPC_ClearLOS4(other))
+		return LS_NONE;
+	const saberMoveName_t move = Jedi_KickDirection(self, other);
+	if (move == LS_NONE || ps->groundEntityNum != ENTITYNUM_NONE) return move;
+
+	vec3_t down;
+	trace_t tr;
+	VectorCopy(ps->origin, down);
+	down[2] -= 4096;
+	trap->Trace(&tr, ps->origin, self->r.mins, self->r.maxs, down, self->s.number,
+		self->clipmask, qfalse, 0, 0);
+	const float height = ps->origin[2] - tr.endpos[2];
+	if ((!BG_FlippingAnim(ps->legsAnim) || ps->legsTimer <= 0) &&
+		height > 64 && height > -ps->velocity[2] - 64) {
+		switch (move) {
+		case LS_KICK_F: return LS_KICK_F_AIR;
+		case LS_KICK_B: return LS_KICK_B_AIR;
+		case LS_KICK_L: return LS_KICK_L_AIR;
+		case LS_KICK_R: return LS_KICK_R_AIR;
+		default: return LS_NONE;
+		}
+	}
+	return height > 128 || ps->velocity[2] >= 0 ? LS_NONE : move;
+}
+
+static qboolean Jedi_TryKick(void)
+{
+	gentity_t *self = NPCS.NPC;
+	playerState_t *ps = &self->client->ps;
+	if (!JAR_MP_AutonomousNPC(self) || ps->weapon != WP_SABER || ps->weaponTime > 0 ||
+		ps->saberLockTime > level.time || ps->saberInFlight || ps->saberBlocked != BLOCKED_NONE ||
+		ps->forceHandExtend != HANDEXTEND_NONE || ps->m_iVehicleNum ||
+		(self->NPC->scriptFlags & (SCF_DONT_FIRE | SCF_NO_ACROBATICS)) ||
+		PM_InKnockDown(ps) || BG_InRoll(ps, ps->legsAnim) ||
+		!self->enemy || !self->enemy->client || !NPC_ValidEnemyFor(self, self->enemy) ||
+		self->enemy->client->ps.saberLockTime > level.time ||
+		(self->client->saber[0].saberFlags & SFL_NO_KICKS) ||
+		(self->client->saber[1].model[0] && (self->client->saber[1].saberFlags & SFL_NO_KICKS)) ||
+		!TIMER_Done(self, "kickDebounce") || Q_irand(0, RANK_CAPTAIN + 5) > self->NPC->rank ||
+		Q_irand(0, 10) > self->NPC->stats.aggression)
+		return qfalse;
+
+	const saberMoveName_t move = Jedi_PickKick(self);
+	if (move == LS_NONE) return qfalse;
+	// Use the existing multiplayer foot traces and hit windows.
+	const int anim = saberMoveData[move].animToUse;
+	NPC_SetAnim(self, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+	if (ps->legsAnim != anim || ps->legsTimer <= 0) return qfalse;
+	ps->saberMove = move;
+	ps->weaponTime = ps->legsTimer;
+	VectorClear(ps->moveDir);
+	NPCS.ucmd.forwardmove = NPCS.ucmd.rightmove = NPCS.ucmd.upmove = 0;
+	NPCS.ucmd.buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);
+	TIMER_Set(self, "kickDebounce", Q_irand(3000, 10000));
+	return qtrue;
+}
+
 static void Jedi_CombatDistance( int enemy_dist )
 {//FIXME: for many of these checks, what we really want is horizontal distance to enemy
 	if ( NPCS.NPC->client->ps.fd.forcePowersActive&(1<<FP_GRIP) &&
@@ -5240,6 +5356,11 @@ static void Jedi_Combat( void )
 
 	//every few seconds, decide if we should we advance or retreat?
 	Jedi_CombatTimersUpdate( enemy_dist );
+	if (!enemy_lost && (enemy_dist <= -16 || (enemy_dist < 64 && NPCS.NPCInfo->stats.aggression < 4))
+		&& Jedi_TryKick()) {
+		NPC_UpdateAngles(qtrue, qtrue);
+		return;
+	}
 
 	//We call this even if lost enemy to keep him moving and to update the taunting behavior
 	//maintain a distance from enemy appropriate for our aggression level
@@ -6091,6 +6212,10 @@ static void Jedi_Attack( void )
 extern void WP_Explode( gentity_t *self );
 qboolean Jedi_InSpecialMove( void )
 {
+	if (NPCS.NPC->client->ps.legsTimer > 0 && BG_KickingAnim(NPCS.NPC->client->ps.legsAnim)) {
+		NPC_UpdateAngles(qtrue, qtrue);
+		return qtrue;
+	}
 	if ( NPCS.NPC->client->ps.torsoAnim == BOTH_KYLE_PA_1
 		|| NPCS.NPC->client->ps.torsoAnim == BOTH_KYLE_PA_2
 		|| NPCS.NPC->client->ps.torsoAnim == BOTH_KYLE_PA_3
