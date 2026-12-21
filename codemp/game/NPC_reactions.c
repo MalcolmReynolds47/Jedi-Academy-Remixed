@@ -404,6 +404,9 @@ void NPC_Pain(gentity_t *self, gentity_t *attacker, int damage)
 	if ( other == self )
 		return;
 
+	if (self->client->NPC_class == CLASS_BOBAFETT && mod == MOD_SABER && TIMER_Done(self, "flameTime"))
+		TIMER_Remove(self, "Boba_TacticsSelect");
+
 	//MCG: Ignore damage from your own team for now
 	if ( other->client )
 	{

@@ -1,3 +1,8 @@
+# JA:R 1.454.0
+
+- The bounty hunter uses his flamethrower, jetpack and sniper rifle at different ranges. He can break contact to recover, but can only relocate out of sight of every player.
+- When the hangar doors lock for the final defense, players outside regroup beside a teammate inside. Defenders already in place keep their positions.
+
 # JA:R 1.453.0
 
 - NPCs react to the body part struck. Veteran duelists can hold their guard under saber hits from any player.

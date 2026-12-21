@@ -95,6 +95,7 @@ qboolean JAR_CampaignUndyingHit(gentity_t *actor)
 			if (JAR_BossName(actor,"bobafett") && actor->client->NPC_class == CLASS_BOBAFETT) {
 				int health = actor->client->ps.stats[STAT_MAX_HEALTH];
 				actor->health = actor->client->ps.stats[STAT_HEALTH] = health > 0 ? health : 1;
+				TIMER_Set(actor, "Boba_Escape", 0);
 			}
 			return qfalse;
 		}

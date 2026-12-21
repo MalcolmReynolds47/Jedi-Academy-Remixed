@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "anims.h"
 #include "w_saber.h"
 #include "g_jar_campaign_bosses.h"
+#include "g_jar_campaign_actors.h"
 
 extern qboolean BG_SabersOff( playerState_t *ps );
 
@@ -200,9 +201,9 @@ qboolean Jedi_CultistDestroyer( gentity_t *self )
 
 void Boba_Precache( void )
 {
-	G_SoundIndex( "sound/boba/jeton.wav" );
-	G_SoundIndex( "sound/boba/jethover.wav" );
-	G_SoundIndex( "sound/effects/combustfire.mp3" );
+	G_SoundIndex( "sound/chars/boba/bf_blast-off.mp3" );
+	G_SoundIndex( "sound/chars/boba/bf_jetpack_lp.wav" );
+	G_SoundIndex( "sound/weapons/boba/bf_flame.mp3" );
 	G_EffectIndex( "boba/jet" );
 	G_EffectIndex( "boba/fthrw" );
 }
@@ -367,9 +368,9 @@ void Boba_FlyStart( gentity_t *self )
 		self->client->ps.eFlags2 |= EF2_FLYING;//moveType = MT_FLYSWIM;
 		self->client->jetPackTime = level.time + Q_irand( 3000, 10000 );
 		//take-off sound
-		G_SoundOnEnt( self, CHAN_ITEM, "sound/boba/jeton.wav" );
+		G_SoundOnEnt( self, CHAN_ITEM, "sound/chars/boba/bf_blast-off.mp3" );
 		//jet loop sound
-		self->s.loopSound = G_SoundIndex( "sound/boba/jethover.wav" );
+		self->s.loopSound = G_SoundIndex( "sound/chars/boba/bf_jetpack_lp.wav" );
 		if ( self->NPC )
 		{
 			self->count = Q3_INFINITE; // SEEKER shot ammo count
@@ -401,397 +402,433 @@ qboolean Boba_Flying( gentity_t *self )
 	return ((qboolean)(self->client->ps.eFlags2&EF2_FLYING));//moveType==MT_FLYSWIM));
 }
 
-void Boba_FireFlameThrower( gentity_t *self )
+// Match the single-player hunter's firing windows without sharing any
+// target or tactic state between NPCs, servers, or checkpoint restores.
+#define BOBA_FLAME_MS 3000
+
+static qboolean Boba_CanEngage(gentity_t *self)
 {
-	int		damage	= Q_irand( 20, 30 );
-	trace_t		tr;
-	gentity_t	*traceEnt = NULL;
-	mdxaBone_t	boltMatrix;
-	vec3_t		start, end, dir, traceMins = {-4, -4, -4}, traceMaxs = {4, 4, 4};
-
-	trap->G2API_GetBoltMatrix( self->ghoul2, 0, self->client->renderInfo.handLBolt,
-			&boltMatrix, self->r.currentAngles, self->r.currentOrigin, level.time,
-			NULL, self->modelScale );
-
-	BG_GiveMeVectorFromMatrix( &boltMatrix, ORIGIN, start );
-	BG_GiveMeVectorFromMatrix( &boltMatrix, NEGATIVE_Y, dir );
-	//G_PlayEffect( "boba/fthrw", start, dir );
-	VectorMA( start, 128, dir, end );
-
-	trap->Trace( &tr, start, traceMins, traceMaxs, end, self->s.number, MASK_SHOT, qfalse, 0, 0 );
-
-	traceEnt = &g_entities[tr.entityNum];
-	if ( tr.entityNum < ENTITYNUM_WORLD && traceEnt->takedamage )
-	{
-		G_Damage( traceEnt, self, self, dir, tr.endpos, damage, DAMAGE_NO_ARMOR|DAMAGE_NO_KNOCKBACK|/*DAMAGE_NO_HIT_LOC|*/DAMAGE_IGNORE_TEAM, MOD_LAVA );
-		//rwwFIXMEFIXME: add DAMAGE_NO_HIT_LOC?
-	}
+	return !(self->NPC->scriptFlags & (SCF_DONT_FIRE | SCF_FIRE_WEAPON | SCF_FORCED_MARCH)) &&
+		NPC_ValidEnemyFor(self, self->enemy) && !(self->enemy->flags & FL_DONT_SHOOT) &&
+		NPC_Noticeable(self->enemy);
 }
 
-void Boba_StartFlameThrower( gentity_t *self )
+static void Boba_FireFlameThrower(gentity_t *self)
 {
-	int	flameTime = 4000;//Q_irand( 1000, 3000 );
-	mdxaBone_t	boltMatrix;
-	vec3_t		org, dir;
-
-	self->client->ps.torsoTimer = flameTime;//+1000;
-	if ( self->NPC )
-	{
-		TIMER_Set( self, "nextAttackDelay", flameTime );
-		TIMER_Set( self, "walking", 0 );
+	vec3_t start, dir, end;
+	trace_t trace;
+	AngleVectors(self->client->ps.viewangles, dir, NULL, NULL);
+	dir[2] = 0;
+	VectorCopy(self->r.currentOrigin, start);
+	start[2] += 40;
+	VectorMA(start, 150, dir, end);
+	// Sweep the jet over the same area as SP. Only the first obstacle
+	// counts. A friendly in front of the muzzle shields the target.
+	trap->Trace(&trace, start, self->r.mins, self->r.maxs, end, self->s.number,
+		MASK_SHOT, qfalse, 0, 0);
+	if (TIMER_Done(self, "flameFX")) {
+		vec3_t nozzle;
+		CalcEntitySpot(self, SPOT_WEAPON, nozzle);
+		G_PlayEffectID(G_EffectIndex("boba/fthrw"), nozzle, dir);
+		TIMER_Set(self, "flameFX", 299);
 	}
-	TIMER_Set( self, "flameTime", flameTime );
-	/*
-	gentity_t *fire = G_Spawn();
-	if ( fire != NULL )
-	{
-		mdxaBone_t	boltMatrix;
-		vec3_t		org, dir, ang;
-		trap->G2API_GetBoltMatrix( NPC->ghoul2, NPC->playerModel, NPC->handRBolt,
-				&boltMatrix, NPC->r.currentAngles, NPC->r.currentOrigin, (cg.time?cg.time:level.time),
-				NULL, NPC->s.modelScale );
-
-		trap->G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, org );
-		trap->G2API_GiveMeVectorFromMatrix( boltMatrix, NEGATIVE_Y, dir );
-		vectoangles( dir, ang );
-
-		VectorCopy( org, fire->s.origin );
-		VectorCopy( ang, fire->s.angles );
-
-		fire->targetname = "bobafire";
-		SP_fx_explosion_trail( fire );
-		fire->damage = 1;
-		fire->radius = 10;
-		fire->speed = 200;
-		fire->fxID = G_EffectIndex( "boba/fthrw" );//"env/exp_fire_trail" );//"env/small_fire"
-		fx_explosion_trail_link( fire );
-		fx_explosion_trail_use( fire, NPC, NPC );
-
-	}
-	*/
-	G_SoundOnEnt( self, CHAN_WEAPON, "sound/effects/combustfire.mp3" );
-
-	trap->G2API_GetBoltMatrix(NPCS.NPC->ghoul2, 0, NPCS.NPC->client->renderInfo.handRBolt, &boltMatrix, NPCS.NPC->r.currentAngles,
-		NPCS.NPC->r.currentOrigin, level.time, NULL, NPCS.NPC->modelScale);
-
-	BG_GiveMeVectorFromMatrix( &boltMatrix, ORIGIN, org );
-	BG_GiveMeVectorFromMatrix( &boltMatrix, NEGATIVE_Y, dir );
-
-	G_PlayEffectID( G_EffectIndex("boba/fthrw"), org, dir);
-}
-
-void Boba_DoFlameThrower( gentity_t *self )
-{
-	NPC_SetAnim( self, SETANIM_TORSO, BOTH_FORCELIGHTNING_HOLD, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-	if ( TIMER_Done( self, "nextAttackDelay" ) && TIMER_Done( self, "flameTime" ) )
-	{
-		Boba_StartFlameThrower( self );
-	}
-	Boba_FireFlameThrower( self );
-}
-
-void Boba_FireDecide( void )
-{
-	qboolean enemyLOS = qfalse, enemyCS = qfalse, enemyInFOV = qfalse;
-	//qboolean move = qtrue;
-	qboolean shoot = qfalse, hitAlly = qfalse;
-	vec3_t	impactPos, enemyDir, shootDir;
-	float	enemyDist, dot;
-
-	if ( NPCS.NPC->client->ps.groundEntityNum == ENTITYNUM_NONE
-		&& NPCS.NPC->client->ps.fd.forceJumpZStart
-		&& !BG_FlippingAnim( NPCS.NPC->client->ps.legsAnim )
-		&& !Q_irand( 0, 10 ) )
-	{//take off
-		Boba_FlyStart( NPCS.NPC );
-	}
-
-	if ( !NPCS.NPC->enemy )
-	{
+	if (trace.entityNum >= ENTITYNUM_WORLD)
 		return;
-	}
+	gentity_t *other = &g_entities[trace.entityNum];
+	if (!other->takedamage || !NPC_ValidEnemyFor(self, other) || (other->flags & FL_DONT_SHOOT))
+		return;
+	G_Damage(other, self, self, dir, trace.endpos, Q_irand(1, 5),
+		DAMAGE_NO_ARMOR | DAMAGE_NO_KNOCKBACK, MOD_LAVA);
+	if (other->inuse && other->client && other->health > 0)
+		G_Throw(other, dir, 30);
+}
 
-	/*
-	if ( NPC->enemy->enemy != NPC && NPC->health == NPC->client->pers.maxHealth )
-	{
-		NPCInfo->scriptFlags |= SCF_ALT_FIRE;
-		Boba_ChangeWeapon( WP_DISRUPTOR );
-	}
-	else */if ( NPCS.NPC->enemy->s.weapon == WP_SABER )
-	{
-		NPCS.NPCInfo->scriptFlags &= ~SCF_ALT_FIRE;
-		Boba_ChangeWeapon( WP_ROCKET_LAUNCHER );
-	}
-	else
-	{
-		if ( NPCS.NPC->health < NPCS.NPC->client->pers.maxHealth*0.5f )
-		{
-			NPCS.NPCInfo->scriptFlags |= SCF_ALT_FIRE;
-			Boba_ChangeWeapon( WP_BLASTER );
-			NPCS.NPCInfo->burstMin = 3;
-			NPCS.NPCInfo->burstMean = 12;
-			NPCS.NPCInfo->burstMax = 20;
-			NPCS.NPCInfo->burstSpacing = Q_irand( 300, 750 );//attack debounce
-		}
-		else
-		{
-			NPCS.NPCInfo->scriptFlags &= ~SCF_ALT_FIRE;
-			Boba_ChangeWeapon( WP_BLASTER );
-		}
-	}
+static void Boba_StopFlameThrower(gentity_t *self)
+{
+	if (self->client->ps.torsoAnim == BOTH_FORCELIGHTNING_HOLD)
+		self->client->ps.torsoTimer = 0;
+	TIMER_Remove(self, "flameTime");
+	TIMER_Remove(self, "nextAttackDelay");
+	TIMER_Remove(self, "Boba_TacticsSelect");
+	if (self->client->ps.weapon == WP_NONE)
+		Boba_ChangeWeapon(WP_BLASTER);
+}
 
-	VectorClear( impactPos );
-	enemyDist = DistanceSquared( NPCS.NPC->r.currentOrigin, NPCS.NPC->enemy->r.currentOrigin );
+static void Boba_DoFlameThrower(gentity_t *self)
+{
+	playerState_t *ps = &self->client->ps;
+	if (TIMER_Done(self, "flameTime")) {
+		Boba_ChangeWeapon(WP_NONE);
+		TIMER_Set(self, "flameTime", BOBA_FLAME_MS);
+		TIMER_Set(self, "nextAttackDelay", BOBA_FLAME_MS);
+		TIMER_Set(self, "nextFlameDelay", 2 * BOBA_FLAME_MS);
+		G_SoundOnEnt(self, CHAN_WEAPON, "sound/weapons/boba/bf_flame.mp3");
+	}
+	self->NPC->attackHoldTime = 0;
+	NPCS.ucmd.buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);
+	NPC_FaceEnemy(qtrue);
+	NPC_UpdateAngles(qtrue, qtrue);
+	if (ps->torsoAnim != BOTH_FORCELIGHTNING_HOLD)
+		NPC_SetAnim(self, SETANIM_TORSO, BOTH_FORCELIGHTNING_HOLD, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+	ps->torsoTimer = TIMER_Get(self, "flameTime") - level.time;
+	if (TIMER_Done(self, "flamePulse")) {
+		TIMER_Set(self, "flamePulse", 99);
+		Boba_FireFlameThrower(self);
+	}
+}
 
-	VectorSubtract( NPCS.NPC->enemy->r.currentOrigin, NPCS.NPC->r.currentOrigin, enemyDir );
-	VectorNormalize( enemyDir );
-	AngleVectors( NPCS.NPC->client->ps.viewangles, shootDir, NULL, NULL );
-	dot = DotProduct( enemyDir, shootDir );
-	if ( dot > 0.5f ||( enemyDist * (1.0f-dot)) < 10000 )
-	{//enemy is in front of me or they're very close and not behind me
-		enemyInFOV = qtrue;
+static void Boba_SelectWeapon(gentity_t *self, float distance)
+{
+	gNPC_t *info = self->NPC;
+	const int weapons = self->client->ps.stats[STAT_WEAPONS];
+	// The encounter count is independent of the jet pack's infinite
+	// ammunition sentinel. Start with the rifle and escalate on returns.
+	if (TIMER_Done(self, "Boba_TacticsSelect") ||
+		(self->client->ps.weapon == WP_ROCKET_LAUNCHER && distance <= 400)) {
+		int wp = WP_BLASTER;
+		if (distance > 400 && distance < 2000 && (weapons & (1 << WP_ROCKET_LAUNCHER)) &&
+			Q_irand(0, TIMER_Exists(self,"Boba_Returned") ? 2 : 1))
+			wp = WP_ROCKET_LAUNCHER;
+		info->scriptFlags &= ~SCF_ALT_FIRE;
+		Boba_ChangeWeapon(wp);
+		TIMER_Set(self, "Boba_TacticsSelect", Q_irand(8000, 15000));
 	}
-
-	if ( (enemyDist < (128*128)&&enemyInFOV) || !TIMER_Done( NPCS.NPC, "flameTime" ) )
-	{//flamethrower
-		Boba_DoFlameThrower( NPCS.NPC );
-		enemyCS = qfalse;
-		shoot = qfalse;
-		NPCS.NPCInfo->enemyLastSeenTime = level.time;
-		NPCS.ucmd.buttons &= ~(BUTTON_ATTACK|BUTTON_ALT_ATTACK);
-	}
-	else if ( enemyDist < MIN_ROCKET_DIST_SQUARED )//128
-	{//enemy within 128
-		if ( (NPCS.NPC->client->ps.weapon == WP_FLECHETTE || NPCS.NPC->client->ps.weapon == WP_REPEATER) &&
-			(NPCS.NPCInfo->scriptFlags & SCF_ALT_FIRE) )
-		{//shooting an explosive, but enemy too close, switch to primary fire
-			NPCS.NPCInfo->scriptFlags &= ~SCF_ALT_FIRE;
-			//FIXME: we can never go back to alt-fire this way since, after this, we don't know if we were initially supposed to use alt-fire or not...
-		}
-	}
-	else if ( enemyDist > 65536 )//256 squared
-	{
-		if ( NPCS.NPC->client->ps.weapon == WP_DISRUPTOR )
-		{//sniping... should be assumed
-			if ( !(NPCS.NPCInfo->scriptFlags&SCF_ALT_FIRE) )
-			{//use primary fire
-				NPCS.NPCInfo->scriptFlags |= SCF_ALT_FIRE;
-				//reset fire-timing variables
-				NPC_ChangeWeapon( WP_DISRUPTOR );
-				NPC_UpdateAngles( qtrue, qtrue );
-				return;
-			}
+	if (self->client->ps.weapon == WP_BLASTER && TIMER_Done(self, "nextBlasterAltFireDecide")) {
+		if (Q_irand(0, TIMER_Exists(self,"Boba_Returned") ? 5 : 3) > 2) {
+			info->scriptFlags |= SCF_ALT_FIRE;
+			TIMER_Set(self, "nextBlasterAltFireDecide", Q_irand(3000, 8000));
+		} else {
+			info->scriptFlags &= ~SCF_ALT_FIRE;
+			TIMER_Set(self, "nextBlasterAltFireDecide", Q_irand(2000, 5000));
 		}
 	}
+}
 
-	//can we see our target?
-	if ( TIMER_Done( NPCS.NPC, "nextAttackDelay" ) && TIMER_Done( NPCS.NPC, "flameTime" ) )
-	{
-		if ( NPC_ClearLOS4( NPCS.NPC->enemy ) )
-		{
-			NPCS.NPCInfo->enemyLastSeenTime = level.time;
-			enemyLOS = qtrue;
+// Called by both the grounded Jedi movement code and flying Seeker AI.
+void Boba_FireDecide(void)
+{
+	gentity_t *self = NPCS.NPC;
+	if (!Boba_CanEngage(self) || !TIMER_Done(self, "flameTime") ||
+		!TIMER_Done(self, "nextAttackDelay") || NPCS.client->ps.weaponTime > 0 ||
+		!InFOV(self->enemy, self, 40, 40) || !NPC_ClearLOS4(self->enemy) ||
+		NPC_ShotEntity(self->enemy, NULL) != self->enemy->s.number)
+		return;
+	int wp = self->client->ps.weapon;
+	if (wp == WP_ROCKET_LAUNCHER && DistanceSquared(self->r.currentOrigin, self->enemy->r.currentOrigin) <= 400 * 400)
+		return;
+	if (wp != WP_BLASTER && wp != WP_ROCKET_LAUNCHER && wp != WP_DISRUPTOR)
+		return;
+	WeaponThink(qtrue);
+	if (!(NPCS.ucmd.buttons & BUTTON_ATTACK))
+		return;
+	if (wp == WP_ROCKET_LAUNCHER) {
+		TIMER_Set(self, "nextAttackDelay", Q_irand(1000, 2000));
+		if (!Q_irand(0, 3)) {
+			NPCS.ucmd.buttons &= ~BUTTON_ATTACK;
+			NPCS.ucmd.buttons |= BUTTON_ALT_ATTACK;
+		}
+	} else if (wp == WP_DISRUPTOR)
+		TIMER_Set(self, "nextAttackDelay", Q_irand(1000, 4000));
+}
 
-			if ( NPCS.NPC->client->ps.weapon == WP_NONE )
-			{
-				enemyCS = qfalse;//not true, but should stop us from firing
-			}
+static qboolean Boba_StoryHunt(gentity_t *self)
+{
+	return JAR_CampaignActor(self) && VALIDSTRING(self->targetname) &&
+		!Q_stricmp(self->targetname, "bobafett");
+}
+
+// In the authored hunt, SP follows the player even between sightings.
+// Keep a valid target and hand the pursuit to another seat if needed.
+static void Boba_FindPlayer(gentity_t *self, qboolean visibleOnly)
+{
+	gentity_t *target = NULL;
+	float best = Q3_INFINITE;
+	if (!Boba_StoryHunt(self) || (self->NPC->scriptFlags & SCF_DONT_FIRE))
+		return;
+	for (int i = 0; i < level.maxclients; ++i) {
+		gentity_t *player = &g_entities[i];
+		if (!NPC_PlayerInPlay(player) || !NPC_ValidEnemyFor(self, player) ||
+			(player->flags & FL_DONT_SHOOT) || !NPC_Noticeable(player) ||
+			(visibleOnly && !NPC_ClearLOS4(player)))
+			continue;
+		float distance = DistanceSquared(self->r.currentOrigin, player->r.currentOrigin);
+		if (distance < best) {
+			target = player;
+			best = distance;
+		}
+	}
+	if (target)
+		G_SetEnemy(self, target);
+}
+
+// Prefer the map's own points. A return can be hidden from a solo
+// player, but visible to a guest on the other side of the same roof.
+static qboolean Boba_Watched(const vec3_t spot)
+{
+	for (int i = 0; i < level.maxclients; ++i) {
+		gentity_t *player = &g_entities[i];
+		if (NPC_PlayerInPlay(player) && (DistanceSquared(player->r.currentOrigin, spot) < 320 * 320 ||
+			NPC_ClearLOS2(player, spot)))
+			return qtrue;
+	}
+	return qfalse;
+}
+
+static int Boba_Point(gentity_t *self, int kind, qboolean returning)
+{
+	int best = -1;
+	float cost = 0;
+	trace_t trace;
+	for (int i = 0; i < level.numCombatPoints; ++i) {
+		if (level.combatPoints[i].occupied || !(level.combatPoints[i].flags & kind))
+			continue;
+		const float *spot = level.combatPoints[i].origin;
+		float score = DistanceSquared(spot, returning ? self->enemy->r.currentOrigin : self->r.currentOrigin);
+		if (score < 64 * 64 || (best >= 0 && score >= cost))
+			continue;
+		if (returning) {
+			if (Boba_Watched(spot))
+				continue;
+			trap->Trace(&trace, spot, self->r.mins, self->r.maxs, spot, self->s.number,
+				MASK_NPCSOLID, qfalse, 0, 0);
+			if (trace.startsolid || trace.allsolid)
+				continue;
+		} else {
+			if (score > 1800 * 1800 || (kind == CPF_SNIPE && !NPC_ClearLOS3(spot, self->enemy)))
+				continue;
+			trap->Trace(&trace, self->r.currentOrigin, self->r.mins, self->r.maxs, spot, self->s.number,
+				MASK_NPCSOLID, qfalse, 0, 0);
+			if (trace.startsolid || trace.fraction < 1)
+				continue;
+		}
+		cost = score;
+		best = i;
+	}
+	return best;
+}
+
+static void Boba_ReleasePoint(gentity_t *self)
+{
+	gNPC_t *info = self->NPC;
+	if (info->goalEntity && info->goalEntity == info->tempGoal)
+		NPC_ClearGoal();
+	NPC_FreeCombatPoint(info->combatPoint, qfalse);
+	info->combatPoint = -1;
+	TIMER_Remove(self, "Boba_Snipe");
+	TIMER_Remove(self, "Boba_Flee");
+	TIMER_Remove(self, "Boba_TacticsSelect");
+}
+
+static void Boba_Rejoin(gentity_t *self, int point)
+{
+	playerState_t *ps = &self->client->ps;
+	// A script installs a final battle on the same actor. Never
+	// relocate him once that script owns the encounter.
+	if (point >= 0 && !VALIDSTRING(self->behaviorSet[BSET_DEATH])) {
+		G_SetOrigin(self, level.combatPoints[point].origin);
+		VectorCopy(self->r.currentOrigin, ps->origin);
+		VectorCopy(ps->origin, self->s.origin);
+		VectorClear(ps->velocity);
+		ps->groundEntityNum = ENTITYNUM_NONE;
+		ps->eFlags ^= EF_TELEPORT_BIT;
+		trap->LinkEntity((sharedEntity_t *)self);
+	}
+	if (ps->stats[STAT_MAX_HEALTH] > 0)
+		self->health = ps->stats[STAT_HEALTH] = ps->stats[STAT_MAX_HEALTH];
+	TIMER_Set(self, "Boba_Returned", 0);
+	TIMER_Set(self, "Boba_ReturnDelay", 30000);
+}
+
+static qboolean Boba_Hunt(gentity_t *self, qboolean visible)
+{
+	gNPC_t *info = self->NPC;
+	const int weapons = self->client->ps.stats[STAT_WEAPONS];
+	const qboolean hunt = Boba_StoryHunt(self) && !VALIDSTRING(self->behaviorSet[BSET_DEATH]);
+	if (visible) {
+		info->enemyLastSeenTime = level.time;
+		VectorCopy(self->enemy->r.currentOrigin, info->enemyLastSeenLocation);
+	}
+	if (hunt && TIMER_Done(self, "Boba_FleeRetry") && (TIMER_Exists(self, "Boba_Escape") ||
+		self->health * 10 < self->client->ps.stats[STAT_MAX_HEALTH]) && !TIMER_Exists(self, "Boba_Flee")) {
+		if (TIMER_Exists(self, "Boba_Snipe"))
+			Boba_ReleasePoint(self);
+		int point = Boba_Point(self, CPF_FLEE, qfalse);
+		if (point >= 0 && NPC_SetCombatPoint(point)) {
+			if (TIMER_Exists(self, "flameTime"))
+				Boba_StopFlameThrower(self);
+			self->NPC->attackHoldTime = 0;
+			NPC_SetMoveGoal(self, level.combatPoints[point].origin, 20, qtrue, point, NULL);
+			int pause = TIMER_Exists(self, "Boba_Returned") ? 5000 : 6000;
+			TIMER_Set(self, "Boba_Flee", Q_irand(5000, 10000) + pause);
+			TIMER_Remove(self, "Boba_Escape");
+		} else {
+			// No safe route on this map. Keep fighting and try again later.
+			TIMER_Set(self, "Boba_FleeRetry", 2000);
+		}
+	}
+	if (TIMER_Exists(self, "Boba_Flee")) {
+		int point = info->combatPoint;
+		if (!hunt || point < 0 || point >= level.numCombatPoints || TIMER_Done(self, "Boba_Flee")) {
+			Boba_ReleasePoint(self);
+			if (hunt && !Boba_Watched(self->r.currentOrigin))
+				Boba_Rejoin(self, Boba_Point(self, CPF_FLEE, qtrue));
 			else
-			{//can we shoot our target?
-				if ( (NPCS.NPC->client->ps.weapon == WP_ROCKET_LAUNCHER || (NPCS.NPC->client->ps.weapon == WP_FLECHETTE && (NPCS.NPCInfo->scriptFlags&SCF_ALT_FIRE))) && enemyDist < MIN_ROCKET_DIST_SQUARED )//128*128
-				{
-					enemyCS = qfalse;//not true, but should stop us from firing
-					hitAlly = qtrue;//us!
-					//FIXME: if too close, run away!
+				TIMER_Set(self, "Boba_FleeRetry", 5000);
+			TIMER_Remove(self, "Boba_Escape");
+		} else {
+			if (DistanceSquared(level.combatPoints[point].origin, self->r.currentOrigin) > 50 * 50) {
+				if (info->goalEntity != info->tempGoal || !info->goalEntity || !NPC_MoveToGoal(qtrue)) {
+					Boba_ReleasePoint(self);
+					TIMER_Set(self, "Boba_FleeRetry", 2000);
+					return qfalse;
 				}
-				else if ( enemyInFOV )
-				{//if enemy is FOV, go ahead and check for shooting
-					int hit = NPC_ShotEntity( NPCS.NPC->enemy, impactPos );
-					gentity_t *hitEnt = &g_entities[hit];
-
-					if ( hit == NPCS.NPC->enemy->s.number
-						|| ( hitEnt && hitEnt->client && hitEnt->client->playerTeam == NPCS.NPC->client->enemyTeam )
-						|| ( hitEnt && hitEnt->takedamage && ((hitEnt->r.svFlags&SVF_GLASS_BRUSH)||hitEnt->health < 40||NPCS.NPC->s.weapon == WP_EMPLACED_GUN) ) )
-					{//can hit enemy or enemy ally or will hit glass or other minor breakable (or in emplaced gun), so shoot anyway
-						enemyCS = qtrue;
-						//NPC_AimAdjust( 2 );//adjust aim better longer we have clear shot at enemy
-						VectorCopy( NPCS.NPC->enemy->r.currentOrigin, NPCS.NPCInfo->enemyLastSeenLocation );
-					}
-					else
-					{//Hmm, have to get around this bastard
-						//NPC_AimAdjust( 1 );//adjust aim better longer we can see enemy
-						if ( hitEnt && hitEnt->client && hitEnt->client->playerTeam == NPCS.NPC->client->playerTeam )
-						{//would hit an ally, don't fire!!!
-							hitAlly = qtrue;
-						}
-						else
-						{//Check and see where our shot *would* hit... if it's not close to the enemy (within 256?), then don't fire
-						}
-					}
-				}
-				else
-				{
-					enemyCS = qfalse;//not true, but should stop us from firing
-				}
+			} else {
+				NPC_FaceEnemy(qtrue);
+				if (visible)
+					Boba_FireDecide();
 			}
-		}
-		else if ( trap->InPVS( NPCS.NPC->enemy->r.currentOrigin, NPCS.NPC->r.currentOrigin ) )
-		{
-			NPCS.NPCInfo->enemyLastSeenTime = level.time;
-			//NPC_AimAdjust( -1 );//adjust aim worse longer we cannot see enemy
-		}
-
-		if ( NPCS.NPC->client->ps.weapon == WP_NONE )
-		{
-			shoot = qfalse;
-		}
-		else
-		{
-			if ( enemyCS )
-			{
-				shoot = qtrue;
-			}
-		}
-
-		if ( !enemyCS )
-		{//if have a clear shot, always try
-			//See if we should continue to fire on their last position
-			//!TIMER_Done( NPC, "stick" ) ||
-			if ( !hitAlly //we're not going to hit an ally
-				&& enemyInFOV //enemy is in our FOV //FIXME: or we don't have a clear LOS?
-				&& NPCS.NPCInfo->enemyLastSeenTime > 0 )//we've seen the enemy
-			{
-				if ( level.time - NPCS.NPCInfo->enemyLastSeenTime < 10000 )//we have seem the enemy in the last 10 seconds
-				{
-					if ( !Q_irand( 0, 10 ) )
-					{
-						//Fire on the last known position
-						vec3_t	muzzle, dir, angles;
-						qboolean tooClose = qfalse;
-						qboolean tooFar = qfalse;
-						float distThreshold;
-						float dist;
-
-						CalcEntitySpot( NPCS.NPC, SPOT_HEAD, muzzle );
-						if ( VectorCompare( impactPos, vec3_origin ) )
-						{//never checked ShotEntity this frame, so must do a trace...
-							trace_t tr;
-							//vec3_t	mins = {-2,-2,-2}, maxs = {2,2,2};
-							vec3_t	forward, end;
-							AngleVectors( NPCS.NPC->client->ps.viewangles, forward, NULL, NULL );
-							VectorMA( muzzle, 8192, forward, end );
-							trap->Trace( &tr, muzzle, vec3_origin, vec3_origin, end, NPCS.NPC->s.number, MASK_SHOT, qfalse, 0, 0 );
-							VectorCopy( tr.endpos, impactPos );
-						}
-
-						//see if impact would be too close to me
-						distThreshold = 16384/*128*128*/;//default
-						switch ( NPCS.NPC->s.weapon )
-						{
-						case WP_ROCKET_LAUNCHER:
-						case WP_FLECHETTE:
-						case WP_THERMAL:
-						case WP_TRIP_MINE:
-						case WP_DET_PACK:
-							distThreshold = 65536/*256*256*/;
-							break;
-						case WP_REPEATER:
-							if ( NPCS.NPCInfo->scriptFlags&SCF_ALT_FIRE )
-							{
-								distThreshold = 65536/*256*256*/;
-							}
-							break;
-						default:
-							break;
-						}
-
-						dist = DistanceSquared( impactPos, muzzle );
-
-						if ( dist < distThreshold )
-						{//impact would be too close to me
-							tooClose = qtrue;
-						}
-						else if ( level.time - NPCS.NPCInfo->enemyLastSeenTime > 5000 ||
-							(NPCS.NPCInfo->group && level.time - NPCS.NPCInfo->group->lastSeenEnemyTime > 5000 ))
-						{//we've haven't seen them in the last 5 seconds
-							//see if it's too far from where he is
-							distThreshold = 65536/*256*256*/;//default
-							switch ( NPCS.NPC->s.weapon )
-							{
-							case WP_ROCKET_LAUNCHER:
-							case WP_FLECHETTE:
-							case WP_THERMAL:
-							case WP_TRIP_MINE:
-							case WP_DET_PACK:
-								distThreshold = 262144/*512*512*/;
-								break;
-							case WP_REPEATER:
-								if ( NPCS.NPCInfo->scriptFlags&SCF_ALT_FIRE )
-								{
-									distThreshold = 262144/*512*512*/;
-								}
-								break;
-							default:
-								break;
-							}
-							dist = DistanceSquared( impactPos, NPCS.NPCInfo->enemyLastSeenLocation );
-							if ( dist > distThreshold )
-							{//impact would be too far from enemy
-								tooFar = qtrue;
-							}
-						}
-
-						if ( !tooClose && !tooFar )
-						{//okay too shoot at last pos
-							VectorSubtract( NPCS.NPCInfo->enemyLastSeenLocation, muzzle, dir );
-							VectorNormalize( dir );
-							vectoangles( dir, angles );
-
-							NPCS.NPCInfo->desiredYaw		= angles[YAW];
-							NPCS.NPCInfo->desiredPitch	= angles[PITCH];
-
-							shoot = qtrue;
-						}
-					}
-				}
-			}
-		}
-
-		//FIXME: don't shoot right away!
-		if ( NPCS.NPC->client->ps.weaponTime > 0 )
-		{
-			if ( NPCS.NPC->s.weapon == WP_ROCKET_LAUNCHER )
-			{
-				if ( !enemyLOS || !enemyCS )
-				{//cancel it
-					NPCS.NPC->client->ps.weaponTime = 0;
-				}
-				else
-				{//delay our next attempt
-					TIMER_Set( NPCS.NPC, "nextAttackDelay", Q_irand( 500, 1000 ) );
-				}
-			}
-		}
-		else if ( shoot )
-		{//try to shoot if it's time
-			if ( TIMER_Done( NPCS.NPC, "nextAttackDelay" ) )
-			{
-				if( !(NPCS.NPCInfo->scriptFlags & SCF_FIRE_WEAPON) ) // we've already fired, no need to do it again here
-				{
-					WeaponThink( qtrue );
-				}
-				//NASTY
-				if ( NPCS.NPC->s.weapon == WP_ROCKET_LAUNCHER
-					&& (NPCS.ucmd.buttons&BUTTON_ATTACK)
-					&& !Q_irand( 0, 3 ) )
-				{//every now and then, shoot a homing rocket
-					NPCS.ucmd.buttons &= ~BUTTON_ATTACK;
-					NPCS.ucmd.buttons |= BUTTON_ALT_ATTACK;
-					NPCS.NPC->client->ps.weaponTime = Q_irand( 500, 1500 );
-				}
-			}
+			NPC_UpdateAngles(qtrue, qtrue);
+			return qtrue;
 		}
 	}
+	if (hunt && !visible && level.time - info->enemyLastSeenTime > 20000 &&
+		TIMER_Done(self, "Boba_ReturnDelay") && !Boba_Watched(self->r.currentOrigin)) {
+		TIMER_Set(self, "Boba_ReturnDelay", 30000);
+		int point = Boba_Point(self, CPF_FLEE, qtrue);
+		if (point >= 0) {
+			if (TIMER_Exists(self, "Boba_Snipe"))
+				Boba_ReleasePoint(self);
+			Boba_Rejoin(self, point);
+		}
+	}
+	if (TIMER_Exists(self, "Boba_Snipe")) {
+		int point = info->combatPoint;
+		if ((Boba_StoryHunt(self) && !hunt) || TIMER_Done(self, "Boba_Snipe") || point < 0 || point >= level.numCombatPoints ||
+			DistanceSquared(self->r.currentOrigin, self->enemy->r.currentOrigin) < 400 * 400) {
+			Boba_ReleasePoint(self);
+			return qfalse;
+		}
+		if (DistanceSquared(level.combatPoints[point].origin, self->r.currentOrigin) < 50 * 50) {
+			NPC_FaceEnemy(qtrue);
+			Boba_FireDecide();
+		} else if (!info->goalEntity || info->goalEntity != info->tempGoal || !NPC_MoveToGoal(qtrue)) {
+			Boba_ReleasePoint(self);
+			return qfalse;
+		}
+		NPC_UpdateAngles(qtrue, qtrue);
+		return qtrue;
+	}
+	if ((hunt || !Boba_StoryHunt(self)) && !visible && !TIMER_Exists(self, "flameTime") && (weapons & (1 << WP_DISRUPTOR)) && level.time - info->enemyLastSeenTime > 1000 &&
+		TIMER_Done(self, "Boba_NoSniperTime")) {
+		TIMER_Set(self, "Boba_NoSniperTime", 5000);
+		int point = Boba_Point(self, CPF_SNIPE, qfalse);
+		if (point >= 0 && NPC_SetCombatPoint(point)) {
+			NPC_SetMoveGoal(self, level.combatPoints[point].origin, 20, qtrue, point, NULL);
+			TIMER_Set(self, "Boba_NoSniperTime", 120000);
+			TIMER_Set(self, "Boba_Snipe", Q_irand(35000, 45000));
+			Boba_ChangeWeapon(WP_DISRUPTOR);
+			info->scriptFlags |= SCF_ALT_FIRE;
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// As in the solo pursuit, use the jet pack to clear an obstructed
+// approach. The fighter can land on a roof above the target, where
+// ordinary ground navigation never gets an angle to fire down.
+static qboolean Boba_ClearLedge(gentity_t *self, qboolean visible)
+{
+	gNPC_t *info = self->NPC;
+	playerState_t *ps = &self->client->ps;
+	if (!Boba_StoryHunt(self) || !(info->scriptFlags & SCF_CHASE_ENEMIES) ||
+		!VALIDSTRING(self->behaviorSet[BSET_DEATH]) || visible ||
+		!TIMER_Done(self, "flameTime") || PM_InKnockDown(ps) ||
+		ps->fd.forceGripBeingGripped > level.time || (ps->eFlags2 & EF2_HELD_BY_MONSTER)) {
+		TIMER_Remove(self, "Boba_ClearLedge");
+		return qfalse;
+	}
+	if (TIMER_Done(self, "Boba_ClearLedge")) {
+		if (level.time - info->enemyLastSeenTime < 3000 || !TIMER_Done(self, "Boba_LiftRetry"))
+			return qfalse;
+		if (!Boba_Flying(self))
+			Boba_FlyStart(self);
+		if (!Boba_Flying(self))
+			return qfalse;
+		TIMER_Set(self, "Boba_ClearLedge", 1900);
+		TIMER_Set(self, "Boba_LiftRetry", 5000);
+	}
+	if (!Boba_Flying(self))
+		return qfalse;
+	vec3_t forward, end;
+	trace_t trace;
+	VectorSubtract(self->enemy->r.currentOrigin, self->r.currentOrigin, forward);
+	forward[2] = 0;
+	float distance = VectorNormalize(forward);
+	VectorMA(self->r.currentOrigin, 48, forward, end);
+	trap->Trace(&trace, self->r.currentOrigin, self->r.mins, self->r.maxs, end, self->s.number,
+		MASK_NPCSOLID | CONTENTS_BOTCLIP, qfalse, 0, 0);
+	float speed = distance > 80 && !trace.startsolid && trace.fraction == 1 ? 235 : 0;
+	VectorScale(forward, speed, ps->velocity);
+	ps->velocity[2] = !speed || ps->groundEntityNum != ENTITYNUM_NONE ||
+		self->enemy->r.currentOrigin[2] > ps->origin[2] ? 200 : 0;
+	NPC_FaceEnemy(qtrue);
+	NPC_UpdateAngles(qtrue, qtrue);
+	return qtrue;
+}
+
+qboolean Boba_Tactics(void)
+{
+	gentity_t *self = NPCS.NPC;
+	gNPC_t *info = self->NPC;
+	playerState_t *ps = &self->client->ps;
+	if (!JAR_MP_AutonomousNPC(self) || info->controlledTime > level.time ||
+		(info->scriptFlags & (SCF_FIRE_WEAPON | SCF_FORCED_MARCH)) ||
+		trap->ICARUS_TaskIDPending((sharedEntity_t *)self, TID_MOVE_NAV))
+		return qfalse;
+	if (Boba_Flying(self) && self->client->jetPackTime <= level.time)
+		Boba_FlyStop(self);
+	if (TIMER_Exists(self, "flameTime") && (TIMER_Done(self, "flameTime") || !Boba_CanEngage(self)))
+		Boba_StopFlameThrower(self);
+	if (!Boba_CanEngage(self))
+		Boba_FindPlayer(self, qfalse);
+	if (!Boba_CanEngage(self)) {
+		if (TIMER_Exists(self, "Boba_Snipe") || TIMER_Exists(self, "Boba_Flee"))
+			Boba_ReleasePoint(self);
+		return qfalse;
+	}
+	qboolean visible = NPC_ClearLOS4(self->enemy);
+	if (!visible && Boba_StoryHunt(self) && !NPC_KeepsScriptEnemy(self) &&
+		!TIMER_Exists(self, "Boba_Flee") && !TIMER_Exists(self, "Boba_Snipe") &&
+		level.time - info->enemyLastSeenTime > 1000 && TIMER_Done(self, "Boba_LookAround")) {
+		TIMER_Set(self, "Boba_LookAround", 500);
+		Boba_FindPlayer(self, qtrue);
+		visible = NPC_ClearLOS4(self->enemy);
+	}
+	if (Boba_Hunt(self, visible) || Boba_ClearLedge(self, visible))
+		return qtrue;
+	if (!Boba_Flying(self) && ps->groundEntityNum == ENTITYNUM_NONE && ps->fd.forceJumpZStart &&
+		!Q_irand(0, 10))
+		Boba_FlyStart(self);
+	if (Boba_Flying(self)) {
+		// Seeker height changes are seconds apart. Under zero gravity,
+		// carrying the jump impulse through a whole interval can send the
+		// hunter hundreds of units past the rooftop he was chasing.
+		const float rise = self->enemy->r.currentOrigin[2] - self->r.currentOrigin[2];
+		if (rise < -240)
+			ps->velocity[2] = fminf(ps->velocity[2], -120.0f);
+		else if (rise > 240)
+			ps->velocity[2] = fmaxf(ps->velocity[2], 120.0f);
+		ps->velocity[2] = fmaxf(-240.0f, fminf(240.0f, ps->velocity[2]));
+	}
+	float distance = Distance(self->r.currentOrigin, self->enemy->r.currentOrigin);
+	if (!TIMER_Done(self, "flameTime") ||
+		(distance < 128 && TIMER_Done(self, "nextFlameDelay") && NPC_ClearLOS4(self->enemy))) {
+		Boba_DoFlameThrower(self);
+		return qtrue;
+	}
+	Boba_SelectWeapon(self, distance);
+	return qfalse;
 }
 
 void Jedi_Cloak( gentity_t *self )
@@ -4949,7 +4986,7 @@ static qboolean Jedi_TryJump( gentity_t *goal )
 								NPCS.NPC->client->ps.fd.forcePowersActive |= ( 1 << FP_LEVITATION );
 								if ( NPCS.NPC->client->NPC_class == CLASS_BOBAFETT )
 								{
-									G_SoundOnEnt( NPCS.NPC, CHAN_ITEM, "sound/boba/jeton.wav" );
+									G_SoundOnEnt( NPCS.NPC, CHAN_ITEM, "sound/chars/boba/bf_blast-off.mp3" );
 									NPCS.NPC->client->jetPackTime = level.time + Q_irand( 1000, 3000 );
 								}
 								else
@@ -6454,7 +6491,6 @@ qboolean Jedi_InSpecialMove( void )
 }
 
 extern void NPC_BSST_Patrol( void );
-extern void NPC_BSSniper_Default( void );
 // The SP boss alternates two throws. Use MP's paired grapple state
 // and hand trace so a defender who sidesteps the reach can evade.
 extern qboolean TryGrapple(gentity_t *ent);
@@ -6544,16 +6580,6 @@ void NPC_BSJedi_Default( void )
 			NPCS.NPC->s.loopSound = G_SoundIndex( "sound/movers/objects/green_beam_lp2.wav" );//test/charm.wav" );
 		}
 
-		if ( NPCS.NPC->client->NPC_class == CLASS_BOBAFETT )
-		{
-			if ( NPCS.NPC->enemy->enemy != NPCS.NPC && NPCS.NPC->health == NPCS.NPC->client->pers.maxHealth && DistanceSquared( NPCS.NPC->r.currentOrigin, NPCS.NPC->enemy->r.currentOrigin )>(800*800) )
-			{
-				NPCS.NPCInfo->scriptFlags |= SCF_ALT_FIRE;
-				Boba_ChangeWeapon( WP_DISRUPTOR );
-				NPC_BSSniper_Default();
-				return;
-			}
-		}
 		Jedi_Attack();
 		//if we have multiple-jedi combat, probably need to keep checking (at certain debounce intervals) for a better (closer, more active) enemy and switch if needbe...
 		if ( ((!NPCS.ucmd.buttons&&!NPCS.NPC->client->ps.fd.forcePowersActive)||(NPCS.NPC->enemy&&NPCS.NPC->enemy->health<=0)) && NPCS.NPCInfo->enemyCheckDebounceTime < level.time )

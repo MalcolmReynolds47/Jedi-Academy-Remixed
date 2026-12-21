@@ -1319,7 +1319,7 @@ NPC_RunBehavior
 */
 extern void NPC_BSEmplaced( void );
 extern qboolean NPC_CheckSurrender( void );
-extern void Boba_FlyStop( gentity_t *self );
+extern qboolean Boba_Tactics(void);
 extern void NPC_BSWampa_Default( void );
 extern qboolean Jedi_CultistDestroyer( gentity_t *self );
 #include "g_jar_staff.inc"
@@ -1481,6 +1481,8 @@ void NPC_RunBehavior( int team, int bState )
 	}
 	else if ( NPCS.NPC->client->NPC_class == CLASS_BOBAFETT )
 	{//bounty hunter
+		if (bState == BS_DEFAULT && Boba_Tactics())
+			return;
 		if ( Boba_Flying( NPCS.NPC ) )
 		{
 			NPC_BehaviorSet_Seeker(bState);

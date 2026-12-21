@@ -25,10 +25,27 @@ RETURN = 'Campaign exit +ingameMissionSelect'
 class Crew(Party):
     def __init__(self, server, size):
         self.inputs = {}
+        self.cover_ship = False
         self.trace = []
         super().__init__(server, size)
 
     def action(self, n):
+        if self.cover_ship and n in (0, 3) and n not in self.inputs:
+            here = self.locate(n)[:3]
+            if n == 3 and here[2] > 270 and (
+                    int(self.latest[0][4]) <= 0 or self.locate(0)[2] < 40):
+                # A rocket can throw the defender into the trench below
+                # the ship. Cross the west ramp from the sniper ledge.
+                jump = 127 if here[1] > 750 else 0
+                return f'gunshot 3 0 -3780 320 120 127 0 {jump}'
+            targets = list(self.enemies(n, {52}, lambda x, y, z: True))
+            if targets:
+                target = min(targets, key=lambda item: math.dist(item[1], here))[1]
+                x, y, z = target
+                side = 0
+                if n == 0 and -3850 < here[0] < -3500 and -610 < here[1] < -250:
+                    side = 90 if int(self.latest[n][1]) // 430 % 2 else -90
+                return f'gunshot 6 1 {x} {y} {z+12} 0 {side} 0'
         return self.inputs.get(n, super().action(n))
 
     def hold_all(self, commands, seconds):
@@ -85,6 +102,8 @@ class Crew(Party):
         while time.monotonic() < end and not complete():
             commands = {}
             for n in range(len(self.clients)):
+                if int(self.latest[n][4]) <= 0:
+                    continue
                 here = self.locate(n)[:3]
                 targets = list(self.enemies(n, classes, area))
                 if not targets:
@@ -104,7 +123,10 @@ class Crew(Party):
                     step = -80 if gap < 160 else 100 if gap > 360 else 0
                     commands[n] = f'gunshot 6 1 {x} {y} {z+12} {step} {side} 0'
                 elif classes == {52} and distance > 130:
-                    commands[n] = f'gunshot 6 1 {x} {y} {z+14}'
+                    # Dodge the hunter's rockets while firing. Keep a
+                    # shooter on the upper ledge if the target drops.
+                    side = (82 if (attacks[n] // 5) % 2 else -82) if self.allow_down and here[2] < 600 else 0
+                    commands[n] = f'gunshot 6 1 {x} {y} {z+14} 0 {side} 0'
                 else:
                     commands[n] = f'gunshot 3 1 {x} {y} {z + 12} {step} 0 {up}'
                 attacks[n] += 1
@@ -159,7 +181,9 @@ def bounty(p):
     # ship volume, two must arm the last caches and a fourth needs a
     # sightline to the high ledge even if the boss stays behind cover.
     remaining = {
-        0: (-3712, -728, 90, 90),
+        # A defender can be knocked below the ship by a rocket. Exercise
+        # both the normal position and a checkpoint in that trench.
+        0: (-3029, -546, -117, 90) if p.lower_deck else (-3712, -540, 90, 90),
         1: (-7872, -596, -253, 90),
         2: (-7764, 1448, 35, 90),
         3: (-2980, 787, 875, 90),
@@ -169,8 +193,13 @@ def bounty(p):
         p.detonate(group)
         for n in range(len(group)):
             p.pump(4, f'target_scriptrunner bomb{i + n + 2} used by ')
-            if crew == 4 and i == 0 and n in remaining:
+            if crew == 4 and i == 0:
                 p.place(n, *remaining[n])
+            elif i == 0 and n < 2:
+                # A reduced crew resumes here to verify running timers.
+                # Wait at the next controls, out of the hunter's line of
+                # fire, instead of standing idle in the open hangar.
+                p.place(n, *remaining[n + 1])
             else:
                 p.place(n, -3450 + n * 72, -865, 95, 45)
         if i == 0:
@@ -233,6 +262,14 @@ def bounty(p):
     result = dict(caches=6, boss=fought, activeTimers=crew, returning=size)
     if crew == 4:
         p.note('loaded operators', locations=[p.locate(n) for n in remaining])
+        if p.lower_deck:
+            assert p.locate(0)[2] < 40 and p.locate(3)[2] > 270
+        # This is a normal, vulnerable party after loading. A surviving
+        # operator can win while a teammate is waiting for a revival.
+        p.allow_down = True
+        # The hunter can pick off an idle defender before the timers
+        # expire. Cover the operators while they arm the last pair.
+        p.cover_ship = True
         controls = {n: f'use {x} {y} {z+12}' for n, (x,y,z) in enumerate(coords[4:], 1)}
         p.pump(1.1)
         approach = {n: f'gunshot 3 0 {x} {y} {z + 20} 127 0 0'
@@ -245,13 +282,42 @@ def bounty(p):
         assert DONE + 'T3_BOUNTY_OBJ1' in p.log()
         for i in (6, 7):
             assert len(re.findall(rf'bomb{i}\(\d+\): use\( "bomb{i}_exp"', p.log(), re.I)) == 1
-        p.pump(10, SHOWN + 'T3_BOUNTY_OBJ9')
+        # The hunter can knock the operator outside the volume before
+        # the countdown ends. Run back in or wait for a regroup.
+        limit = time.monotonic() + 36
+        while SHOWN + 'T3_BOUNTY_OBJ9' not in p.log() and time.monotonic() < limit:
+            commands = {}
+            for slot in (0, 3):
+                if int(p.latest[slot][4]) > 0:
+                    x, y, z = p.locate(slot)[:3]
+                    if z < 40:
+                        # The ship trigger starts at z=64. Climb the ramp
+                        # at the west end before turning toward the ship.
+                        commands[slot] = f'gunshot 3 0 -3730 {y} 72 127 0 0'
+                    elif z < 270 and (x < -3830 or x > -2540 or y < -580 or y > 500):
+                        commands[slot] = 'gunshot 3 0 -3420 -280 100 127 0 0'
+            p.hold_all(commands, .15)
+        p.cover_ship = False
+        p.note('ship defense', locations=[p.locate(n) for n in remaining],
+               health=[int(p.latest[n][4]) for n in remaining])
+        assert SHOWN + 'T3_BOUNTY_OBJ9' in p.log()
         p.pump(10, r'SET_DEATHSCRIPT.*t3_bounty/pre_Outro')
+        # The final runner locks both entrances. The cache operators
+        # must arrive beside a defender without moving the ledge guard.
+        p.pump(5, 'Campaign ship regroup player 2 with ')
+        p.pump(.3)
         p.note('restored finale', locations=[p.locate(n) for n in remaining])
-        rematch = p.battle({52}, lambda x, y, z: True, 'Script scripts/t3_bounty/outro executed')
+        for n in (1, 2):
+            assert p.log().count(f'Campaign ship regroup player {n} with ') == 1
+            assert -4368 < p.locate(n)[0] < -2072
+        assert not re.search('Campaign ship regroup player [03] with ', p.log())
+        # The hunter may take cover and both defenders may need to
+        # regroup. Give the returning players time to rejoin the fight.
+        rematch = p.battle({52}, lambda x, y, z: True, 'Script scripts/t3_bounty/outro executed', seconds=110)
         p.pump(65, DONE + 'T3_BOUNTY_OBJ9')
         p.pump(18, re.escape(RETURN))
         assert not re.search('MOD_TELEFRAG|Campaign failed', p.log())
+        assert any(int(p.latest[n][4]) > 0 for n in range(crew))
         result.update(restoredBoss=rematch, exit=RETURN)
     return result
 
@@ -562,7 +628,11 @@ def main():
     parser.add_argument('--players', type=int, choices=range(1, 5), default=2)
     parser.add_argument('--maps', nargs='+', choices=tuple(MAPS), default=list(MAPS))
     parser.add_argument('--retry-trap', action='store_true', help='Miss and reset the conveyor trap first')
+    parser.add_argument('--lower-deck', action='store_true',
+                        help='Resume the four-player bounty defense with a defender below the ship')
     args = parser.parse_args()
+    if args.lower_deck and (args.players != 4 or 't3_bounty' not in args.maps):
+        parser.error('--lower-deck requires four players and t3_bounty')
     args.results.mkdir(parents=True, exist_ok=True)
     summary = {}
     for name in args.maps:
@@ -570,6 +640,7 @@ def main():
         with mission(args, name) as server:
             party = Crew(server, args.players)
             party.retry_trap = args.retry_trap
+            party.lower_deck = args.lower_deck
             try:
                 outcome = MAPS[name](party)
                 summary[name] = dict(snapshots=party.frames, **outcome)

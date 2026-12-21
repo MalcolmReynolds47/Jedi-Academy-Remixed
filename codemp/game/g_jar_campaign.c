@@ -29,6 +29,8 @@ typedef struct {
     int renewAt[MAX_CLIENTS], hintAt[MAX_CLIENTS], followAt[MAX_CLIENTS];
     qboolean sceneBody[MAX_CLIENTS];
     int autoAt, autoAttempts, saveSlot, restoreSlot, retrySlot, savedAt, loadSlot, nextSlots;
+    int bountyNext;
+    qboolean bountyFormed;
     qboolean checkpointPending, resumeEmpty, retryWaiting;
     int recovery, earlyUntil;
     qboolean earlyFailure, arrivalValid;
@@ -606,6 +608,49 @@ static void Regroup(const char *point) {
     }
 }
 
+// The bounty finale locks both entrances when the first defender
+// reaches the ship. Cache operators can still be on the other side.
+// Keep every player already between the doors, including the sniper on
+// the upper ledge. Use the late-join placement checks for everyone else.
+static void BountyRegroup(void) {
+    if (story.current != JAR_CP_T3_BOUNTY || story.bountyFormed || story.bountyNext > level.time ||
+        story.restoring || story.changing || story.opened || story.failure || JAR_SceneActive())
+        return;
+    story.bountyNext = level.time + 300;
+    storyItem_t *goal = Objective("T3_BOUNTY_OBJ9",qfalse);
+    if (!goal || !goal->visible || goal->status) return;
+
+    gentity_t *door = NULL;
+    float west = Q3_INFINITE, east = -Q3_INFINITE;
+    while ((door = G_Find(door,FOFS(targetname),"maindoors")) != NULL) {
+        if (!door->r.bmodel) continue;
+        west = fminf(west,door->r.absmax[0]);
+        east = fmaxf(east,door->r.absmin[0]);
+    }
+    if (west >= east) return;
+
+    story.bountyFormed = qtrue;
+    for (int i=0; i<level.maxclients; ++i) {
+        if (!Standing(i)) continue;
+        playerState_t *ps = &level.clients[i].ps;
+        if (ps->origin[0] >= west && ps->origin[0] <= east) continue;
+        story.bountyFormed = qfalse;
+        if (ps->pm_type != PM_NORMAL || ps->m_iVehicleNum || ps->emplacedIndex ||
+            ps->groundEntityNum == ENTITYNUM_NONE || story.sceneBody[i]) continue;
+        for (int j=0; j<level.maxclients; ++j) {
+            if (i==j || !Standing(j)) continue;
+            playerState_t *at = &level.clients[j].ps;
+            if (at->origin[0] <= west+128 || at->origin[0] >= east-128 ||
+                at->pm_type != PM_NORMAL || at->m_iVehicleNum || at->emplacedIndex ||
+                at->groundEntityNum == ENTITYNUM_NONE || story.sceneBody[j]) continue;
+            if (JAR_CampaignFollow(&g_entities[i],&g_entities[j])) {
+                trap->Print("Campaign ship regroup player %i with %i\n",i,j);
+                break;
+            }
+        }
+    }
+}
+
 static void Failure(const char *reason) {
     if (story.failure || story.changing || story.opened) return;
     story.earlyFailure = story.earlyUntil && level.time <= story.earlyUntil;
@@ -787,6 +832,7 @@ void JAR_CampaignFrame(void) {
         trap->Print("Campaign scene %s\n",story.scene ? "active":"idle");
     }
     PartyFrame();
+    BountyRegroup();
     if (!story.restoring && !story.changing && !story.failure && story.gear < 0 &&
         !story.save.progress.selecting && !story.save.progress.ending && !JAR_SceneActive())
         EncounterFrame(PartySize());
