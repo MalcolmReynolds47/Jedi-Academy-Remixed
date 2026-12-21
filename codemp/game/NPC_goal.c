@@ -22,6 +22,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //b_goal.cpp
 #include "b_local.h"
+#include "g_jar_campaign_actors.h"
+#include "g_jar_scenes.h"
+#include "g_nav.h"
 #include "icarus/Q3_Interface.h"
 
 extern qboolean FlyingCreature( gentity_t *ent );
@@ -149,12 +152,21 @@ void NPC_ReachedGoal( void )
 	trap->ICARUS_TaskIDComplete( (sharedEntity_t *)NPCS.NPC, TID_MOVE_NAV );
 //MCG - End
 }
-/*
-ReachedGoal
+// Test a scripted mark at the current position or the end of a clear
+// approach. Use the linked bounds, including any model-specific offsets.
+static qboolean NPC_WalkAtMark(const gentity_t *actor, const vec3_t origin,
+	const vec3_t point, float radius)
+{
+	if (DistanceSquared(origin, point) < radius * radius)
+		return qtrue;
+	for (int i = 0; i < 3; ++i) {
+		const float shift = origin[i] - actor->r.currentOrigin[i];
+		if (point[i] <= actor->r.absmin[i] + shift || point[i] >= actor->r.absmax[i] + shift)
+			return qfalse;
+	}
+	return qtrue;
+}
 
-id removed checks against waypoints and is now checking surfaces
-*/
-//qboolean NAV_HitNavGoal( vec3_t point, vec3_t mins, vec3_t maxs, gentity_t *goal, qboolean flying );
 qboolean ReachedGoal( gentity_t *goal )
 {
 	//FIXME: For script waypoints, need a special check
@@ -249,7 +261,39 @@ qboolean ReachedGoal( gentity_t *goal )
 		}
 	}
 */
-	return NAV_HitNavGoal( NPCS.NPC->r.currentOrigin, NPCS.NPC->r.mins, NPCS.NPC->r.maxs, goal->r.currentOrigin, NPCS.NPCInfo->goalRadius, FlyingCreature( NPCS.NPC ) );
+	gentity_t *actor = NPCS.NPC;
+	const int radius = NPCS.NPCInfo->goalRadius;
+	const qboolean reached = NAV_HitNavGoal(actor->r.currentOrigin, actor->r.mins, actor->r.maxs,
+		goal->r.currentOrigin, radius, FlyingCreature(actor));
+	if (goal != NPCS.NPCInfo->tempGoal || !(NPCS.NPCInfo->scriptFlags & SCF_WALKING) ||
+		(NPCS.NPCInfo->scriptFlags & SCF_RUNNING) || !actor->client || actor->localAnimIndex > 1 ||
+		!JAR_SceneActive() || !JAR_CampaignActor(actor) || FlyingCreature(actor) ||
+		!trap->ICARUS_TaskIDPending((sharedEntity_t *)actor, TID_MOVE_NAV))
+		return reached;
+
+	// SP STEER::Reached tests the marker itself against the linked
+	// actor bounds, or the center distance against the marker radius.
+	// A box expanded by both can end a slow walk a whole shot early.
+	const float r = radius & ~NAVGOAL_USE_RADIUS;
+	const float *point = goal->r.currentOrigin;
+	if (NPC_WalkAtMark(actor, actor->r.currentOrigin, point, r))
+		return qtrue;
+	if (!reached)
+		return qfalse;
+
+	// Preserve the normal arrival if another actor or a solid set piece
+	// prevents the last step, or if the marker is above or below us.
+	if (point[2] <= actor->r.absmin[2] || point[2] >= actor->r.absmax[2])
+		return qtrue;
+	vec3_t end = {point[0], point[1], actor->r.currentOrigin[2]};
+	trace_t tr;
+	trap->Trace(&tr, actor->r.currentOrigin, actor->r.mins, actor->r.maxs,
+		end, actor->s.number, actor->clipmask, qfalse, 0, 0);
+	if (tr.startsolid || tr.allsolid)
+		return qtrue;
+	// The center of a mark can lie against scenery. If there is room
+	// to reach its near edge, finish the walk before cueing the next line.
+	return tr.fraction < 1.0f && !NPC_WalkAtMark(actor, tr.endpos, point, r) ? qtrue : qfalse;
 }
 
 /*

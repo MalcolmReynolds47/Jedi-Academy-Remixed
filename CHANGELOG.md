@@ -1,3 +1,7 @@
+# JA:R 1.439.0
+
+- Actors finish a walk using their actual bounds and the destination radius so they can turn or speak on cue.
+
 # JA:R 1.438.0
 
 - An actor holds the last full-body pose between consecutive gestures so the legs no longer snap to standing a frame early.
