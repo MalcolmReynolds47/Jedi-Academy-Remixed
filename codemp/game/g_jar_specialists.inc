@@ -117,50 +117,7 @@ static void NPC_AssassinShield(void)
 	}
 }
 
-// Form two fire teams by alternating nearby squad members in entity order.
-// Even when the target is occluded, the free team can advance to the last
-// report. A trooper never treats a squadmate's eyes as a clear firing lane.
-static qboolean NPC_HazardCover(void)
-{
-	gentity_t *npc = NPCS.NPC;
-	vec3_t mins, maxs;
-	static int nearby[MAX_GENTITIES];
-	int mates = 0, ahead = 0;
-	for (int i = 0; i < 3; ++i)
-	{
-		mins[i] = npc->r.currentOrigin[i] - 640;
-		maxs[i] = npc->r.currentOrigin[i] + 640;
-	}
-	const int count = trap->EntitiesInBox(mins, maxs, nearby, ARRAY_LEN(nearby));
-	for (int i = 0; i < count; ++i)
-	{
-		gentity_t *ally = &g_entities[nearby[i]];
-		if (ally == npc || !ally->inuse || !ally->NPC || !ally->client || ally->health <= 0 ||
-		    ally->client->NPC_class != CLASS_HAZARD_TROOPER ||
-		    ally->client->playerTeam != NPCS.client->playerTeam || ally->enemy != npc->enemy ||
-		    !trap->InPVS(npc->r.currentOrigin, ally->r.currentOrigin))
-			continue;
-		++mates;
-		if (ally->s.number < npc->s.number) ++ahead;
-	}
-	return mates && ((level.time / 3200 + ahead) & 1) == 0;
-}
-
-static void NPC_HazardPosture(qboolean kneel, qboolean shooting)
-{
-	playerState_t *ps = &NPCS.client->ps;
-	if (kneel)
-	{
-		NPCS.ucmd.upmove = -127;
-		if (ps->legsAnim != BOTH_STAND_TO_KNEEL && ps->legsAnim != BOTH_KNEELATTACK)
-			NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, BOTH_STAND_TO_KNEEL, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-		else if (shooting && !ps->legsTimer)
-			NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, BOTH_KNEELATTACK,
-			            SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_RESTART);
-	}
-	else if (ps->legsAnim == BOTH_STAND_TO_KNEEL || ps->legsAnim == BOTH_KNEELATTACK)
-		NPC_SetAnim(NPCS.NPC, SETANIM_BOTH, BOTH_KNEEL_TO_STAND, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
-}
+#include "g_jar_troop.inc"
 
 // Use native PM_JETPACK and its gravity, thrust, cap and collision responses.
 // A blocked ceiling or an expired sortie returns the trooper to ground AI.
@@ -353,8 +310,15 @@ static qboolean NPC_RunJARSpecialist(void)
 	gNPC_t *info = NPCS.NPCInfo;
 	playerState_t *ps = &NPCS.client->ps;
 	const int kind = NPCS.client->NPC_class;
-	if (kind < CLASS_ASSASSIN_DROID || kind > CLASS_TUSKEN || !JAR_MP_AutonomousNPC(npc))
-		return qfalse;
+	const qboolean troop = NPC_TroopMember(npc);
+	if ((!troop && (kind < CLASS_ASSASSIN_DROID || kind > CLASS_TUSKEN)) ||
+		!JAR_MP_AutonomousNPC(npc)) return qfalse;
+	if (troop)
+	{
+		gentity_t *leader;
+		float distance;
+		if (JAR_MP_NPCOrder(npc, &leader, &distance) != JAR_NPC_ORDER_AUTONOMOUS) return qfalse;
+	}
 
 	// A locked target alone should not disable the campaign burrow and bite.
 	const qboolean sandTrap = kind == CLASS_SAND_CREATURE && JAR_CampaignActor(npc) && NPC_KeepsScriptEnemy(npc);
@@ -435,7 +399,12 @@ static qboolean NPC_RunJARSpecialist(void)
 	if (!npc->enemy || !NPC_SpecialistHostile(npc->enemy))
 	{
 		NPC_CeaseOrderedAttack();
-		if (kind == CLASS_HAZARD_TROOPER) NPC_HazardPosture(qfalse, qfalse);
+		if (troop)
+		{
+			NPC_TroopPosture(qfalse, qfalse);
+			info->squad.memberCount = info->troop.checkAt = info->troop.shoveAt = 0;
+			info->squad.action = JAR_AI_IDLE;
+		}
 		if (kind == CLASS_ROCKETTROOPER) Jetpack_Off(npc);
 		if (kind == CLASS_SABER_DROID) NPC_DroidBlade(qfalse, NULL, 0);
 		if (kind == CLASS_TUSKEN && ps->weapon == WP_DISRUPTOR) NPC_TuskenRifle(qfalse, 0);
@@ -465,6 +434,11 @@ static qboolean NPC_RunJARSpecialist(void)
 	}
 
 	const qboolean heavy = ps->weapon == WP_ROCKET_LAUNCHER || ps->weapon == WP_CONCUSSION;
+	if (troop)
+	{
+		NPC_TroopFight(visible, facing, heading, range, heavy);
+		return qtrue;
+	}
 	const qboolean sniper = kind == CLASS_TUSKEN && ps->weapon == WP_DISRUPTOR;
 	const qboolean clear = visible && NPC_ShotEntity(npc->enemy, NULL) == npc->enemy->s.number;
 	// The assassin has to lower its bubble to fire. A hazard trooper
@@ -482,13 +456,9 @@ static qboolean NPC_RunJARSpecialist(void)
 		return qtrue;
 	if (ps->groundEntityNum == ENTITYNUM_NONE) return qtrue;
 
-	const float standoff = sniper ? 1100 : kind == CLASS_HAZARD_TROOPER ? 340 : 400;
+	const float standoff = sniper ? 1100 : 400;
 	const float retreat = heavy ? 288 : sniper ? 256 : 128;
-	const qboolean brace = kind == CLASS_HAZARD_TROOPER && clear && range >= retreat &&
-	                       (range <= standoff || NPC_HazardCover());
-	if (kind == CLASS_HAZARD_TROOPER)
-		NPC_HazardPosture(brace, !!(NPCS.ucmd.buttons & BUTTON_ATTACK));
-	if (brace || !(info->scriptFlags & SCF_CHASE_ENEMIES) ||
+	if (!(info->scriptFlags & SCF_CHASE_ENEMIES) ||
 	    (sniper && (ps->weaponstate == WEAPON_CHARGING_ALT || info->attackHoldTime > level.time)))
 		return qtrue;
 	if (visible && range < retreat)

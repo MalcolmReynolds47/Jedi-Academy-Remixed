@@ -1,3 +1,8 @@
+# JA:R 1.464.0
+
+- Hazard troopers form squads of up to seven. Officers direct staggered advances and firing positions. Troopers can kneel to clear a shot or shove an opponent who stays in reach.
+- Troopers keep separate formations across walls. Issued orders and scripted movement take priority.
+
 # JA:R 1.463.0
 
 - Hazard troopers deflect light shots, take reduced saber damage and resist knockback, lava and acid. Heavy weapons still penetrate their armor.

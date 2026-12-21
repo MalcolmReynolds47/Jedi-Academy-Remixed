@@ -244,6 +244,12 @@ typedef struct
 		vec3_t contact, destination;
 	} squad;
 	struct {
+		int checkAt, commander, target, shoveAt, shoveTarget;
+		unsigned commanderEpoch, targetEpoch, shoveEpoch;
+		vec3_t contact, lastMove;
+		qboolean inSight, flank;
+	} troop;
+	struct {
 		int lure, sampleAt, sampleNumber, teleport, releaseBy;
 		unsigned lureEpoch, sampleEpoch, captiveEpoch;
 		qboolean holding;
