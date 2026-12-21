@@ -117,7 +117,7 @@ SECTION_SPEAKERS = {
 }
 
 
-def section_map_data(*, wall=False, extra_entities=(), opaque_floor=False):
+def section_map_data(*, wall=False, extra_entities=(), opaque_floor=False, wall_height=220, wall_half_width=160):
     """Native RBSP with a flat solid floor, one visible cluster and an optional test wall."""
     extent = 8192
     entities = ['{ "classname" "worldspawn" }',
@@ -133,8 +133,8 @@ def section_map_data(*, wall=False, extra_entities=(), opaque_floor=False):
               (0, 1, 0, extent), (0, 0, -1, 128), (0, 0, 1, 0)]
     if wall:
         # Upright world brush beside the standing player's test lane.
-        planes.extend([(-1, 0, 0, -1024), (1, 0, 0, 1072), (0, -1, 0, 160),
-                       (0, 1, 0, 160), (0, 0, -1, 0), (0, 0, 1, 220)])
+        planes.extend([(-1, 0, 0, -1024), (1, 0, 0, 1072), (0, -1, 0, wall_half_width),
+                       (0, 1, 0, wall_half_width), (0, 0, -1, 0), (0, 0, 1, wall_height)])
     brushes = len(planes) // 6
     lumps[2] = b''.join(struct.pack('<4f', *plane) + struct.pack('<4f', *(-v for v in plane))
                         for plane in planes)

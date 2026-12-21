@@ -318,12 +318,151 @@ static void Howler_Gait(gentity_t *self)
 		TIMER_Set(self, "walking", Q_irand(3000, 10000));
 }
 
-static void Howler_Move(gentity_t *self)
+// Match NPC_TryJump in the solo game. Trial velocities use the actor's
+// gravity. Sweep the entire hull, including the descending part of the
+// arc, before committing to a launch. Never use a failed trial as a fallback.
+static qboolean Howler_Arc(gentity_t *self, const vec3_t end, int mask, vec3_t velocity)
+{
+	vec3_t delta;
+	VectorSubtract(end, self->r.currentOrigin, delta);
+	const float distance = VectorLength(delta);
+	const float initial = Com_Clamp(30, 500, distance);
+	const int gravity = self->client->ps.gravity;
+	if (gravity <= 0 || distance < 1)
+		return qfalse;
+	for (int i = 0; i < 10; ++i)
+	{
+		const float speed = initial + ((i & 1) ? -50 : 50) * ((i+1)/2);
+		if (speed < 30 || speed > 500)
+			continue;
+		const float duration = distance / speed;
+		// A short pounce cannot clear an arbitrary wall by taking
+		// progressively longer flights. Keep the apex in reach.
+		if (duration > 1.25f)
+			continue;
+		VectorScale(delta, 1.0f / duration, velocity);
+		velocity[2] += .5f * gravity * duration;
+		if (velocity[2] <= 0 || velocity[2] > 500 || velocity[2] >= gravity * duration)
+			continue;
+		vec3_t last;
+		VectorCopy(self->r.currentOrigin, last);
+		const int steps = (int)ceilf(duration * 20);
+		for (int j = 1; j <= steps; ++j)
+		{
+			trace_t hit;
+			vec3_t point;
+			const float time = duration * j / steps;
+			VectorMA(self->r.currentOrigin, time, velocity, point);
+			point[2] -= .5f * gravity * time * time;
+			trap->Trace(&hit, last, self->r.mins, self->r.maxs, point,
+				self->s.number, mask, qfalse, 0, 0);
+			if (hit.startsolid || hit.allsolid || hit.fraction < 1)
+				break;
+			if (j == steps)
+				return qtrue;
+			VectorCopy(point, last);
+		}
+	}
+	return qfalse;
+}
+
+static qboolean Howler_Jump(gentity_t *self)
+{
+	static const int sides[][2] = {
+		{1,0}, {1,1}, {0,1}, {-1,1}, {-1,0}, {-1,-1}, {0,-1}, {1,-1}
+	};
+	playerState_t *ps = &self->client->ps;
+	gentity_t *target = self->NPC->goalEntity;
+	if (!target || !target->inuse || (self->NPC->scriptFlags & SCF_NO_ACROBATICS) ||
+		ps->groundEntityNum == ENTITYNUM_NONE || PM_InKnockDown(ps) || BG_InRoll(ps, ps->legsAnim) ||
+		!TIMER_Done(self, "jumpCheck") || (target->client && target->client->ps.groundEntityNum == ENTITYNUM_NONE))
+		return qfalse;
+	vec3_t forward, approach;
+	VectorSubtract(target->r.currentOrigin, self->r.currentOrigin, forward);
+	const float height = forward[2];
+	forward[2] = 0;
+	const float range = VectorNormalize(forward);
+	if (range > 400 || height < -256 || (height <= 0 && range <= 128))
+		return qfalse;
+
+	const int hazards = CONTENTS_BOTCLIP | CONTENTS_LAVA | CONTENTS_SLIME;
+	const int mask = self->clipmask | hazards | CONTENTS_BODY;
+	trace_t tr;
+	VectorMA(self->r.currentOrigin, 34, forward, approach);
+	trap->Trace(&tr, self->r.currentOrigin, NULL, NULL, approach, self->s.number, mask, qfalse, 0, 0);
+	if (tr.fraction < 1 && TIMER_Done(self, "jumpBackupDebounce"))
+	{
+		NPC_FaceEntity(target, qfalse);
+		if (Howler_BackAway(self))
+		{
+			TIMER_Set(self, "jumpBackup", 1000);
+			TIMER_Set(self, "jumpBackupDebounce", 5000);
+			return qtrue;
+		}
+	}
+	TIMER_Set(self, "jumpCheck", Q_irand(1000, 3000));
+	const float radius = 1.5f * (self->r.maxs[0] + target->r.maxs[0]);
+	const int first = Q_irand(0, 7);
+	for (int i = 0; i < 8; ++i)
+	{
+		const int *side = sides[(first+i) % 8];
+		vec3_t spot, down, velocity;
+		VectorCopy(target->r.currentOrigin, spot);
+		spot[0] += radius * side[0];
+		spot[1] += radius * side[1];
+		spot[2] += target->r.mins[2] - self->r.mins[2] + 16;
+		VectorCopy(spot, down);
+		down[2] -= 48;
+		trap->Trace(&tr, spot, self->r.mins, self->r.maxs, down, self->s.number, mask, qfalse, 0, 0);
+		if (tr.startsolid || tr.allsolid || tr.fraction == 1 || tr.plane.normal[2] < .7f ||
+			(tr.contents & (hazards | CONTENTS_BODY)))
+			continue;
+		tr.endpos[2] += 1;
+		if (!Howler_Arc(self, tr.endpos, mask, velocity))
+			continue;
+
+		NPC_FaceEntity(target, qfalse);
+		VectorCopy(velocity, ps->velocity);
+		ps->groundEntityNum = ENTITYNUM_NONE;
+		NPC_SetAnim(self, SETANIM_BOTH, BOTH_JUMP1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+		NPCS.ucmd.forwardmove = NPCS.ucmd.rightmove = NPCS.ucmd.upmove = 0;
+		VectorClear(ps->moveDir);
+		TIMER_Remove(self, "duck");
+		return qtrue;
+	}
+	return qfalse;
+}
+
+// A low barrier can block the body even when the animal can see
+// over it. MP steering reports success while sliding along that wall.
+static qboolean Howler_Obstacle(gentity_t *self)
+{
+	gentity_t *target = self->enemy;
+	if (!target || self->NPC->goalEntity != target || !TIMER_Done(self, "jumpCheck") ||
+		DistanceHorizontalSquared(self->r.currentOrigin, target->r.currentOrigin) > 400*400)
+		return qfalse;
+	vec3_t bottom;
+	trace_t tr;
+	VectorCopy(self->r.mins, bottom);
+	bottom[2] += STEPSIZE;
+	trap->Trace(&tr, self->r.currentOrigin, bottom, self->r.maxs, target->r.currentOrigin,
+		self->s.number, MASK_SOLID, qfalse, 0, 0);
+	return !tr.startsolid && tr.fraction < 1 && tr.plane.normal[2] < .7f;
+}
+
+static void Howler_Move(gentity_t *self, int jumpChance)
 {
 	playerState_t *ps = &self->client->ps;
 	gNPC_t *info = self->NPC;
 	if (ps->groundEntityNum == ENTITYNUM_NONE)
 		return;
+	if (info->goalEntity && !TIMER_Done(self, "jumpBackup"))
+	{
+		NPC_FaceEntity(info->goalEntity, qfalse);
+		if (Howler_BackAway(self))
+			return;
+		TIMER_Remove(self, "jumpBackup");
+	}
 	Howler_Gait(self);
 	if (!TIMER_Done(self, "standing") && info->localState != HOWLER_BERSERK)
 	{
@@ -333,7 +472,12 @@ static void Howler_Move(gentity_t *self)
 	}
 	if (!TIMER_Done(self, "walking") && info->localState != HOWLER_BERSERK)
 		NPCS.ucmd.buttons |= BUTTON_WALKING;
-	if (NPC_MoveToGoal(qtrue) && VectorLengthSquared(ps->moveDir))
+	if ((Howler_Obstacle(self) || (jumpChance && !Q_irand(0, jumpChance))) && Howler_Jump(self))
+		return;
+	const qboolean moving = NPC_MoveToGoal(qtrue);
+	if (!moving && Howler_Jump(self))
+		return;
+	if (moving && VectorLengthSquared(ps->moveDir))
 	{
 		// A quadruped turns into the route instead of strafing.
 		info->lockedDesiredYaw = info->desiredYaw = info->lastPathAngles[YAW];
@@ -406,7 +550,7 @@ void NPC_BSHowler_Default(void)
 		if (!Howler_Acquire(self))
 		{
 			if (UpdateGoal())
-				Howler_Move(self);
+				Howler_Move(self, 100);
 			else
 				NPC_UpdateAngles(qtrue, qtrue);
 			Howler_Voice(self);
@@ -456,9 +600,12 @@ void NPC_BSHowler_Default(void)
 	}
 	if (ps->groundEntityNum == ENTITYNUM_NONE)
 	{
-		if ((ps->legsAnim == BOTH_JUMP1 || ps->legsAnim == BOTH_INAIR1) &&
-			!(info->scriptFlags & SCF_DONT_FIRE))
-			Howler_Strike(self, 10, qfalse);
+		if (ps->legsAnim == BOTH_JUMP1 || ps->legsAnim == BOTH_INAIR1)
+		{
+			NPC_FaceEnemy(qtrue);
+			if (!(info->scriptFlags & SCF_DONT_FIRE))
+				Howler_Strike(self, 10, qfalse);
+		}
 		return;
 	}
 	const qboolean down = self->enemy->client && PM_InKnockDown(&self->enemy->client->ps);
@@ -468,7 +615,7 @@ void NPC_BSHowler_Default(void)
 		{
 			info->goalEntity = self->enemy;
 			info->goalRadius = down ? MIN_DISTANCE : MAX_DISTANCE;
-			Howler_Move(self);
+			Howler_Move(self, visible ? 0 : (info->localState == HOWLER_BERSERK ? 3 : 10));
 		}
 		else
 			NPC_FaceEnemy(qtrue);

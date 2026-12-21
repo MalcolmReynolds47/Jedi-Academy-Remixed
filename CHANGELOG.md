@@ -1,3 +1,7 @@
+# JA:R 1.475.0
+
+- Howlers can back up and jump over a low obstruction during a chase in co-op, Sandbox and multiplayer. They check the flight path and landing for walls, hazards and other characters before taking off.
+
 # JA:R 1.474.0
 
 - Camera shots use the position and direction set by the script. The wreck-site opening shows the player and ship, and the Wedge flyover stops at the single-player position before the next move.
