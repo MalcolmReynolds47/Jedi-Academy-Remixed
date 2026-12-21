@@ -1757,6 +1757,7 @@ qboolean BG_InSaberLock( int anim );
 void BG_FixSaberMoveData( void );
 void BG_FixWeaponAttackAnim( void );
 
+int BG_SaberSwitchAnim(int clientNum, int stance, qboolean draw);
 void BG_SaberStartTransAnim( int clientNum, int saberAnimLevel, int weapon, int anim, float *animSpeed, int broken );
 
 void BG_ForcePowerDrain( playerState_t *ps, forcePowers_t forcePower, int overrideAmt );

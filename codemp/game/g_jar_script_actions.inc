@@ -224,6 +224,25 @@ static qboolean JAR_CampaignAppearance(gentity_t *ent, const char *key, const ch
 	return qtrue;
 }
 
+// SP plays a draw or putaway on the change in blade length. MP
+// switches the blade flag instantly, so start the same clip at the
+// script cue. An explicit ICARUS pose or combat action takes priority.
+static void JAR_SceneSaberSwitch(gentity_t *ent, int state)
+{
+	const playerState_t *ps = &ent->client->ps;
+	if (!JAR_SceneCanSkip() || !JAR_ScenePerformer(ent) || ps->weapon != WP_SABER ||
+		(ps->saberHolstered == 2) == (state == 2) || ps->saberInFlight || ps->m_iVehicleNum ||
+		ent->health <= 0 || ent->enemy || ps->weaponTime > 0 || ps->torsoTimer || ps->legsTimer)
+		return;
+
+	int anim = BG_SaberSwitchAnim(ent->s.number, ps->fd.saberAnimLevel, state == 0 ? qtrue : qfalse);
+	if (anim < 0 || anim >= MAX_TOTALANIMATIONS || !BG_HasAnimation(ent->localAnimIndex, anim))
+		return;
+	if (VectorLengthSquared(ps->velocity) < 1 && ps->groundEntityNum != ENTITYNUM_NONE)
+		JAR_ScriptAnimation(ent, anim, qtrue);
+	JAR_ScriptAnimation(ent, anim, qfalse);
+}
+
 static void JAR_CampaignWeapon(gentity_t *ent, const char *data)
 {
 	int wp = GetIDForString(WPTable, data);
@@ -243,6 +262,11 @@ static void JAR_CampaignWeapon(gentity_t *ent, const char *data)
 	if (wp < WP_NONE || wp >= WP_NUM_WEAPONS)
 		return;
 	if (ent->NPC) {
+		// Handing an actor a saber does not ignite it. The director
+		// sends a distinct activation cue when the blade should appear.
+		if (wp == WP_SABER && !(ent->client->ps.stats[STAT_WEAPONS] & (1 << WP_SABER)) &&
+			JAR_SceneActive() && JAR_ScenePerformer(ent))
+			ent->client->ps.saberHolstered = ent->s.saberHolstered = 2;
 		ent->client->ps.stats[STAT_WEAPONS] = 1 << wp;
 		ChangeWeapon(ent, wp);
 	} else {
@@ -399,6 +423,8 @@ static qboolean JAR_CampaignAction(gentity_t *ent, int taskID, const char *key, 
 			int state = !Q_stricmp(key, "SET_SABERACTIVE") ? (on ? 0 : 2) :
 				!Q_stricmp(key, "SET_SABER1BLADEOFF") ? 2 :
 				!Q_stricmp(key, "SET_SABER2BLADEOFF") ? 1 : 0;
+			if (!Q_stricmp(key, "SET_SABERACTIVE"))
+				JAR_SceneSaberSwitch(ent, state);
 			ent->client->ps.saberHolstered = ent->s.saberHolstered = state;
 			if (on && !Q_stricmp(key, "SET_SABERACTIVE"))
 				JAR_CampaignDecisionActor(ent, qtrue);

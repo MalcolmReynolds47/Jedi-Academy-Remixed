@@ -1,3 +1,7 @@
+# JA:R 1.444.0
+
+- Scripted characters carry an unlit hilt until the activation cue, draw or put away their saber on cue, and keep their running motion while crossing the shot.
+
 # JA:R 1.443.0
 
 - Scripted bodies keep the intended death poses at the crash site. A stationary performer can hold a final frame after the cue expires.

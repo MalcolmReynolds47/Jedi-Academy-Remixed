@@ -1275,6 +1275,7 @@ qboolean G_ActionButtonPressed(int buttons)
 
 extern qboolean PM_WalkingAnim(int anim);
 extern qboolean PM_RunningAnim(int anim);
+extern qboolean BG_InSlopeAnim(int anim);
 
 // SP chooses the upper-body motion after footsteps. MP processes the
 // weapon first, so an unarmed actor can be a frame behind its legs and
@@ -1295,7 +1296,8 @@ static void NPC_MovementPose(gentity_t *ent, const usercmd_t *cmd)
 	// without a standard rifle (including the concussion weapon) uses
 	// the officer's full-body stance until the script orders a gesture.
 	const qboolean officer = ent->client->NPC_class == CLASS_IMPERIAL &&
-		(ps->weapon == WP_CONCUSSION || ps->weapon == WP_NONE);
+		(ps->weapon == WP_CONCUSSION || ps->weapon == WP_NONE ||
+		(ps->weapon == WP_SABER && BG_SabersOff(ps) && JAR_SceneActive() && JAR_CampaignActor(ent)));
 	if (officer && (ps->legsAnim == BOTH_STAND1 || ps->legsAnim == BOTH_STAND4)) {
 		if (ps->legsAnim != BOTH_STAND4 || ps->torsoAnim != BOTH_STAND4)
 			G_SetAnim(ent, NULL, SETANIM_BOTH, BOTH_STAND4, SETANIM_FLAG_NORMAL, 0);
@@ -1305,12 +1307,19 @@ static void NPC_MovementPose(gentity_t *ent, const usercmd_t *cmd)
 	const qboolean pistol = ps->weapon == WP_BRYAR_PISTOL && JAR_CampaignActor(ent);
 	const qboolean rifle = ps->weapon == WP_BLASTER || ps->weapon == WP_DISRUPTOR ||
 		ps->weapon == WP_BOWCASTER || pistol;
-	if (!rifle && ps->weapon != WP_NONE && (ps->weapon != WP_SABER || !BG_SabersOff(ps)))
+	// A scripted performer can cross the shot with the blade lit. Keep
+	// the whole run together, leaving combat stances and swings alone.
+	const qboolean sceneSaber = ps->weapon == WP_SABER && ps->saberMove <= LS_READY &&
+		!ps->saberInFlight && JAR_SceneActive() && JAR_CampaignActor(ent);
+	if (!rifle && !sceneSaber && ps->weapon != WP_NONE && (ps->weapon != WP_SABER || !BG_SabersOff(ps)))
 		return;
 	if (rifle && ps->legsAnim == BOTH_STAND1)
 		G_SetAnim(ent, NULL, SETANIM_LEGS, BOTH_STAND3, SETANIM_FLAG_NORMAL, 0);
 	if (PM_WalkingAnim(ps->legsAnim) || PM_RunningAnim(ps->legsAnim) || ps->legsAnim == BOTH_RUN4 ||
-		(!rifle && ps->legsAnim == BOTH_STAND1))
+		(!rifle && ps->legsAnim == BOTH_STAND1) ||
+		(sceneSaber && BG_SabersOff(ps) && BG_InSlopeAnim(ps->legsAnim)) ||
+		(sceneSaber && ps->legsAnim == BOTH_STAND2 &&
+			(PM_WalkingAnim(ps->torsoAnim) || PM_RunningAnim(ps->torsoAnim))))
 	{
 		if (ps->torsoAnim != ps->legsAnim)
 			G_SetAnim(ent, NULL, SETANIM_TORSO, ps->legsAnim, SETANIM_FLAG_NORMAL, 0);

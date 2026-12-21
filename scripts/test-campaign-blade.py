@@ -1,0 +1,79 @@
+"""Observe the saber cue and full-body draw from both seats on Tanaab."""
+
+import json
+import time
+
+from jar_test_desktop import ensure_test_desktop
+from mp_arsenal_smoke import frame
+from mp_campaign_play import mission, Party
+from mp_local_lab import arguments
+
+
+def check_draw(options):
+    with mission(options, 't3_stamp') as server:
+        party = Party(server, 2)
+        actors = [None, None]
+        seen = [[], []]
+        end = time.monotonic() + 46
+        while time.monotonic() < end:
+            party.pump(.025)
+            for seat, client in enumerate(party.clients):
+                now = int(party.latest[seat][1])
+                for row in frame(client)[2]:
+                    if row[0] != 'npc':
+                        continue
+                    x, y, z = map(float, row[5:8])
+                    legs, torso = map(int, row[12:14])
+                    if actors[seat] is None and (legs, torso) == (915, 915):
+                        if abs(x - 1205) < 30 and abs(y - 580) < 20 and abs(z - 88) < 3:
+                            actors[seat] = row[1]
+                    if row[1] != actors[seat]:
+                        continue
+                    if not seen[seat] or seen[seat][-1][1:] != [legs, torso]:
+                        seen[seat].append([now, legs, torso])
+            if all(events and events[-1][1:] == [1114, 1114] for events in seen):
+                break
+        print('Saber cue', actors, seen)
+        (server.results / 'draw.json').write_text(json.dumps(seen) + '\n')
+        assert actors[0] and actors[0] == actors[1]
+        for events in seen:
+            assert [e[1:] for e in events] == [[915, 915], [927, 927], [917, 917], [1114, 1114]]
+            assert 600 <= events[2][0] - events[1][0] <= 900
+            assert 1300 <= events[3][0] - events[1][0] <= 1800
+
+
+def check_hilt(options):
+    # This officer receives the protagonist's saber. He carries it
+    # unlit and never gets an activation cue during this walk.
+    with mission(options, 't2_dpred') as server:
+        party = Party(server, 2)
+        party.pump(42, r'npc_rax\(\d+\): set\( "SET_WEAPON", "WP_SABER"')
+        poses = [[], []]
+        end = time.monotonic() + 9
+        while time.monotonic() < end:
+            party.pump(.025)
+            for seat, client in enumerate(party.clients):
+                for row in frame(client)[2]:
+                    if row[0] != 'npc' or row[2] != '3':
+                        continue
+                    x, y, z = map(float, row[5:8])
+                    if -2090 < x < -1960 and -4020 < y < -3940 and abs(z - 24) < 2:
+                        state = (int(row[12]), int(row[13]), int(row[15]))
+                        if not poses[seat] or poses[seat][-1][1:] != state:
+                            poses[seat].append((int(party.latest[seat][1]), *state))
+            if all(trace and trace[-1][1:3] == (915, 915) and any(s[1] == 1102 for s in trace)
+                   for trace in poses):
+                break
+        print('Saber handoff', [trace[:12] for trace in poses])
+        (server.results / 'handoff.json').write_text(json.dumps(poses) + '\n')
+        for trace in poses:
+            assert all(s[3] == 2 for s in trace)
+            assert [s[1:3] for s in trace] == [(922, 922), (1102, 1102), (915, 915)]
+
+
+if __name__ == '__main__':
+    ensure_test_desktop()
+    args = arguments()
+    args.players = 4
+    check_draw(args)
+    check_hilt(args)

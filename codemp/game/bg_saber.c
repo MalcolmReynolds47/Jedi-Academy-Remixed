@@ -3814,6 +3814,23 @@ weapChecks:
 	pm->ps->weaponTime = addTime;
 }
 
+int BG_SaberSwitchAnim(int clientNum, int stance, qboolean draw)
+{
+	for (int slot = 0; slot < 2; ++slot) {
+		const saberInfo_t *saber = BG_MySaber(clientNum, slot);
+		if (saber) {
+			int anim = draw ? saber->drawAnim : saber->putawayAnim;
+			if (anim != -1)
+				return anim;
+		}
+	}
+	if (stance == SS_STAFF)
+		return draw ? BOTH_S1_S7 : BOTH_S7_S1;
+	if (stance == SS_DUAL)
+		return draw ? BOTH_S1_S6 : BOTH_S6_S1;
+	return saberMoveData[draw ? LS_DRAW : LS_PUTAWAY].animToUse;
+}
+
 void PM_SetSaberMove(short newMove)
 {
 	unsigned int setflags = saberMoveData[newMove].animSetFlags;
@@ -3834,51 +3851,10 @@ void PM_SetSaberMove(short newMove)
 		pm->ps->saberAttackChainCount = 16;
 	}
 
-	if ( newMove == LS_DRAW )
+	if ( newMove == LS_DRAW || newMove == LS_PUTAWAY )
 	{
-		saberInfo_t *saber1 = BG_MySaber( pm->ps->clientNum, 0 );
-		saberInfo_t *saber2 = BG_MySaber( pm->ps->clientNum, 1 );
-		if ( saber1
-			&& saber1->drawAnim != -1 )
-		{
-			anim = saber1->drawAnim;
-		}
-		else if ( saber2
-			&& saber2->drawAnim != -1 )
-		{
-			anim = saber2->drawAnim;
-		}
-		else if ( pm->ps->fd.saberAnimLevel == SS_STAFF )
-		{
-			anim = BOTH_S1_S7;
-		}
-		else if ( pm->ps->fd.saberAnimLevel == SS_DUAL )
-		{
-			anim = BOTH_S1_S6;
-		}
-	}
-	else if ( newMove == LS_PUTAWAY )
-	{
-		saberInfo_t *saber1 = BG_MySaber( pm->ps->clientNum, 0 );
-		saberInfo_t *saber2 = BG_MySaber( pm->ps->clientNum, 1 );
-		if ( saber1
-			&& saber1->putawayAnim != -1 )
-		{
-			anim = saber1->putawayAnim;
-		}
-		else if ( saber2
-			&& saber2->putawayAnim != -1 )
-		{
-			anim = saber2->putawayAnim;
-		}
-		else if ( pm->ps->fd.saberAnimLevel == SS_STAFF )
-		{
-			anim = BOTH_S7_S1;
-		}
-		else if ( pm->ps->fd.saberAnimLevel == SS_DUAL )
-		{
-			anim = BOTH_S6_S1;
-		}
+		anim = BG_SaberSwitchAnim(pm->ps->clientNum, pm->ps->fd.saberAnimLevel,
+			newMove == LS_DRAW ? qtrue : qfalse);
 	}
 	else if ( pm->ps->fd.saberAnimLevel == SS_STAFF && newMove >= LS_S_TL2BR && newMove < LS_REFLECT_LL )
 	{//staff has an entirely new set of anims, besides special attacks
