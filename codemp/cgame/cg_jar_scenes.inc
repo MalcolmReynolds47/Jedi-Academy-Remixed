@@ -14,6 +14,7 @@ typedef struct {
 	int votes, players, voted, voteState, promptUntil;
 	char lines[12][256];
 	qboolean cameraFound, received;
+	byte bright[(MAX_GENTITIES + 7) / 8];
 } jarClientScene_t;
 
 static jarClientScene_t jarClientScene;
@@ -248,11 +249,37 @@ qboolean CG_JARSceneHidePlayer(int type)
 	return type == ET_PLAYER && CG_JARSceneFilming() ? qtrue : qfalse;
 }
 
+// Read all visual tags before submitting any models. A helper may
+// follow its actor in the snapshot. Rebuild from this snapshot so a
+// cleared flag or recycled slot cannot illuminate an unrelated actor.
+static void CG_JARSceneLighting(void)
+{
+	if (!jarClientScene.received)
+		return;
+	memset(jarClientScene.bright, 0, sizeof(jarClientScene.bright));
+	if (!cg.snap)
+		return;
+	for (int i = 0; i < cg.snap->numEntities; ++i) {
+		const entityState_t *tag = &cg.snap->entities[i];
+		const int n = tag->otherEntityNum;
+		if (tag->eType == ET_INVISIBLE && tag->time2 == JAR_SCENE_VISUAL_TAG &&
+			(tag->frame & JAR_SCENE_BRIGHT) && n >= 0 && n < ENTITYNUM_WORLD)
+			jarClientScene.bright[n >> 3] |= 1 << (n & 7);
+	}
+}
+
+qboolean CG_JARSceneBright(int n)
+{
+	return jarClientScene.received && n >= 0 && n < ENTITYNUM_WORLD &&
+		(jarClientScene.bright[n >> 3] & (1 << (n & 7)));
+}
+
 qboolean CG_JARSceneView(void)
 {
 	const int n = jarClientScene.cameraNum;
 	qboolean view = (jarClientScene.flags & JAR_SCENE_VIEW) ? qtrue : qfalse;
 	int dt = cg.time - jarClientScene.shakeStart;
+	CG_JARSceneLighting();
 	jarClientScene.cameraFound = qfalse;
 	if (view && cg.snap && n >= MAX_CLIENTS && n < ENTITYNUM_WORLD) {
 		const centity_t *cent = &cg_entities[n];
@@ -572,12 +599,6 @@ void CG_JARSceneVisuals(void)
 		if (!actor->currentValid || (actor->currentState.eFlags & EF_NODRAW) ||
 			CG_JARSceneHidePlayer(actor->currentState.eType))
 			continue;
-		if (tag->frame & JAR_SCENE_BRIGHT) {
-			vec3_t light;
-			VectorCopy(actor->lerpOrigin, light);
-			light[2] += 44.0f;
-			trap->R_AddLightToScene(light, 105.0f, 0.55f, 0.54f, 0.52f);
-		}
 		if (actor->currentState.eType == ET_NPC)
 			info = actor->npcClient;
 		else if (actor->currentState.eType == ET_PLAYER && n < MAX_CLIENTS)

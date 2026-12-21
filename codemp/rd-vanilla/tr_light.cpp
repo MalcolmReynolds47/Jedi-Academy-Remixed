@@ -201,13 +201,10 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 		VectorCopy( tr.sunDirection, ent->lightDir );
 	}
 
-	// bonus items and view weapons have a fixed minimum add
-	if ( 1 /* ent->e.renderfx & RF_MINLIGHT */ ) {
-		// give everything a minimum light add
-		ent->ambientLight[0] += tr.identityLight * 32;
-		ent->ambientLight[1] += tr.identityLight * 32;
-		ent->ambientLight[2] += tr.identityLight * 32;
-	}
+	// Solo gives the actor an extra 64 units of neutral ambient light.
+	const float minimum = tr.identityLight * ((ent->e.renderfx & RF_JAR_MORELIGHT) ? 96 : 32);
+	for (int channel = 0; channel < 3; ++channel)
+		ent->ambientLight[channel] += minimum;
 
 	if (ent->e.renderfx & RF_MINLIGHT)
 	{ //the minlight flag is now for items rotating on their holo thing

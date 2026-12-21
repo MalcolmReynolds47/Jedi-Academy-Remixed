@@ -360,13 +360,9 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 	// only do min lighting when there is no hdr light data
 	if (tr.hdrLighting != qtrue)
 	{
-		// bonus items and view weapons have a fixed minimum add
-		if (1/*!r_hdr->integer*/) {
-			// give everything a minimum light add
-			ent->ambientLight[0] += tr.identityLight * 32;
-			ent->ambientLight[1] += tr.identityLight * 32;
-			ent->ambientLight[2] += tr.identityLight * 32;
-		}
+		const float minimum = tr.identityLight * ((ent->e.renderfx & RF_JAR_MORELIGHT) ? 96 : 32);
+		for (int channel = 0; channel < 3; ++channel)
+			ent->ambientLight[channel] += minimum;
 
 		if (ent->e.renderfx & RF_MINLIGHT)
 		{ //the minlight flag is now for items rotating on their holo thing
@@ -385,6 +381,11 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 				ent->ambientLight[2] += tr.identityLight * 150;
 			}
 		}
+	}
+
+	else if (ent->e.renderfx & RF_JAR_MORELIGHT) {
+		for (int channel = 0; channel < 3; ++channel)
+			ent->ambientLight[channel] += tr.identityLight * 64;
 	}
 
 	d = VectorLength( ent->directedLight );

@@ -1,3 +1,7 @@
+# JA:R 1.451.0
+
+- Both multiplayer renderers apply the extra ambient light requested by a scene and remove it when the cue ends.
+
 # JA:R 1.450.0
 
 - The localized opening crawl and score continue over the star field. Late arrivals join at the current cue and can vote to skip with Use.

@@ -180,12 +180,17 @@ static void Visuals(void)
 	assert(!rendered && !applied);
 	jarClientScene.flags &= ~JAR_SCENE_VIEW;
 	assert(!CG_JARSceneHidePlayer(ET_PLAYER));
+	CG_JARSceneView();
+	assert(CG_JARSceneBright(2) && !CG_JARSceneBright(1) && !CG_JARSceneBright(ENTITYNUM_WORLD));
 	CG_JARSceneVisuals();
 	CG_JARSceneVisuals();
-	assert(rendered == 2 && light == 2 && applied == 1);
+	assert(rendered == 2 && !light && applied == 1);
 	actor->currentState.eFlags |= EF_NODRAW;
 	CG_JARSceneVisuals();
-	assert(rendered == 2 && light == 2 && applied == 1);
+	assert(rendered == 2 && !light && applied == 1);
+	tag->frame &= ~JAR_SCENE_BRIGHT;
+	CG_JARSceneView();
+	assert(!CG_JARSceneBright(2));
 	current.numEntities = 0;
 }
 

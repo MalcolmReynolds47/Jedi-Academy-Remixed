@@ -75,6 +75,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #define RF_FORCEPOST		0x200000 //force it to post-render -rww
 #define RF_JAR_PORTAL_CAMERA 0x00400000
+#define RF_JAR_MORELIGHT 0x00800000 // ICARUS SET_MORELIGHT on this model only
 #define RF_JAR_SECTION_ARENA 0x08000000
 #define RF_JAR_SECTION_BACKDROP 0x10000000
 #define RF_JAR_SECTION_FOG 0x20000000
