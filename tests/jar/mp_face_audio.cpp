@@ -90,9 +90,35 @@ static void CheckSpeechPoses() {
  }
 }
 
+// A soft syllable in the final MP3 block closes the mouth in SP.
+// Dropping the padded part of that block raises its measured amplitude.
+static void CheckLastBlock() {
+ sfx_t sound{};
+ sound.eSoundCompressionMethod = ct_MP3;
+ sound.fVolRange = 100;
+ sound.iSoundLengthInSamples = 1400;
+ channel_t voice{};
+ voice.thesfx = &sound;
+ voice.entnum = 28;
+ voice.iMP3SlidingDecodeWritePos = 600;
+ short soft = 7 * 256;
+ for (int n = 0; n < voice.iMP3SlidingDecodeWritePos; n += 2)
+  std::memcpy(voice.MP3SlidingDecodeBuffer + n, &soft, sizeof(soft));
+ reference::channel_t original{0, 28, &sound, 0, voice.MP3SlidingDecodeBuffer};
+ assert(reference::S_CheckAmplitude(&original, 0) == -1);
+ // Unpublished data must be ignored even if the buffer was reused.
+ std::memset(voice.MP3SlidingDecodeBuffer + 600, 0x7f, 400);
+ assert(S_CheckAmplitude(&voice, 0) == 1);
+ voice.mp3SilentTail = true;
+ assert(S_CheckAmplitude(&voice, 0) == -1);
+ voice.iMP3SlidingDecodeWindowPos = 4096;
+ assert(S_CheckAmplitude(&voice, 0) == 0);
+}
+
 int main(){
  thresholds[0].value=.3f;thresholds[1].value=4;thresholds[2].value=6;thresholds[3].value=8;
  CheckSpeechPoses();
+ CheckLastBlock();
  std::vector<short> pcm(1200);sfx_t sound{};sound.pSoundData=pcm.data();sound.iSoundLengthInSamples=(int)pcm.size();sound.fVolRange=128;sound.eSoundCompressionMethod=ct_16;
  channel_t channel{};channel.thesfx=&sound;channel.entnum=23;
  const int amplitudes[]={0,2048,4096,8192,16384},levels[]={-1,1,1,4,4};float previous=0;

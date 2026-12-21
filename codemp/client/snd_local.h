@@ -151,6 +151,7 @@ typedef struct channel_s {
 	byte		MP3SlidingDecodeBuffer[50000/*12000*/];	// typical back-request = -3072, so roughly double is 6000 (safety), then doubled again so the 6K pos is in the middle of the buffer)
 	int			iMP3SlidingDecodeWritePos;
 	int			iMP3SlidingDecodeWindowPos;
+	bool		mp3SilentTail;	// Decoder padded the last audio block with silence.
 
 	qboolean	doppler;
 	float		dopplerScale;

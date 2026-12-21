@@ -79,10 +79,23 @@ static int S_CheckAmplitude(channel_t	*ch, const unsigned int s_oldpaintedtime )
 
 					case ct_MP3:
 					{
-                        const long long iIndex=(long long)i*100+(long long)offset*2-ch->iMP3SlidingDecodeWindowPos;
-                        const int available=std::max(0,std::min(ch->iMP3SlidingDecodeWritePos,int(sizeof(ch->MP3SlidingDecodeBuffer))));
-                        if(iIndex<0||iIndex+sizeof(short)>(unsigned)available)continue;
-                        short decoded;std::memcpy(&decoded,ch->MP3SlidingDecodeBuffer+size_t(iIndex),sizeof(decoded));sample=decoded;
+						const long long pos = (long long)offset * 2 + i * 100 - ch->iMP3SlidingDecodeWindowPos;
+						const int capacity = sizeof(ch->MP3SlidingDecodeBuffer);
+						const int available = ch->iMP3SlidingDecodeWritePos;
+						if (pos < 0 || pos + 2 > capacity || available < 0 || available > capacity)
+							continue;
+						if (pos + 2 > available)
+						{
+							// SP averages across the mixer's final zero padding.
+							// Never sample bytes outside the decoded window.
+							if (!ch->mp3SilentTail || pos < available)
+								continue;
+							sample = 0;
+							break;
+						}
+						short decoded;
+						std::memcpy(&decoded, ch->MP3SlidingDecodeBuffer + size_t(pos), sizeof(decoded));
+						sample = decoded;
 					}
 					break;
 

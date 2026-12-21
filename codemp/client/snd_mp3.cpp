@@ -460,6 +460,7 @@ qboolean MP3Stream_Rewind( channel_t *ch )
 {
 	ch->iMP3SlidingDecodeWritePos = 0;
 	ch->iMP3SlidingDecodeWindowPos= 0;
+	ch->mp3SilentTail = false;
 
 /*
 	char *psError = C_MP3Stream_Rewind( &ch->MP3StreamHeader );
@@ -527,7 +528,8 @@ qboolean MP3Stream_GetSamples( channel_t *ch, int startingSampleNum, int count, 
 
 		int _iBytesDecoded = MP3Stream_Decode( (LP_MP3STREAM) &ch->MP3StreamHeader, bStereo );	// stereo only for music, so this is safe
 //		Com_OPrintf("%d bytes decoded\n",_iBytesDecoded);
-		if (_iBytesDecoded == 0)
+		ch->mp3SilentTail = (_iBytesDecoded == 0);
+		if (ch->mp3SilentTail)
 		{
 			// no more source data left so clear the remainder of the buffer...
 			//

@@ -1,3 +1,7 @@
+# JA:R 1.479.0
+
+- Actors close their mouths on soft final syllables at the same playback samples as single-player. The last block of a line includes the mixer's trailing silence, including when a guest joins midway through the line.
+
 # JA:R 1.478.0
 
 - Scripted performers reach their marks with the original steering and braking timing across different server rates. The prison conversation starts on cue and the saber wielder on Tanaab holds the landing pose before the next idle.
