@@ -30,7 +30,10 @@ def exercise(options, game):
             kind = 'hazardtrooper' if i == 4 else 'stcommander'
             keys = f'"NPC_type" "{kind}" "NPC_targetname" "test_target{i}" "health" "200"'
             actors.append(('spawner', keys, 800, 120 * i - 300))
-        arena(mod, name, actors)
+        # Passive hazard armor deflects pistol bolts. Pick up a DEMP2
+        # on the final firing mark to provoke a real impact instead.
+        arena(mod, name, actors, extra_entities=[
+            '{ "classname" "weapon_demp2" "origin" "570 180 32" }'])
 
     if game == 'campaign':
         match = mission(options, name, fixture=prepare, d_npcfreeze=1)
@@ -53,9 +56,10 @@ def exercise(options, game):
             send(shooter, f'setviewpos 570 {y} 25 0')
             party.pump(.9)
             aim = f'800 {y + offset} {24 + height}'
-            party.hold('gunshot 4 0 ' + aim, .65)
-            assert frame(shooter)[0] == 4, (game, frame(shooter)[:2])
-            party.hold('gunshot 4 1 ' + aim, .08)
+            weapon = 9 if i == 4 else 4
+            party.hold(f'gunshot {weapon} 0 ' + aim, .65)
+            assert frame(shooter)[0] == weapon, (game, frame(shooter)[:2])
+            party.hold(f'gunshot {weapon} 1 ' + aim, .08)
             party.pump(.19)
             poses = []
             for client in party.clients:

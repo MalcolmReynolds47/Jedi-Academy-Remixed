@@ -467,7 +467,10 @@ static qboolean NPC_RunJARSpecialist(void)
 	const qboolean heavy = ps->weapon == WP_ROCKET_LAUNCHER || ps->weapon == WP_CONCUSSION;
 	const qboolean sniper = kind == CLASS_TUSKEN && ps->weapon == WP_DISRUPTOR;
 	const qboolean clear = visible && NPC_ShotEntity(npc->enemy, NULL) == npc->enemy->s.number;
-	const qboolean canFire = clear && facing && !(npc->flags & FL_SHIELDED) && (!heavy || range >= 256);
+	// The assassin has to lower its bubble to fire. A hazard trooper
+	// wears passive armor and can shoot while it deflects incoming bolts.
+	const qboolean bubble = kind == CLASS_ASSASSIN_DROID && (npc->flags & FL_SHIELDED);
+	const qboolean canFire = clear && facing && !bubble && (!heavy || range >= 256);
 	if (sniper)
 		NPC_TuskenRifle(canFire, range);
 	else if (canFire)

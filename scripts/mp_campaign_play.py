@@ -9,13 +9,14 @@ from mp_network_smoke import OOB, section_map_data, send
 from mp_scenario_server import scenario
 
 
-def arena(mod, name, actors, *, wall=False):
+def arena(mod, name, actors, *, wall=False, extra_entities=()):
     # Include the OPAQUE flag used by the campaign's solid world brushes.
     # Give the initial gamestate a static entity baseline before the
     # delayed NPC spawners run. Keep it outside the combat area.
     entities = ['{ "classname" "info_player_start" "origin" "0 0 24" }',
                 '{ "classname" "misc_model_breakable" "model" "models/map_objects/imp_mine/crate.md3" '
                 '"spawnflags" "9" "health" "50" "origin" "4000 500 32" }']
+    entities.extend(extra_entities)
     for kind, keys, x, y in actors:
         entities.append(f'{{ "classname" "NPC_{kind}" "origin" "{x} {y} 36" "angle" "180" {keys} }}')
     path = mod / 'maps' / f'{name}.bsp'

@@ -272,6 +272,11 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 		if (ent->NPC->behaviorState != BS_CINEMATIC && !JAR_CW_Recreating())
 			ent->client->ps.powerups[PW_CLOAKED] = Q3_INFINITE;
 	}
+	if (ent->client->NPC_class == CLASS_HAZARD_TROOPER)
+	{
+		ent->flags |= FL_SHIELDED | FL_NO_KNOCKBACK;
+		ent->NPC->scriptFlags |= SCF_NO_GROUPS;
+	}
 	if (ent->client->NPC_class == CLASS_ASSASSIN_DROID)
 	{
 		ent->client->ps.stats[STAT_ARMOR] = 250;

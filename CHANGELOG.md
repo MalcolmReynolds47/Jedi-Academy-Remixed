@@ -1,3 +1,7 @@
+# JA:R 1.463.0
+
+- Hazard troopers deflect light shots, take reduced saber damage and resist knockback, lava and acid. Heavy weapons still penetrate their armor.
+
 # JA:R 1.462.0
 
 - Characters looking at large creatures, probes and walkers in co-op can follow the moving head instead of a point above the feet.

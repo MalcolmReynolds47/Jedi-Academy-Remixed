@@ -4457,6 +4457,12 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 	}
 
 	if (JAR_CampaignActive()) damage = JAR_CampaignScaleHit(targ, attacker, damage, dflags);
+	if (targ->NPC && targ->client && targ->client->NPC_class == CLASS_HAZARD_TROOPER &&
+		!(dflags & DAMAGE_NO_PROTECTION))
+	{
+		if (mod == MOD_SLIME || mod == MOD_LAVA) return;
+		if (mod == MOD_SABER && damage > 0) damage /= 10;
+	}
 
 	if (mod == MOD_DEMP2 && targ && targ->inuse && targ->client)
 	{
