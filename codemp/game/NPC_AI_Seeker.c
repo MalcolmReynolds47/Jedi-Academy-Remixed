@@ -22,6 +22,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "b_local.h"
 #include "g_nav.h"
+#include "g_jar_sandbox.h"
+#include "jar_mp_player_faction.h"
 
 extern void Boba_FireDecide( void );
 
@@ -332,7 +334,7 @@ void Seeker_Fire( void )
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK;
 	missile->methodOfDeath = MOD_BLASTER;
 	missile->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
-	if ( NPCS.NPC->r.ownerNum < ENTITYNUM_NONE )
+	if (NPCS.NPC->r.ownerNum >= 0 && NPCS.NPC->r.ownerNum < ENTITYNUM_WORLD)
 	{
 		missile->r.ownerNum = NPCS.NPC->r.ownerNum;
 	}
@@ -343,6 +345,9 @@ void Seeker_Ranged( qboolean visible, qboolean advance )
 {
 	if ( NPCS.NPC->client->NPC_class != CLASS_BOBAFETT )
 	{
+		if (!visible || (NPCS.NPCInfo->scriptFlags & SCF_DONT_FIRE) ||
+			(NPCS.NPC->enemy->flags & FL_DONT_SHOOT))
+			return;
 		if ( NPCS.NPC->count > 0 )
 		{
 			if ( TIMER_Done( NPCS.NPC, "attackDelay" ))	// Attack?
@@ -401,79 +406,79 @@ void Seeker_Attack( void )
 }
 
 //------------------------------------
-void Seeker_FindEnemy( void )
+static qboolean Seeker_Target(gentity_t *target)
 {
-	int			numFound;
-	float		dis, bestDis = SEEKER_SEEK_RADIUS * SEEKER_SEEK_RADIUS + 1;
-	vec3_t		mins, maxs;
-	int			entityList[MAX_GENTITIES];
-	gentity_t	*ent, *best = NULL;
-	int			i;
+	return target && target->client && target->client->NPC_class != CLASS_SEEKER &&
+		target->s.number != NPCS.NPC->r.ownerNum && !(target->s.eFlags & EF_NODRAW) &&
+		(target->NPC || NPC_PlayerInPlay(target)) && NPC_ValidEnemy(target);
+}
 
-	VectorSet( maxs, SEEKER_SEEK_RADIUS, SEEKER_SEEK_RADIUS, SEEKER_SEEK_RADIUS );
-	VectorScale( maxs, -1, mins );
+static void Seeker_FindEnemy(void)
+{
+	gentity_t *self = NPCS.NPC, *best = NULL;
+	float nearest = SEEKER_SEEK_RADIUS * SEEKER_SEEK_RADIUS;
+	vec3_t mins, maxs;
+	int candidates[MAX_GENTITIES];
 
-	numFound = trap->EntitiesInBox( mins, maxs, entityList, MAX_GENTITIES );
-
-	for ( i = 0 ; i < numFound ; i++ )
-	{
-		ent = &g_entities[entityList[i]];
-
-		if ( ent->s.number == NPCS.NPC->s.number
-			|| !ent->client //&& || !ent->NPC
-			|| ent->health <= 0
-			|| !ent->inuse )
-		{
+	// Search around the drone, including when it flies far from map origin.
+	for (int axis = 0; axis < 3; ++axis) {
+		mins[axis] = self->r.currentOrigin[axis] - SEEKER_SEEK_RADIUS;
+		maxs[axis] = self->r.currentOrigin[axis] + SEEKER_SEEK_RADIUS;
+	}
+	const int count = trap->EntitiesInBox(mins, maxs, candidates, ARRAY_LEN(candidates));
+	for (int i = 0; i < count; ++i) {
+		gentity_t *other = &g_entities[candidates[i]];
+		if (!Seeker_Target(other))
 			continue;
-		}
-
-		if ( ent->client->playerTeam == NPCS.NPC->client->playerTeam || ent->client->playerTeam == NPCTEAM_NEUTRAL ) // don't attack same team or bots
-		{
-			continue;
-		}
-
-		// try to find the closest visible one
-		if ( !NPC_ClearLOS4( ent ))
-		{
-			continue;
-		}
-
-		dis = DistanceHorizontalSquared( NPCS.NPC->r.currentOrigin, ent->r.currentOrigin );
-
-		if ( dis <= bestDis )
-		{
-			bestDis = dis;
-			best = ent;
+		const float d = DistanceHorizontalSquared(self->r.currentOrigin, other->r.currentOrigin);
+		if (d <= nearest && NPC_Noticeable(other) && NPC_ClearLOS4(other)) {
+			nearest = d;
+			best = other;
 		}
 	}
-
-	if ( best )
-	{
-		// used to offset seekers around a circle so they don't occupy the same spot.  This is not a fool-proof method.
-		NPCS.NPC->random = Q_flrand(0.0f, 1.0f) * 6.3f; // roughly 2pi
-
-		NPCS.NPC->enemy = best;
+	if (best) {
+		self->random = Q_flrand(0.0f, 1.0f) * 6.3f;
+		G_SetEnemy(self, best);
 	}
 }
 
-//------------------------------------
-void Seeker_FollowOwner( void )
+static gentity_t *Seeker_Escort(void)
+{
+	gentity_t *self = NPCS.NPC;
+	if (self->client->NPC_class == CLASS_BOBAFETT)
+		return self->enemy;
+	if (self->r.ownerNum >= 0 && self->r.ownerNum < ENTITYNUM_WORLD)
+		return &g_entities[self->r.ownerNum];
+
+	// An explicit Sandbox leader takes precedence over the nearest
+	// friendly player. A map-spawned seeker can switch if a player leaves.
+	gentity_t *leader = JAR_MP_NPCLeader(self);
+	if (leader)
+		return leader;
+	float best = Q3_INFINITE;
+	for (int i = 0; i < level.maxclients; ++i) {
+		gentity_t *player = &g_entities[i];
+		if (!NPC_PlayerInPlay(player) ||
+			JAR_MP_PlayerFaction(level.gametype, player->client->sess.sessionTeam) != self->client->playerTeam)
+			continue;
+		const float d = DistanceSquared(self->r.currentOrigin, player->r.currentOrigin);
+		if (d < best) {
+			leader = player;
+			best = d;
+		}
+	}
+	return leader;
+}
+
+static void Seeker_FollowOwner(void)
 {
 	float	dis, minDistSqr;
 	vec3_t	pt, dir;
-	gentity_t	*owner = &g_entities[NPCS.NPC->s.owner];
+	gentity_t *owner = Seeker_Escort();
 
 	Seeker_MaintainHeight();
-
-	if ( NPCS.NPC->client->NPC_class == CLASS_BOBAFETT )
-	{
-		owner = NPCS.NPC->enemy;
-	}
-	if ( !owner || owner == NPCS.NPC || !owner->client )
-	{
+	if (!owner || owner == NPCS.NPC || !owner->client)
 		return;
-	}
-	//rwwFIXMEFIXME: Care about all clients not just 0
 	dis	= DistanceHorizontalSquared( NPCS.NPC->r.currentOrigin, owner->r.currentOrigin );
 
 	minDistSqr = MIN_DISTANCE_SQR;
@@ -530,39 +535,18 @@ void Seeker_FollowOwner( void )
 		NPCS.NPC->parent = owner;
 	}
 
-	if ( NPCS.NPCInfo->enemyCheckDebounceTime < level.time )
-	{
-		// check twice a second to find a new enemy
-		Seeker_FindEnemy();
-		NPCS.NPCInfo->enemyCheckDebounceTime = level.time + 500;
-	}
-
 	NPC_UpdateAngles( qtrue, qtrue );
 }
 
-//------------------------------------
 void NPC_BSSeeker_Default( void )
 {
-	/*
-	if ( in_camera )
-	{
-		if ( NPC->client->NPC_class != CLASS_BOBAFETT )
-		{
-			// cameras make me commit suicide....
-			G_Damage( NPC, NPC, NPC, NULL, NULL, 999, 0, MOD_UNKNOWN );
-		}
-	}
-	*/
-	//N/A for MP.
-	if ( NPCS.NPC->r.ownerNum < ENTITYNUM_NONE )
-	{
-		//OJKFIXME: clientnum 0
-		gentity_t *owner = &g_entities[0];
-		if ( owner->health <= 0
-			|| (owner->client && owner->client->pers.connected == CON_DISCONNECTED) )
-		{//owner is dead or gone
-			//remove me
-			G_Damage( NPCS.NPC, NULL, NULL, NULL, NULL, 10000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG );
+	gentity_t *self = NPCS.NPC;
+	const qboolean seeker = self->client->NPC_class == CLASS_SEEKER;
+	if (seeker && self->r.ownerNum >= 0 && self->r.ownerNum < ENTITYNUM_WORLD) {
+		gentity_t *owner = &g_entities[self->r.ownerNum];
+		if (!owner->inuse || owner->health <= 0 ||
+			(owner->s.number < level.maxclients && !NPC_PlayerInPlay(owner))) {
+			G_Damage(self, NULL, NULL, NULL, NULL, 10000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG);
 			return;
 		}
 	}
@@ -573,25 +557,19 @@ void NPC_BSSeeker_Default( void )
 		NPCS.NPC->random = Q_flrand(0.0f, 1.0f) * 6.3f; // roughly 2pi
 	}
 
-	if ( NPCS.NPC->enemy && NPCS.NPC->enemy->health && NPCS.NPC->enemy->inuse )
-	{
-		//OJKFIXME: clientnum 0
-		if ( NPCS.NPC->client->NPC_class != CLASS_BOBAFETT && ( NPCS.NPC->enemy->s.number == 0 || ( NPCS.NPC->enemy->client && NPCS.NPC->enemy->client->NPC_class == CLASS_SEEKER )) )
-		{
-			//hacked to never take the player as an enemy, even if the player shoots at it
-			NPCS.NPC->enemy = NULL;
-		}
-		else
-		{
-			Seeker_Attack();
-			if ( NPCS.NPC->client->NPC_class == CLASS_BOBAFETT )
-			{
-				Boba_FireDecide();
-			}
-			return;
-		}
+	if (seeker && self->enemy && !NPC_KeepsScriptEnemy(self) &&
+		(!Seeker_Target(self->enemy) || !NPC_Noticeable(self->enemy)))
+		G_ClearEnemy(self);
+	if (seeker && !self->enemy && (self->NPC->scriptFlags & SCF_LOOK_FOR_ENEMIES) &&
+		self->NPC->enemyCheckDebounceTime <= level.time) {
+		Seeker_FindEnemy();
+		self->NPC->enemyCheckDebounceTime = level.time + 500;
 	}
-
-	// In all other cases, follow the player and look for enemies to take on
+	if (self->enemy && self->enemy->inuse && self->enemy->health > 0) {
+		Seeker_Attack();
+		if (!seeker)
+			Boba_FireDecide();
+		return;
+	}
 	Seeker_FollowOwner();
 }

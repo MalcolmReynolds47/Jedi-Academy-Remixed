@@ -1,3 +1,7 @@
+# JA:R 1.427.0
+
+- Seekers escort their owner or a nearby ally and look for enemies from the drone's position.
+
 # JA:R 1.426.0
 
 - Cautious spawns and hidden departures check every active player. Mine monsters notice nearby players in sight.
