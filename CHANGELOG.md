@@ -1,3 +1,7 @@
+# JA:R 1.449.0
+
+- The camera hides the live party while the scripted cast performs, keeping the foreground clear for speakers.
+
 # JA:R 1.448.0
 
 - Civilians can raise their hands when threatened. Servers can also allow wounded infantry to surrender. Scripted orders still take priority.

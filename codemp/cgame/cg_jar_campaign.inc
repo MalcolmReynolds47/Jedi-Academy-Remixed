@@ -21,15 +21,6 @@ void CG_JARMissionReset(void) {
     for (int i=0; i<ARRAY_LEN(fields); ++i) trap->Cvar_Set(fields[i],"");
 }
 
-qboolean CG_JARMissionOccluded(const centity_t *actor) {
-    if (!(jarClientScene.flags & JAR_SCENE_VIEW) || !jarClientScene.cameraFound) return qfalse;
-    // The opening shuttle camera is inside the pilot's shoulders. Keep all
-    // actors animated on the server and omit only the intersecting model.
-    vec3_t delta;
-    VectorSubtract(cg.refdef.vieworg,actor->lerpOrigin,delta);
-    return delta[0]*delta[0]+delta[1]*delta[1] <= 16*16 && delta[2] >= -24 && delta[2] <= 42;
-}
-
 static qboolean CampaignLabel(const char *name, const char *section, char *out, int size) {
     char key[MAX_QPATH*2];
     if (!*name || strlen(name) >= MAX_QPATH ||

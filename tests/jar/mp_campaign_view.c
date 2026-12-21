@@ -170,6 +170,12 @@ static void Visuals(void)
 	CG_JARSceneVisuals();
 	assert(!rendered);
 	actor->currentValid = qtrue;
+	jarClientScene.flags |= JAR_SCENE_VIEW;
+	assert(CG_JARSceneHidePlayer(ET_PLAYER) && !CG_JARSceneHidePlayer(ET_NPC));
+	CG_JARSceneVisuals();
+	assert(!rendered && !applied);
+	jarClientScene.flags &= ~JAR_SCENE_VIEW;
+	assert(!CG_JARSceneHidePlayer(ET_PLAYER));
 	CG_JARSceneVisuals();
 	CG_JARSceneVisuals();
 	assert(rendered == 2 && light == 2 && applied == 1);

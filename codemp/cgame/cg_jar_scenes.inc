@@ -239,6 +239,13 @@ qboolean CG_JARSceneFilming(void)
 	return (jarClientScene.flags & JAR_SCENE_VIEW) ? qtrue : qfalse;
 }
 
+// SP hides the live player while the camera is in control. The scene
+// uses a scripted NPC for the lead, including close-ups near the lens.
+qboolean CG_JARSceneHidePlayer(int type)
+{
+	return type == ET_PLAYER && CG_JARSceneFilming() ? qtrue : qfalse;
+}
+
 qboolean CG_JARSceneView(void)
 {
 	const int n = jarClientScene.cameraNum;
@@ -498,7 +505,8 @@ void CG_JARSceneVisuals(void)
 		if (tag->eType != ET_INVISIBLE || tag->time2 != JAR_SCENE_VISUAL_TAG || n < 0 || n >= ENTITYNUM_WORLD)
 			continue;
 		actor = &cg_entities[n];
-		if (!actor->currentValid || (actor->currentState.eFlags & EF_NODRAW))
+		if (!actor->currentValid || (actor->currentState.eFlags & EF_NODRAW) ||
+			CG_JARSceneHidePlayer(actor->currentState.eType))
 			continue;
 		if (tag->frame & JAR_SCENE_BRIGHT) {
 			vec3_t light;

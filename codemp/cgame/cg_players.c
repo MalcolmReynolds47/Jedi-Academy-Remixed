@@ -8569,8 +8569,8 @@ void CG_Player( centity_t *cent ) {
 	qboolean		drawPlayerSaber = qfalse;
 	qboolean		checkDroidShields = qfalse;
 
-	extern qboolean CG_JARMissionOccluded(const centity_t *actor);
-	if (CG_JARMissionOccluded(cent)) return;
+	if (CG_JARSceneHidePlayer(cent->currentState.eType))
+		return;
 
 	//first if we are not an npc and we are using an emplaced gun then make sure our
 	//angles are visually capped to the constraints (otherwise it's possible to lerp
