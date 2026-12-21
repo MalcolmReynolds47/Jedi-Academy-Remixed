@@ -1844,6 +1844,14 @@ void NPC_ExecuteBState ( gentity_t *self)//, int msec )
 	// the sandbox routes the shot to a weapon's alternate trigger.
 	const int nativeButtons = NPCS.ucmd.buttons;
 	JAR_MP_NPCFireCommand(NPCS.NPC, &NPCS.ucmd);
+	// The walker uses mounted guns. Its placeholder inventory slot must
+	// never charge or launch a second, handheld rocket on this decision.
+	if (NPCS.client->NPC_class == CLASS_ATST && JAR_MP_AutonomousNPC(self) &&
+		(NPCS.ucmd.buttons & (BUTTON_ATTACK | BUTTON_ALT_ATTACK)))
+	{
+		NPC_ATSTFire(self, (NPCS.ucmd.buttons & BUTTON_ALT_ATTACK) != 0);
+		NPCS.ucmd.buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);
+	}
 
 	// run the bot through the server like it was a real client
 	NPC_CheckAttackScript(nativeButtons);

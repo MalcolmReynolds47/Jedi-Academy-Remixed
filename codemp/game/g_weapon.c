@@ -183,6 +183,48 @@ extern qboolean G_BoxInBounds( vec3_t point, vec3_t mins, vec3_t maxs, vec3_t bo
 extern qboolean G_HeavyMelee( gentity_t *attacker );
 extern void Jedi_Decloak( gentity_t *self );
 
+// The NPC walker has two front barrels and two independently destructible
+// side weapons. Retain MP damage types and use the campaign shot effects.
+void G_FireWalkerBarrel(gentity_t *walker, int barrel, vec3_t origin, const vec3_t dir)
+{
+	const int sideDamage[] = {ATST_SIDE_MAIN_NPC_DAMAGE_EASY,
+		ATST_SIDE_MAIN_NPC_DAMAGE_NORMAL, ATST_SIDE_MAIN_NPC_DAMAGE_HARD};
+	const int rocketDamage[] = {ATST_SIDE_ROCKET_NPC_DAMAGE_EASY,
+		ATST_SIDE_ROCKET_NPC_DAMAGE_NORMAL, ATST_SIDE_ROCKET_NPC_DAMAGE_HARD};
+	const int skill = Com_Clampi(0, 2, g_npcspskill.integer);
+	const qboolean rocket = barrel == 4;
+	const int speed = rocket ? ATST_SIDE_ALT_NPC_VELOCITY :
+		barrel == 3 ? ATST_SIDE_MAIN_VELOCITY : ATST_MAIN_VEL;
+	const int size = rocket ? ATST_SIDE_ALT_ROCKET_SIZE :
+		barrel == 3 ? ATST_SIDE_MAIN_SIZE : ATST_MAIN_SIZE;
+	gentity_t *shot = G_TryCreateMissile(origin, dir, speed, 10000, walker, qfalse);
+	if (!shot) return;
+	shot->classname = rocket ? "atst_rocket" : "atst_bolt";
+	shot->s.weapon = rocket ? WP_ROCKET_LAUNCHER : WP_TURRET;
+	shot->s.otherEntityNum2 = G_EffectIndex(rocket ? "atst/side_alt_shot" :
+		barrel == 3 ? "atst/side_main_shot" : "atst/shot");
+	shot->s.emplacedOwner = G_EffectIndex(rocket ? "atst/side_alt_explosion" :
+		barrel == 3 ? "atst/side_main_impact" : "atst/wall_impact");
+	shot->damage = rocket ? rocketDamage[skill] : barrel == 3 ? sideDamage[skill] : ATST_MAIN_DAMAGE;
+	shot->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_HEAVY_WEAP_CLASS;
+	shot->methodOfDeath = rocket ? MOD_ROCKET : MOD_TURBLAST;
+	shot->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
+	shot->bounceCount = 0;
+	VectorSet(shot->r.maxs, size, size, size);
+	VectorScale(shot->r.maxs, -1, shot->r.mins);
+	if (rocket)
+	{
+		shot->mass = 10;
+		shot->splashDamage = ATST_SIDE_ALT_SPLASH_DAMAGE * ATST_SIDE_ALT_ROCKET_SPLASH_SCALE;
+		shot->splashRadius = ATST_SIDE_ALT_SPLASH_RADIUS;
+		shot->splashMethodOfDeath = MOD_ROCKET_SPLASH;
+	}
+	vec3_t facing;
+	VectorCopy(dir, facing);
+	if (G_HasFreeEntitySlots(2))
+		G_PlayEffectID(G_EffectIndex(rocket ? "atst/alt_muzzleflash" : "atst/main_muzzleflash"), origin, facing);
+}
+
 static void WP_FireEmplaced( gentity_t *ent, qboolean altFire );
 
 void laserTrapStick( gentity_t *ent, vec3_t endpos, vec3_t normal );

@@ -417,6 +417,7 @@ static int JAR_CW_Record(jarCWContext_t *c, jarCWIndex_t *r, const jarCWHeader_t
 				ps->weaponChargeTime = ps->weaponChargeSubtractTime = 0;
 				BG_ClearRocketLock(ps);
 			}
+			NPC_RestoreSurfaces(e);
 			e->client->ps.clientNum = e->s.clientNum = e->s.number;
 			e->s.m_iVehicleNum = e->client->ps.m_iVehicleNum;
 			e->s.saberInFlight = qfalse;

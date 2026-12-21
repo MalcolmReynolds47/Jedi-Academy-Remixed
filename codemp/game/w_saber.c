@@ -802,7 +802,9 @@ static QINLINE void G_G2NPCAngles(gentity_t *ent, matrix3_t legs, vec3_t angles)
 
 			if ( ent && ent->client && ent->client->NPC_class == CLASS_ATST )
 			{
-				//CG_ATSTLegsYaw( cent, trailingLegsAngles );
+				// The NPC root already tracks the legs. Subtract that yaw
+				// before applying the relative turn to the walker head.
+				VectorCopy(angles, trailingLegsAngles);
 				AnglesToAxis( trailingLegsAngles, legs );
 			}
 			else
@@ -7495,6 +7497,14 @@ void UpdateClientRenderinfo(gentity_t *self, vec3_t renderOrigin, vec3_t renderA
 					Wampa_SetBolts(self);
 				else if (self->client->NPC_class == CLASS_RANCOR)
 					Rancor_SetBolts(self);
+				else if (self->client->NPC_class == CLASS_ATST)
+				{
+					// The model parents flash4 to the light blaster and flash3
+					// to the concussion charger. Match each flash to its surface.
+					static const char *const barrel[] = {"*flash1", "*flash2", "*flash4", "*flash3"};
+					for (int i = 0; i < 4; ++i)
+						ri->walkerBolt[i] = trap->G2API_AddBolt(self->ghoul2, 0, barrel[i]);
+				}
 				else if (self->client->NPC_class == CLASS_HOWLER)
 				{
 					// On this rig the attack endpoints are the base

@@ -1,3 +1,8 @@
+# JA:R 1.482.0
+
+- Enemy walkers use both front guns up close and switch to their side weapons at range. Breaking a side gun stops it firing. After losing both, the walker moves in to use the front pair.
+- Loading a campaign checkpoint reapplies damaged NPC parts to the server model so players and the server agree on which parts remain.
+
 # JA:R 1.481.0
 
 - The classic and modern renderers now blend from the previous animation frame with the single-player weight during cutscenes. This applies to lip movements, gestures and the rest of the actor. Custom smoothing and ordinary gameplay keep their existing settings.

@@ -586,6 +586,7 @@ typedef struct renderInfo_s
 	int			footRBolt;
 	int			footLBolt;
 	int			motionBolt;
+	int			walkerBolt[4]; // Main pair, left cannon and right launcher.
 	int			staffBolt; // One-based bolt on the attached staff, zero if absent.
 
 	int			boltValidityTime;
@@ -1341,6 +1342,7 @@ qboolean G_FilterPacket (char *from);
 //
 void FireWeapon( gentity_t *ent, qboolean altFire );
 void G_FirePmoveWeapon(gentity_t *ent, qboolean altFire);
+void G_FireWalkerBarrel(gentity_t *walker, int barrel, vec3_t origin, const vec3_t dir);
 qboolean JAR_MP_NPCPayDirectShot(gentity_t *actor, int weapon, qboolean altFire);
 void BlowDetpacks(gentity_t *ent);
 void RemoveDetpacks(gentity_t *ent);

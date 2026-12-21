@@ -206,6 +206,7 @@ static gentity_t *NPC_Spawn_Do(gentity_t *source)
 	gentity_t *actor = G_TrySpawn();
 	gentity_t *goal = G_TrySpawn();
 	CHECK(actor && goal && spawned < ARRAY_LEN(actors));
+	actor->ghoul2 = actor;
 	actor->NPC = &brains[spawned];
 	actor->client = &actors[spawned];
 	actor->classname = "NPC";
@@ -272,6 +273,25 @@ static qboolean ScriptLoad(const void *data, int bytes, const int *map, int coun
 #include "game/anims.h"
 int BG_InGrappleMove(int anim) { return anim == BOTH_PLAYER_PA_1 ? 3 : 0; }
 #include "game/g_jar_party_grapple.inc"
+#include "../../shared/qcommon/jar_galak_surfaces.h"
+const char *bgToggleableSurfaces[BG_NUM_TOGGLEABLE_SURFACES] = { "helmet", "head" };
+#define TURN_ON 0
+#define TURN_OFF 0x100
+#include "game/g_npc_surfaces.inc"
+static int restoredSurfaces;
+static qboolean SetSurface(void *model, const char *name, int flags)
+{
+	gentity_t *actor = (gentity_t *)model;
+	CHECK(actor && !strcmp(actor->NPC_type, "test_enemy"));
+	if (!strcmp(name, "helmet") && flags == TURN_OFF)
+		restoredSurfaces |= 1;
+	else if (!strcmp(name, "head") && flags == TURN_ON)
+		restoredSurfaces |= 2;
+	else
+		CHECK(0);
+	return qtrue;
+}
+
 #include "game/g_jar_campaign_world.inc"
 #include "game/g_jar_campaign_balance.inc"
 
@@ -346,6 +366,7 @@ static void baseMap(int time, int extra)
 	memset(g_entities, 0, (MAX_CLIENTS + 100) * sizeof(*g_entities));
 	memset(jarCast, 0, sizeof(jarCast));
 	memset(&jarRail, 0, sizeof(jarRail));
+	restoredSurfaces = 0;
 	memset(actors, 0, sizeof(actors));
 	memset(vehicles, 0, sizeof(vehicles));
 	memset(brains, 0, sizeof(brains));
@@ -454,6 +475,8 @@ static void changeWorld(void)
 	actor->client->ps.rocketLockIndex = 0;
 	actor->NPC->attackHoldTime = level.time + 800;
 	actor->NPC->jetLockTarget = 1;
+	actor->s.surfacesOff = 1;
+	actor->s.surfacesOn = 2;
 	actor->health = actor->client->ps.stats[STAT_HEALTH] = 63;
 	actor->client->ps.stats[STAT_ARMOR] = 27;
 	actor->client->ps.ammo[1] = 61;
@@ -539,6 +562,7 @@ static void verifyWorld(int restoredTime)
 	CHECK(pickup->s.eFlags & EF_NODRAW);
 	CHECK(!pickup->r.linked && !pickup->touch && pickup->nextthink == restoredTime + 5000);
 	CHECK(actor && actor->s.number != oldActor && actor->think == Think && actor->health == 63);
+	CHECK(restoredSurfaces == 3 && actor->s.surfacesOff == 1 && actor->s.surfacesOn == 2);
 	CHECK(actor->client->ps.weapon == WP_ROCKET_LAUNCHER);
 	CHECK(actor->client->ps.weaponstate == WEAPON_READY && !actor->client->ps.weaponChargeTime);
 	CHECK(actor->client->ps.rocketLockIndex == ENTITYNUM_NONE);
@@ -599,6 +623,7 @@ int main(void)
 	int n, map[] = {1, 0}, duplicate[] = {1, 1};
 	unsigned char *bytes;
 	imports.Print = Print;
+	imports.G2API_SetSurfaceOnOff = SetSurface;
 	imports.Cvar_VariableStringBuffer = GetString;
 	imports.GetConfigstring = Config;
 	imports.AdjustAreaPortalState = Portal;
@@ -638,6 +663,7 @@ int main(void)
 	door->model = "*1";
 	CHECK(!JAR_CW_Restore(bytes, n, duplicate, 2, qtrue));
 	CHECK(JAR_CW_Restore(bytes, n, map, 2, qfalse));
+	CHECK(!restoredSurfaces);
 	CHECK(!used && !spawned && !began && !portals && !commandOrder);
 	CHECK(door->health == 100 && wall->inuse && jarMonitors[1].camera == counter);
 	CHECK(JAR_CW_Restore(bytes, n, map, 2, qtrue));
