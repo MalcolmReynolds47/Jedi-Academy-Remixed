@@ -1,3 +1,7 @@
+# JA:R 1.472.0
+
+- Running actors brake according to the size of the scripted marker and reach its edge before the next cue. This keeps the boarding sequence on the train in time with single-player.
+
 # JA:R 1.471.0
 
 - Opening camera moves, fades and performances now begin together. The campaign runs the same initial script ticks as single-player and keeps speech and the skip vote active. Later cuts and checkpoint restores use their own timing.

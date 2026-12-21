@@ -1292,6 +1292,22 @@ static void NPC_MovementPose(gentity_t *ent, const usercmd_t *cmd)
 		ent->NPC->controlledTime > level.time || ent->attackDebounceTime > level.time)
 		return;
 
+	// A second navigation cue can arrive between two AI decisions. Do
+	// not insert a weapon idle or restart the stride at the shared mark.
+	if (G_StandingAnim(ps->legsAnim) && ent->s.legsAnim == ent->s.torsoAnim &&
+		(PM_RunningAnim(ent->s.legsAnim) || ent->s.legsAnim == BOTH_RUN4) &&
+		(ent->NPC->scriptFlags & SCF_RUNNING) && ent->NPC->goalTime <= level.time &&
+		level.time - ent->NPC->goalTime <= 100 && ent->NPC->goalEntity &&
+		ent->NPC->goalEntity == ent->NPC->tempGoal && JAR_SceneActive() && JAR_CampaignActor(ent) &&
+		trap->ICARUS_TaskIDPending((sharedEntity_t *)ent, TID_MOVE_NAV))
+	{
+		ps->legsAnim = ent->s.legsAnim;
+		ps->torsoAnim = ent->s.torsoAnim;
+		ps->legsFlip = ent->s.legsFlip;
+		ps->torsoFlip = ent->s.torsoFlip;
+		return;
+	}
+
 	// SP gives a bowcaster the two-handed rifle rest. An Imperial
 	// without a standard rifle (including the concussion weapon) uses
 	// the officer's full-body stance until the script orders a gesture.
@@ -1546,12 +1562,15 @@ qboolean NPC_UsesAuthoredSpeed(const playerState_t *ps)
 // SP's scripted Seek moves in three dimensions and brakes over four
 // goal radii. Keep the route chosen by navigation when going around a
 // corner or when a jump, ladder or moving platform is in control.
-static qboolean NPC_SceneWalk(gentity_t *ent, usercmd_t *cmd)
+static qboolean NPC_SceneApproach(gentity_t *ent, usercmd_t *cmd)
 {
 	gNPC_t *npc = ent->NPC;
 	playerState_t *ps = &ent->client->ps;
-	if (!(cmd->buttons & BUTTON_WALKING) || !cmd->forwardmove || cmd->upmove ||
-		!(npc->scriptFlags & SCF_WALKING) || (npc->scriptFlags & SCF_RUNNING) ||
+	const qboolean run = (npc->scriptFlags & SCF_RUNNING) ? qtrue : qfalse;
+	if (!cmd->forwardmove || cmd->upmove ||
+		(!run && (!(cmd->buttons & BUTTON_WALKING) || !(npc->scriptFlags & SCF_WALKING))) ||
+		(run && (npc->combatMove || ps->m_iVehicleNum || ps->groundEntityNum == ENTITYNUM_NONE ||
+			!trap->ICARUS_TaskIDPending((sharedEntity_t *)ent, TID_MOVE_NAV))) ||
 		!npc->goalEntity || npc->goalEntity != npc->tempGoal || !npc->goalEntity->inuse ||
 		!JAR_SceneActive() || !NPC_UsesAuthoredSpeed(ps) || !JAR_CampaignActor(ent) ||
 		(ps->eFlags2 & EF2_FLYING) || (ent->watertype & CONTENTS_LADDER))
@@ -1567,10 +1586,14 @@ static qboolean NPC_SceneWalk(gentity_t *ent, usercmd_t *cmd)
 	AngleVectors(ent->r.currentAngles, forward, right, NULL);
 	cmd->forwardmove = floorf(Com_Clamp(-127, 127, DotProduct(forward, dir) * 127));
 	cmd->rightmove = floorf(Com_Clamp(-127, 127, DotProduct(right, dir) * 127));
-	float speed = npc->stats.walkSpeed;
+	// A run starts while turning. Stopping until the actor faces the mark
+	// makes the cue depend on which way the actor last looked.
+	float speed = run ? npc->stats.runSpeed : npc->stats.walkSpeed;
 	const float brake = 4.0f * (npc->goalRadius & ~NAVGOAL_USE_RADIUS);
-	if (distance < brake)
+	if (distance < brake && !(run && (npc->aiFlags & NPCAI_NO_SLOWDOWN)))
 		speed *= distance / brake;
+	if (run)
+		cmd->buttons &= ~BUTTON_WALKING;
 	ps->speed = (int)speed;
 	return qtrue;
 }
@@ -2524,7 +2547,7 @@ void ClientThink_real( gentity_t *ent ) {
 			client->ps.speed = ent->NPC->desiredSpeed;
 		}
 
-		sceneWalk = NPC_SceneWalk(ent, ucmd);
+		sceneWalk = NPC_SceneApproach(ent, ucmd);
 		if ((ucmd->buttons & BUTTON_WALKING) && !NPC_UsesAuthoredSpeed(&client->ps))
 		{
 			ucmd->forwardmove = Com_Clampi(-64, 64, ucmd->forwardmove);

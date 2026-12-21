@@ -270,16 +270,14 @@ qboolean ReachedGoal( gentity_t *goal )
 		!trap->ICARUS_TaskIDPending((sharedEntity_t *)actor, TID_MOVE_NAV))
 		return reached;
 
-	if (actor->NPC->scriptFlags & SCF_RUNNING) {
-		if (!reached || !TAG_RunWaypoint(actor->r.currentOrigin, goal->r.currentOrigin, NULL))
-			return reached;
-	} else if (!(actor->NPC->scriptFlags & SCF_WALKING)) {
+	if (!(actor->NPC->scriptFlags & (SCF_RUNNING | SCF_WALKING)) ||
+		actor->NPC->controlledTime > level.time || JAR_MP_ActorControlled(actor) ||
+		actor->client->ps.m_iVehicleNum)
 		return reached;
-	}
 
 	// SP STEER::Reached tests the marker itself against the linked
 	// actor bounds, or the center distance against the marker radius.
-	// A box expanded by both can end a slow walk a whole shot early.
+	// A box expanded by both can end a walk or run a whole shot early.
 	const float r = radius & ~NAVGOAL_USE_RADIUS;
 	const float *point = goal->r.currentOrigin;
 	if (NPC_WalkAtMark(actor, actor->r.currentOrigin, point, r))
@@ -297,8 +295,8 @@ qboolean ReachedGoal( gentity_t *goal )
 		end, actor->s.number, actor->clipmask, qfalse, 0, 0);
 	if (tr.startsolid || tr.allsolid)
 		return qtrue;
-	// The center of a mark can lie against scenery. If there is room
-	// to reach its near edge, finish the walk before cueing the next line.
+	// A mark can lie against scenery. If its near edge is reachable,
+	// finish approaching it before cueing the next line.
 	return tr.fraction < 1.0f && !NPC_WalkAtMark(actor, tr.endpos, point, r) ? qtrue : qfalse;
 }
 
