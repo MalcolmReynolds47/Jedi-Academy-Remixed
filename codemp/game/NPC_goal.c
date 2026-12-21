@@ -265,11 +265,17 @@ qboolean ReachedGoal( gentity_t *goal )
 	const int radius = NPCS.NPCInfo->goalRadius;
 	const qboolean reached = NAV_HitNavGoal(actor->r.currentOrigin, actor->r.mins, actor->r.maxs,
 		goal->r.currentOrigin, radius, FlyingCreature(actor));
-	if (goal != NPCS.NPCInfo->tempGoal || !(NPCS.NPCInfo->scriptFlags & SCF_WALKING) ||
-		(NPCS.NPCInfo->scriptFlags & SCF_RUNNING) || !actor->client || actor->localAnimIndex > 1 ||
+	if (goal != NPCS.NPCInfo->tempGoal || !actor->client || actor->localAnimIndex > 1 ||
 		!JAR_SceneActive() || !JAR_CampaignActor(actor) || FlyingCreature(actor) ||
 		!trap->ICARUS_TaskIDPending((sharedEntity_t *)actor, TID_MOVE_NAV))
 		return reached;
+
+	if (actor->NPC->scriptFlags & SCF_RUNNING) {
+		if (!reached || !TAG_RunWaypoint(actor->r.currentOrigin, goal->r.currentOrigin, NULL))
+			return reached;
+	} else if (!(actor->NPC->scriptFlags & SCF_WALKING)) {
+		return reached;
+	}
 
 	// SP STEER::Reached tests the marker itself against the linked
 	// actor bounds, or the center distance against the marker radius.

@@ -2557,6 +2557,67 @@ reference_tag_t	*TAG_Find( const char *owner, const char *name )
 	return NULL;
 }
 
+// The SP graph includes linked navgoals. MP normally frees these
+// markers after recording their positions, losing the corners in a run.
+// Walk back from the destination so a nearby unrelated chain cannot win.
+// Recompute from position on load instead of saving a waypoint cursor.
+qboolean TAG_RunWaypoint(const vec3_t from, const vec3_t goal, vec3_t out)
+{
+	const tagOwner_t *world = TAG_FindOwner(TAG_GENERIC_NAME);
+	const reference_tag_t *route[16];
+	int count = 0;
+	if (!world)
+		return qfalse;
+	for (int i = 0; i < MAX_TAGS; ++i) {
+		const reference_tag_t *tag = &world->tags[i];
+		if (tag->inuse && (tag->flags & RTF_NAVGOAL) && DistanceSquared(goal, tag->origin) < 1) {
+			if (count)
+				return qfalse;
+			route[count++] = tag;
+		}
+	}
+	if (!count)
+		return qfalse;
+	for (;;) {
+		const reference_tag_t *previous = NULL;
+		for (int i = 0; i < MAX_TAGS; ++i) {
+			const reference_tag_t *tag = &world->tags[i];
+			if (!tag->inuse || !tag->nextMark[0] || Q_stricmp(tag->nextMark, route[count-1]->name))
+				continue;
+			if (previous || count == ARRAY_LEN(route))
+				return qfalse;
+			previous = tag;
+		}
+		if (!previous)
+			break;
+		for (int i = 0; i < count; ++i)
+			if (route[i] == previous)
+				return qfalse;
+		route[count++] = previous;
+	}
+	if (count < 3)
+		return qfalse;
+	float nearest = 64*64;
+	int next = -1;
+	for (int i = 1; i < count; ++i) {
+		vec3_t point;
+		G_FindClosestPointOnLineSegment(route[i]->origin, route[i-1]->origin, from, point);
+		const float distance = DistanceSquared(from, point);
+		if (distance < nearest) {
+			nearest = distance;
+			next = i-1;
+		}
+	}
+	if (next < 0)
+		return qfalse;
+	while (next && DistanceSquared(from, route[next]->origin) <= 48*48)
+		--next;
+	if (out) {
+		VectorCopy(route[next]->origin, out);
+	}
+	return qtrue;
+}
+
 /*
 -------------------------
 TAG_Add

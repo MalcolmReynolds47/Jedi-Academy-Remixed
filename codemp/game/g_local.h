@@ -1276,6 +1276,7 @@ void trigger_teleporter_touch (gentity_t *self, gentity_t *other, trace_t *trace
 typedef struct reference_tag_s
 {
 	char		name[MAX_REFNAME];
+	char		nextMark[MAX_REFNAME];
 	vec3_t		origin;
 	vec3_t		angles;
 	int			flags;	//Just in case
@@ -1284,6 +1285,7 @@ typedef struct reference_tag_s
 } reference_tag_t;
 
 void TAG_Init( void );
+qboolean TAG_RunWaypoint(const vec3_t from, const vec3_t goal, vec3_t out);
 reference_tag_t	*TAG_Find( const char *owner, const char *name );
 reference_tag_t	*TAG_Add( const char *name, const char *owner, vec3_t origin, vec3_t angles, int radius, int flags );
 int	TAG_GetOrigin( const char *owner, const char *name, vec3_t origin );

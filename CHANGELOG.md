@@ -1,3 +1,7 @@
+# JA:R 1.458.0
+
+- Running actors follow the linked corners between their marks and can watch another actor while approaching a rising door. The eye position uses the rendered body turn.
+
 # JA:R 1.457.1
 
 - Actors entering a cutscene can begin their standing animation right away. The head follows a scripted look up or down even without a separate target.

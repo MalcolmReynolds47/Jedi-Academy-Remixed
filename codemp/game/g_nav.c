@@ -1401,7 +1401,9 @@ void SP_waypoint_navgoal( gentity_t *ent )
 		Com_Printf(S_COLOR_RED"ERROR: Waypoint_navgoal %s at %s in solid!\n", ent->targetname, vtos(ent->r.currentOrigin));
 		assert(0);
 	}
-	TAG_Add( ent->targetname, NULL, ent->s.origin, ent->s.angles, radius, RTF_NAVGOAL );
+	reference_tag_t *tag = TAG_Add( ent->targetname, NULL, ent->s.origin, ent->s.angles, radius, RTF_NAVGOAL );
+	if (tag && VALIDSTRING(ent->target) && strlen(ent->target) < sizeof(tag->nextMark))
+		Q_strncpyz(tag->nextMark, ent->target, sizeof(tag->nextMark));
 
 	ent->classname = "navgoal";
 	G_FreeEntity( ent );//can't do this, they need to be found later by some functions, though those could be fixed, maybe?

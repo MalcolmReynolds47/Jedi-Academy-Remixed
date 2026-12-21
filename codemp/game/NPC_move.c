@@ -422,6 +422,45 @@ static qboolean NPC_ScenePace(gentity_t *actor, vec3_t out)
 	return qtrue;
 }
 
+// Follow linked running marks even when a visible destination would
+// otherwise cut across the set. Let ordinary navigation handle blockers.
+static qboolean NPC_SceneRun(vec3_t out)
+{
+	gentity_t *actor = NPCS.NPC;
+	gentity_t *goal = NPCS.NPCInfo->goalEntity;
+	vec3_t point, mins;
+	trace_t tr;
+	if (!goal || goal != NPCS.NPCInfo->tempGoal || !(NPCS.NPCInfo->scriptFlags & SCF_RUNNING) ||
+		!actor->client || actor->localAnimIndex > 1 || !JAR_SceneActive() || !JAR_CampaignActor(actor) ||
+		actor->client->ps.groundEntityNum == ENTITYNUM_NONE || actor->client->ps.m_iVehicleNum ||
+		actor->NPC->controlledTime > level.time || JAR_MP_ActorControlled(actor) ||
+		!trap->ICARUS_TaskIDPending((sharedEntity_t *)actor, TID_MOVE_NAV) ||
+		!TAG_RunWaypoint(actor->r.currentOrigin, goal->r.currentOrigin, point) ||
+		fabsf(point[2] - actor->r.currentOrigin[2]) > STEPSIZE)
+		return qfalse;
+	VectorCopy(actor->r.mins, mins);
+	mins[2] += STEPSIZE;
+	trap->Trace(&tr, actor->r.currentOrigin, mins, actor->r.maxs, point, actor->s.number,
+		actor->clipmask | CONTENTS_BOTCLIP, qfalse, 0, 0);
+	if (tr.startsolid || tr.allsolid)
+		return qfalse;
+	if (tr.fraction < 1) {
+		// A rising door may still intersect the far end of the trace.
+		// Keep approaching while it opens. PMove checks the actual gap
+		// at every step, including when the door stops or reverses.
+		if (tr.entityNum >= ENTITYNUM_WORLD)
+			return qfalse;
+		const gentity_t *door = &g_entities[tr.entityNum];
+		if (door->s.eType != ET_MOVER || door->moverState != MOVER_1TO2 ||
+			door->s.pos.trDelta[2] <= 0 || !VALIDSTRING(door->classname) ||
+			Q_stricmp(door->classname, "func_door"))
+			return qfalse;
+	}
+	VectorSubtract(point, actor->r.currentOrigin, out);
+	out[2] = 0;
+	return VectorNormalize(out) > 0 ? qtrue : qfalse;
+}
+
 // STEER::SafeToGoTo uses the waypoint path for long scripted walks,
 // even if the destination happens to be visible from the first mark.
 // Retain the next node until the actor is near it. Reselecting the
@@ -517,6 +556,14 @@ qboolean NPC_GetMoveDirectionAltRoute( vec3_t out, float *distance, qboolean try
 		return qtrue;
 	}
 
+	if (tryStraight && NPC_SceneRun(out)) {
+		// STEER projects the travel vector onto the current facing.
+		// The script can then turn the actor independently of the run.
+		NPCS.NPCInfo->desiredYaw = AngleNormalize360(vectoyaw(out));
+		NPCS.NPCInfo->desiredPitch = 0;
+		NPCS.NPCInfo->combatMove = qtrue;
+		return qtrue;
+	}
 	if (tryStraight && NPC_SceneWaypoint(out))
 		return qtrue;
 

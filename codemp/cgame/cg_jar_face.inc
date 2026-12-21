@@ -58,6 +58,12 @@ static qboolean CG_JARLookPoint(centity_t *cent, vec3_t out, vec3_t facing)
 		(state->eType == ET_PLAYER && state->number < MAX_CLIENTS ? &cgs.clientinfo[state->number] : NULL);
 	mdxaBone_t head;
 	vec3_t angles = {0, cent->lerpAngles[YAW], 0};
+	// The spine already turns from the animated root toward the view.
+	// Sampling the eyes in view space adds this turn a second time
+	// when a cast member runs while watching another actor.
+	if (state->eType == ET_NPC && CG_JARSceneFilming() &&
+		fabsf(AngleDelta(cent->turAngles[YAW], cent->lerpAngles[YAW])) <= 60.01f)
+		angles[YAW] = cent->turAngles[YAW];
 	const int bolt = !ci ? -1 : (ci->bolt_eyes > 0 ? ci->bolt_eyes : ci->bolt_head);
 	if (bolt >= 0 && cent->ghoul2 && cent->localAnimIndex <= 1 &&
 		trap->G2API_GetBoltMatrix(cent->ghoul2, 0, bolt, &head, angles, cent->lerpOrigin,
