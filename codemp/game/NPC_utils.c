@@ -971,6 +971,16 @@ qboolean NPC_ValidEnemy(gentity_t *ent)
 	return NPC_ValidEnemyFor(NPCS.NPC, ent);
 }
 
+// For decisions which single-player makes about the local player.
+// Spectators and vacant client slots have no presence in the encounter.
+qboolean NPC_PlayerInPlay(const gentity_t *ent)
+{
+	return ent && ent->s.number >= 0 && ent->s.number < level.maxclients &&
+		ent->inuse && ent->client && !ent->NPC && ent->health > 0 &&
+		ent->client->pers.connected == CON_CONNECTED &&
+		ent->client->sess.sessionTeam != TEAM_SPECTATOR && ent->client->tempSpectate < level.time;
+}
+
 /*
 -------------------------
 NPC_TargetVisible

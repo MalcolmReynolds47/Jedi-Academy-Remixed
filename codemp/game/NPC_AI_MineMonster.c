@@ -71,7 +71,8 @@ MineMonster_Patrol
 */
 void MineMonster_Patrol( void )
 {
-	vec3_t dif;
+	gentity_t *closest = NULL;
+	float best = 256 * 256;
 
 	NPCS.NPCInfo->localState = LSTATE_CLEAR;
 
@@ -89,14 +90,20 @@ void MineMonster_Patrol( void )
 		}
 	}
 
-	//rwwFIXMEFIXME: Care about all clients, not just client 0
-	//OJKFIXME: clientnum 0
-	VectorSubtract( g_entities[0].r.currentOrigin, NPCS.NPC->r.currentOrigin, dif );
-
-	if ( VectorLengthSquared( dif ) < 256 * 256 )
-	{
-		G_SetEnemy( NPCS.NPC, &g_entities[0] );
+	// The close-range ambush can detect a player behind the creature,
+	// but there must be a clear path to the target.
+	for (int i = 0; i < level.maxclients; ++i) {
+		gentity_t *player = &g_entities[i];
+		if (!NPC_PlayerInPlay(player) || !NPC_ValidEnemy(player) || (player->s.eFlags & EF_NODRAW))
+			continue;
+		const float d = DistanceSquared(player->r.currentOrigin, NPCS.NPC->r.currentOrigin);
+		if (d < best && NPC_Noticeable(player) && NPC_ClearLOS4(player)) {
+			closest = player;
+			best = d;
+		}
 	}
+	if (closest)
+		G_SetEnemy(NPCS.NPC, closest);
 
 	if ( NPC_CheckEnemyExt( qtrue ) == qfalse )
 	{
@@ -140,11 +147,11 @@ void MineMonster_TryDamage( gentity_t *enemy, int damage )
 	if ( tr.entityNum >= 0 && tr.entityNum < ENTITYNUM_NONE )
 	{
 		G_Damage( &g_entities[tr.entityNum], NPCS.NPC, NPCS.NPC, dir, tr.endpos, damage, DAMAGE_NO_KNOCKBACK, MOD_MELEE );
-		G_Sound( NPCS.NPC, CHAN_AUTO, G_EffectIndex(va("sound/chars/mine/misc/bite%i.wav", Q_irand(1,4))));
+		G_Sound( NPCS.NPC, CHAN_AUTO, G_SoundIndex(va("sound/chars/mine/misc/bite%i.wav", Q_irand(1,4))));
 	}
 	else
 	{
-		G_Sound( NPCS.NPC, CHAN_AUTO, G_EffectIndex(va("sound/chars/mine/misc/miss%i.wav", Q_irand(1,4))));
+		G_Sound( NPCS.NPC, CHAN_AUTO, G_SoundIndex(va("sound/chars/mine/misc/miss%i.wav", Q_irand(1,4))));
 	}
 }
 

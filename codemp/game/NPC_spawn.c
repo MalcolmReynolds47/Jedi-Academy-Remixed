@@ -1829,6 +1829,19 @@ static qboolean JAR_AmbushSpawner(const gentity_t *ent) {
 		(!Q_stricmp(ent->NPC_targetname,"swoops") || !Q_stricmp(ent->NPC_targetname,"swoop_rider"));
 }
 
+static qboolean NPC_SpawnSeen(gentity_t *spawn)
+{
+	for (int i = 0; i < level.maxclients; ++i) {
+		gentity_t *player = &g_entities[i];
+		if (!NPC_PlayerInPlay(player))
+			continue;
+		if (DistanceSquared(player->r.currentOrigin, spawn->r.currentOrigin) <= SHY_SPAWN_DISTANCE_SQR ||
+			(InFOV(spawn, player, 80, 64) && NPC_ClearLOS2(player, spawn->r.currentOrigin)))
+			return qtrue;
+	}
+	return qfalse;
+}
+
 void NPC_ShySpawn( gentity_t *ent )
 {
 	ent->nextthink = level.time + SHY_THINK_TIME;
@@ -1839,18 +1852,10 @@ void NPC_ShySpawn( gentity_t *ent )
 	if (JAR_AmbushSpawner(ent)) {
 		gentity_t *spawn = NULL;
 		while ((spawn = G_Find(spawn, FOFS(targetname), ent->targetname)) != NULL) {
-			int n;
-			if (!JAR_CampaignActor(spawn)) continue;
-			for (n = 0; n < level.maxclients; n++) {
-				gentity_t *p = &g_entities[n];
-				if (!p->inuse || !p->client || p->client->pers.connected != CON_CONNECTED ||
-					p->client->sess.sessionTeam == TEAM_SPECTATOR || p->health <= 0) continue;
-				if (DistanceSquared(p->r.currentOrigin,spawn->r.currentOrigin) <= SHY_SPAWN_DISTANCE_SQR ||
-					(InFOV(spawn,p,80,64) && NPC_ClearLOS2(p,spawn->r.currentOrigin))) return;
-			}
+			if (JAR_CampaignActor(spawn) && NPC_SpawnSeen(spawn))
+				return;
 		}
-	} else if (DistanceSquared(g_entities[0].r.currentOrigin, ent->r.currentOrigin) <= SHY_SPAWN_DISTANCE_SQR ||
-		(InFOV(ent, &g_entities[0], 80, 64) && NPC_ClearLOS2(&g_entities[0],ent->r.currentOrigin))) {
+	} else if (NPC_SpawnSeen(ent)) {
 		return;
 	}
 

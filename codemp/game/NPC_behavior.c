@@ -942,20 +942,19 @@ void NPC_BSJump (void)
 void NPC_BSRemove (void)
 {
 	NPC_UpdateAngles ( qtrue, qtrue );
-	//OJKFIXME: clientnum 0
-	if( !trap->InPVS( NPCS.NPC->r.currentOrigin, g_entities[0].r.currentOrigin ) )//FIXME: use cg.vieworg?
-	{ //rwwFIXMEFIXME: Care about all clients instead of just 0?
-		G_UseTargets2( NPCS.NPC, NPCS.NPC, NPCS.NPC->target3 );
-		NPCS.NPC->s.eFlags |= EF_NODRAW;
-		NPCS.NPC->s.eType = ET_INVISIBLE;
-		NPCS.NPC->r.contents = 0;
-		NPCS.NPC->health = 0;
-		NPCS.NPC->targetname = NULL;
-
-		//Disappear in half a second
-		NPCS.NPC->think = G_FreeEntity;
-		NPCS.NPC->nextthink = level.time + FRAMETIME;
-	}//FIXME: else allow for out of FOV???
+	for (int i = 0; i < level.maxclients; ++i) {
+		gentity_t *player = &g_entities[i];
+		if (NPC_PlayerInPlay(player) && trap->InPVS(NPCS.NPC->r.currentOrigin, player->r.currentOrigin))
+			return;
+	}
+	G_UseTargets2( NPCS.NPC, NPCS.NPC, NPCS.NPC->target3 );
+	NPCS.NPC->s.eFlags |= EF_NODRAW;
+	NPCS.NPC->s.eType = ET_INVISIBLE;
+	NPCS.NPC->r.contents = 0;
+	NPCS.NPC->health = 0;
+	NPCS.NPC->targetname = NULL;
+	NPCS.NPC->think = G_FreeEntity;
+	NPCS.NPC->nextthink = level.time + FRAMETIME;
 }
 
 void NPC_BSSearch (void)

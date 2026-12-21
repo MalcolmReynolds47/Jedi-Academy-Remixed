@@ -967,17 +967,23 @@ gentity_t *AI_DistributeAttack( gentity_t *attacker, gentity_t *enemy, team_t te
 
 	numSurrounding = AI_GetGroupSize( enemy->r.currentOrigin, 48, team, attacker );
 
-	//First, see if we should look for the player
-	if ( enemy != &g_entities[0] )
-	{
-		//rwwFIXMEFIXME: care about all clients not just 0
-		int	aroundPlayer = AI_GetGroupSize( g_entities[0].r.currentOrigin, 48, team, attacker );
-
-		//See if we're above our threshold
-		if ( aroundPlayer < threshold )
-		{
-			return &g_entities[0];
+	// Distribute across visible players before crowding an ally's fight.
+	if (!NPC_PlayerInPlay(enemy)) {
+		gentity_t *candidate = NULL;
+		float best = Q3_INFINITE;
+		for (i = 0; i < level.maxclients; ++i) {
+			gentity_t *player = &g_entities[i];
+			if (!NPC_PlayerInPlay(player) || !NPC_ValidEnemyFor(attacker, player))
+				continue;
+			float distance = DistanceSquared(attacker->r.currentOrigin, player->r.currentOrigin);
+			if (distance < best && NPC_ClearLOS2(attacker, player->r.currentOrigin) &&
+				AI_GetGroupSize(player->r.currentOrigin, 48, team, attacker) < threshold) {
+				candidate = player;
+				best = distance;
+			}
 		}
+		if (candidate)
+			return candidate;
 	}
 
 	//See if our current enemy is still ok

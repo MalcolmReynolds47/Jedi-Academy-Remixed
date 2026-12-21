@@ -1,3 +1,7 @@
+# JA:R 1.426.0
+
+- Cautious spawns and hidden departures check every active player. Mine monsters notice nearby players in sight.
+
 # JA:R 1.425.0
 
 - Grenadiers aim their throws in an arc and switch to punches when an opponent closes in.

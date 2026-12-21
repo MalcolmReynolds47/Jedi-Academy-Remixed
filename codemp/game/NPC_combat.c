@@ -1435,316 +1435,62 @@ qboolean NPC_EnemyTooFar(gentity_t *enemy, float dist, qboolean toShoot)
 	return qfalse;
 }
 
-/*
-NPC_PickEnemy
-
-Randomly picks a living enemy from the specified team and returns it
-
-FIXME: For now, you MUST specify an enemy team
-
-If you specify choose closest, it will find only the closest enemy
-
-If you specify checkVis, it will return and enemy that is visible
-
-If you specify findPlayersFirst, it will try to find players first
-
-You can mix and match any of those options (example: find closest visible players first)
-
-FIXME: this should go through the snapshot and find the closest enemy
-*/
-gentity_t *NPC_PickEnemy( gentity_t *closestTo, int enemyTeam, qboolean checkVis, qboolean findPlayersFirst, qboolean findClosest )
+// Preserve SP's player-priority pass while allowing every active member
+// of the party to qualify. The fallback can also select hostile NPCs.
+gentity_t *NPC_PickEnemy(gentity_t *closestTo, int enemyTeam, qboolean checkVis,
+	qboolean findPlayersFirst, qboolean findClosest)
 {
-	int			num_choices = 0;
-	int			choice[128];//FIXME: need a different way to determine how many choices?
-	gentity_t	*newenemy = NULL;
-	gentity_t	*closestEnemy = NULL;
-	int			entNum;
-	vec3_t		diff;
-	float		relDist;
-	float		bestDist = Q3_INFINITE;
-	qboolean	failed = qfalse;
-	int			visChecks = (CHECK_360|CHECK_FOV|CHECK_VISRANGE);
-	int			minVis = VIS_FOV;
-
-	if ( enemyTeam == NPCTEAM_NEUTRAL )
-	{
+	if (enemyTeam == NPCTEAM_NEUTRAL)
 		return NULL;
-	}
 
-	if ( NPCS.NPCInfo->behaviorState == BS_STAND_AND_SHOOT ||
-		NPCS.NPCInfo->behaviorState == BS_HUNT_AND_KILL )
-	{//Formations guys don't require inFov to pick up a target
-		//These other behavior states are active battle states and should not
-		//use FOV.  FOV checks are for enemies who are patrolling, guarding, etc.
-		visChecks &= ~CHECK_FOV;
-		minVis = VIS_360;
-	}
+	const int state = NPCS.NPCInfo->behaviorState;
+	const qboolean battle = state == BS_STAND_AND_SHOOT || state == BS_HUNT_AND_KILL;
+	const qboolean patrol = !NPCS.NPC->enemy && (state == BS_INVESTIGATE || state == BS_PATROL);
+	const qboolean playersOnly = NPCS.NPC->client->playerTeam == NPCTEAM_PLAYER &&
+		enemyTeam == NPCTEAM_PLAYER;
 
-	//OJKFIXME: clientnum 0
-	//OJKFIXME: choice[] is not size checked?
-	if( findPlayersFirst )
-	{//try to find a player first
-		newenemy = &g_entities[0];
-		if( newenemy->client && !(newenemy->flags & FL_NOTARGET) && !(newenemy->s.eFlags & EF_NODRAW))
-		{
-			if( newenemy->health > 0 )
-			{
-				if( NPC_ValidEnemy( newenemy) )//enemyTeam == TEAM_PLAYER || newenemy->client->playerTeam == enemyTeam || ( enemyTeam == TEAM_PLAYER ) )
-				{//FIXME:  check for range and FOV or vis?
-					if( newenemy != NPCS.NPC->lastEnemy )
-					{//Make sure we're not just going back and forth here
-						if ( trap->InPVS(newenemy->r.currentOrigin, NPCS.NPC->r.currentOrigin) )
-						{
-							if(NPCS.NPCInfo->behaviorState == BS_INVESTIGATE ||	NPCS.NPCInfo->behaviorState == BS_PATROL)
-							{
-								if(!NPCS.NPC->enemy)
-								{
-									if(!InVisrange(newenemy))
-									{
-										failed = qtrue;
-									}
-									else if(NPC_CheckVisibility ( newenemy, CHECK_360|CHECK_FOV|CHECK_VISRANGE ) != VIS_FOV)
-									{
-										failed = qtrue;
-									}
-								}
-							}
+	for (int pass = findPlayersFirst ? 0 : 1; pass <= 1; ++pass) {
+		gentity_t *choice = NULL;
+		float best = Q3_INFINITE;
+		int count = 0;
+		const int limit = (!pass || playersOnly) ? level.maxclients : level.num_entities;
+		for (int i = (pass && findPlayersFirst) ? level.maxclients : 0; i < limit; ++i) {
+			gentity_t *other = &g_entities[i];
+			if (!other->inuse || !other->client || other == NPCS.NPC->lastEnemy ||
+				(other->s.eFlags & EF_NODRAW) || (i < level.maxclients && !NPC_PlayerInPlay(other)) ||
+				!NPC_ValidEnemy(other) || !NPC_Noticeable(other))
+				continue;
+			const float dist = DistanceSquared(closestTo->r.currentOrigin, other->r.currentOrigin);
+			if ((findClosest && dist >= best) || !trap->InPVS(other->r.currentOrigin, NPCS.NPC->r.currentOrigin) ||
+				NPC_EnemyTooFar(other, findClosest ? dist : 0, qfalse))
+				continue;
 
-							if ( !failed )
-							{
-								VectorSubtract( closestTo->r.currentOrigin, newenemy->r.currentOrigin, diff );
-								relDist = VectorLengthSquared(diff);
-								if ( newenemy->client->hiddenDist > 0 )
-								{
-									if( relDist > newenemy->client->hiddenDist*newenemy->client->hiddenDist )
-									{
-										//out of hidden range
-										if ( VectorLengthSquared( newenemy->client->hiddenDir ) )
-										{//They're only hidden from a certain direction, check
-											float	dot;
-											VectorNormalize( diff );
-											dot = DotProduct( newenemy->client->hiddenDir, diff );
-											if ( dot > 0.5 )
-											{//I'm not looking in the right dir toward them to see them
-												failed = qtrue;
-											}
-											else
-											{
-												Debug_Printf(&d_npcai, DEBUG_LEVEL_INFO, "%s saw %s trying to hide - hiddenDir %s targetDir %s dot %f\n", NPCS.NPC->targetname, newenemy->targetname, vtos(newenemy->client->hiddenDir), vtos(diff), dot );
-											}
-										}
-										else
-										{
-											failed = qtrue;
-										}
-									}
-									else
-									{
-										Debug_Printf(&d_npcai, DEBUG_LEVEL_INFO, "%s saw %s trying to hide - hiddenDist %f\n", NPCS.NPC->targetname, newenemy->targetname, newenemy->client->hiddenDist );
-									}
-								}
-
-								if(!failed)
-								{
-									if(findClosest)
-									{
-										if(relDist < bestDist)
-										{
-											if(!NPC_EnemyTooFar(newenemy, relDist, qfalse))
-											{
-												if(checkVis)
-												{
-													if( NPC_CheckVisibility ( newenemy, visChecks ) == minVis )
-													{
-														bestDist = relDist;
-														closestEnemy = newenemy;
-													}
-												}
-												else
-												{
-													bestDist = relDist;
-													closestEnemy = newenemy;
-												}
-											}
-										}
-									}
-									else if(!NPC_EnemyTooFar(newenemy, 0, qfalse))
-									{
-										if(checkVis)
-										{
-											if( NPC_CheckVisibility ( newenemy, CHECK_360|CHECK_FOV|CHECK_VISRANGE ) == VIS_FOV )
-											{
-												choice[num_choices++] = newenemy->s.number;
-											}
-										}
-										else
-										{
-											choice[num_choices++] = newenemy->s.number;
-										}
-									}
-								}
-							}
-						}
-					}
-				}
+			const float radius = other->client->hiddenDist;
+			if (radius > 0 && dist > radius * radius) {
+				vec3_t dir;
+				VectorSubtract(closestTo->r.currentOrigin, other->r.currentOrigin, dir);
+				VectorNormalize(dir);
+				if (!VectorLengthSquared(other->client->hiddenDir) || DotProduct(other->client->hiddenDir, dir) > 0.5f)
+					continue;
 			}
-		}
-	}
-
-	if (findClosest && closestEnemy)
-	{
-		return closestEnemy;
-	}
-
-	if (num_choices)
-	{
-		return &g_entities[ choice[rand() % num_choices] ];
-	}
-
-	/*
-	//FIXME: used to have an option to look *only* for the player... now...?  Still need it?
-	if ( enemyTeam == TEAM_PLAYER )
-	{//couldn't find the player
-		return NULL;
-	}
-	*/
-
-	num_choices = 0;
-	bestDist = Q3_INFINITE;
-	closestEnemy = NULL;
-
-	for ( entNum = 0; entNum < level.num_entities; entNum++ )
-	{
-		newenemy = &g_entities[entNum];
-
-		if ( newenemy != NPCS.NPC && (newenemy->client /*|| newenemy->svFlags & SVF_NONNPC_ENEMY*/) && !(newenemy->flags & FL_NOTARGET) && !(newenemy->s.eFlags & EF_NODRAW))
-		{
-			if ( newenemy->health > 0 )
-			{
-				if ( (newenemy->client && NPC_ValidEnemy( newenemy))
-					|| (!newenemy->client && newenemy->alliedTeam == enemyTeam) )
-				{//FIXME:  check for range and FOV or vis?
-					if ( NPCS.NPC->client->playerTeam == NPCTEAM_PLAYER && enemyTeam == NPCTEAM_PLAYER )
-					{//player allies turning on ourselves?  How?
-						if ( newenemy->s.number >= MAX_CLIENTS )
-						{//only turn on the player, not other player allies
-							continue;
-						}
-					}
-
-					if ( newenemy != NPCS.NPC->lastEnemy )
-					{//Make sure we're not just going back and forth here
-						if(!trap->InPVS(newenemy->r.currentOrigin, NPCS.NPC->r.currentOrigin))
-						{
-							continue;
-						}
-
-						if ( NPCS.NPCInfo->behaviorState == BS_INVESTIGATE || NPCS.NPCInfo->behaviorState == BS_PATROL )
-						{
-							if ( !NPCS.NPC->enemy )
-							{
-								if ( !InVisrange( newenemy ) )
-								{
-									continue;
-								}
-								else if ( NPC_CheckVisibility ( newenemy, CHECK_360|CHECK_FOV|CHECK_VISRANGE ) != VIS_FOV )
-								{
-									continue;
-								}
-							}
-						}
-
-						VectorSubtract( closestTo->r.currentOrigin, newenemy->r.currentOrigin, diff );
-						relDist = VectorLengthSquared(diff);
-						if ( newenemy->client && newenemy->client->hiddenDist > 0 )
-						{
-							if( relDist > newenemy->client->hiddenDist*newenemy->client->hiddenDist )
-							{
-								//out of hidden range
-								if ( VectorLengthSquared( newenemy->client->hiddenDir ) )
-								{//They're only hidden from a certain direction, check
-									float	dot;
-
-									VectorNormalize( diff );
-									dot = DotProduct( newenemy->client->hiddenDir, diff );
-									if ( dot > 0.5 )
-									{//I'm not looking in the right dir toward them to see them
-										continue;
-									}
-									else
-									{
-										Debug_Printf(&d_npcai, DEBUG_LEVEL_INFO, "%s saw %s trying to hide - hiddenDir %s targetDir %s dot %f\n", NPCS.NPC->targetname, newenemy->targetname, vtos(newenemy->client->hiddenDir), vtos(diff), dot );
-									}
-								}
-								else
-								{
-									continue;
-								}
-							}
-							else
-							{
-								Debug_Printf(&d_npcai, DEBUG_LEVEL_INFO, "%s saw %s trying to hide - hiddenDist %f\n", NPCS.NPC->targetname, newenemy->targetname, newenemy->client->hiddenDist );
-							}
-						}
-
-						if ( findClosest )
-						{
-							if ( relDist < bestDist )
-							{
-								if ( !NPC_EnemyTooFar( newenemy, relDist, qfalse ) )
-								{
-									if ( checkVis )
-									{
-										//FIXME: NPCs need to be able to pick up other NPCs behind them,
-										//but for now, commented out because it was picking up enemies it shouldn't
-										//if ( NPC_CheckVisibility ( newenemy, CHECK_360|CHECK_VISRANGE ) >= VIS_360 )
-										if ( NPC_CheckVisibility ( newenemy, visChecks ) == minVis )
-										{
-											bestDist = relDist;
-											closestEnemy = newenemy;
-										}
-									}
-									else
-									{
-										bestDist = relDist;
-										closestEnemy = newenemy;
-									}
-								}
-							}
-						}
-						else if ( !NPC_EnemyTooFar( newenemy, 0, qfalse ) )
-						{
-							if ( checkVis )
-							{
-								//if( NPC_CheckVisibility ( newenemy, CHECK_360|CHECK_FOV|CHECK_VISRANGE ) == VIS_FOV )
-								if ( NPC_CheckVisibility ( newenemy, CHECK_360|CHECK_VISRANGE ) >= VIS_360 )
-								{
-									choice[num_choices++] = newenemy->s.number;
-								}
-							}
-							else
-							{
-								choice[num_choices++] = newenemy->s.number;
-							}
-						}
-					}
-				}
+			if (checkVis || patrol) {
+				const qboolean cone = patrol || (findClosest ? !battle : !pass);
+				const int flags = CHECK_360 | CHECK_VISRANGE | (cone ? CHECK_FOV : 0);
+				if (NPC_CheckVisibility(other, flags) < (cone ? VIS_FOV : VIS_360))
+					continue;
 			}
+			// One uniform draw over an arbitrary number of candidates.
+			// Do not cap the number of actors which can participate.
+			if (findClosest || Q_irand(0, count) == 0) {
+				choice = other;
+				best = dist;
+			}
+			++count;
 		}
+		if (choice)
+			return choice;
 	}
-
-
-	if (findClosest)
-	{//FIXME: you can pick up an enemy around a corner this way.
-		return closestEnemy;
-	}
-
-	if (!num_choices)
-	{
-		return NULL;
-	}
-
-	return &g_entities[ choice[rand() % num_choices] ];
+	return NULL;
 }
 
 /*

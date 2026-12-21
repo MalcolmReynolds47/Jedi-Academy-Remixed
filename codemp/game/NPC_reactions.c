@@ -110,9 +110,9 @@ static void NPC_CheckAttacker( gentity_t *other, int mod )
 		}
 	}
 
-	//OJKFIXME: clientnum 0
-	//Special case player interactions
-	if ( other == &g_entities[0] )
+	// The actor receiving a hit should retarget its attacker, regardless
+	// of player order. Do not write the attacker's own enemy pointer.
+	if (NPC_PlayerInPlay(other) && NPC_ValidEnemy(other))
 	{
 		//Account for the skill level to skew the results
 		float	luckThreshold;
@@ -139,8 +139,8 @@ static void NPC_CheckAttacker( gentity_t *other, int mod )
 		//Randomly pick up the target
 		if ( Q_flrand(0.0f, 1.0f) > luckThreshold )
 		{
-			G_ClearEnemy( other );
-			other->enemy = NPCS.NPC;
+			G_ClearEnemy(NPCS.NPC);
+			G_SetEnemy(NPCS.NPC, other);
 		}
 
 		return;
