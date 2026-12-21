@@ -14,6 +14,7 @@ def check_draw(options):
         party = Party(server, 2)
         actors = [None, None]
         seen = [[], []]
+        beast = [[], []]
         settled = [[], []]
         end = time.monotonic() + 54
         while time.monotonic() < end:
@@ -25,6 +26,12 @@ def check_draw(options):
                         continue
                     x, y, z = map(float, row[5:8])
                     legs, torso = map(int, row[12:14])
+                    if row[9] == '54' and abs(x - 858) < 10 and abs(y - 1509) < 10:
+                        # The creature uses one root animation, with no
+                        # independent lumbar channel on this skeleton.
+                        if not beast[seat] or beast[seat][-1] != legs:
+                            beast[seat].append(legs)
+                        continue
                     if actors[seat] is None and (legs, torso) == (915, 915):
                         if abs(x - 1205) < 30 and abs(y - 580) < 20 and abs(z - 88) < 3:
                             actors[seat] = row[1]
@@ -38,12 +45,16 @@ def check_draw(options):
                     elif not seen[seat] or seen[seat][-1][1:] != [legs, torso]:
                         if not seen[seat] or seen[seat][-1][1:] != [1114, 1114]:
                             seen[seat].append([now, legs, torso])
-            if all(rows and rows[-1][0] - rows[0][0] >= 2000 for rows in settled):
+            if all(any(legs == torso and legs in (918, 919)
+                       for now, legs, torso, z in rows) for rows in settled):
                 break
         print('Saber cue', actors, seen, 'landing samples', list(map(len, settled)))
-        record = dict(draw=seen, landing=settled)
+        print('Creature', beast)
+        record = dict(draw=seen, landing=settled, creature=beast)
         (server.results / 'draw.json').write_text(json.dumps(record) + '\n')
         assert actors[0] and actors[0] == actors[1]
+        for poses in beast:
+            assert 917 in poses and 1494 in poses and poses.index(917) < poses.index(1494)
         for events in seen:
             assert [e[1:] for e in events] == [[915, 915], [927, 927], [917, 917], [1114, 1114]]
             assert 600 <= events[2][0] - events[1][0] <= 900
@@ -51,8 +62,12 @@ def check_draw(options):
         for rows in settled:
             assert len(rows) >= 15 and rows[-1][0] - rows[0][0] >= 2000
             for now, legs, torso, z in rows:
-                if now - rows[0][0] >= 200:
+                if 200 <= now - rows[0][0] <= 2000:
                     assert (legs, torso) == (917, 917) and abs(z - 88.125) < .15, rows
+            # The run order takes precedence over the earlier walk.
+            # A stationary saber idle should resume after the cut.
+            assert any(legs == torso and legs in (918, 919) and now - rows[0][0] >= 4800
+                       for now, legs, torso, z in rows), rows[-4:]
 
 
 def check_hilt(options):

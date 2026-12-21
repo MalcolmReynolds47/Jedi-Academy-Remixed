@@ -5365,7 +5365,13 @@ static void PM_Footsteps( void ) {
 					PM_ContinueLegsAnim( BOTH_STAND4 );
 					//PM_SetAnim(pm,SETANIM_LEGS,BOTH_STAND4,SETANIM_FLAG_NORMAL);
 				}
+#ifdef _GAME
+				// A map can spawn the creature already alert, skipping
+				// the one-time roar that would set EF2_ALERTED.
+				else if (g_entities[pm->ps->clientNum].enemy || g_entities[pm->ps->clientNum].wait)
+#else
 				else if ( (pm->ps->eFlags2&EF2_ALERTED) )
+#endif
 				{//have an enemy or have had one since we spawned
 					PM_ContinueLegsAnim( BOTH_STAND2 );
 					//PM_SetAnim(pm,SETANIM_LEGS,BOTH_STAND2,SETANIM_FLAG_NORMAL);
@@ -5380,10 +5386,14 @@ static void PM_Footsteps( void ) {
 				pm_entSelf &&
 				pm_entSelf->s.NPC_class == CLASS_WAMPA )
 			{
+#ifdef _GAME
+				// The four-legged run also uses EF2_USE_ALT_ANIM.
+				if (g_entities[pm->ps->clientNum].count == 1)
+#else
 				if ( (pm->ps->eFlags2&EF2_USE_ALT_ANIM) )
-				{//holding a victim
-					PM_ContinueLegsAnim( BOTH_STAND2 );
-					//PM_SetAnim(pm,SETANIM_LEGS,BOTH_STAND2,SETANIM_FLAG_NORMAL);
+#endif
+				{
+					PM_ContinueLegsAnim( BOTH_HOLD_IDLE );
 				}
 				else
 				{//not holding a victim

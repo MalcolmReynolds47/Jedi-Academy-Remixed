@@ -1,3 +1,7 @@
+# JA:R 1.446.0
+
+- Rancors and Wampas resume the appropriate stance after a scripted move, including creatures that start alert.
+
 # JA:R 1.445.0
 
 - Performers enter on their scripted marks without a spawn shove. Corrected floor positions keep the rescue scene on the pipe.
