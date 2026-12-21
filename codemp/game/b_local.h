@@ -63,6 +63,7 @@ extern void NPC_Think ( gentity_t *self);
 //NPC_reactions.cpp
 extern void NPC_Pain(gentity_t *self, gentity_t *attacker, int damage);
 void NPC_SandPain(int damage);
+void NPC_AssassinBubble(gentity_t *npc, qboolean powered);
 extern void NPC_Touch( gentity_t *self, gentity_t *other, trace_t *trace );
 extern void NPC_Use( gentity_t *self, gentity_t *other, gentity_t *activator );
 extern float NPC_GetPainChance( gentity_t *self, int damage );

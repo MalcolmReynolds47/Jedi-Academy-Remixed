@@ -444,12 +444,39 @@ def fields(p):
     guards = [pos for kind, pos in p.actors(0).values() if kind == 56]
     print('guards', guards, flush=True)
     assert len(guards) == 4, p.state()
-    # These guards stand closer than the teleport setup radius. Keep one
-    # melee fighter on the line so another player's setup cannot overlap.
-    for point in sorted(guards, reverse=True):
-        p.fight((56,), [point])
+    # The shield opens when a droid sees an enemy. Let the guards see
+    # the whole party and use the disruptors in the mission loadout.
+    for slot, x in enumerate((1760, 1900, 2040)):
+        p.position(slot, f'{x} 1930 736 90')
+    p.advance(.3)
+    for slot in p.slots.values():
+        assert p.weapons(slot)[1] & (1 << 6), p.state()
+        p.command(slot, 'notarget')
+    shielded = set()
+    deadline = time.monotonic() + 48
+    while time.monotonic() < deadline and 'preOutro executed' not in p.log():
+        commands = {}
+        for slot, origin in enumerate(p.origins):
+            rows = p.clients[slot][2].request('arsenal').split()[3]
+            targets = []
+            for record in rows.split(';'):
+                row = record.split(',')
+                if row[0] != 'npc' or row[9] != '56' or int(row[14]) & 2:
+                    continue
+                pos = tuple(map(float, row[5:8]))
+                bubble = bool(int(row[10]) & 4096)
+                if bubble:
+                    shielded.add(row[1])
+                targets.append((bubble, math.dist(origin, pos), pos))
+            if targets:
+                bubble, distance, (x, y, z) = min(targets)
+                advance = 72 if distance > 470 else 0
+                fire = int(not bubble)
+                commands[slot] = f'gunshot 6 {fire} {x} {y} {z+14} {advance} 0 0'
+        p.advance(.12, actions=commands)
     p.wait_for('preOutro executed', 8)
-    assert p.log().count('(assassinDroidfr) by MOD_SABER') == 4
+    assert len(shielded) == 4, shielded
+    assert p.log().count('(assassinDroidfr) by MOD_DISRUPTOR') == 4
     p.wait_for('Campaign exit \\+ingameMissionSelect', 109)
     return dict(fields=len(hits), assassins=len(guards))
 

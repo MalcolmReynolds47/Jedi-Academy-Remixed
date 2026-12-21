@@ -4,7 +4,6 @@
 extern qboolean NPC_FindEnemy(qboolean checkAlerts);
 #include "g_jar_campaign_actors.h"
 
-enum { JAR_SHIELD_ON = 0, JAR_SHIELD_OFF = 0x100 };
 extern void WP_ActivateSaber(gentity_t *self);
 extern void WP_DeactivateSaber(gentity_t *self, qboolean clearLength);
 
@@ -47,16 +46,20 @@ static void NPC_SpecialistHit(gentity_t *other, int damage, float push)
 	if (trace.startsolid || (trace.fraction < 1 && trace.entityNum != other->s.number))
 		return;
 	VectorSubtract(end, npc->r.currentOrigin, dir);
-	dir[2] = 0;
-	if (!VectorNormalize(dir))
-		dir[0] = 1;
-	dir[2] = 0.4f;
+	const qboolean shock = NPCS.client->NPC_class == CLASS_ASSASSIN_DROID;
+	if (!shock) dir[2] = 0;
+	if (!VectorNormalize(dir)) dir[0] = 1;
+	if (!shock) dir[2] = 0.4f;
 	const int health = other->health, armor = other->client->ps.stats[STAT_ARMOR];
 	const unsigned epoch = JAR_MP_EntityEpoch(other->s.number);
-	G_Damage(other, npc, npc, dir, trace.endpos, damage, DAMAGE_NO_KNOCKBACK, MOD_MELEE);
-	if (other->inuse && other->client && epoch == JAR_MP_EntityEpoch(other->s.number) &&
-	    !(other->flags & FL_NO_KNOCKBACK) && !other->client->ps.m_iVehicleNum &&
-	    (other->health < health || other->client->ps.stats[STAT_ARMOR] < armor))
+	// A surrounding electrical field has no individual impact location.
+	const int flags = DAMAGE_NO_KNOCKBACK | (shock ? DAMAGE_NO_HIT_LOC : 0);
+	G_Damage(other, npc, npc, dir, trace.endpos, damage, flags, shock ? MOD_STUN_BATON : MOD_MELEE);
+	if (!other->inuse || !other->client || epoch != JAR_MP_EntityEpoch(other->s.number) ||
+		(other->health >= health && other->client->ps.stats[STAT_ARMOR] >= armor)) return;
+	if (shock && other->client->ps.electrifyTime < level.time + 1000)
+		other->client->ps.electrifyTime = level.time + 1000;
+	if (!(other->flags & FL_NO_KNOCKBACK) && !other->client->ps.m_iVehicleNum)
 		G_Throw(other, dir, push);
 }
 
@@ -78,32 +81,27 @@ static void NPC_SpecialistApproach(const vec3_t goal, vec3_t heading, float rang
 		NPC_TacticalMove(heading, qtrue);
 }
 
-static void NPC_AssassinShield(qboolean visible)
+static void NPC_AssassinShield(void)
 {
 	gentity_t *npc = NPCS.NPC;
 	playerState_t *ps = &NPCS.client->ps;
-	if (ps->stats[STAT_ARMOR] < 250)
-		++ps->stats[STAT_ARMOR];
+	if (ps->stats[STAT_ARMOR] < 250) ++ps->stats[STAT_ARMOR];
 
-	// Two seconds of exposed fire between protected approaches.
-	if (visible && ps->stats[STAT_ARMOR] > 100 && TIMER_Done(npc, "shieldCycle"))
+	// Open for two seconds after recent contact. Keep the field
+	// powered for the decision on which the opening is scheduled.
+	const qboolean defend = ps->stats[STAT_ARMOR] > 100 && TIMER_Done(npc, "shieldOpen");
+	NPC_AssassinBubble(npc, defend);
+	if (!defend) return;
+	if (NPCS.NPCInfo->enemyLastSeenTime && level.time - NPCS.NPCInfo->enemyLastSeenTime < 1000 &&
+		TIMER_Done(npc, "shieldCycle"))
 	{
 		TIMER_Set(npc, "shieldOpen", 2000);
 		TIMER_Set(npc, "shieldCycle", Q_irand(4000, 5000));
 	}
-	const qboolean defend = ps->stats[STAT_ARMOR] > 100 && TIMER_Done(npc, "shieldOpen");
-	if (!!(npc->flags & FL_SHIELDED) != defend)
-	{
-		if (defend) npc->flags |= FL_SHIELDED;
-		else npc->flags &= ~FL_SHIELDED;
-		NPC_SetSurfaceOnOff(npc, "force_shield_off", defend ? JAR_SHIELD_ON : JAR_SHIELD_OFF);
-	}
 
-	if (!defend || !TIMER_Done(npc, "shieldPush") || (NPCS.NPCInfo->scriptFlags & SCF_DONT_FIRE))
-		return;
-	TIMER_Set(npc, "shieldPush", 300);
+	// One pulse per AI decision, regardless of server or render rate.
 	vec3_t mins, maxs;
-	static int nearby[MAX_GENTITIES];
+	int nearby[MAX_GENTITIES];
 	for (int i = 0; i < 3; ++i)
 	{
 		mins[i] = npc->r.currentOrigin[i] - 75;
@@ -113,8 +111,9 @@ static void NPC_AssassinShield(qboolean visible)
 	for (int i = 0; i < count; ++i)
 	{
 		gentity_t *other = &g_entities[nearby[i]];
-		if (other->client && DistanceSquared(npc->r.currentOrigin, other->r.currentOrigin) <= 75 * 75)
-			NPC_SpecialistHit(other, 8, 70);
+		if (other->client && other->client->NPC_class != CLASS_ASSASSIN_DROID &&
+			DistanceSquared(npc->r.currentOrigin, other->r.currentOrigin) < 75 * 75)
+			NPC_SpecialistHit(other, (1 + Com_Clampi(0, 2, g_npcspskill.integer)) * Q_irand(5, 10), 10);
 	}
 }
 
@@ -382,15 +381,12 @@ static qboolean NPC_RunJARSpecialist(void)
 			if (!npc->r.contents && npc->clipmask == (CONTENTS_SOLID | CONTENTS_MONSTERCLIP))
 				NPC_SandSurface(qtrue);
 		}
-		if (kind == CLASS_ASSASSIN_DROID && (npc->flags & FL_SHIELDED))
-		{
-			npc->flags &= ~FL_SHIELDED;
-			NPC_SetSurfaceOnOff(npc, "force_shield_off", JAR_SHIELD_OFF);
-		}
+		if (kind == CLASS_ASSASSIN_DROID) NPC_AssassinBubble(npc, qfalse);
 		return qfalse;
 	}
 
-	if (npc->painDebounceTime > level.time || PM_InKnockDown(ps) ||
+	if ((kind == CLASS_ASSASSIN_DROID && !TIMER_Done(npc, "ionStun")) ||
+	    npc->painDebounceTime > level.time || PM_InKnockDown(ps) ||
 	    (ps->pm_flags & PMF_TIME_KNOCKBACK) || (info->scriptFlags & SCF_DONT_FIRE))
 	{
 		NPC_CeaseOrderedAttack();
@@ -435,7 +431,7 @@ static qboolean NPC_RunJARSpecialist(void)
 		return qtrue;
 	}
 
-	if (kind == CLASS_ASSASSIN_DROID) NPC_AssassinShield(visible);
+	if (kind == CLASS_ASSASSIN_DROID) NPC_AssassinShield();
 	if (!npc->enemy || !NPC_SpecialistHostile(npc->enemy))
 	{
 		NPC_CeaseOrderedAttack();

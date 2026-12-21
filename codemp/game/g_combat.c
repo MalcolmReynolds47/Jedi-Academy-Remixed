@@ -2295,6 +2295,8 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 			Wampa_DropVictim(self);
 		else if (self->s.NPC_class == CLASS_SAND_CREATURE)
 			SandCreature_DropVictim(self);
+		else if (self->s.NPC_class == CLASS_ASSASSIN_DROID)
+			NPC_AssassinBubble(self, qfalse);
 	}
 	if ( attacker && attacker->NPC && attacker->NPC->group && attacker->NPC->group->enemy == self )
 	{
@@ -2879,12 +2881,56 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 }
 
 
+// The droid's rechargeable shield is distinct from wearable armor.
+// Replicate its model surface on the same frame as a break or recharge.
+void NPC_AssassinBubble(gentity_t *npc, qboolean powered)
+{
+	if (!!(npc->flags & FL_SHIELDED) == powered) return;
+	if (powered) npc->flags |= FL_SHIELDED;
+	else npc->flags &= ~FL_SHIELDED;
+	NPC_SetSurfaceOnOff(npc, "force_shield_off", powered ? 0 : 0x100);
+}
+
+static int AssassinAbsorb(gentity_t *npc, int damage, int mod)
+{
+	const qboolean powered = (npc->flags & FL_SHIELDED) != 0;
+	int *charge = &npc->client->ps.stats[STAT_ARMOR];
+	switch (mod)
+	{
+	case MOD_WATER: case MOD_SLIME: case MOD_LAVA:
+	case MOD_MELEE: case MOD_BLASTER: case MOD_BRYAR_PISTOL: case MOD_BRYAR_PISTOL_ALT:
+	case MOD_BOWCASTER: case MOD_DISRUPTOR_SNIPER:
+	case MOD_REPEATER: case MOD_REPEATER_ALT: case MOD_REPEATER_ALT_SPLASH:
+		return damage;
+	case MOD_SABER:
+		return powered ? damage : (int)(0.75f * damage);
+	case MOD_FLECHETTE: case MOD_FLECHETTE_ALT_SPLASH: case MOD_DISRUPTOR:
+		return powered ? damage : 0;
+	case MOD_DEMP2: case MOD_DEMP2_ALT:
+		if (powered)
+		{
+			*charge = 0;
+			JAR_MP_NPCArmorSpent(npc);
+			NPC_AssassinBubble(npc, qfalse);
+		}
+		return 0;
+	default:
+		break;
+	}
+	if (!powered || *charge <= 0) return 0;
+	const int absorbed = Q_min(*charge, damage);
+	*charge -= absorbed;
+	JAR_MP_NPCArmorSpent(npc);
+	if (*charge <= 100) NPC_AssassinBubble(npc, qfalse);
+	return absorbed;
+}
+
 /*
 ================
 CheckArmor
 ================
 */
-int CheckArmor (gentity_t *ent, int damage, int dflags)
+static int CheckArmor(gentity_t *ent, int damage, int dflags, int mod)
 {
 	gclient_t	*client;
 	int			save;
@@ -2900,6 +2946,9 @@ int CheckArmor (gentity_t *ent, int damage, int dflags)
 
 	if (dflags & DAMAGE_NO_ARMOR)
 		return 0;
+
+	if (client->NPC_class == CLASS_ASSASSIN_DROID && ent->NPC && !(dflags & DAMAGE_NO_PROTECTION))
+		return AssassinAbsorb(ent, damage, mod);
 
 	if ( client->NPC_class == CLASS_VEHICLE
 		&& ent->m_pVehicle
@@ -4923,7 +4972,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 	take = damage;
 
 	// save some from armor
-	asave = CheckArmor (targ, take, dflags);
+	asave = CheckArmor(targ, take, dflags, mod);
 
 	if (asave)
 	{
@@ -5140,7 +5189,12 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 					client->jetPackToggleTime = level.time + Q_irand(3000, 10000);
 				}
 
-				if ( client->NPC_class == CLASS_PROTOCOL || client->NPC_class == CLASS_SEEKER ||
+				if (client->NPC_class == CLASS_ASSASSIN_DROID && targ->NPC)
+				{
+					take *= 7;
+					TIMER_Set(targ, "ionStun", Q_irand(1000, 2000));
+				}
+				else if ( client->NPC_class == CLASS_PROTOCOL || client->NPC_class == CLASS_SEEKER ||
 					client->NPC_class == CLASS_R2D2 || client->NPC_class == CLASS_R5D2 ||
 					client->NPC_class == CLASS_MOUSE || client->NPC_class == CLASS_GONK )
 				{

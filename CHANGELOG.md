@@ -1,3 +1,7 @@
+# JA:R 1.461.0
+
+- An assassin droid shocks nearby enemies and lowers its shield to fire. Ion hits collapse the field and stun the droid while it recharges.
+
 # JA:R 1.460.0
 
 - Sand creatures follow movement on the ground and can be lured by a thermal detonator. They breach, miss and seize players at close range.
