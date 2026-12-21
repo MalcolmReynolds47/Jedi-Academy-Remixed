@@ -103,6 +103,12 @@ void G_SetOrigin(gentity_t *e, vec3_t origin)
 void G_SetAngles(gentity_t *e, vec3_t angles) { VectorCopy(angles, e->r.currentAngles); }
 qboolean G_SpawnInt(const char *key, const char *defaultString, int *out) { return qfalse; }
 qboolean G_SpawnFloat(const char *key, const char *defaultString, float *out) { return qfalse; }
+void BG_ClearRocketLock(playerState_t *ps)
+{
+	ps->rocketLockIndex = ENTITYNUM_NONE;
+	ps->rocketLockTime = -1;
+	ps->rocketLastValidTime = ps->rocketTargetTime = 0;
+}
 void BG_EvaluateTrajectory(const trajectory_t *t, int atTime, vec3_t p) { VectorCopy(t->trBase, p); }
 
 gentity_t *G_TrySpawn(void)
@@ -204,6 +210,8 @@ static gentity_t *NPC_Spawn_Do(gentity_t *source)
 	actor->client = &actors[spawned];
 	actor->classname = "NPC";
 	actor->NPC_type = G_NewString(source->NPC_type);
+	if (!strcmp(actor->NPC_type, "test_enemy"))
+		actor->client->NPC_class = CLASS_ROCKETTROOPER;
 	actor->s.eType = ET_NPC;
 	actor->NPC->tempGoal = goal;
 	goal->classname = "NPC_goal";
@@ -438,7 +446,14 @@ static void changeWorld(void)
 	oldActor = actor->s.number;
 	jarCWIdentity[oldActor].fight.baseHealth = 250;
 	jarCWIdentity[oldActor].fight.fraction = 515789;
-	actor->s.weapon = actor->client->ps.weapon = WP_BLASTER;
+	// Save an active lock on player zero. The two returning players
+	// exchange seats on restore. No shot may follow the recycled slot.
+	actor->s.weapon = actor->client->ps.weapon = WP_ROCKET_LAUNCHER;
+	actor->client->ps.weaponstate = WEAPON_CHARGING_ALT;
+	actor->client->ps.weaponChargeTime = level.time - 700;
+	actor->client->ps.rocketLockIndex = 0;
+	actor->NPC->attackHoldTime = level.time + 800;
+	actor->NPC->jetLockTarget = 1;
 	actor->health = actor->client->ps.stats[STAT_HEALTH] = 63;
 	actor->client->ps.stats[STAT_ARMOR] = 27;
 	actor->client->ps.ammo[1] = 61;
@@ -524,6 +539,10 @@ static void verifyWorld(int restoredTime)
 	CHECK(pickup->s.eFlags & EF_NODRAW);
 	CHECK(!pickup->r.linked && !pickup->touch && pickup->nextthink == restoredTime + 5000);
 	CHECK(actor && actor->s.number != oldActor && actor->think == Think && actor->health == 63);
+	CHECK(actor->client->ps.weapon == WP_ROCKET_LAUNCHER);
+	CHECK(actor->client->ps.weaponstate == WEAPON_READY && !actor->client->ps.weaponChargeTime);
+	CHECK(actor->client->ps.rocketLockIndex == ENTITYNUM_NONE);
+	CHECK(!actor->NPC->attackHoldTime && !actor->NPC->jetLockTarget);
 	CHECK(jarCWIdentity[actor->s.number].fight.baseHealth == 250);
 	CHECK(jarCWIdentity[actor->s.number].fight.fraction == 515789);
 	CHECK(actor->client->ps.stats[STAT_ARMOR] == 27 && actor->client->ps.ammo[1] == 61);

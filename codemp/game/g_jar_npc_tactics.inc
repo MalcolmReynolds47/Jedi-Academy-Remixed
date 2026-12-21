@@ -390,6 +390,11 @@ static qboolean NPC_SandboxTactics(qboolean holdPosition)
 static void NPC_CeaseOrderedAttack(void)
 {
 	playerState_t *ps = &NPCS.client->ps;
+	if (NPCS.NPCInfo->jetLockTarget)
+	{
+		NPCS.NPCInfo->jetLockTarget = 0;
+		BG_ClearRocketLock(ps);
+	}
 	NPCS.NPCInfo->attackHoldTime = 0;
 	NPCS.ucmd.buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);
 	// Merely releasing a charged trigger would fire one unwanted shot.

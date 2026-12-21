@@ -1427,6 +1427,7 @@ void G_WriteSessionData( void );
 // Configurable sandbox NPC weapons.
 qboolean JAR_MP_NPCLoadoutEligible(gentity_t *ent);
 qboolean JAR_MP_NPCEquipLoadout(gentity_t *ent, int weapon);
+qboolean JAR_MP_NPCUsesNativeFire(gentity_t *ent);
 void JAR_MP_NPCFireCommand(gentity_t *ent, usercmd_t *cmd);
 qboolean JAR_MP_NPCArmorEditable(gentity_t *ent);
 qboolean JAR_MP_NPCKeepsArmor(gentity_t *ent);

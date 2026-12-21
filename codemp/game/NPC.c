@@ -792,6 +792,14 @@ void NPC_CheckAttackHold(void)
 {
 	vec3_t		vec;
 
+	// The rocket controller checks its own 2048-unit lock range.
+	// Clearing its hold at the generic 1024-unit cutoff fires early.
+	if (NPCS.NPCInfo->jetLockTarget)
+	{
+		NPCS.ucmd.buttons |= BUTTON_ALT_ATTACK;
+		return;
+	}
+
 	// If they don't have an enemy they shouldn't hold their attack anim.
 	if ( !NPCS.NPC->enemy )
 	{
@@ -1435,6 +1443,10 @@ void NPC_RunBehavior( int team, int bState )
 
 	if (bState == BS_DEFAULT && NPC_RunJARSpecialist())
 		return;
+
+	// Script, order or weapon changes end a previous autonomous lock.
+	if (NPCS.NPCInfo->jetLockTarget)
+		NPC_CeaseOrderedAttack();
 
 	if (NPC_RunSandboxOrdersAndTactics(bState))
 		return;

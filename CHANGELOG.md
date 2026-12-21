@@ -1,3 +1,7 @@
+# JA:R 1.470.0
+
+- Rocket troopers sometimes hold their aim for a guided shot. They cancel the launch if the target disappears, an ally gets in the way or a restored checkpoint changes who occupies that slot.
+
 # JA:R 1.469.0
 
 - Rancors strike destructible obstacles with their animated hands and resume pursuit when the route opens. Gates restricted to another actor or a particular weapon stay intact.

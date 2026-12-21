@@ -533,13 +533,18 @@ void JAR_MP_NPCAmmoChanged(gentity_t *ent, int pool)
 }
 
 // Apply the chosen trigger only after native AI has decided whether to shoot.
-void JAR_MP_NPCFireCommand(gentity_t *ent, usercmd_t *cmd)
+qboolean JAR_MP_NPCUsesNativeFire(gentity_t *ent)
 {
  const jarObject_t *object = &objects[ent->s.number];
- const int mode = object->npcFireMode;
- if (mode == JAR_NPC_FIRE_NATIVE || !sandbox.integer || object->copyPending || !JAR_MP_NPCLoadoutEligible(ent))
-  return;
+ return object->npcFireMode == JAR_NPC_FIRE_NATIVE || !sandbox.integer ||
+        object->copyPending || !JAR_MP_NPCLoadoutEligible(ent);
+}
 
+void JAR_MP_NPCFireCommand(gentity_t *ent, usercmd_t *cmd)
+{
+ if (JAR_MP_NPCUsesNativeFire(ent))
+  return;
+ const int mode = objects[ent->s.number].npcFireMode;
  playerState_t *ps = &ent->client->ps;
  const int attackButtons = BUTTON_ATTACK | BUTTON_ALT_ATTACK;
  const qboolean attack = (cmd->buttons & attackButtons) && !(ent->NPC->scriptFlags & SCF_DONT_FIRE);

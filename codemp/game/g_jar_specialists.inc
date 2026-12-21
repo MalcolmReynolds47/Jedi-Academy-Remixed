@@ -386,6 +386,10 @@ static qboolean NPC_RunJARSpecialist(void)
 	const qboolean canFire = clear && facing && !bubble && (!heavy || range >= 256);
 	if (sniper)
 		NPC_TuskenRifle(canFire, range);
+	else if (kind == CLASS_ROCKETTROOPER && ps->weapon == WP_ROCKET_LAUNCHER && JAR_MP_NPCUsesNativeFire(npc))
+		NPC_RocketShot(canFire);
+	else if (info->jetLockTarget)
+		NPC_CeaseOrderedAttack();
 	else if (canFire)
 		WeaponThink(qtrue);
 	else

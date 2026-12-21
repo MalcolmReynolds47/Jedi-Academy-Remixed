@@ -1,6 +1,55 @@
-// Rocket trooper flight choices from AI_RocketTrooper.cpp. GPL-2.0-only.
-// Use native MP jetpack movement so collisions, animations and prediction
-// continue through the same command path as the other combatants.
+// Rocket trooper tactics from AI_RocketTrooper.cpp. GPL-2.0-only.
+// Use native MP movement and weapons to keep collisions, animations
+// and prediction on the same command path as the other combatants.
+
+// RT_FireDecide gives one attack in seven a guided wind-up. Keep
+// the selected opponent across decisions, including client slot zero.
+static void NPC_RocketShot(qboolean canFire)
+{
+	gentity_t *npc = NPCS.NPC;
+	gNPC_t *ai = NPCS.NPCInfo;
+	playerState_t *ps = &NPCS.client->ps;
+	if (!canFire)
+	{
+		NPC_CeaseOrderedAttack();
+		return;
+	}
+	const qboolean inRange = DistanceSquared(npc->r.currentOrigin, npc->enemy->r.currentOrigin) <= 2048 * 2048;
+	if (ai->jetLockTarget)
+	{
+		if (ai->jetLockTarget != npc->enemy->s.number + 1 ||
+			ai->jetLockEpoch != JAR_MP_EntityEpoch(npc->enemy->s.number) ||
+			ps->weaponstate != WEAPON_CHARGING_ALT || !inRange)
+		{
+			NPC_CeaseOrderedAttack();
+			return;
+		}
+		NPCS.ucmd.weapon = ps->weapon;
+		if (ai->attackHoldTime > level.time)
+			return; // NPC_CheckAttackHold keeps the secondary trigger down.
+
+		// Single-player locks onto the selected enemy. The player
+		// crosshair trace can miss it while the trooper is strafing.
+		ps->rocketLockIndex = npc->enemy->s.number;
+		ps->rocketLockTime = ps->weaponChargeTime;
+		ai->jetLockTarget = 0;
+		ai->attackHoldTime = 0;
+		return; // Pmove fires on release.
+	}
+
+	if (ps->weaponTime > 0 || ai->shotTime > level.time) return;
+	WeaponThink(qtrue);
+	if ((NPCS.ucmd.buttons & BUTTON_ATTACK) && inRange && !Q_irand(0, 6))
+	{
+		ai->jetLockTarget = npc->enemy->s.number + 1;
+		ai->jetLockEpoch = JAR_MP_EntityEpoch(npc->enemy->s.number);
+		ai->attackHoldTime = level.time + Q_irand(1000, 3000);
+		ai->shotTime = ai->attackHoldTime + Q_irand(1000, 3000);
+		NPCS.ucmd.buttons &= ~BUTTON_ATTACK;
+		NPCS.ucmd.buttons |= BUTTON_ALT_ATTACK;
+	}
+}
+
 static qboolean NPC_JetClear(const vec3_t end)
 {
 	gentity_t *npc = NPCS.NPC;

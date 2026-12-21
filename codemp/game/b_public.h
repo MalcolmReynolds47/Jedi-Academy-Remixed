@@ -250,6 +250,8 @@ typedef struct
 		qboolean inSight, flank;
 	} troop;
 	float jetHover;
+	int jetLockTarget;
+	unsigned jetLockEpoch;
 	struct {
 		int lure, sampleAt, sampleNumber, teleport, releaseBy;
 		unsigned lureEpoch, sampleEpoch, captiveEpoch;

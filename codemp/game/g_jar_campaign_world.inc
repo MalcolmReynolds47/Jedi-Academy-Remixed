@@ -406,6 +406,17 @@ static int JAR_CW_Record(jarCWContext_t *c, jarCWIndex_t *r, const jarCWHeader_t
 			(h->vehicle && !JAR_CW_VehicleFields(c, e->m_pVehicle)))
 			return 0;
 		if (c->apply) {
+			// A lock belongs to a live target epoch. Require a fresh
+			// decision after restoring, even if the slot was reused.
+			playerState_t *ps = &e->client->ps;
+			if (e->client->NPC_class == CLASS_ROCKETTROOPER && ps->weapon == WP_ROCKET_LAUNCHER &&
+				ps->weaponstate == WEAPON_CHARGING_ALT)
+			{
+				e->NPC->attackHoldTime = e->NPC->jetLockTarget = 0;
+				ps->weaponstate = WEAPON_READY;
+				ps->weaponChargeTime = ps->weaponChargeSubtractTime = 0;
+				BG_ClearRocketLock(ps);
+			}
 			e->client->ps.clientNum = e->s.clientNum = e->s.number;
 			e->s.m_iVehicleNum = e->client->ps.m_iVehicleNum;
 			e->s.saberInFlight = qfalse;
