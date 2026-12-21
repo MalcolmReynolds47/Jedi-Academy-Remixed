@@ -154,6 +154,16 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 		speedMax = pVeh->m_pVehicleInfo->speedMax;
 	}
 
+#ifdef _GAME
+	// Only the server can drive an unoccupied wild animal. A pilot
+	// or boarding transition always takes priority over this command.
+	gentity_t *animal = (gentity_t *)parent;
+	if (animal->NPC && animal->NPC->herd.frame && animal->NPC->herd.frame == level.time &&
+		!parentPS->m_iVehicleNum && !pVeh->m_pPilot && !pVeh->m_iBoarding && !pVeh->m_iDieTime) {
+		parentPS->speed = animal->NPC->herd.commandSpeed;
+		return;
+	}
+#endif
 	if ( !parentPS->m_iVehicleNum  )
 	{//drifts to a stop
 		speedInc = speedIdle * pVeh->m_fTimeModifier;

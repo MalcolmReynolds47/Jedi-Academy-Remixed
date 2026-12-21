@@ -1388,6 +1388,7 @@ static void NPC_SniperTrigger(void)
 #include "g_jar_specialists.inc"
 #include "g_jar_phase_warden.inc"
 #include "g_jar_campaign_pilots.inc"
+#include "g_jar_wildlife.inc"
 
 // Yavin's training remotes launch through narrow slots and must reach
 // individual airborne marks before their scripts enable normal combat.
@@ -2069,6 +2070,7 @@ void NPC_Think ( gentity_t *self)//, int msec )
 	}
 
 	if (JAR_CampaignPilotThink(self)) return;
+	if (self->client->NPC_class == CLASS_VEHICLE && NPC_AnimalThink(self)) return;
 
 	if ( self->client->NPC_class == CLASS_VEHICLE)
 	{

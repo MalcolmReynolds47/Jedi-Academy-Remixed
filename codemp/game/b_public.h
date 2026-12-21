@@ -272,6 +272,11 @@ typedef struct
 	// Decisions supply commands and per-axis turn targets between thinks.
 	int			nextBStateThink;
 	int			lastSceneRunThink;
+	struct {
+		int leader, frame, nextDecision, movingUntil, until, pace, speed, commandSpeed;
+		float yaw;
+		vec3_t goal;
+	} herd;
 	usercmd_t	last_ucmd;
 	struct {
 		float target, degreesPerSecond, trackingRate;

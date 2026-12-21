@@ -3780,6 +3780,16 @@ PM_CrashLand
 Check for hard landings that generate sound events
 =================
 */
+// An unoccupied mount uses the vehicle skeleton while cresting a hill.
+// A short loss of ground contact must not put a humanoid jump in its gait.
+static qboolean PM_AnimalStride(void)
+{
+	return pm_entSelf && pm_entSelf->s.NPC_class == CLASS_VEHICLE &&
+		pm->ps->clientNum >= MAX_CLIENTS && !pm->ps->m_iVehicleNum &&
+		(pm->ps->legsAnim == BOTH_VT_WALK_FWD || pm->ps->legsAnim == BOTH_VT_RUN_FWD ||
+		pm->ps->legsAnim == BOTH_VT_IDLE1);
+}
+
 static qboolean PM_HowlerPounce(void)
 {
 	return pm_entSelf && pm_entSelf->s.NPC_class == CLASS_HOWLER &&
@@ -3877,7 +3887,7 @@ static void PM_CrashLand( void ) {
 	}
 	// decide which landing animation to use
 	else if (!BG_InRoll(pm->ps, pm->ps->legsAnim) && pm->ps->inAirAnim &&
-		!pm->ps->m_iVehicleNum && !PM_HowlerPounce())
+		!pm->ps->m_iVehicleNum && !PM_HowlerPounce() && !PM_AnimalStride())
 	{ //only play a land animation if we transitioned into an in-air animation while off the ground
 		if (!BG_SaberInSpecial(pm->ps->saberMove))
 		{
@@ -4143,7 +4153,7 @@ static void PM_GroundTraceMissed( void ) {
 		point[2] -= 64;
 
 		pm->trace (&trace, pm->ps->origin, pm->mins, pm->maxs, point, pm->ps->clientNum, pm->tracemask);
-		if ( trace.fraction == 1.0 || pm->ps->pm_type == PM_FLOAT ) {
+		if ( (trace.fraction == 1.0 || pm->ps->pm_type == PM_FLOAT) && !PM_AnimalStride() ) {
 			if ( pm->ps->velocity[2] <= 0 && !(pm->ps->pm_flags&PMF_JUMP_HELD))
 			{
 				//PM_SetAnim(SETANIM_LEGS,BOTH_INAIR1,SETANIM_FLAG_OVERRIDE);
@@ -4253,7 +4263,7 @@ static void PM_GroundTrace( void ) {
 		}
 		// The Howler's pounce includes takeoff and landing. Keep the
 		// full-body attack playing through the trace's contact window.
-		if (PM_HowlerPounce())
+		if (PM_HowlerPounce() || PM_AnimalStride())
 			pm->ps->pm_flags &= ~PMF_BACKWARDS_JUMP;
 		else if ( pm->cmd.forwardmove >= 0 ) {
 			PM_ForceLegsAnim( BOTH_JUMP1 );

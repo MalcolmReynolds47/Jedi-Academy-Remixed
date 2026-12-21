@@ -1,3 +1,7 @@
+# JA:R 1.480.0
+
+- Wild Tauntauns travel in groups, follow a leader and pause together. Player steering takes priority when boarding. Unoccupied animals keep their own gait over uneven ground, and ordinary waiting mounts stay in place.
+
 # JA:R 1.479.0
 
 - Actors close their mouths on soft final syllables at the same playback samples as single-player. The last block of a line includes the mixer's trailing silence, including when a guest joins midway through the line.
