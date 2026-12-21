@@ -775,6 +775,7 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 		}
 		break;
 
+	case WP_MELEE:
 	case WP_STUN_BATON:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 		ent->NPC->burstSpacing = 1000;//attackdebounce
@@ -860,34 +861,24 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 
 void NPC_ChangeWeapon( int newWeapon )
 {
-	/*
-	qboolean	changing = qfalse;
-	if ( newWeapon != NPC->client->ps.weapon )
-	{
-		changing = qtrue;
-	}
-	if ( changing && NPC->weaponModel[0] > 9 )
-	{
-		trap->G2API_RemoveGhoul2Model( NPC->ghoul2, NPC->weaponModel[0] );
-	}
-	ChangeWeapon( NPC, newWeapon );
-	if ( changing && NPC->client->ps.weapon != WP_NONE )
-	{
-		if ( NPC->client->ps.weapon == WP_SABER )
-		{
-			G_CreateG2AttachedWeaponModel( NPC, NPC->client->ps.saber[0].model, NPC->handRBolt, 0 );
-			if ( NPC->client->ps.dualSabers )
-			{
-				G_CreateG2AttachedWeaponModel( NPC, NPC->client->ps.saber[1].model, NPC->handLBolt, 0 );
-			}
-		}
-		else
-		{
-			G_CreateG2AttachedWeaponModel( NPC, weaponData[NPC->client->ps.weapon].weaponMdl, NPC->handRBolt, 0 );
-		}
-	}*/
-	//rwwFIXMEFIXME: Change the same way as players, all this stuff is just crazy.
+	gentity_t *actor = NPCS.NPC;
+	if (!actor || !actor->client || !actor->NPC || newWeapon < WP_NONE || newWeapon >= WP_NUM_WEAPONS)
+		return;
+	playerState_t *ps = &actor->client->ps;
+	if (newWeapon == ps->weapon || (newWeapon != WP_NONE && !(ps->stats[STAT_WEAPONS] & (1 << newWeapon))))
+		return;
+	// Switching a real inventory slot resets the old hold and burst.
+	// The MP client attaches its model from the next snapshot.
+	actor->NPC->attackHoldTime = 0;
+	NPCS.ucmd.buttons &= ~(BUTTON_ATTACK | BUTTON_ALT_ATTACK);
+	NPCS.ucmd.weapon = newWeapon;
+	ps->weaponstate = WEAPON_READY;
+	ps->weaponChargeTime = ps->weaponChargeSubtractTime = 0;
+	ps->zoomMode = ps->zoomLocked = 0;
+	ChangeWeapon(actor, newWeapon);
+	actor->s.weapon = newWeapon;
 }
+
 /*
 void NPC_ApplyWeaponFireDelay(void)
 How long, if at all, in msec the actual fire should delay from the time the attack was started
@@ -915,14 +906,9 @@ void NPC_ApplyWeaponFireDelay(void)
 		*/ //rwwFIXMEFIXME: support for this
 
 	case WP_THERMAL:
-		if ( NPCS.client->ps.clientNum )
-		{//NPCs delay...
-			//FIXME: player should, too, but would feel weird in 1st person, even though it
-			//			would look right in 3rd person.  Really should have a wind-up anim
-			//			for player as he holds down the fire button to throw, then play
-			//			the actual throw when he lets go...
-			NPCS.client->ps.weaponTime = 700;
-		}
+		// MP throws when the trigger is released. A weaponTime delay
+		// here discards the press and leaves the grenade unarmed.
+		NPCS.NPCInfo->attackHoldTime = level.time + 700;
 		break;
 
 	case WP_STUN_BATON:

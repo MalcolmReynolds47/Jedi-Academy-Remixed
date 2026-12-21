@@ -1,3 +1,7 @@
+# JA:R 1.425.0
+
+- Grenadiers aim their throws in an arc and switch to punches when an opponent closes in.
+
 # JA:R 1.424.0
 
 - Noghri shots release a lingering gas cloud. Cover protects players and droids resist the gas.

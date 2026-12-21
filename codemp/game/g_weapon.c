@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_local.h"
 #include "g_jar_campaign_actors.h"
+#include "g_jar_sandbox.h"
 #include "jar_galak.h"
 #include "botlib/be_aas.h"
 #include "bg_saga.h"
@@ -2076,11 +2077,17 @@ static void InitThermalMissile(gentity_t *bolt, gentity_t *owner, qboolean altFi
 	bolt->bounceCount = -5;
 }
 
+qboolean WP_LobFire(gentity_t *self, vec3_t start, vec3_t target, vec3_t mins, vec3_t maxs,
+	int clipmask, vec3_t velocity, qboolean tracePath, int ignoreEntNum, int enemyNum,
+	float minSpeed, float maxSpeed, float idealSpeed, qboolean mustHit);
+
 gentity_t *WP_FireThermalDetonator(gentity_t *ent, qboolean altFire)
 {
 	vec3_t start, velocity;
 	VectorCopy(muzzle, start);
-	gentity_t *bolt = G_Spawn();
+	const qboolean npcThrow = JAR_MP_AutonomousNPC(ent) && ent->health > 0;
+	gentity_t *bolt = npcThrow ? G_TrySpawn() : G_Spawn();
+	if (!bolt) return NULL;
 	VectorSet(bolt->r.mins, -3, -3, -3);
 	VectorSet(bolt->r.maxs, 3, 3, 3);
 	W_TraceSetStart(ent, start, bolt->r.mins, bolt->r.maxs);
@@ -2091,13 +2098,33 @@ gentity_t *WP_FireThermalDetonator(gentity_t *ent, qboolean altFire)
 	if (ent->health >= 0)
 		velocity[2] += 120;
 
+	if (npcThrow && ent->enemy && ent->enemy->inuse && ent->enemy->health > 0)
+	{
+		// SP aims short on level ground, with scatter set by current
+		// accuracy. Use the MP lob solver to test the arc for obstacles.
+		vec3_t target;
+		VectorCopy(ent->enemy->r.currentOrigin, target);
+		if (target[2] <= start[2])
+		{
+			vec3_t dir;
+			VectorSubtract(target, start, dir);
+			VectorNormalize(dir);
+			VectorMA(target, Q_flrand(-32.0f, 0.0f), dir, target);
+		}
+		const float error = (6 - ent->NPC->currentAim) * 2.0f;
+		for (int axis = 0; axis < 3; ++axis)
+			target[axis] += Q_flrand(-5, 5) + Q_flrand(-1, 1) * error;
+		WP_LobFire(ent, start, target, bolt->r.mins, bolt->r.maxs, MASK_SHOT, velocity, qtrue,
+			ent->s.number, ent->enemy->s.number, 0, 0, 0, qfalse);
+	}
 	InitThermalMissile(bolt, ent, altFire, start, velocity, G_SoundIndex("sound/weapons/thermal/thermloop.wav"));
 	bolt->physicsObject = qtrue;
 	bolt->think = thermalThinkStandard;
 	bolt->nextthink = level.time;
 	bolt->genericValue5 = level.time + TD_TIME;
-	bolt->damage = TD_DAMAGE;
-	bolt->splashDamage = TD_SPLASH_DAM;
+	// The campaign's 60% NPC multiplier uses a base direct hit of 100.
+	bolt->damage = npcThrow ? 60 : TD_DAMAGE;
+	bolt->splashDamage = npcThrow ? TD_SPLASH_DAM * 3 / 5 : TD_SPLASH_DAM;
 	bolt->splashRadius = TD_SPLASH_RAD;
 	return bolt;
 }

@@ -1570,7 +1570,8 @@ void NPC_RunBehavior( int team, int bState )
 				NPC_BehaviorSet_Sniper( bState );
 				return;
 			}
-			if ( NPCS.NPC->client->ps.weapon == WP_THERMAL || NPCS.NPC->client->ps.weapon == WP_STUN_BATON )//FIXME: separate AI for melee fighters
+			if ( NPCS.client->ps.weapon == WP_THERMAL || NPCS.client->ps.weapon == WP_STUN_BATON ||
+				NPCS.client->ps.weapon == WP_MELEE )
 			{//a grenadier
 				NPC_BehaviorSet_Grenadier( bState );
 				return;
@@ -1786,6 +1787,13 @@ void NPC_ExecuteBState ( gentity_t *self)//, int msec )
 
 	NPC_CheckAttackHold();
 	NPC_ApplyScriptFlags();
+	// Cancel the wind-up if the target ducks behind cover. Merely
+	// letting go fires a charged thermal at the obstruction.
+	if (NPCS.client->ps.weapon == WP_THERMAL && JAR_MP_AutonomousNPC(self) &&
+		!(NPCS.NPCInfo->scriptFlags & SCF_FIRE_WEAPON) &&
+		((NPCS.NPCInfo->scriptFlags & SCF_DONT_FIRE) || !self->enemy ||
+		 (self->enemy->flags & FL_DONT_SHOOT) || !NPC_ClearLOS4(self->enemy)))
+		NPC_CeaseOrderedAttack();
 	NPC_SniperTrigger();
 	NPC_SaboteurStealth(self, bState);
 

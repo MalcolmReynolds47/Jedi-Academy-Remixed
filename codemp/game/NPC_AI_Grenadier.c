@@ -320,6 +320,11 @@ ST_CheckMoveState
 -------------------------
 */
 
+static qboolean Grenadier_CloseWeapon(void)
+{
+	return NPCS.client->ps.weapon == WP_STUN_BATON || NPCS.client->ps.weapon == WP_MELEE;
+}
+
 static void Grenadier_CheckMoveState( void )
 {
 	//See if we're a scout
@@ -525,7 +530,8 @@ void NPC_BSGrenadier_Attack( void )
 			if ( !trace.allsolid && !trace.startsolid && (trace.fraction == 1.0 || trace.entityNum == NPCS.NPC->enemy->s.number ) )
 			{//I can get right to him
 				//reset fire-timing variables
-				NPC_ChangeWeapon( WP_STUN_BATON );
+				NPC_ChangeWeapon((NPCS.client->ps.stats[STAT_WEAPONS] & (1 << WP_MELEE)) ?
+					WP_MELEE : WP_STUN_BATON);
 				if ( !(NPCS.NPCInfo->scriptFlags&SCF_CHASE_ENEMIES) )//NPCInfo->behaviorState == BS_STAND_AND_SHOOT )
 				{//FIXME: should we be overriding scriptFlags?
 					NPCS.NPCInfo->scriptFlags |= SCF_CHASE_ENEMIES;//NPCInfo->behaviorState = BS_HUNT_AND_KILL;
@@ -535,7 +541,7 @@ void NPC_BSGrenadier_Attack( void )
 	}
 	else if ( enemyDist3 > 65536 || (NPCS.NPC->enemy->client && NPCS.NPC->enemy->client->ps.weapon == WP_SABER && !NPCS.NPC->enemy->client->ps.saberHolstered) )//256
 	{//enemy is far or using saber
-		if ( NPCS.NPC->client->ps.weapon == WP_STUN_BATON && (NPCS.NPC->client->ps.stats[STAT_WEAPONS]&(1<<WP_THERMAL)) )
+		if ( Grenadier_CloseWeapon() && (NPCS.client->ps.stats[STAT_WEAPONS] & (1 << WP_THERMAL)) )
 		{//fisticuffs, make switch to thermal if have it
 			//reset fire-timing variables
 			NPC_ChangeWeapon( WP_THERMAL );
@@ -548,7 +554,7 @@ void NPC_BSGrenadier_Attack( void )
 		NPCS.NPCInfo->enemyLastSeenTime = level.time;
 		enemyLOS3 = qtrue;
 
-		if ( NPCS.NPC->client->ps.weapon == WP_STUN_BATON )
+		if ( Grenadier_CloseWeapon() )
 		{
 			if ( enemyDist3 <= 4096 && InFOV3( NPCS.NPC->enemy->r.currentOrigin, NPCS.NPC->r.currentOrigin, NPCS.NPC->client->ps.viewangles, 90, 45 ) )//within 64 & infront
 			{
@@ -605,7 +611,7 @@ void NPC_BSGrenadier_Attack( void )
 		{//don't chase and throw
 			move3 = qfalse;
 		}
-		else if ( NPCS.NPC->client->ps.weapon == WP_STUN_BATON && enemyDist3 < (NPCS.NPC->r.maxs[0]+NPCS.NPC->enemy->r.maxs[0]+16)*(NPCS.NPC->r.maxs[0]+NPCS.NPC->enemy->r.maxs[0]+16) )
+		else if ( Grenadier_CloseWeapon() && enemyDist3 < (NPCS.NPC->r.maxs[0]+NPCS.NPC->enemy->r.maxs[0]+16)*(NPCS.NPC->r.maxs[0]+NPCS.NPC->enemy->r.maxs[0]+16) )
 		{//close enough
 			move3 = qfalse;
 		}
