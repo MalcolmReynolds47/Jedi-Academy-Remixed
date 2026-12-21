@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "jar_mp_emplaced.h"
 #include "jar_mp_crystal_crate.h"
+#include "g_jar_campaign_actors.h"
 #include "w_saber.h"
 #include "qcommon/q_shared.h"
 
@@ -436,12 +437,13 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace ) {
 	const qboolean shooter = ent->jarShooterSource != 0;
 	const int targetSlot = trace->entityNum;
 	other = &g_entities[targetSlot];
-	const qboolean ownedTarget = shooter || JAR_MP_CrystalCrateRootState(&other->s);
+	const qboolean gas = JAR_NoghriProjectile(ent);
+	const qboolean ownedTarget = shooter || gas || JAR_MP_CrystalCrateRootState(&other->s);
 	const int shotSlot = ent->s.number;
 	const unsigned shotEpoch = ownedTarget ? JAR_MP_EntityEpoch(shotSlot) : 0;
 	const unsigned targetEpoch = ownedTarget ? JAR_MP_EntityEpoch(targetSlot) : 0;
 	gentity_t *shooterSource = shooter ? ShooterMissileSource(ent) : NULL;
-	if (shooter && !shooterSource)
+	if ((shooter && !shooterSource) || (gas && !JAR_NoghriSource(ent)))
 	{
 		G_FreeEntity(ent);
 		return;
@@ -518,6 +520,11 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace ) {
 		}
 	}
 
+	// A staff capsule bursts against a saber or shield. It cannot
+	// be returned like an ordinary blaster bolt.
+	if (gas && ((other->r.contents & CONTENTS_LIGHTSABER) ||
+		(other->flags & (FL_SHIELDED | FL_DMG_BY_HEAVY_WEAP_ONLY))))
+		goto killProj;
 	if (other->flags & FL_DMG_BY_HEAVY_WEAP_ONLY)
 	{
 		if (ent->methodOfDeath != MOD_REPEATER_ALT &&
@@ -583,7 +590,7 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace ) {
 		return;
 	}
 
-	if (other->takedamage && other->client &&
+	if (!gas && other->takedamage && other->client &&
 		ent->s.weapon != WP_ROCKET_LAUNCHER &&
 		ent->s.weapon != WP_THERMAL &&
 		ent->s.weapon != WP_TRIP_MINE &&
@@ -880,6 +887,8 @@ killProj:
 		ent->r.contents = 0;
 		ent->s.loopSound = 0;
 	}
+	if (gas)
+		JAR_NoghriImpact(ent);
 	// Splash damage does not apply to the entity already hit directly.
 	if (ent->splashDamage && (!shooter || (shooterSource = ShooterMissileSource(ent))))
 	{

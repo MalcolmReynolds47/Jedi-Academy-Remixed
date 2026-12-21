@@ -152,8 +152,69 @@ int JAR_NPCDefinitionWeapon(gentity_t *actor, const char *name, int nativeWeapon
 	return nativeWeapon;
 }
 
-// Keep blaster AI and animations while the Noghri staff fires its own
-// projectile and travel effect. Its initial impact has no splash damage.
+// Only this staff's projectile carries gas. Check the shooter's original
+// entity lifetime before crediting an impact or a later damage pulse.
+#define JAR_NOGHRI_SHOT "campaign_noghri_bolt"
+qboolean JAR_NoghriProjectile(const gentity_t *shot) {
+	return shot && shot->s.weapon == WP_BLASTER && shot->classname &&
+		!strcmp(shot->classname, JAR_NOGHRI_SHOT);
+}
+
+qboolean JAR_NoghriSource(const gentity_t *shot) {
+	int slot = shot->r.ownerNum;
+	return slot >= MAX_CLIENTS && slot < ENTITYNUM_WORLD &&
+		shot->parent == &g_entities[slot] && g_entities[slot].inuse &&
+		g_entities[slot].client && g_entities[slot].client->NPC_class == CLASS_NOGHRI &&
+		(unsigned)shot->genericValue9 == JAR_MP_EntityEpoch(slot);
+}
+
+qboolean JAR_NoghriImmune(const gentity_t *actor) {
+	if (!actor->client) return qtrue;
+	switch (actor->client->NPC_class) {
+	case CLASS_NOGHRI: case CLASS_HAZARD_TROOPER: case CLASS_ATST: case CLASS_GONK:
+	case CLASS_SAND_CREATURE: case CLASS_INTERROGATOR: case CLASS_MARK1: case CLASS_MARK2:
+	case CLASS_GALAKMECH: case CLASS_MOUSE: case CLASS_PROBE: case CLASS_PROTOCOL:
+	case CLASS_R2D2: case CLASS_R5D2: case CLASS_REMOTE: case CLASS_SEEKER: case CLASS_SENTRY:
+	case CLASS_SWAMPTROOPER: case CLASS_TUSKEN: case CLASS_BOBAFETT: case CLASS_ROCKETTROOPER:
+	case CLASS_SABER_DROID: case CLASS_ASSASSIN_DROID: case CLASS_VEHICLE:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
+static void NoghriCloudThink(gentity_t *cloud) {
+	const int age = level.time - cloud->s.time;
+	if (age > 3000 || !JAR_NoghriSource(cloud)) {
+		G_FreeEntity(cloud);
+		return;
+	}
+	// Match SP's 100 ms decisions independently of the multiplayer tick rate.
+	cloud->nextthink = cloud->s.time + (age / 100 + 1) * 100;
+	AddSightEvent(cloud->parent, cloud->r.currentOrigin, 200, AEL_DANGER, 50);
+	if (level.time > cloud->timestamp) {
+		vec3_t up = {0, 0, 1};
+		if (G_HasFreeEntitySlots(2))
+			G_PlayEffectID(cloud->s.emplacedOwner, cloud->r.currentOrigin, up);
+		cloud->timestamp = level.time + 250;
+	}
+	if (age <= 2500 && !Q_irand(0, 3 - Com_Clampi(0, 3, g_npcspskill.integer)))
+		G_RadiusDamage(cloud->r.currentOrigin, cloud->parent, Q_irand(1, 4),
+			cloud->splashRadius, cloud->parent, cloud, MOD_BLASTER);
+}
+
+void JAR_NoghriImpact(gentity_t *shot) {
+	// The hit event already plays the first puff on clients. Reuse
+	// the spent projectile for the cloud and its harmless visual tail.
+	shot->freeAfterEvent = qfalse;
+	shot->r.contents = 0;
+	shot->s.time = level.time;
+	shot->timestamp = level.time + 250;
+	shot->think = NoghriCloudThink;
+	shot->nextthink = level.time + 100;
+}
+
+// The SP staff does direct damage on impact. Its gas pulses separately.
 qboolean JAR_NoghriFire(gentity_t *actor, vec3_t muzzle, const vec3_t direction) {
 	gentity_t *shot;
 	trace_t tr;
@@ -176,7 +237,9 @@ qboolean JAR_NoghriFire(gentity_t *actor, vec3_t muzzle, const vec3_t direction)
 	AngleVectors(angles, aim, NULL, NULL);
 	shot = G_TryCreateMissile(point, aim, 1200, 10000, actor, qfalse);
 	if (!shot) return qtrue;
-	shot->classname = "campaign_noghri_bolt";
+	shot->classname = JAR_NOGHRI_SHOT;
+	shot->genericValue9 = (int)JAR_MP_EntityEpoch(actor->s.number);
+	shot->splashRadius = 100;
 	shot->s.weapon = WP_BLASTER;
 	shot->s.otherEntityNum2 = G_EffectIndex("noghri_stick/shot");
 	shot->s.emplacedOwner = G_EffectIndex("noghri_stick/gas_cloud");

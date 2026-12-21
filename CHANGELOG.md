@@ -1,3 +1,7 @@
+# JA:R 1.424.0
+
+- Noghri shots release a lingering gas cloud. Cover protects players and droids resist the gas.
+
 # JA:R 1.423.0
 
 - Tusken and Noghri strikes follow the staff during its swing. Stepping back or taking cover can avoid a hit.

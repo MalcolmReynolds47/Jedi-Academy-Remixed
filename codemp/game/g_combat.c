@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "b_local.h"
 #include "g_jar_campaign.h"
+#include "g_jar_campaign_actors.h"
 #include "g_jar_campaign_bosses.h"
 #include "g_jar_scenes.h"
 #include "g_jar_sandbox.h"
@@ -5718,13 +5719,16 @@ qboolean G_RadiusDamage ( vec3_t origin, gentity_t *attacker, float damage, floa
 	unsigned blastEpoch = 0, currentEpoch = 0;
 	const qboolean ownedBlast = JAR_MP_BreakableRadiusSource(attacker, &blastEpoch);
 	const qboolean shooterBlast = missile && missile->jarShooterSource;
-	const int shotSlot = shooterBlast ? missile->s.number : 0;
-	const unsigned shotEpoch = shooterBlast ? JAR_MP_EntityEpoch(shotSlot) : 0;
+	const qboolean gas = JAR_NoghriProjectile(missile);
+	const int shotSlot = (shooterBlast || gas) ? missile->s.number : 0;
+	const unsigned shotEpoch = (shooterBlast || gas) ? JAR_MP_EntityEpoch(shotSlot) : 0;
 	for ( e = 0 ; e < numListedEntities ; e++ ) {
 		if (ownedBlast && (!JAR_MP_BreakableRadiusSource(attacker, &currentEpoch) ||
 			currentEpoch != blastEpoch)) break;
-		if (shooterBlast && (!missile->inuse || JAR_MP_EntityEpoch(shotSlot) != shotEpoch)) break;
+		if ((shooterBlast || gas) && (!missile->inuse || JAR_MP_EntityEpoch(shotSlot) != shotEpoch)) break;
+		if (gas && !JAR_NoghriSource(missile)) break;
 		ent = &g_entities[entityList[ e ]];
+		if (gas && JAR_NoghriImmune(ent)) continue;
 		if ((sectionFire && JAR_MP_SectionRadiusDenied(attacker, ent)) ||
 			JAR_MP_BreakableRadiusDenied(attacker, ent) ||
 			(shooterBlast && JAR_MP_ShooterDamageDenied(missile, ent))) continue;
@@ -5773,7 +5777,8 @@ qboolean G_RadiusDamage ( vec3_t origin, gentity_t *attacker, float damage, floa
 			}
 			else
 			{
-				G_Damage (ent, shooterBlast ? missile : NULL, attacker, dir, origin, (int)points, DAMAGE_RADIUS, mod);
+				const int flags = DAMAGE_RADIUS | (gas ? DAMAGE_NO_ARMOR | DAMAGE_NO_KNOCKBACK : 0);
+				G_Damage (ent, shooterBlast ? missile : NULL, attacker, dir, origin, (int)points, flags, mod);
 			}
 
 			if (ent && ent->client && roastPeople && missile &&
