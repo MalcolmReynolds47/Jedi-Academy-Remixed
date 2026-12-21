@@ -723,6 +723,32 @@ static void GestureHandoff(void)
 	G_FreeEntity(ent);
 }
 
+static void ScriptCadence(void)
+{
+	const int old = level.time, prev = level.previousTime;
+	assert(JAR_ScriptStep());
+	JAR_SceneCamera("enable");
+	for (int step = 16; step <= 50; ++step) {
+		int count = 0;
+		level.time = 5025;
+		for (int tick = 0; tick < 100; ++tick) {
+			level.previousTime = level.time;
+			level.time += step;
+			count += JAR_ScriptStep();
+		}
+		assert(count == 2 * step);
+	}
+	level.time = 10025;
+	level.previousTime = 10000;
+	assert(!JAR_ScriptStep());
+	jarScene.skipping = qtrue;
+	assert(JAR_ScriptStep());
+	jarScene.skipping = qfalse;
+	level.time = old;
+	level.previousTime = prev;
+	JAR_CameraDisable();
+}
+
 static void EntryShot(void)
 {
 	gentity_t *actor = G_TrySpawn();
@@ -747,6 +773,15 @@ static void EntryShot(void)
 	JAR_SceneCamera("zoom 40 5000");
 	JAR_SceneCamera("fade 0 0 0 1 0 0 0 0 2000");
 	assert(cam->s.time == level.time - 1950);
+	// The initial 150 ms of simulation do not consume any of the line.
+	memset(blob, 0, sizeof(blob));
+	blob[0] = blob[417] = 0xff;
+	blob[1] = blob[418] = 0xfb;
+	blob[2] = blob[419] = 0x90;
+	length = 834;
+	JAR_SceneVoice(&g_entities[1], 96, "sound/chars/actor/opening", CHAN_VOICE, qtrue);
+	assert(jarScene.voiceStart == level.time + 150 && jarScene.voiceLength == 52);
+	assert(jarActor[1].voiceEnd == jarScene.voiceStart + 52);
 	level.time += 125;
 	JAR_SceneFrame();
 	assert(advancing && !JAR_SceneAdvancing());
@@ -754,6 +789,9 @@ static void EntryShot(void)
 	JAR_SceneFrame();
 	assert(!advancing && !JAR_SceneAdvancing() && JAR_SceneCanSkip());
 	assert(cam->s.time == level.time - 2100 && jarScene.fadeStart == cam->s.time);
+	assert(jarActor[1].voiceEnd == level.time + 52);
+	JAR_SceneVoice(&g_entities[1], 97, "sound/chars/actor/reply", CHAN_VOICE, qtrue);
+	assert(jarScene.voiceStart == level.time && jarActor[1].voiceEnd == level.time + 52);
 	assert(fabsf(cam->s.origin2[0] - 210.0f) < 0.001f);
 	assert(fabsf(cam->s.speed - 69.0f) < 0.001f);
 	// Only the initial frame receives the SP client startup offset.
@@ -847,6 +885,7 @@ int main(void)
 	Checkpoint();
 	HandOffOrders();
 	Vote();
+	ScriptCadence();
 	EntryShot();
 	GestureHandoff();
 	LookPoints();

@@ -1,3 +1,7 @@
+# JA:R 1.473.0
+
+- The opening line and subtitle begin with the first visible frame. Script waits and signals follow the single-player clock while movement stays smooth. Reaching a mark still starts the next gesture immediately.
+
 # JA:R 1.472.0
 
 - Running actors brake according to the size of the scripted marker and reach its edge before the next cue. This keeps the boarding sequence on the train in time with single-player.

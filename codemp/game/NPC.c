@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "b_local.h"
 #include "g_jar_campaign_actors.h"
 #include "g_jar_sandbox.h"
+#include "g_jar_scenes.h"
 #include "anims.h"
 #include "say.h"
 #include "icarus/Q3_Interface.h"
@@ -137,7 +138,7 @@ void NPC_RemoveBody( gentity_t *self )
 
 	if ( self->NPC->nextBStateThink <= level.time )
 	{
-		trap->ICARUS_MaintainTaskManager(self->s.number);
+		G_RunScriptTasks(self);
 	}
 	self->NPC->nextBStateThink = level.time + FRAMETIME;
 
@@ -2010,7 +2011,7 @@ void NPC_Think ( gentity_t *self)//, int msec )
 		if (NPCS.ucmd.serverTime > self->client->ps.commandTime)
 			ClientThink(self->s.number, &NPCS.ucmd);
 		if (self->inuse)
-			trap->ICARUS_MaintainTaskManager(self->s.number);
+			G_RunScriptTasks(self);
 		return;
 	}
 
@@ -2021,7 +2022,7 @@ void NPC_Think ( gentity_t *self)//, int msec )
 		DeadThink();
 		if ( NPCS.NPCInfo->nextBStateThink <= level.time )
 		{
-			trap->ICARUS_MaintainTaskManager(self->s.number);
+			G_RunScriptTasks(self);
 		}
 		VectorCopy(self->r.currentOrigin, self->client->ps.origin);
 		return;
@@ -2074,7 +2075,7 @@ void NPC_Think ( gentity_t *self)//, int msec )
 		if (self->client->ps.m_iVehicleNum)
 		{//we don't think on our own
 			//well, run scripts, though...
-			trap->ICARUS_MaintainTaskManager(self->s.number);
+			G_RunScriptTasks(self);
 			return;
 		}
 		else
@@ -2164,7 +2165,7 @@ void NPC_Think ( gentity_t *self)//, int msec )
 		//VectorCopy(self->s.origin, self->s.origin2 );
 	}
 	//must update icarus *every* frame because of certain animation completions in the pmove stuff that can leave a 50ms gap between ICARUS animation commands
-	trap->ICARUS_MaintainTaskManager(self->s.number);
+	G_RunScriptTasks(self);
 	VectorCopy(self->r.currentOrigin, self->client->ps.origin);
 }
 

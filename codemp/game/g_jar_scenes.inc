@@ -674,7 +674,10 @@ static void JAR_SceneVoice(gentity_t *speaker, int taskID, const char *baseName,
 		path[0] = '\0';
 	}
 	actor->voiceTask = taskID;
-	actor->voiceEnd = level.time + length;
+	// Entry ticks run before the first snapshot. The mixer starts
+	// with the first rendered frame, so none of the line has played yet.
+	const int start = jarSceneEntryUntil > level.time ? jarSceneEntryUntil : level.time;
+	actor->voiceEnd = start + length;
 	trap->ICARUS_TaskIDSet((sharedEntity_t *)speaker, TID_CHAN_VOICE, taskID);
 	if (jarScene.skipping || JAR_SceneAdvancing())
 		return;
@@ -690,7 +693,7 @@ static void JAR_SceneVoice(gentity_t *speaker, int taskID, const char *baseName,
 	key = key ? key + 1 : baseName;
 	if (Q_stricmp(key, "null") && JAR_ScenePathName(key)) {
 		jarScene.voiceLength = length;
-		jarScene.voiceStart = level.time;
+		jarScene.voiceStart = start;
 		Q_strncpyz(jarScene.voiceKey, key, sizeof(jarScene.voiceKey));
 		JAR_SceneSendVoice(-1);
 	}
@@ -955,6 +958,25 @@ void JAR_SceneForget(int n)
 qboolean JAR_SceneActive(void)
 {
 	return JAR_CampaignActive() && ((jarScene.flags & JAR_SCENE_VIEW) || jarScene.movie) ? qtrue : qfalse;
+}
+
+// Single-player resumes ICARUS waits at 20 Hz. A faster server must
+// still move, animate and replicate the actor on every simulation step.
+// Use the same 50 ms boundaries as JAR_SceneWaitComplete for signals
+// and task groups, including when the server rate does not divide 1000.
+static qboolean JAR_ScriptStep(void)
+{
+	if (!(jarScene.flags & JAR_SCENE_VIEW) || jarScene.skipping || !JAR_CampaignActive())
+		return qtrue;
+	return level.time <= level.previousTime || level.time / 50 != level.previousTime / 50 ? qtrue : qfalse;
+}
+
+void G_RunScriptTasks(gentity_t *ent)
+{
+	// The arrival tick hands a walk directly to the next scripted pose.
+	// Waiting one more tick would expose an unrelated weapon idle.
+	if (JAR_ScriptStep() || (ent->NPC && ent->NPC->goalTime == level.time))
+		trap->ICARUS_MaintainTaskManager(ent->s.number);
 }
 
 qboolean JAR_SceneTravelLocked(void)

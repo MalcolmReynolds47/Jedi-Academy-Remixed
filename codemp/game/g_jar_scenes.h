@@ -6,6 +6,7 @@ void JAR_SceneInit(void);
 void JAR_SceneMissionStart(qboolean touchStart);
 qboolean JAR_SceneOpeningAim(void);
 void JAR_SceneShutdown(void);
+void G_RunScriptTasks(gentity_t *ent);
 void JAR_SceneFrame(void);
 void JAR_SceneGroup(gentity_t *actor, const char *group);
 void JAR_SceneScepter(gentity_t *actor);

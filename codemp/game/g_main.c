@@ -2865,7 +2865,7 @@ runicarus:
 		{
 			SetNPCGlobals( ent );
 		}
-		trap->ICARUS_MaintainTaskManager(ent->s.number);
+		G_RunScriptTasks(ent);
 		RestoreNPCGlobals();
 	}
 }
@@ -3322,7 +3322,7 @@ void G_RunFrame( int levelTime ) {
 				NAV_FindPlayerWaypoint(i);
 			}
 
-			trap->ICARUS_MaintainTaskManager(ent->s.number);
+			G_RunScriptTasks(ent);
 
 			G_RunClient( ent );
 			continue;
