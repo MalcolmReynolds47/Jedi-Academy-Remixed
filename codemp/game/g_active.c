@@ -1592,8 +1592,18 @@ static qboolean NPC_SceneApproach(gentity_t *ent, usercmd_t *cmd)
 	const float brake = 4.0f * (npc->goalRadius & ~NAVGOAL_USE_RADIUS);
 	if (distance < brake && !(run && (npc->aiFlags & NPCAI_NO_SLOWDOWN)))
 		speed *= distance / brake;
-	if (run)
+	if (run) {
+		// Solo steering applies at most 150 units of velocity change
+		// on a new decision. Keep that speed on intervening substeps.
 		cmd->buttons &= ~BUTTON_WALKING;
+		if (npc->lastSceneRunThink == npc->nextBStateThink && ps->basespeed > 0)
+			speed = ps->basespeed;
+		else {
+			const float previous = VectorLength(ps->velocity);
+			speed = fminf(npc->stats.runSpeed, Com_Clamp(previous - 150.0f, previous + 150.0f, speed));
+			npc->lastSceneRunThink = npc->nextBStateThink;
+		}
+	}
 	ps->speed = (int)speed;
 	return qtrue;
 }
@@ -2096,6 +2106,7 @@ void ClientThink_real( gentity_t *ent ) {
 	qboolean	isNPC = qfalse;
 	qboolean	controlledByPlayer = qfalse;
 	qboolean sceneWalk = qfalse;
+	qboolean sceneBrake = qfalse;
 	qboolean	killJetFlags = qtrue;
 	qboolean	isFollowing;
 
@@ -2548,6 +2559,14 @@ void ClientThink_real( gentity_t *ent ) {
 		}
 
 		sceneWalk = NPC_SceneApproach(ent, ucmd);
+		if (!sceneWalk || !(ent->NPC->scriptFlags & SCF_RUNNING)) {
+			sceneBrake = ent->NPC->lastSceneRunThink && !ucmd->forwardmove && !ucmd->rightmove &&
+				!ucmd->upmove && !ent->enemy && (ent->NPC->scriptFlags & SCF_RUNNING) &&
+				client->ps.groundEntityNum != ENTITYNUM_NONE && VectorLengthSquared(client->ps.velocity) > 1 &&
+				JAR_SceneActive() && NPC_UsesAuthoredSpeed(&client->ps) && JAR_CampaignActor(ent);
+			if (!sceneBrake)
+				ent->NPC->lastSceneRunThink = 0;
+		}
 		if ((ucmd->buttons & BUTTON_WALKING) && !NPC_UsesAuthoredSpeed(&client->ps))
 		{
 			ucmd->forwardmove = Com_Clampi(-64, 64, ucmd->forwardmove);
@@ -3063,6 +3082,7 @@ void ClientThink_real( gentity_t *ent ) {
 	pmove.pmove_fixed = !sceneWalk && (pmove_fixed.integer || client->pers.pmoveFixed);
 	pmove.pmove_msec = pmove_msec.integer;
 	pmove.jarSceneWalk = sceneWalk;
+	pmove.jarSceneBrake = sceneBrake;
 	pmove.pmove_float = pmove_float.integer || NPC_UsesAuthoredSpeed(&client->ps);
 
 	pmove.animations = bgAllAnims[ent->localAnimIndex].anims;//NULL;

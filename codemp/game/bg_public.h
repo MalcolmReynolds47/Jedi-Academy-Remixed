@@ -547,6 +547,7 @@ typedef struct pmove_s {
 	int			debugMelee;
 	qboolean jarManualNPCAmmo; // server input for an eligible sandbox NPC
 	qboolean jarSceneWalk; // a direct ICARUS walk to a navigation marker
+	qboolean jarSceneBrake; // coasting to rest after a scripted run
 	qboolean jarContinuousFists; // per-player input preference, not wire state
 	int			stepSlideFix;
 	int			noSpecMove;

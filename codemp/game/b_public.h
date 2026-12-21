@@ -271,6 +271,7 @@ typedef struct
 
 	// Decisions supply commands and per-axis turn targets between thinks.
 	int			nextBStateThink;
+	int			lastSceneRunThink;
 	usercmd_t	last_ucmd;
 	struct {
 		float target, degreesPerSecond, trackingRate;

@@ -161,7 +161,11 @@ static qboolean NPC_WalkAtMark(const gentity_t *actor, const vec3_t origin,
 		return qtrue;
 	for (int i = 0; i < 3; ++i) {
 		const float shift = origin[i] - actor->r.currentOrigin[i];
-		if (point[i] <= actor->r.absmin[i] + shift || point[i] >= actor->r.absmax[i] + shift)
+		// Stock humanoids have a 16-unit half-width in SP and 15 in MP.
+		// Compare the mark with the SP bounds without widening the
+		// collision hull or changing custom-sized actors.
+		const float edge = (i < 2 && actor->r.mins[i] == -15 && actor->r.maxs[i] == 15) ? 1 : 0;
+		if (point[i] <= actor->r.absmin[i] + shift - edge || point[i] >= actor->r.absmax[i] + shift + edge)
 			return qfalse;
 	}
 	return qtrue;

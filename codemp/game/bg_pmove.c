@@ -1038,7 +1038,15 @@ static void PM_Friction( void ) {
 				if ( ! (pm->ps->pm_flags & PMF_TIME_KNOCKBACK) ) {
 					control = speed < pm_stopspeed ? pm_stopspeed : speed;
 					const int setting = JAR_ActorMovementValue(pm->ps, STAT_JAR_ACTOR_FRICTION, JAR_MP_ACTOR_MOVEMENT_MAX);
-					drop += control*(setting >= 0 ? setting : pm_friction)*pml.frametime;
+					float friction = setting >= 0 ? setting : pm_friction;
+#ifdef _GAME
+					// A ground step travels at the velocity after friction.
+					// Preserve the 50 ms frame's stopping distance v * (1/f - dt)
+					// when a faster server divides it into smaller steps.
+					if (pm->jarSceneBrake && setting < 0 && pml.frametime < 0.05f)
+						friction /= 1.0f - friction * (0.05f - pml.frametime);
+#endif
+					drop += control * friction * pml.frametime;
 				}
 			}
 		}
@@ -3461,7 +3469,7 @@ static void PM_WalkMove( void ) {
 		// At walking pace the 50 ms SP frame can consume the entire
 		// previous impulse, especially on a slope. Keep the same minimum
 		// step when the server or fixed movement subdivides that frame.
-		if (npc && wishspeed > 0 && (pm->cmd.buttons & BUTTON_WALKING) &&
+		if (npc && wishspeed > 0 && (pm->jarSceneWalk || (pm->cmd.buttons & BUTTON_WALKING)) &&
 			pml.frametime > 0 && pml.frametime < 0.05f)
 		{
 			const float stop = pm_stopspeed * pm_friction / fmaxf(MIN_WALK_NORMAL, pml.groundTrace.plane.normal[2]);

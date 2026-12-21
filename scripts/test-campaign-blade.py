@@ -16,6 +16,7 @@ def check_draw(options):
         seen = [[], []]
         beast = [[], []]
         settled = [[], []]
+        stopped = [None, None]
         end = time.monotonic() + 54
         while time.monotonic() < end:
             party.pump(.025)
@@ -37,6 +38,8 @@ def check_draw(options):
                             actors[seat] = row[1]
                     if row[1] != actors[seat]:
                         continue
+                    if not settled[seat] and 700 < x < 860 and (legs, torso) == (917, 917):
+                        stopped[seat] = [x, y]
                     # At the final cut the actor lands two units above
                     # the floor. A spurious launch used to repeat forever.
                     if abs(x - 440) < 3 and abs(y - 456) < 3:
@@ -50,7 +53,7 @@ def check_draw(options):
                 break
         print('Saber cue', actors, seen, 'landing samples', list(map(len, settled)))
         print('Creature', beast)
-        record = dict(draw=seen, landing=settled, creature=beast)
+        record = dict(draw=seen, landing=settled, stopped=stopped, creature=beast)
         (server.results / 'draw.json').write_text(json.dumps(record) + '\n')
         assert actors[0] and actors[0] == actors[1]
         for poses in beast:
@@ -59,7 +62,12 @@ def check_draw(options):
             assert [e[1:] for e in events] == [[915, 915], [927, 927], [917, 917], [1114, 1114]]
             assert 600 <= events[2][0] - events[1][0] <= 900
             assert 1300 <= events[3][0] - events[1][0] <= 1800
+        # Compare the end of the run before the cut. An early stop
+        # can start a random idle as the actor lands in the next shot.
+        for point in stopped:
+            assert point and abs(point[0] - 792.34) < 3 and abs(point[1] - 559.74) < 3, stopped
         for rows in settled:
+            assert rows[0][1:3] == [917, 917], rows[:3]
             assert len(rows) >= 15 and rows[-1][0] - rows[0][0] >= 2000
             for now, legs, torso, z in rows:
                 if 200 <= now - rows[0][0] <= 2000:

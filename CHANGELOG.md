@@ -1,3 +1,7 @@
+# JA:R 1.478.0
+
+- Scripted performers reach their marks with the original steering and braking timing across different server rates. The prison conversation starts on cue and the saber wielder on Tanaab holds the landing pose before the next idle.
+
 # JA:R 1.477.0
 
 - A saber companion gives the player the opening against a distant gunner while staying ready to defend. Close threats and enemy duelists still get an immediate response.
