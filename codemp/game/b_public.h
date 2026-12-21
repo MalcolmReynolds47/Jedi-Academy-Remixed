@@ -249,6 +249,7 @@ typedef struct
 		vec3_t contact, lastMove;
 		qboolean inSight, flank;
 	} troop;
+	float jetHover;
 	struct {
 		int lure, sampleAt, sampleNumber, teleport, releaseBy;
 		unsigned lureEpoch, sampleEpoch, captiveEpoch;

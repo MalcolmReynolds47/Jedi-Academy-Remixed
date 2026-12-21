@@ -1,3 +1,7 @@
+# JA:R 1.466.0
+
+- Rocket troopers check both sides for open flight paths, brake near their flanks and adjust hovering height to the target. Officers can stay airborne during a fight while recruits land to recharge.
+
 # JA:R 1.465.0
 
 - Rocket troopers climb and hover consistently across server rates. Player jetpack controls are unchanged.

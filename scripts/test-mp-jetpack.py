@@ -10,7 +10,7 @@ from mp_network_smoke import SECTION_MAP, send
 from mp_scenario_server import scenario
 
 
-def exercise(args, mode, rate, target, kind):
+def exercise(args, mode, rate, target, kind, *, sustained=False):
     name = 'hoth3' if mode == 'campaign' else SECTION_MAP
 
     def prepare(mod):
@@ -41,8 +41,9 @@ def exercise(args, mode, rate, target, kind):
         server.command('set d_npcfreeze 0')
         history, launch = [{}, {}], [{}, {}]
         withdrew = False
-        while int(party.latest[target][1]) - start <= 6300:
-            if not withdrew and int(party.latest[target][1]) >= start + 3700:
+        duration = 9200 if sustained else 6300
+        while int(party.latest[target][1]) - start <= duration:
+            if not sustained and not withdrew and int(party.latest[target][1]) >= start + 3700:
                 send(viewer, 'notarget')
                 withdrew = True
             party.pump(.017)
@@ -58,15 +59,23 @@ def exercise(args, mode, rate, target, kind):
         peaks = []
         for log, shots in zip(history, launch):
             active = [t for t, p in log.items() if p[3] & 2048]
-            assert active and min(active) < 900 and max(active) < 5300
+            assert active and min(active) < 900
             flight = [p for t, p in log.items() if 300 < t < 3400]
             rise = max(p[2] for p in flight) - 24
             lateral = max(p[1] for p in flight) - min(p[1] for p in flight)
             print(mode, rate, kind, len(log), 'shots', len(shots), 'rise', round(rise),
-                  'sweep', round(lateral), 'landing', round(log[max(log)][2]), flush=True)
+                  'sweep', round(lateral), 'final height', round(log[max(log)][2]), flush=True)
             assert len(log) >= 80 and shots and max(active) - min(active) >= 2700
             assert 155 < rise < 220 and lateral > 64
-            assert abs(log[max(log)][2] - 24) < 2
+            if sustained:
+                # A recruit needs a recharge. Officers continue to fly while
+                # the target is visible. Check the actual drops to the floor.
+                late = [p for t, p in log.items() if t > 3200]
+                idle = [p for p in late if not p[3] & 2048 and p[2] < 26]
+                assert late and bool(idle) == (kind == 'rockettrooper2')
+                assert max(abs(p[1]) for p in late) < 750
+            else:
+                assert max(active) < 5300 and abs(log[max(log)][2] - 24) < 2
             peaks.append(rise)
         assert abs(peaks[0] - peaks[1]) < 5
         return peaks[0]
@@ -82,3 +91,7 @@ if __name__ == '__main__':
         run.results = options.results / f'{game}-{tick}'
         heights.append(exercise(run, game, tick, slot, 'rockettrooper2officer'))
     assert max(heights) - min(heights) < 25, heights
+    for npc in ('rockettrooper2', 'rockettrooper2officer'):
+        run = copy.copy(options)
+        run.results = options.results / npc
+        exercise(run, 'campaign', 40, 1, npc, sustained=True)

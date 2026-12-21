@@ -119,68 +119,7 @@ static void NPC_AssassinShield(void)
 
 #include "g_jar_troop.inc"
 
-// Use native PM_JETPACK and its gravity, thrust, cap and collision responses.
-// A blocked ceiling or an expired sortie returns the trooper to ground AI.
-static qboolean NPC_RocketFlight(qboolean visible, const vec3_t heading, float range)
-{
-	gentity_t *npc = NPCS.NPC;
-	playerState_t *ps = &NPCS.client->ps;
-	const qboolean pursue = !!(NPCS.NPCInfo->scriptFlags & SCF_CHASE_ENEMIES);
-	if (NPCS.client->jetPackOn && (!pursue || TIMER_Done(npc, "jetFlight") ||
-	    (!visible && level.time - NPCS.NPCInfo->enemyLastSeenTime > 1000)))
-	{
-		Jetpack_Off(npc);
-		TIMER_Set(npc, "jetRest", Q_irand(2200, 3800));
-		return qfalse;
-	}
-	if (!NPCS.client->jetPackOn && (!visible || !pursue || !TIMER_Done(npc, "jetRest") ||
-	    ps->groundEntityNum == ENTITYNUM_NONE))
-		return qfalse;
-
-	vec3_t end;
-	trace_t tr;
-	VectorCopy(npc->r.currentOrigin, end);
-	end[2] += NPCS.client->jetPackOn ? 48 : 112;
-	trap->Trace(&tr, npc->r.currentOrigin, npc->r.mins, npc->r.maxs, end, npc->s.number,
-	            npc->clipmask, qfalse, 0, 0);
-	const qboolean room = !tr.startsolid && tr.fraction == 1;
-	if (!NPCS.client->jetPackOn)
-	{
-		if (!room)
-		{
-			TIMER_Set(npc, "jetRest", 700);
-			return qfalse;
-		}
-		Jetpack_On(npc);
-		if (!NPCS.client->jetPackOn) return qfalse;
-		TIMER_Set(npc, "jetFlight", Q_irand(3500, 5800));
-		TIMER_Set(npc, "jetSweeps", 6000);
-	}
-	const float wanted = NPCS.NPCInfo->enemyLastSeenLocation[2] + 136;
-	if (room && npc->r.currentOrigin[2] + ps->velocity[2] * 0.25f < wanted)
-		NPCS.ucmd.upmove = 127;
-
-	// Alternate left/right sweeps, closing long distances or backing out of splash range.
-	// Start with a full sweep. A global clock can reverse the first
-	// strafe immediately after ignition and cancel most of the flight.
-	const int elapsed = 6000 - (TIMER_Get(npc, "jetSweeps") - level.time);
-	const int pass = elapsed >= 0 && elapsed < 6000 ? elapsed / 1500 : 0;
-	float side = ((npc->s.number + pass) & 1) ? 1.0f : -1.0f;
-	float advance = range < 300 ? -1.0f : (range > 620 ? 1.0f : 0.0f);
-	for (int attempt = 0; attempt < 2; ++attempt, side = -side)
-	{
-		vec3_t sweep = {heading[0] * advance - heading[1] * side,
-		                heading[1] * advance + heading[0] * side, 0};
-		VectorNormalize(sweep);
-		VectorMA(npc->r.currentOrigin, 80, sweep, end);
-		trap->Trace(&tr, npc->r.currentOrigin, npc->r.mins, npc->r.maxs, end, npc->s.number,
-		            npc->clipmask, qfalse, 0, 0);
-		if (tr.startsolid || tr.fraction < 1) continue;
-		NPC_TacticalWalk(sweep);
-		break;
-	}
-	return qtrue;
-}
+#include "g_jar_rocket.inc"
 
 // These are all four attack clips actually present on the droid skeleton.
 // Setting a native move lets MP blade traces, deflections and parries decide
