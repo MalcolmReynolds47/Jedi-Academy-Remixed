@@ -33,7 +33,31 @@ HERE = Path(__file__).resolve().parent
 CONTACT = runpy.run_path(str(HERE / 'test-mp-saber-contact.py'))['CONTACT']
 
 
-def rendered_arena(mod, level, campaign):
+def guard_lane(lumps):
+    # Keep an autonomous melee opponent in front of the idle guest.
+    # MONSTERCLIP restricts NPC movement only. It cannot intercept a
+    # saber trace, block the camera, or move either participant.
+    rails = ((922, -40, 0, 942, 40, 160), (990, -40, 0, 1010, 40, 160),
+             (922, -40, 0, 1010, -23, 160), (922, 23, 0, 1010, 40, 160),
+             (922, -40, 95, 1010, 40, 160))
+    assert len(lumps[2]) == 12*16 and len(lumps[8]) == 12 and len(lumps[9]) == 6*12
+    shader = len(lumps[1]) // 72
+    lumps[1] += struct.pack('<64sii', b'textures/common/monsterclip', 0, 0x20)
+    for i, (x0, y0, z0, x1, y1, z1) in enumerate(rails, 1):
+        for plane in ((-1, 0, 0, -x0), (1, 0, 0, x1), (0, -1, 0, -y0),
+                      (0, 1, 0, y1), (0, 0, -1, -z0), (0, 0, 1, z1)):
+            lumps[9] += struct.pack('<3i', len(lumps[2]) // 16, shader, -1)
+            lumps[2] += struct.pack('<4f', *plane) + struct.pack('<4f', *(-n for n in plane))
+        lumps[6] += struct.pack('<i', i)
+        lumps[8] += struct.pack('<3i', 6*i, 6, shader)
+    for i, offsets in ((4, (44, 92)), (7, (36,))):
+        record = bytearray(lumps[i])
+        for offset in offsets:
+            struct.pack_into('<i', record, offset, 1 + len(rails))
+        lumps[i] = bytes(record)
+
+
+def rendered_arena(mod, level, campaign, lane=False):
     """Keep the wire fixture's entity layout, collision and NPC. Add one vertex-lit room."""
     actors = [('spawner', '"NPC_type" "RebornMaster" "NPC_targetname" "guard" "spawnflags" "1"', 965, 0)]
     arena(mod, level, actors if campaign else [])
@@ -51,6 +75,8 @@ def rendered_arena(mod, level, campaign):
         for offset in offsets:
             struct.pack_into('<ii', record, offset, 0, 1)
         lumps[index] = bytes(record)
+    if campaign and lane:
+        guard_lane(lumps)
     lumps[5] = struct.pack('<i', 0)
     styles = bytes((0, 255, 255, 255))
     lumps[15] = bytes((65, 70, 80)) + bytes(9) + bytes((75, 72, 65)) + bytes(9) + styles + bytes((32, 42))
@@ -239,7 +265,8 @@ def review(server, clients, players, images, campaign, loss):
     common = tracks[0].keys() & tracks[1].keys()
     log = (server.results / 'qconsole.log').read_text(encoding='utf8', errors='replace')
     assert not HARD_ERRORS.search(log), 'Server reported engine or mission error'
-    result = dict(campaign=campaign, guest_loss_percent=loss, clients=reports, shared_ticks=len(common),
+    result = dict(campaign=campaign, level=server.map_name, guest_loss_percent=loss,
+                  clients=reports, shared_ticks=len(common),
                   close_ticks=sum(math.dist(tracks[0][t][2:], tracks[1][t][2:]) <= 80 for t in common),
                   server=contacts(log, tracks[1]))
     (clients.results.parent / 'result.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf8')
@@ -274,8 +301,9 @@ def run(args, mode, rate):
     trial = copy(args)
     trial.results = args.results / f'{mode}-{rate}'
     campaign = mode == 'campaign'
-    level = 'hoth3' if campaign else SECTION_MAP
-    prepare = partial(rendered_arena, level=level, campaign=campaign)
+    # Vjun supplies the guest with stock rank-two saber defense.
+    level = ('vjun1' if args.guard_lane else 'hoth3') if campaign else SECTION_MAP
+    prepare = partial(rendered_arena, level=level, campaign=campaign, lane=args.guard_lane)
     if campaign:
         match = mission(trial, level, fixture=prepare, d_npcfreeze=1, g_npcspskill=2, sv_fps=rate)
     else:
@@ -318,6 +346,8 @@ def main():
     parser.add_argument('--modes', nargs='+', choices=('campaign', 'ffa'), default=['campaign', 'ffa'])
     parser.add_argument('--rates', nargs='+', choices=(20, 30, 40, 60), type=int, default=[40])
     parser.add_argument('--seconds', type=int, choices=range(3, 16), default=5, help='Seconds per exchange')
+    parser.add_argument('--guard-lane', action='store_true',
+                        help='Constrain NPC movement in the Vjun rank-two defense fixture')
     parser.add_argument('--guest-loss', type=int, choices=(0, 5), default=0, help='Guest net_dropsim percentage')
     args = parser.parse_args()
     if not __debug__:
