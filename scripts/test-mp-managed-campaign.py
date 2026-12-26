@@ -61,6 +61,18 @@ def index_test(test, build):
     assert index_slots(player, 'OtherParty') == [''] * 10
     assert index_slots(player, 'test_party', 1023) == expected
     assert index_slots(player, '../test_party') == [''] * 10
+    # A stale display file must not hide a seed or supply a fake one.
+    remix = '524287:2147483647:1'
+    seeded = root / 'campaign/party-seeded' / test.mod.name / 'campaign'
+    seeded.mkdir(parents=True)
+    lines = subprocess.check_output([str(tool.resolve()), '--remix', 't1_inter', 'seeded', remix], text=True)
+    for line in lines.splitlines():
+        name, data = line.split()
+        assert re.fullmatch(r'campaign/slot-0(?:-a(?:-commit)?\.dat|\.txt)', name)
+        (seeded / Path(name).name).write_bytes(bytes.fromhex(data))
+    (seeded / 'slot-0.txt').write_text('kor2 34 4\n')
+    assert index_slots(player, 'seeded', 1) == [f't1_inter 6 1 {remix}'] + [''] * 9
+    assert index_slots(player, 'test_party', 1023) == expected
     # Distinguish abandoned bodies from empty slots even if no index or
     # commit survived the write. A newer world format cannot be continued.
     extra = root / 'campaign/party-otherparty' / test.mod.name / 'campaign'
@@ -149,6 +161,18 @@ def check_hosted(test, owner, capacity, rules):
     assert server_status(test.port)[0].get('jar_remix', '') == (rules or '')
     for peer in (owner, guest):
         client_rules(peer, rules)
+    # Inspect a verified manual save while both clients are present.
+    # Only the organizer receives the checkpoint list.
+    offset = len(guest.text())
+    owner.do('cmd jar_campaign_save 2')
+    owner.wait(' : jar_campaign_slots ', 18)
+    start = len(owner.text())
+    owner.do('ui_jarCampaignSlot2', 'ui_jarCampaignSlotsReady')
+    response = re.sub(r'\^[0-9]', '', owner.text()[start:])
+    expected = 'yavin1 0 2' + (' ' + rules if rules else '')
+    assert f'Cvar ui_jarCampaignSlot2 = "{expected}"' in response, response[-650:]
+    assert 'Cvar ui_jarCampaignSlotsReady = "1"' in response, response[-650:]
+    assert ' : jar_campaign_slots ' not in guest.text()[offset:]
     guest.do('cmd jar_campaign_save 4')
     guest.wait('Only the campaign host can do that.', 6)
     owner.do('cmd jar_world_create mp/ffa3')

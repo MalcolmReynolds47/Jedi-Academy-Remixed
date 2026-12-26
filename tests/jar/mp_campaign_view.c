@@ -15,7 +15,7 @@ vmCvar_t cg_fovAspectAdjust;
 vec4_t colorWhite = {1,1,1,1};
 static snapshot_t current, next;
 static int argc, captions, rectangles, started, drawn, stopped, seek, cues;
-static char words[32][MAX_QPATH], subs[4] = "1";
+static char words[48][MAX_QPATH], subs[4] = "1";
 static vec4_t lastRect;
 static float lastHeight;
 static e_status film = FMV_PLAY;
@@ -305,11 +305,49 @@ char *Info_ValueForKey(const char *info, const char *key)
 	return publicRules;
 }
 
+static char savedRows[10][80];
+static int receivedRows;
 static void SetCvar(const char *name, const char *value)
 {
 	assert(name && value);
+	const char key[] = "ui_jarCampaignSlot";
+	if (!strncmp(name,key,sizeof(key)-1) && name[sizeof(key)-1] >= '0' && name[sizeof(key)-1] <= '9') {
+		Q_strncpyz(savedRows[name[sizeof(key)-1]-'0'],value,sizeof(savedRows[0]));
+		++receivedRows;
+	}
 	if (!strcmp(name,"ui_jarRemixActive"))
 		Q_strncpyz(displayedRules,value,sizeof(displayedRules));
+}
+
+static void MissionSlots(void)
+{
+	for (int i = 0; i < 10; ++i) {
+		Q_strncpyz(words[1+i*3],va("%d",JAR_CP_T1_SOUR+1),MAX_QPATH);
+		Q_strncpyz(words[2+i*3],"6",MAX_QPATH);
+		Q_strncpyz(words[3+i*3],"4",MAX_QPATH);
+		Q_strncpyz(words[31+i],"524287:2147483647:1",MAX_QPATH);
+	}
+	// A partial response cannot replace a previously reviewed slot list.
+	argc = 40;
+	assert(CG_JARMissionCommand("jar_campaign_slots") && !receivedRows);
+	argc = 41;
+	assert(CG_JARMissionCommand("jar_campaign_slots") && receivedRows == 10);
+	for (int i = 0; i < 10; ++i)
+		assert(!strcmp(savedRows[i],"t1_sour 6 4 524287:2147483647:1"));
+	Q_strncpyz(words[31],"-",MAX_QPATH);
+	Q_strncpyz(words[32],"32:7:1",MAX_QPATH);
+	Q_strncpyz(words[33],"1:2147483648:1",MAX_QPATH);
+	Q_strncpyz(words[34],"1:0:0",MAX_QPATH);
+	Q_strncpyz(words[35],"31:1:0;bad",MAX_QPATH);
+	Q_strncpyz(words[36],"0:0:0",MAX_QPATH);
+	assert(CG_JARMissionCommand("jar_campaign_slots") && receivedRows == 20);
+	assert(!strcmp(savedRows[0],"t1_sour 6 4"));
+	assert(!strcmp(savedRows[1],"unavailable") && !strcmp(savedRows[2],"unavailable"));
+	assert(!strcmp(savedRows[3],"t1_sour 6 4 1:0:0"));
+	assert(!strcmp(savedRows[4],"unavailable") && !strcmp(savedRows[5],"unavailable"));
+	argc = 31;
+	assert(CG_JARMissionCommand("jar_campaign_slots") && receivedRows == 30);
+	for (int i = 0; i < 10; ++i) assert(!strcmp(savedRows[i],"t1_sour 6 4"));
 }
 
 static void MissionHUD(void)
@@ -391,6 +429,7 @@ int main(void)
 	imports.R_AddLightToScene = Light;
 	imports.Cmd_Argc = Count;
 	MissionHUD();
+	MissionSlots();
 	imports.Cvar_VariableStringBuffer = Cvar;
 	imports.SE_GetStringTextString = Translate;
 	imports.R_RegisterShaderNoMip = TitleArt;

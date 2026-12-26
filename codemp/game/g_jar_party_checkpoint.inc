@@ -436,19 +436,30 @@ qboolean JAR_CampaignHoldFrame(void) {
 }
 
 static void SendSlots(int n) {
-    char message[320] = "jar_campaign_slots";
+    // Keep the original 30 numbers for ordinary parties. Only mixed or
+    // randomized saves need a parallel list of validated rules per slot.
+    char message[512] = "jar_campaign_slots", rules[256] = "";
+    qboolean seeded = qfalse;
     for (int i=0; i<JAR_CS_SLOTS; ++i) {
         jarCampaignSave_t entry;
         if (JAR_CS_Read(story.party,i,&entry,NULL,0) &&
             (!entry.worldBytes || JAR_CS_PartySupported(entry.worldVersion))) {
             Q_strcat(message,sizeof(message),va(" %i %i %i",entry.progress.current+1,
                 JAR_CP_Count(&entry.progress),entry.players));
+            if (entry.random.flags) {
+                Q_strcat(rules,sizeof(rules),va(" %d:%d:%d",entry.random.flags,
+                    entry.random.seed,entry.random.mode));
+                seeded = qtrue;
+                continue;
+            }
         } else {
             // A missing map id means unavailable. Keep one occupancy bit
             // in the unused count so the host still confirms replacement.
             Q_strcat(message,sizeof(message),JAR_CS_Present(i) ? " 0 1 0" : " 0 0 0");
         }
+        Q_strcat(rules,sizeof(rules)," -");
     }
+    if (seeded) Q_strcat(message,sizeof(message),rules);
     trap->SendServerCommand(n,message);
 }
 

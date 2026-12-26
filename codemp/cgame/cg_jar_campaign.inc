@@ -62,15 +62,23 @@ qboolean CG_JARMissionCommand(const char *cmd) {
         return qtrue;
     }
     if (!Q_stricmp(cmd,"jar_campaign_slots")) {
-        if (trap->Cmd_Argc()!=31) return qtrue;
+        const int count = trap->Cmd_Argc();
+        if (count != 31 && count != 41) return qtrue;
         for (int i=0; i<10; ++i) {
             int id = CG_JARSceneInt(1+i*3,JAR_CP_COUNT);
             int complete = CG_JARSceneInt(2+i*3,JAR_CP_COUNT);
             int players = CG_JARSceneInt(3+i*3,4);
             char key[40];
             Com_sprintf(key,sizeof(key),"ui_jarCampaignSlot%d",i);
-            const char *value = id && players ? va("%s %d %d",JAR_CP_MapName(id-1),complete,players) :
-                (id || players || complete) ? "unavailable" : "";
+            const char *options = count == 41 ? CG_Argv(31+i) : "-";
+            const char *value = (id || players || complete) ? "unavailable" : "";
+            if (id && players) {
+                jarCampaignRandom_t r;
+                if (!strcmp(options,"-"))
+                    value = va("%s %d %d",JAR_CP_MapName(id-1),complete,players);
+                else if (JAR_CR_Decode(options,&r) && r.flags)
+                    value = va("%s %d %d %d:%d:%d",JAR_CP_MapName(id-1),complete,players,r.flags,r.seed,r.mode);
+            }
             trap->Cvar_Set(key,value);
         }
         trap->Cvar_Set("ui_jarCampaignSlotsReady","1");

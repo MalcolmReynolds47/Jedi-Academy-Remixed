@@ -60,6 +60,7 @@ bool ReadCampaignIndex(const char* home, const Settings& settings, int slot, Sav
     std::memcpy(result.map, map, std::strlen(map)+1);
     result.completed = JAR_CP_Count(&save.progress);
     result.players = save.players;
+    result.random = save.random;
     return true;
 }
 

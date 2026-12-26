@@ -71,6 +71,7 @@ inline bool CampaignHome(const char* base, const char* party, char (&home)[PathB
 struct SaveIndex {
     char map[MapBytes];
     int completed, players;
+    jarCampaignRandom_t random;
 };
 
 }} // namespace jar::host

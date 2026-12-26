@@ -172,6 +172,27 @@ static void TestCampaignFront(menuDef_t *pause) {
     CampaignTestRun("jarCampaignNew","");
     assert(!strcmp(command,"jar_manager_campaign yavin1 31234 4 default 0 0\n"));
     CampaignTestCustomRules();
+    // Show the selected journal's rules even if the current draft is off.
+    Q_strncpyz(campaignTestAuto,"academy1 2 2 524287:2147483647:1",sizeof(campaignTestAuto));
+    CampaignTestRun("jarCampaign","");
+    CampaignTestRun("jarCampaignHost","");
+    assert(!campaign.enabled && strstr(campaign.autosave,"Seed 2147483647") && strstr(campaign.autosave,"Per event"));
+    CampaignTestRun("jarCampaignSlots","");
+    CampaignTestRun("jarCampaignSlot","0");
+    assert(campaign.slots[0].random.flags==JAR_CR_MASK);
+    assert(strstr(Menu_FindItemByName(focused,"autohint")->text,"Seed 2147483647"));
+    CampaignTestRun("jarCampaignSlot","2");
+    assert(!strstr(Menu_FindItemByName(focused,"autohint")->text,"Seed"));
+    CampaignTestRun("jarCampaignSlot","0");
+    // Changing only the seed invalidates the previous confirmation.
+    before = commands;
+    Q_strncpyz(campaignTestAuto,"academy1 2 2 524287:0:0",sizeof(campaignTestAuto));
+    CampaignTestRun("jarCampaignAccept","");
+    assert(commands==before && *campaign.status && !campaign.confirm);
+    assert(strstr(Menu_FindItemByName(focused,"autohint")->text,"Seed 0"));
+    CampaignTestRun("jarCampaignAccept","");
+    assert(!strcmp(command,"jar_manager_campaign academy1 31234 4 default 1 0\n"));
+    Q_strncpyz(campaignTestAuto,"academy1 2 2",sizeof(campaignTestAuto));
     CampaignTestRun("jarCampaign","");
     CampaignTestRun("jarCampaignHost","");
     CampaignTestRun("jarCampaignToggle","");

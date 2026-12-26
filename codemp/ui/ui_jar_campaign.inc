@@ -11,6 +11,7 @@ enum { CAMP_SLOTS = 10, CAMP_RECENT = 5 };
 typedef struct {
     char raw[96], label[112];
     int id, completed, players;
+    jarCampaignRandom_t random;
 } jarCampaignSlot_t;
 
 static struct {
@@ -113,6 +114,11 @@ static qboolean CampaignReadSlot(int slot, jarCampaignSlot_t *s) {
     char *players = strchr(count,' ');
     if (!players) return qfalse;
     *players++ = 0;
+    char *options = strchr(players,' ');
+    if (options) {
+        *options++ = 0;
+        if (!JAR_CR_Decode(options,&s->random) || !s->random.flags) return qfalse;
+    }
     if (players[0] < '1' || players[0] > '4' || players[1] ||
         count[0] < '0' || count[0] > '9' ||
         (count[1] && (count[0]=='0' || count[1]<'0' || count[1]>'9' || count[2]))) return qfalse;
@@ -143,7 +149,10 @@ static void CampaignSummaries(void) {
         else Com_sprintf(s->label,sizeof(s->label),"%s   /   %s",slot,*s->raw ? "Unavailable" : "Empty");
     }
     const jarCampaignSlot_t *s = &campaign.slots[0];
-    if (s->id >= 0) Com_sprintf(campaign.autosave,sizeof(campaign.autosave),"%s   /   %d map%s complete",
+    if (s->id >= 0 && s->random.flags)
+        Com_sprintf(campaign.autosave,sizeof(campaign.autosave),"%s   /   Seed %d   /   %s",
+                    JAR_CP_Title(s->id),s->random.seed,s->random.mode?"Per event":"Fixed");
+    else if (s->id >= 0) Com_sprintf(campaign.autosave,sizeof(campaign.autosave),"%s   /   %d map%s complete",
                                 JAR_CP_Title(s->id),s->completed,s->completed==1?"":"s");
     else Q_strncpyz(campaign.autosave,*s->raw ? "Automatic checkpoint unavailable" :
                     "No automatic checkpoint for this party",sizeof(campaign.autosave));
@@ -597,6 +606,13 @@ static void CampaignPaintSlots(menuDef_t *m, qboolean blocked) {
     else campaign.detail[0] = 0;
     CampaignLabel(m,"map",campaign.title,.75f);
     CampaignLabel(m,"summary",campaign.detail,.65f);
+    const char *hint = "Slot 0 is automatic.";
+    if (populated && s->random.flags) {
+        Com_sprintf(campaign.remix,sizeof(campaign.remix),"Seed %d   /   %s",
+                    s->random.seed,s->random.mode?"Per event":"Fixed");
+        hint = campaign.remix;
+    }
+    CampaignLabel(m,"autohint",hint,.62f);
     VisibleControl(m,"accept",campaign.ready && !blocked && (saving ? campaign.slot > 0 : populated));
     CampaignLabel(m,"accept",campaign.confirm==2?"Confirm overwrite":campaign.confirm==3?"Confirm load":
                   saving?"Save here":campaign.mode==CAMP_HOST?"Host from this save":"Load checkpoint",.73f);
