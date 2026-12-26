@@ -89,19 +89,28 @@ restores the same roll without scaling the previous values again.
 
 ### Multiplayer regression checks on December 26, 2026
 
-The development builds used two local network clients, temporary parties
-and retail campaign maps. Some scenarios placed characters at an encounter
-or supplied an entry save. These checks establish specific behaviors. They
-do not measure a full unassisted playthrough, a physical LAN or human
-judgment of combat feel.
+The development builds used two to four local network clients with
+temporary parties. Campaign routes used retail maps. Some tests used
+small purpose-built rooms, placed the party at an encounter or supplied
+a mission entry save. These checks leave full unassisted play, physical
+LAN conditions and human judgment of combat feel open.
 
 | Scenario | What the test established |
 | --- | --- |
 | Host and guest | A guest could join and observe the seed. The server rejected guest changes and a stale equipment response after loading the same menu again. The host changed an existing mission and returned it to Off. An earlier manual slot stayed byte-identical. |
 | Restart | Fast and full map restarts kept seed 16777217 after a launch preference changed to 999. A third participant saw the active rules. Loading a slot restored seed 2147483647 without rounding. |
-| Checkpoint | Two clients saved and reloaded on all 34 maps with all 19 options selected at seed 73 in Per event mode. Their item tables agreed across the reload. Two wipes could not select another seed's checkpoint. |
+| Checkpoint | Two clients saved and reloaded on all 34 maps twice, once with the randomizer off and once with all 19 options at seed 73 in Per event mode. Their item tables agreed in all 68 cases. Two wipes could not select another seed's checkpoint. |
 | Movement | Both players retained the same rolled speed and gravity across a save. The Byss lift, turret and hangar fight and the six Ord Mantell charges progressed with the movement options enabled. |
 | Mission safety | A guest joined the Korriban door scene within 48 units of the leader and reloaded at the same distance. A revived prisoner kept the recovered rifle. On the train, a guest's first shock cost four points with or without a teammate on another live rail. |
+
+Two clients reached the light-side credits across six connected route
+segments. Replaying from Taspir II led to the dark-side credits. Both
+peers saw all 34 completion flags, the same ending and a single host in
+each run. Both routes used all options at seed 73, assisted positioning
+and combat, and the live mission scripts. A separate test on the normal
+game module saved during a scepter attack, opened the manual slot on a
+fresh server, fought both dark-side encounters with two clients and
+reached the credits. The manual save was unchanged.
 
 The save fault tests separately cover short writes, full storage, transient
 reads, locked files and delayed returns. A marker records which party,
@@ -127,6 +136,17 @@ snapshot field or player preference controls a parry.
   696,960 crossings fell between the earlier samples. The revised trace
   caught all crossings and rejected 174,240 adjacent misses. The frequency
   of these edge cases in ordinary play remains unmeasured.
+* A fast swing could travel more than the 16 units checked by MP. In a
+  controlled test with retail animation timing, following the measured
+  arc raised guard detections from 568 to 680 of 680 crossings. The
+  noncampaign responses matched across 64,260 comparisons. A separate
+  trace in live fights at 20, 30, 40 and 60 Hz found 13 extra candidate
+  intersections in 798 long segments. Further hit tests still apply.
+* In two-client tests, a held blade reached through shot clip, a solid
+  wall and a closed door for 2, 2 and 32 points of damage respectively.
+  After checking the path from the fighter to the contact, all three
+  stopped the blade. Near-side attacks still landed, as did cuts across
+  a barrier intended to restrict only player movement.
 * The timing test replayed two attacks against Tavion's committed slam.
   Before the fix the parry replaced the warning before impact in all 48
   cases. Afterward the pose remained through impact in all 48. A physical
@@ -139,12 +159,16 @@ snapshot field or player preference controls a parry.
 * At 20, 30, 40 and 60 server frames per second the guest link dropped
   267 snapshots and 147 commands across eight runs. Both seats observed
   63 campaign clashes and 45 free-for-all clashes. All 92 PvP hits used
-  ordinary MP combat. The campaign contact handler never ran in PvP.
+  ordinary MP combat. A repeat after the cover fix dropped 185 snapshots
+  and 105 commands. The clients observed 24 campaign and 36 free-for-all
+  clashes. The campaign contact handler never ran during the 98 PvP hits
+  in that repeat.
 
 The repeatable tests include `test-campaign-rules.py`,
 `test-campaign-checkpoints.py`, `test-campaign-kit-return.py`,
-`test-campaign-shots.py` and `test-mp-saber-contact.py --guest-link` under
-`scripts/`. Keep results and test profiles separate from installed saves.
+`test-campaign-shots.py`, `test-campaign-saber-cover.py` and
+`test-mp-saber-contact.py --guest-link` under `scripts/`. Keep results and
+test profiles separate from installed saves.
 
 ## Multiplayer Korriban FFA
 
