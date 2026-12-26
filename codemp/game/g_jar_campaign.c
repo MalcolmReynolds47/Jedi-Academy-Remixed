@@ -284,7 +284,9 @@ void JAR_CampaignBegin(const char *map) {
     story.lead = story.shownRoster = story.host = story.start = story.pending = story.gear = story.departure = -1;
     story.saberOwner = -1;
     story.restoreSlot = story.saveSlot = story.loadSlot = -1;
-    story.serial = (level.time & 0x3fffffff) + 1;
+    // The map clock can restart at zero on every load. Bind a pending
+    // confirmation or mission choice to this server generation instead.
+    story.serial = (trap->Cvar_VariableIntegerValue("sv_serverid") & 0x3fffffff) + 1;
     for (int n=0; n<MAX_CLIENTS; ++n) story.record[n] = story.rescuer[n] = -1;
     story.current = JAR_CP_MapId(map);
     story.active = trap->Cvar_VariableIntegerValue("jar_campaign") && story.current >= 0 &&

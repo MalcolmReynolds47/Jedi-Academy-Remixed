@@ -50,9 +50,21 @@ def run(args):
                 time.sleep(1.8)
                 for player in players:
                     player.screenshot(f'skip{step}')
+            arrivals = []
             for player in players:
                 player.wait('CM_LoadMap( maps/yavin1b.bsp', 30)
-                player.wait(' : jar_mission "1 32 ', 25)
+                deadline = time.monotonic() + 25
+                while True:
+                    rows = re.findall(r' : jar_mission "([1-9][0-9]*) (31|32) ', player.text())
+                    old = {serial for serial, mission in rows if mission == '31'}
+                    new = {serial for serial, mission in rows if mission == '32'}
+                    if new:
+                        assert old and old.isdisjoint(new), rows
+                        arrivals.append(new)
+                        break
+                    assert time.monotonic() < deadline, rows
+                    time.sleep(.1)
+            assert set.intersection(*arrivals), arrivals
 
             # Check identical camera entity, fade timing and speech cue on
             # the second map. A view flag distinguishes a camera from a reset.
