@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "w_saber.h"
 #include "g_jar_campaign_bosses.h"
 #include "g_jar_campaign_actors.h"
+#include "g_jar_jedi_guard.h"
 
 extern qboolean BG_SabersOff( playerState_t *ps );
 
@@ -2472,6 +2473,9 @@ int Jedi_ReCalcParryTime( gentity_t *self, evasionType_t evasionType )
 	}
 	else if ( self->NPC )
 	{
+		if (JAR_JediCampaignGuard(self))
+			return JAR_JediGuardTime(self, evasionType, g_npcspskill.integer);
+
 		if ( !g_saberRealisticCombat.integer
 			&& ( g_npcspskill.integer == 2 || (g_npcspskill.integer == 1 && self->client->NPC_class == CLASS_TAVION) ) )
 		{
@@ -2596,6 +2600,9 @@ int Jedi_ReCalcParryTime( gentity_t *self, evasionType_t evasionType )
 
 qboolean Jedi_QuickReactions( gentity_t *self )
 {
+	if (JAR_JediCampaignGuard(self) && JAR_JediFastGuard(self))
+		return qtrue;
+
 	if ( ( self->client->NPC_class == CLASS_JEDI && NPCS.NPCInfo->rank == RANK_COMMANDER ) ||
 		self->client->NPC_class == CLASS_TAVION ||
 		(self->client->ps.fd.forcePowerLevel[FP_SABER_DEFENSE]>FORCE_LEVEL_1&&g_npcspskill.integer>1) ||
@@ -3456,8 +3463,15 @@ static qboolean Jedi_SaberBlock(void)
 			WP_ActivateSaber(NPCS.NPC);
 		}
 
-		//debounce our parry recalc time
-		parryReCalcTime = Jedi_ReCalcParryTime( NPCS.NPC, evasionType );
+		// Jedi_SaberBlockGo already rolled the defensive cooldown. Use
+		// the same result for the animation and the next AI decision.
+		if (JAR_JediCampaignGuard(self)) {
+			parryReCalcTime = self->client->ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] - level.time;
+			if (d_JediAI.integer)
+				trap->Print("Jedi recovery %d target %d evasion %d delay %d skill %d\n",
+					self->s.number, attacker->s.number, evasionType, parryReCalcTime, g_npcspskill.integer);
+		} else
+			parryReCalcTime = Jedi_ReCalcParryTime( NPCS.NPC, evasionType );
 		TIMER_Set( NPCS.NPC, "parryReCalcTime", Q_irand( 0, parryReCalcTime ) );
 		if ( d_JediAI.integer )
 		{
@@ -3467,8 +3481,7 @@ static qboolean Jedi_SaberBlock(void)
 		//determine how long to hold this anim
 		if ( TIMER_Done( NPCS.NPC, "parryTime" ) )
 		{
-			if (self->client->NPC_class == CLASS_TAVION || self->client->NPC_class == CLASS_SHADOWTROOPER ||
-				!Q_stricmp(self->NPC_type, "alora_dual") || !Q_stricmp(self->NPC_type, "alora"))
+			if (JAR_JediFastGuard(self))
 			{
 				TIMER_Set( NPCS.NPC, "parryTime", Q_irand( parryReCalcTime/2, parryReCalcTime*1.5 ) );
 			}

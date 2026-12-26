@@ -671,3 +671,10 @@ if(WIN32 AND TARGET ${MPVanillaRenderer} AND TARGET ${MPRend2})
     add_test(NAME jar_mp_renderer_dll_tests COMMAND jar_mp_renderer_dll_tests
         $<TARGET_FILE:${MPVanillaRenderer}> $<TARGET_FILE:${MPRend2}>)
 endif()
+
+add_executable(jar_mp_jedi_guard_tests mp_jedi_guard.c
+    ${SharedDir}/qcommon/q_math.c ${SharedDir}/qcommon/q_string.c)
+target_include_directories(jar_mp_jedi_guard_tests PRIVATE ${MPDir} ${SharedDir}
+    ${CMAKE_BINARY_DIR}/shared ${GSLIncludeDirectory})
+target_compile_definitions(jar_mp_jedi_guard_tests PRIVATE JAR_MP _GAME FINAL_BUILD)
+add_test(NAME jar_mp_jedi_guard_tests COMMAND jar_mp_jedi_guard_tests)
