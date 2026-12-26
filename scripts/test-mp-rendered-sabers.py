@@ -179,6 +179,47 @@ def blade_frames(reader, demo, seat):
     return frames
 
 
+def strong_guards(tracks, ticks, moves):
+    # Heavy attacks can take the ordinary directional block path rather
+    # than the fast-cut physical resolver. Verify a complete handoff from
+    # the guest's pending block to the move observed by both renderers.
+    game = HERE.parent / 'codemp/game'
+    animations = re.findall(r'^\s*([A-Z0-9_]+)\s*,',
+                            (game / 'anims.h').read_text(encoding='utf8').split('typedef enum', 1)[1], re.M)
+    shared = (game.parent / 'qcommon/q_shared.h').read_text(encoding='utf8')
+    codes = re.findall(r'^\s*(BLOCKED_\w+)\s*,', shared, re.M)
+    assert codes[0] == 'BLOCKED_NONE'
+    directions = {codes.index('BLOCKED_' + side): moves.index('LS_PARRY_' + move)
+                  for side, move in (('UPPER_RIGHT', 'UR'), ('UPPER_LEFT', 'UL'),
+                                     ('LOWER_RIGHT', 'LR'), ('LOWER_LEFT', 'LL'), ('TOP', 'UP'))}
+    ready = moves.index('LS_READY')
+    swings, played = set(), []
+    for i, tick in enumerate(ticks):
+        _, firing, block, _, _, actors = tracks[1][tick]
+        common = actors.keys() & tracks[0][tick][5].keys()
+        opponents = common - {0, 1}
+        if not opponents or 1 not in common:
+            continue
+        opponent, = opponents
+        clip = animations[actors[opponent][3]]
+        if clip.startswith('BOTH_A3_'):
+            swings.add(tick)
+        if (block not in directions or firing or actors[1][2] != ready or
+                not clip.startswith(('BOTH_A3_', 'BOTH_R3_'))):
+            continue
+        for later in ticks[i+1:]:
+            _, pressed, pending, clock, torso, next_actors = tracks[1][later]
+            if later-tick > 150 or pressed or pending not in (0, block):
+                break
+            if pending or 1 not in tracks[0][later][5]:
+                continue
+            expected = directions[block]
+            if clock > 0 and torso > 0 and next_actors[1][2] == expected:
+                played.append(dict(at=tick, clip=clip, move=moves[expected], played=later, remaining=clock))
+            break
+    return dict(strong_ticks=len(swings), responses=played)
+
+
 def compare_blades(reader, directory, result):
     # Read both demo streams using the client's actual delta decoder. The
     # observer only sees the replicated weapon, holster, move, clip and flip.
@@ -225,8 +266,11 @@ def compare_blades(reader, directory, result):
             if 0 <= tick-parry['time'] <= 200 and playing == move and timer <= parry['recovery']:
                 parries.append(dict(move=parry['move'], time=parry['time'], tick=tick, remaining=timer))
                 break
-    return dict(ticks=len(ticks), matching=seen, changes=changes, countdowns=timers, parries=parries,
-                guard_ticks=len(guest_guards), guard_moves=sorted({names[m] for _, m, _ in guest_guards}))
+    report = dict(ticks=len(ticks), matching=seen, changes=changes, countdowns=timers, parries=parries,
+                  guard_ticks=len(guest_guards), guard_moves=sorted({names[m] for _, m, _ in guest_guards}))
+    if result.get('strong_control'):
+        report['directional'] = strong_guards(tracks, ticks, names)
+    return report
 
 
 def move_names():
@@ -414,6 +458,11 @@ def verify(result):
     if result['guest_loss_percent']:
         assert result['clients']['Guest']['console']['dropped'], 'Guest loss was not observed'
     if campaign:
+        if result.get('strong_control'):
+            direction = result['blades']['directional']
+            assert direction['strong_ticks'], 'No common strong cut by the master'
+            assert direction['responses'], 'No paired directional guard against a strong swing or return'
+            return
         if 'fast_opponent' in result:
             assert result['fast_opponent']['shared_fast_ticks'], 'No common fast cut by the fencer'
         assert server['parries'], 'No guard change for an idle guest matched a server parry'
@@ -465,6 +514,8 @@ def run(args, mode, rate):
         images = fight(server, players, campaign, args.guest_loss, args.seconds, args.guard_lane)
         check_session(server, level, players, campaign)
     result = review(server, clients, players, images, campaign, args.guest_loss)
+    if campaign and args.strong_control:
+        result['strong_control'] = True
     if args.compare_demos:
         reader = clients.build.resolve() / 'jar_mp_snapshot_tests.exe'
         result['blades'] = compare_blades(reader, clients.results, result)
@@ -487,8 +538,13 @@ def main():
                         help='Constrain NPC movement in the Vjun rank-two defense fixture')
     parser.add_argument('--fast-opponent', action='store_true',
                         help='Use retail RebornFencer in the campaign guard lane and verify paired fast attacks')
+    parser.add_argument('--strong-control', action='store_true',
+                        help='Check directional guards against the master with --guard-lane --compare-demos')
     parser.add_argument('--guest-loss', type=int, choices=(0, 5), default=0, help='Guest net_dropsim percentage')
     args = parser.parse_args()
+    if args.strong_control and (not args.guard_lane or not args.compare_demos or
+                                'campaign' not in args.modes or args.fast_opponent):
+        parser.error('--strong-control requires a campaign guard lane with demo comparison and no fast opponent')
     if args.fast_opponent and (not args.guard_lane or 'campaign' not in args.modes):
         parser.error('--fast-opponent requires --guard-lane and a campaign trial')
     if not __debug__:
