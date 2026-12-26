@@ -2,8 +2,9 @@
 """Exercise both directions of the co-op version boundary on a private desktop.
 
 Run under the playtest lock. Supply a complete previous development build
-using JA:R-coop-1.484, including the native mission save writer. No installed
-files are replaced. Each connection uses a new, disposable player profile.
+using JA:R-coop-1.484 or select --legacy-release for 1.483.1. Include each
+build's own native mission save writer. No installed files are replaced.
+Each connection uses a new, disposable player profile.
 """
 import argparse
 from contextlib import ExitStack
@@ -34,8 +35,19 @@ SETTINGS = ('set developer 1', 'set con_notifytime 0', 'set cl_allowDownload 0',
 ARENA = runpy.run_path(str(Path(__file__).with_name('test-mp-rendered-sabers.py')))['rendered_arena']
 
 
-def check_build(label, build):
+def check_build(label, build, legacy_release=False):
     guard.verify_graphical_target([(build / 'jar_mp.x86_64.exe').resolve()])
+    if legacy_release:
+        assert label == 'previous'
+        # The release number alone also appears in intermediate builds.
+        for name in ('jar_mp.x86_64.exe', 'jar_server.x86_64.exe', 'jampgamex86_64.dll', 'cgamex86_64.dll'):
+            data = (build / name).read_bytes()
+            assert b'JA:R-coop-' not in data, name
+            if name != 'cgamex86_64.dll':
+                assert b'Remixed Multiplayer 1.483.1:' in data, name
+            if name.endswith('.dll'):
+                assert BASE.encode() + b'\0' in data, name
+        return
     for name in ('jampgamex86_64.dll', 'cgamex86_64.dll'):
         data = (build / name).read_bytes()
         versions = set(re.findall(rb'JA:R-coop-[0-9.]+(?=\0)', data))
@@ -71,6 +83,7 @@ def roster(server, names, campaign):
         if actual == sorted(names) and info.get('mapname') == server.map_name:
             assert info['g_gametype'] == '0' and info.get('jar_campaign', '0') == str(int(campaign))
             assert info.get('jar_sandbox', '0') == '0'
+            assert not info.get('jar_remix'), 'Unexpected randomizer in ordinary match'
             return
         time.sleep(.3)
     raise AssertionError(('Unexpected roster', actual, names))
@@ -148,14 +161,19 @@ def trial(args, label, campaign):
             source = server.mod / 'maps' / (LEVEL + '.bsp')
             shutil.copyfile(source, lab.mod / 'maps' / source.name)
 
-    version = VERSIONS[label] if campaign else BASE
+    # A current client uses the original animation clock on a basejka-1
+    # campaign. Only the older guest on a new host must drop in this pair.
+    legacy_host = args.legacy_release and label == 'previous'
+    version = VERSIONS[label] if campaign and not legacy_host else BASE
     result = dict(server=label, mixed_client=other, version=version, campaign=campaign)
+    if args.legacy_release:
+        result['previous_release'] = '1.483.1'
     with match as server, clients(label) as local, ExitStack() as guests:
         endpoint = f'connect 127.0.0.1:{server.port}'
         prepare(local)
         owner = local.client('Control', endpoint, settings=SETTINGS)
         roster(server, ['Control'], campaign)
-        if campaign:
+        if campaign and not legacy_host:
             with clients(other) as remote:
                 prepare(remote)
                 mixed = reject(server, label, remote, endpoint)
@@ -165,6 +183,7 @@ def trial(args, label, campaign):
             guest = local.client('Guest', endpoint, settings=SETTINGS)
         else:
             remote = guests.enter_context(clients(other))
+            prepare(remote)
             guest = remote.client('Guest', endpoint, settings=SETTINGS)
         roster(server, ['Control', 'Guest'], campaign)
         pair = owner, guest
@@ -172,7 +191,7 @@ def trial(args, label, campaign):
             map_id = catalog().index(LEVEL)
             deadline = time.monotonic() + 15
             while not playable([state(p.text()) for p in pair], map_id):
-                assert time.monotonic() < deadline, 'Matching guest could not resume the campaign'
+                assert time.monotonic() < deadline, 'Guest could not resume the campaign'
                 time.sleep(.2)
         result['active'] = {p.name: active(p, server.map_name, version) for p in pair}
         roster(server, ['Control', 'Guest'], campaign)
@@ -197,13 +216,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('game-data', 'package', 'build', 'previous-build', 'results'):
         parser.add_argument('--' + key, type=Path, required=True)
+    parser.add_argument('--legacy-release', action='store_true',
+                        help='Use a 1.483.1 previous build and accept a current guest on its campaign')
     parser.add_argument('--servers', nargs='+', choices=VERSIONS, default=list(VERSIONS))
     parser.add_argument('--modes', nargs='+', choices=('campaign', 'ffa'), default=['campaign', 'ffa'])
     args = parser.parse_args()
     if not __debug__:
         raise RuntimeError('Assertions required')
     check_build('current', args.build)
-    check_build('previous', args.previous_build)
+    check_build('previous', args.previous_build, args.legacy_release)
     guard.ensure_test_desktop()
     guard.require_private_desktop()
     assert os.environ.get('JAR_TEST_SILENT') == '1'
@@ -216,7 +237,8 @@ def main():
         for mode in dict.fromkeys(args.modes):
             results.append(trial(args, label, mode == 'campaign'))
             (args.results / 'result.json').write_text(json.dumps(results, indent=2) + '\n', encoding='utf8')
-            print(label, mode, results[-1].get('rejected', 'Accepted mixed FFA'), flush=True)
+            accepted = 'Accepted mixed legacy campaign' if mode == 'campaign' else 'Accepted mixed FFA'
+            print(label, mode, results[-1].get('rejected', accepted), flush=True)
 
 
 if __name__ == '__main__':
