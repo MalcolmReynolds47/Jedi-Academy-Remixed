@@ -39,6 +39,33 @@ def late_join(server, expected, campaign=True):
     return p
 
 
+def restart_map(party, rules):
+    # An operator can change the next launch preference without reloading
+    # this party. Exercise both restart paths, then a genuinely new game.
+    server = party.server
+    for change in (False, True):
+        if change:
+            server.command('set sv_maxclients 3')
+        before = party.frames.copy()
+        server.command('map_restart 0')
+        party.pump(3)
+        assert all(a > b for a, b in zip(party.frames, before)), (before, party.frames)
+        inspect(party, rules)
+    guest = server.join('Late')
+    guest[2].request('watchlife')
+    guest[2].request('arsenal')
+    party.clients.append(guest)
+    party.frames.append(0)
+    party.pump(1)
+    assert party.frames[-1] > 0
+    inspect(party, rules)
+    before = party.frames.copy()
+    server.command('map yavin1')
+    party.pump(3)
+    assert all(a > b for a, b in zip(party.frames, before)), (before, party.frames)
+    inspect(party, '1:999:0')
+
+
 def start(args, campaign, rules):
     name = 'yavin1' if campaign else 'mp/ffa3'
 
@@ -54,6 +81,8 @@ def start(args, campaign, rules):
                   jar_campaignParty='test', jar_campaignLoad=0, jar_campaignRandom=rules or '0',
                   developer=1) as server:
         p = late_join(server, rules if campaign else None, campaign)
+        if campaign:
+            restart_map(p, rules)
         return dict(rules=rules if campaign else None, snapshots=p.frames)
 
 
