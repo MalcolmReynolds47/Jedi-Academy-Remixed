@@ -176,6 +176,35 @@ def gate(p):
     print('Cut both chains and lowered the exit gate', flush=True)
 
 
+def cross_gate(p):
+    # The last Reborn starts at (1376, -24). Stopping at (1348, -32)
+    # to turn for the next waypoint leaves the runner in saber reach.
+    # The lowered gate admits a standing player's center at Y -64..0.
+    guards = [(x, y) for kind in (37, 43) for x, y, z in p.actors(kind)
+              if 1190 <= x <= 1570 and abs(y + 32) < 96 and abs(z + 3176) < 80]
+    lane = max((-61, -3), key=lambda y: min((abs(y - v) for _, v in guards), default=0))
+    print('Gate approach', p.position(), 'guards', guards, 'lane', lane, flush=True)
+    # Request Speed once. Keep moving at ordinary speed if Force is low.
+    p.hold('forcespeed 1570 -32 -3140', .09)
+    for mark in (1348, 1570):
+        end = time.monotonic() + 7
+        while time.monotonic() < end:
+            assert int(p.latest[0][4]) > 0, ('controller down', p.position())
+            x, y, z = p.position()
+            if math.hypot(mark - x, -32 - y) <= 39:
+                break
+            assert x <= mark + 39, ('missed gate waypoint', mark, p.position())
+            # Account for lateral momentum over the next command interval
+            # so Speed doesn't carry the runner into the opposite jamb.
+            motion = p.lead[2].request('campaignmove').split()
+            assert len(motion) == 15 and motion[0] == 'campaignmove', motion
+            aim_y = lane - float(motion[13]) * .07
+            # Keep the blade ready to parry. Holding attack blocks defense.
+            p.hold(f'gunshot 3 0 {x+40} {aim_y} {z+36} 127 0 0', .04)
+        else:
+            raise AssertionError(('gate waypoint', mark, lane, p.position()))
+
+
 def climb(p):
     for x, radius in ((1150, 20), (744, 24), (285, 15)):
         move(p, x, -32, radius, True)
@@ -198,11 +227,12 @@ def climb(p):
     print('Reached the upper path', flush=True)
     for x, y in [(340, 585), (432, 621), (574, 607), (665, 535), (804, 319), (874, 147), (901, -32)]:
         move(p, x, y, 30, True)
-    for x, y in ((1190, -96), (1348, -32), (1570, -32)):
-        move(p, x, y, 39, True)
+    move(p, 1190, -96, 39, True)
+    cross_gate(p)
     p.command = 'gunshot 3 1 2500 -32 -3140 127 0 0'
     p.pump(10, 'Campaign exit kor2')
     p.command = 'move 0 0 0'
+    assert int(p.latest[0][4]) > 0, ('controller down', p.position())
     p.pump(35, f'Campaign ready kor2, {len(p.clients)} places, 33 complete')
     p.pump(30, 'KOR2_OBJ1')
     p.pump(1)
