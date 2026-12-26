@@ -45,9 +45,34 @@ class Duel(Party):
                 candidates.append((math.dist(pos, xyz), xyz))
         return min(candidates) if candidates else None
 
-    def fight(self, until, timeout=75):
+    def sample_fight(self, attempt, phase, issued):
+        # A phase can time out because the party cannot reach the target
+        # even when the actor and its script are still running. Observe
+        # health, positions, gear and current moves without changing them.
+        seats = []
+        for n, client in enumerate(self.clients):
+            frame = self.latest[n]
+            saber = client[2].request('saberstate').split()
+            assert saber[0] == 'saberstate' and int(saber[3]) == n
+            seats.append(dict(seat=n, time=int(frame[1]), health=int(frame[4]),
+                              origin=list(map(float, frame[19].split(',')[:3])),
+                              move=saber[5], remaining=int(saber[7]),
+                              stats=client[2].request('campaignstats').split()[1:],
+                              target=self.target(n), input=issued.get(n)))
+        roster = self.server.command('jar_squad')
+        nearby = []
+        for line in roster.splitlines():
+            point = re.search(r'origin (-?\d+) (-?\d+) (-?\d+)', line)
+            if point and int(point[1]) > 13200 and int(point[2]) < 200:
+                nearby.append(line.strip())
+        path = self.server.results / 'tomb-combat.jsonl'
+        with path.open('a', encoding='utf8') as output:
+            output.write(json.dumps(dict(attempt=attempt, phase=phase, seats=seats, actors=nearby)) + '\n')
+
+    def fight(self, until, timeout=75, *, trace=None):
         tick = 0
         ward = 0
+        observe_at = 0
         end = time.monotonic() + timeout
         while not re.search(until, (events := self.log()), re.I):
             t = int(self.latest[0][1])
@@ -76,6 +101,9 @@ class Duel(Party):
                 forward = 127 if distance > 65 else 50 if distance > 48 else -34 if distance < 36 else 0
                 right = 0 if distance > 76 else (1 if n % 2 == 0 else -1) * (83 if tick % 42 < 21 else -76)
                 self.moves[n] = f'gunshot 3 1 {x} {y} {z+34} {forward} {right} 0'
+            if trace and t >= observe_at:
+                self.sample_fight(*trace, self.moves)
+                observe_at = t + 1200
             self.pump(.09)
             tick += 1
             if all(int(row[4]) <= 0 for row in self.latest.values()):
@@ -219,11 +247,13 @@ def play(args, side):
             if args.styles:
                 assert duel.styles() == args.styles, ('scepter', attempt, duel.styles())
             print(side, 'attempt', attempt, 'styles', duel.styles(), flush=True)
-            if not duel.fight(f'midboss_{branch}(?:_2)? executed by'):
+            if not duel.fight(f'midboss_{branch}(?:_2)? executed by',
+                              trace=(attempt, 'scepter') if args.trace_fights else None):
                 duel.pump(7, 'Campaign failed')
                 continue
             duel.pump(175, 'kyleboss_spawn executed' if dark else 'tavion_ragnos_spawn executed')
-            if duel.fight(f'endgame_{branch}(?:_2)? executed by'):
+            if duel.fight(f'endgame_{branch}(?:_2)? executed by',
+                          trace=(attempt, 'final') if args.trace_fights else None):
                 break
             duel.pump(7, 'Campaign failed')
         else:
@@ -254,6 +284,8 @@ def main():
                         help='Choose one saber stance per seat and verify it on every scepter reload')
     parser.add_argument('--cold-resume', action='store_true',
                         help='Reopen the mid-attack manual save on a fresh server with the same characters')
+    parser.add_argument('--trace-fights', action='store_true',
+                        help='Log the two boss encounters, including timeouts and failed attempts')
     parser.add_argument('--attempts', type=int, default=3)
     parser.add_argument('--remix', metavar='FLAGS:SEED:MODE', help='Verify the same seed through combat and credits')
     args = parser.parse_args()
