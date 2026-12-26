@@ -10,7 +10,7 @@ import subprocess
 import time
 
 from jar_test_desktop import ensure_test_desktop
-from mp_campaign_rules import party_items, remix_setting
+from mp_campaign_rules import party_items, remix_setting, unavailable_bank_file
 from mp_network_smoke import OOB, send
 from mp_scenario_server import scenario
 
@@ -233,35 +233,18 @@ def academy(p, name, play):
 def blocked_restart(p, owner, attempt, automatic):
     # The fixture has two sealed banks. Deny access only to files in its
     # disposable server profile, never to the installation or user saves.
-    import ctypes as c
-    from ctypes import wintypes as w
     root = p.server.mod / 'campaign'
     markers = {name: int.from_bytes(data[12:20], 'little') for name, data in automatic.items()
                if name.endswith('-commit.dat') and data[:4] == b'JACS'}
     assert len(markers) == 2 and len(set(markers.values())) == 2, markers
     older, active = sorted(markers, key=markers.get)
-    kernel = c.WinDLL('kernel32', use_last_error=True)
-    create = kernel.CreateFileW
-    create.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, c.c_void_p, w.DWORD, w.DWORD, w.HANDLE]
-    create.restype = w.HANDLE
-    close = kernel.CloseHandle
-    close.argtypes = [w.HANDLE]
-    close.restype = w.BOOL
     for name in (active, active.replace('-commit', ''), older.replace('-commit', '')):
-        path = root / name
-        assert path.is_file() and path.resolve().parent == root.resolve() and path.stat().st_nlink == 1
-        handle = create(str(path), 0x80000000, 0, None, 3, 0, None)  # Read only, no sharing.
-        if handle == c.c_void_p(-1).value:
-            raise c.WinError(c.get_last_error())
-        try:
+        with unavailable_bank_file(root, name):
             offset = len(p.log())
             send(owner, 'campaign '+attempt+' 31:74:0')
             p.wait(lambda: 'Campaign restart held.' in p.log()[offset:], 6)
             p.advance(.25)
             assert 'Campaign restarting' not in p.log()[offset:]
-        finally:
-            if not close(handle):
-                raise c.WinError(c.get_last_error())
         assert {f.name: f.read_bytes() for f in root.glob('slot-0*')} == automatic
         print('Blocked restart preserved both banks with', name, 'unavailable', flush=True)
 

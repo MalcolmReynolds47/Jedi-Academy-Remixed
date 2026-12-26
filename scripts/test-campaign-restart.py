@@ -7,13 +7,15 @@ movement, USE input, autosave and automatic recovery run unmodified.
 import argparse
 from copy import copy
 import json
+import os
 from pathlib import Path
+import re
 import time
 
 from jar_test_desktop import ensure_test_desktop
 from mp_campaign_play import Party, mission
 from mp_local_lab import server_status
-from mp_campaign_rules import party_items, remix_setting
+from mp_campaign_rules import party_items, remix_setting, unavailable_bank_file
 from mp_network_smoke import send
 
 
@@ -141,6 +143,62 @@ def fall(args, mixed=False):
                     reconnected=args.reconnect, entryEquipment=initial[0], remix=args.remix)
 
 
+def locked_fallback(args):
+    # Start with two different, real generations. Explicitly load the
+    # available one while the other is temporarily unreadable, then allow
+    # both files to be read before the first client enters the new map.
+    trial = copy(args)
+    trial.results /= 'locked'
+    with mission(trial, 'taspir2') as server:
+        p = Party(server, 2, allow_down=True)
+        p.skip_to('TASPIR2_OBJ1')
+        initial = party_items(p.clients, None)
+        equipment_before = equipment(p)
+        wire = Path(p.lead[2].log.name).read_text(encoding='utf8', errors='replace')
+        rows = re.findall(r'jar_mission "(\d+) [^"]+" (\d+) ', wire)
+        assert rows and int(rows[-1][1]) & 16, rows[-3:]
+        p.offset += len(p.log())
+        send(p.lead, f'campaign jar_campaign_restart {rows[-1][0]} 31:73:0')
+        p.pump(20, 'Campaign ready taspir2')
+        p.skip_to('TASPIR2_OBJ1')
+        party_items(p.clients, '31:73:0')
+        root = server.mod / 'campaign'
+
+        def banks():
+            return {f.name: f.read_bytes() for f in root.glob('slot-0-*.dat')}
+
+        expected = banks()
+        markers = {k: int.from_bytes(data[12:20], 'little') for k, data in expected.items()
+                   if k.endswith('-commit.dat') and data[:4] == b'JACS'}
+        assert len(set(markers.values())) == len(markers) == 2, markers
+        old, latest = sorted(markers, key=markers.get)
+        assert [int.from_bytes(expected[k][4:8], 'little') for k in (old, latest)] == [1, 2]
+        p.offset += len(p.log())
+        with unavailable_bank_file(root, latest):
+            send(p.lead, 'campaign jar_campaign_load 0')
+            deadline = time.monotonic() + 15
+            while 'Campaign ready taspir2' not in p.log():
+                assert server.proc.poll() is None and time.monotonic() < deadline, p.log()[-500:]
+                time.sleep(.04)
+            assert 'Campaign checkpoint loading 0' in p.log()
+        for phase in ('load', 'wipe'):
+            p.skip_to('TASPIR2_OBJ1')
+            p.pump(.75)
+            assert party_items(p.clients, None) == initial
+            assert equipment(p) == equipment_before
+            assert all(int(p.latest[i][4]) > 0 for i in range(2))
+            changed = sorted(k for k, data in banks().items() if expected.get(k) != data)
+            assert banks() == expected, (phase, markers, changed)
+            if phase == 'load':
+                p.offset += len(p.log())
+                for n, client in enumerate(p.clients):
+                    send(client, f'setviewpos {-8530 - 110*n} -2088 1984 0')
+                p.pump(12, 'Campaign failed MISSIONFAILED')
+                p.pump(25, 'Campaign ready taspir2')
+        return dict(snapshots=p.frames, markers=markers, returned=markers[old],
+                    banksPreserved=True, wipeRecovered=True, remix=None)
+
+
 def walk(p, target):
     end = time.monotonic() + 15
     p.hold(f'look {target + 100} -4 94', .16)
@@ -243,10 +301,13 @@ def main():
     parser.add_argument('--reconnect', action='store_true', help='Empty the server during the repeated wipe')
     cases = {'fall': fall, 'train': train, 'prisoners': prisoners}
     defaults = list(cases)
+    cases['locked-fallback'] = locked_fallback
     cases['cross-seed'] = lambda args: fall(args, mixed=True)
     parser.add_argument('--case', choices=tuple(cases), nargs='+', default=defaults)
     parser.add_argument('--remix', type=remix_setting, help='Saved campaign rules FLAGS:SEED:MODE')
     args = parser.parse_args()
+    if 'locked-fallback' in args.case and (args.players != 2 or args.remix or os.name != 'nt'):
+        parser.error('locked-fallback uses two Windows clients and supplies its own contrasting rules')
     args.results.mkdir(parents=True, exist_ok=False)
     summary = {}
     for case in args.case:
