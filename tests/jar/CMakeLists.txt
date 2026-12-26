@@ -685,3 +685,14 @@ target_include_directories(jar_mp_campaign_enemies_tests PRIVATE ${MPDir} ${Shar
     ${CMAKE_BINARY_DIR}/shared ${GSLIncludeDirectory})
 target_compile_definitions(jar_mp_campaign_enemies_tests PRIVATE JAR_MP _GAME FINAL_BUILD)
 add_test(NAME jar_mp_campaign_enemies_tests COMMAND jar_mp_campaign_enemies_tests)
+
+foreach(component IN ITEMS game cgame)
+    set(contact_test jar_mp_saber_contact_${component}_tests)
+    string(TOUPPER "_${component}" contact_module)
+    add_executable(${contact_test} mp_saber_contact.c ${MPDir}/qcommon/q_shared.c
+        ${SharedDir}/qcommon/q_math.c ${SharedDir}/qcommon/q_string.c)
+    target_include_directories(${contact_test} PRIVATE ${MPDir} ${SharedDir}
+        ${CMAKE_BINARY_DIR}/shared ${GSLIncludeDirectory})
+    target_compile_definitions(${contact_test} PRIVATE JAR_MP ${contact_module} FINAL_BUILD)
+    add_test(NAME ${contact_test} COMMAND ${contact_test})
+endforeach()

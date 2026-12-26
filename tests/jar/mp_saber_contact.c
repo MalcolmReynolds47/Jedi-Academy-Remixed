@@ -1,0 +1,335 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Run both sides of the MP contact handoff without a renderer. The poses
+// stand in for Ghoul2 bolt samples. Use the native move mapping and math.
+#ifdef _GAME
+#include "game/g_local.h"
+#include "game/g_jar_campaign.h"
+#else
+#include "cgame/cg_local.h"
+#endif
+#include "game/bg_local.h"
+#include "game/w_saber.h"
+#include <stdio.h>
+
+static int checks;
+#define CHECK(x) do { ++checks; if (!(x)) { fprintf(stderr, "%d: %s\n", __LINE__, #x); exit(1); } } while (0)
+static qboolean campaign = qtrue;
+static pmove_t movement;
+pmove_t *pm = &movement;
+bgEntity_t *pm_entSelf;
+saberMoveData_t saberMoveData[LS_MOVE_MAX];
+static void Error(int code, const char *message, ...) { abort(); }
+static void Print(const char *message, ...) {}
+void (*Com_Error)(int, const char *, ...) = Error;
+void (*Com_Printf)(const char *, ...) = Print;
+saberInfo_t *BG_MySaber(int client, int saber) { abort(); return NULL; }
+qboolean PM_RunningAnim(int anim) { abort(); return qfalse; }
+qboolean PM_WalkingAnim(int anim) { abort(); return qfalse; }
+
+#ifdef _GAME
+gameImport_t *trap;
+gentity_t g_entities[MAX_GENTITIES];
+level_locals_t level;
+qboolean JAR_CampaignActive(void) { return campaign; }
+#else
+cgs_t cgs;
+cg_t cg;
+cgameImport_t *trap;
+void *BG_Alloc(int size) { abort(); return NULL; }
+const char *CG_ConfigString(int index)
+{
+	CHECK(index == CS_SERVERINFO);
+	return campaign ? "\\jar_campaign\\1" : "\\jar_campaign\\0";
+}
+#endif
+
+#include "game/bg_panimate.c"
+
+// Animation playback is the boundary. A pending move must play once and
+// start a fresh hold, regardless of the interrupted attack's remaining time.
+static int played;
+void PM_SetSaberMove(short move)
+{
+	CHECK(pm->ps->torsoTimer == 0 && pm->ps->saberMove == move);
+	played = move;
+	pm->ps->torsoTimer = 230;
+}
+#include "game/bg_jar_saber_guard.inc"
+
+static void Predictions(void)
+{
+	playerState_t ps = {0};
+	pm->ps = &ps;
+	const int recovery[] = { 500, 300, 150, 50 };
+	const int commands[] = { 8, 16, 20, 25, 33, 50, 66 };
+	for (int rank = 0; rank < 4; ++rank)
+	for (int n = 0; n < ARRAY_LEN(commands); ++n)
+	for (int move = LS_PARRY_UP; move <= LS_PARRY_LL; ++move)
+	{
+		ps.clientNum = 3;
+#ifdef _GAME
+		ps.fd.forcePowerLevel[FP_SABER_DEFENSE] = rank;
+#else
+		// This field is absent from MP playerState snapshots.
+		ps.fd.forcePowerLevel[FP_SABER_DEFENSE] = 0;
+#endif
+		ps.saberMove = move;
+		ps.saberBlocked = BLOCKED_BOUNCE_MOVE;
+		ps.torsoTimer = 900;
+		ps.weaponTime = recovery[rank] - commands[n];
+		const int expected = ps.weaponTime > 0 ? ps.weaponTime : 0;
+		PM_ApplySaberContact();
+		CHECK(played == move && ps.saberBlocked == BLOCKED_NONE);
+		CHECK(ps.weaponTime == expected && ps.torsoTimer >= expected);
+	}
+	// Native PvP, NPC and rebound animation holds retain their own timing.
+	for (int n = 0; n < 3; ++n)
+	{
+		campaign = n != 0;
+		ps.saberMove = n == 2 ? LS_D1_B_ : LS_PARRY_UP;
+		ps.clientNum = n == 1 ? MAX_CLIENTS + 7 : 1;
+		ps.saberBlocked = BLOCKED_BOUNCE_MOVE;
+		ps.weaponTime = 500;
+		PM_ApplySaberContact();
+		CHECK(ps.weaponTime == 230 && !ps.saberBlocked);
+	}
+}
+
+#ifdef _GAME
+static gclient_t clients[2];
+static gNPC_t npc;
+static qboolean scene, possessed;
+static int otherPower;
+vmCvar_t d_JediAI, g_npcspskill, g_saberRealisticCombat;
+int bg_parryDebounce[NUM_FORCE_POWER_LEVELS] = { 500, 300, 150, 50 };
+qboolean JAR_MP_AutonomousNPC(const gentity_t *actor) { return actor->NPC && !possessed; }
+qboolean JAR_SceneActive(void) { return scene; }
+static qboolean SaberAttacking(gentity_t *actor)
+{
+	return actor->client->ps.weaponstate == WEAPON_FIRING && !actor->client->ps.saberBlocked;
+}
+static qboolean BG_SabersOff(playerState_t *ps) { return ps->saberHolstered == 2; }
+qboolean WP_SaberBladeUseSecondBladeStyle(saberInfo_t *saber, int blade)
+{
+	return saber->bladeStyle2Start > 0 && blade >= saber->bladeStyle2Start;
+}
+static int G_PowerLevelForSaberAnim(gentity_t *actor, int saber, qboolean defending)
+{
+	CHECK(actor->client == &clients[1] && saber == 0 && defending);
+	return otherPower;
+}
+static int G_KnockawayForParry(int guard)
+{
+	CHECK(guard == LS_PARRY_UP);
+	return LS_K1_T_;
+}
+#include "game/g_jar_saber_contact.inc"
+
+static void Blade(bladeInfo_t *blade, float x, float y0, float y1, float z,
+	float dx, float dy, float dz)
+{
+	memset(blade, 0, sizeof(*blade));
+	blade->storageTime = level.time;
+	blade->trail.lastTime = level.time - 25;
+	blade->lengthMax = 40;
+	VectorSet(blade->muzzlePointOld, x, y0, z);
+	VectorSet(blade->muzzlePoint, x, y1, z);
+	VectorSet(blade->muzzleDir, dx, dy, dz);
+	VectorCopy(blade->muzzleDir, blade->muzzleDirOld);
+}
+
+static void Crossings(void)
+{
+	gclient_t *defender = &clients[1];
+	bladeInfo_t cut;
+	jarBladeContact_t hit;
+	saberInfo_t *guard = defender->saber;
+	guard->model[0] = 'a';
+	guard->numBlades = 1;
+	Blade(&cut, 0, -24, 24, 20, 1, 0, 0);
+	Blade(&guard->blade[0], 24, 0, 0, 0, 0, 0, 1);
+	CHECK(JAR_BladeContact(&cut, defender, &hit));
+	CHECK(fabsf(hit.time - 1.0f/3) < 0.005f);
+	CHECK(fabsf(hit.position[0] - 24) < 0.01f && fabsf(hit.position[1] + 4) < 0.1f);
+	CHECK(hit.motion[0][1] == 48 && hit.axis[1][2] == 1 && hit.normal[1] == -1);
+	// Overlapping swept faces, but always moving 16 units apart.
+	Blade(&guard->blade[0], 24, -8, 40, 0, 0, 0, 1);
+	CHECK(!JAR_BladeContact(&cut, defender, &hit));
+	// A later slot can meet the cut first. Respect staff and offhand toggles.
+	Blade(&guard->blade[0], 24, 17, 17, 0, 0, 0, 1);
+	Blade(&guard->blade[1], 24, 0, 0, 0, 0, 0, 1);
+	guard->numBlades = 2;
+	CHECK(JAR_BladeContact(&cut, defender, &hit) && hit.blade == 1);
+	defender->ps.saberHolstered = 1;
+	CHECK(JAR_BladeContact(&cut, defender, &hit) && hit.blade == 0);
+	guard->numBlades = 1;
+	guard[1].model[0] = 'b';
+	guard[1].numBlades = 1;
+	guard[1].blade[0] = guard->blade[1];
+	CHECK(JAR_BladeContact(&cut, defender, &hit) && hit.saber == 0);
+	defender->ps.saberHolstered = 0;
+	CHECK(JAR_BladeContact(&cut, defender, &hit) && hit.saber == 1);
+	defender->ps.brokenLimbs = (1 << BROKENLIMB_LARM);
+	CHECK(JAR_BladeContact(&cut, defender, &hit) && hit.saber == 0);
+	defender->ps.brokenLimbs = 0;
+	guard[1].model[0] = 0;
+	guard->blade[0].storageTime -= 101;
+	CHECK(!JAR_BladeContact(&cut, defender, &hit));
+	guard->blade[0].storageTime = level.time+1;
+	CHECK(!JAR_BladeContact(&cut, defender, &hit));
+	// A first or post-teleport sample cannot sweep through the old pose.
+	Blade(&guard->blade[0], 24, 0, 0, 0, 0, 0, 1);
+	cut.trail.lastTime = 0;
+	CHECK(!JAR_BladeContact(&cut, defender, &hit));
+	Blade(&cut, 0, -200, 24, 20, 1, 0, 0);
+	CHECK(!JAR_BladeContact(&cut, defender, &hit));
+	// Rotation drives the impact even when the hilt never moves.
+	Blade(&cut, 0, 0, 0, 20, 0, 1, 0);
+	VectorSet(cut.muzzleDirOld, 1, 0, 0);
+	CHECK(JAR_BladeContact(&cut, defender, &hit));
+	CHECK(hit.motion[0][0] == -24 && hit.motion[0][1] == 24);
+	// Parallel static blades should yield a finite contact and a usable normal.
+	Blade(&cut, 0, 0, 0, 20, 1, 0, 0);
+	Blade(&guard->blade[0], 20, 0, 0, 20, 1, 0, 0);
+	CHECK(JAR_BladeContact(&cut, defender, &hit) && VectorLengthSquared(hit.normal) > .99f);
+	Blade(&guard->blade[0], 20, 9, 9, 20, 1, 0, 0);
+	CHECK(!JAR_BladeContact(&cut, defender, &hit));
+	g_npcspskill.integer = 1;
+	CHECK(JAR_BladeContact(&cut, defender, &hit));
+	g_saberRealisticCombat.integer = 1;
+	CHECK(!JAR_BladeContact(&cut, defender, &hit));
+	g_saberRealisticCombat.integer = g_npcspskill.integer = 0;
+}
+
+static void Directions(void)
+{
+	playerState_t ps = {0};
+	ps.saberMove = LS_A_TL2BR;
+	saberMoveData[LS_A_TL2BR].startQuad = Q_TL;
+	const vec3_t axis = { 1, 0, 0 };
+	const int moves[3][3] = { {LS_D1_BL, LS_D1_B_, LS_D1_BR},
+		{LS_D1__L, LS_B1_TL, LS_D1__R}, {LS_D1_TL, LS_D1_T_, LS_D1_TR} };
+	for (int y = -1; y <= 1; ++y)
+	for (int z = -1; z <= 1; ++z)
+	{
+		const vec3_t motion = { 1, y, -z };
+		ps.viewangles[YAW] = 0;
+		CHECK(JAR_SaberRebound(&ps, motion, axis) == moves[z+1][y+1]);
+		ps.viewangles[YAW] = 180;
+		CHECK(JAR_SaberRebound(&ps, motion, axis) == moves[z+1][1-y]);
+	}
+	const vec3_t perpendicular = {0, 1, 0}, still = {0};
+	CHECK(JAR_SaberRebound(&ps, perpendicular, axis) == LS_B1_TL);
+	CHECK(JAR_SaberRebound(&ps, still, axis) == LS_B1_TL);
+	ps.viewangles[YAW] = 0;
+	for (int eye = 12; eye <= 26; eye += 14)
+	{
+		ps.viewheight = eye;
+		vec3_t point = { 30, 6, eye - 4 };
+		CHECK(JAR_SaberGuard(&ps, point) == LS_PARRY_UP);
+		point[2] = eye - 5;
+		CHECK(JAR_SaberGuard(&ps, point) == LS_PARRY_UL);
+		point[1] *= -1;
+		CHECK(JAR_SaberGuard(&ps, point) == LS_PARRY_UR);
+		point[2] = eye - 22;
+		CHECK(JAR_SaberGuard(&ps, point) == LS_PARRY_LR);
+		point[1] *= -1;
+		CHECK(JAR_SaberGuard(&ps, point) == LS_PARRY_LL);
+	}
+}
+
+static void Exchange(void)
+{
+	gentity_t *a = &g_entities[MAX_CLIENTS], *d = &g_entities[1];
+	playerState_t *attack = &clients[0].ps, *guard = &clients[1].ps;
+	memset(clients, 0, sizeof(clients));
+	a->s.eType = ET_NPC;
+	a->s.number = MAX_CLIENTS;
+	a->NPC = &npc;
+	d->s.eType = ET_PLAYER;
+	d->s.number = 1;
+	a->client = &clients[0];
+	d->client = &clients[1];
+	a->health = d->health = 100;
+	attack->weapon = guard->weapon = WP_SABER;
+	attack->saberEntityNum = 90;
+	guard->saberEntityNum = 91;
+	attack->weaponstate = WEAPON_FIRING;
+	attack->saberMove = LS_A_TL2BR;
+	guard->saberMove = LS_READY;
+	guard->fd.forcePowerLevel[FP_SABER_DEFENSE] = 3;
+	CHECK(JAR_SaberExchange(a,d,2));
+	CHECK(!JAR_SaberExchange(a,d,3));
+	campaign = qfalse;
+	CHECK(!JAR_SaberExchange(a,d,1));
+	campaign = qtrue;
+	scene = qtrue;
+	CHECK(!JAR_SaberExchange(a,d,1));
+	scene = qfalse;
+	possessed = qtrue;
+	CHECK(!JAR_SaberExchange(a,d,1));
+	possessed = qfalse;
+	a->s.eType = ET_PLAYER;
+	a->s.number = 0;
+	CHECK(!JAR_SaberExchange(a,d,1));
+	a->s.eType = ET_NPC;
+	a->s.number = MAX_CLIENTS;
+	guard->saberInFlight = 1;
+	CHECK(!JAR_SaberExchange(a,d,1));
+	guard->saberInFlight = 0;
+	guard->saberLockTime = level.time+1;
+	CHECK(!JAR_SaberExchange(a,d,1));
+	guard->saberLockTime = 0;
+	guard->legsAnim = BOTH_KNOCKDOWN1;
+	CHECK(!JAR_SaberExchange(a,d,1));
+	guard->legsAnim = BOTH_STAND1;
+	attack->saberMove = LS_A_LUNGE;
+	CHECK(!JAR_SaberExchange(a,d,1));
+	attack->saberMove = LS_A_TL2BR;
+	jarBladeContact_t hit = {0};
+	VectorSet(hit.axis[0], 1, 0, 0);
+	VectorSet(hit.axis[1], 0, 0, 1);
+	VectorSet(hit.motion[0], 0, 1, 0);
+	VectorSet(hit.motion[1], 0, -1, 0);
+	JAR_SaberResolve(a, d, 1, 0, 0, &hit);
+	CHECK(attack->saberMove == LS_B1_TL && attack->saberBlocked == BLOCKED_BOUNCE_MOVE);
+	CHECK(guard->saberMove == LS_PARRY_UP && guard->saberBlocked == BLOCKED_BOUNCE_MOVE);
+	CHECK(guard->weaponTime == 50 && (guard->saberEventFlags & SEF_PARRIED));
+	CHECK(!JAR_SaberExchange(a,d,1));
+	// A trained defender already covering that side can knock the cut away.
+	attack->saberMove = LS_A_TL2BR;
+	attack->saberBlocked = guard->saberBlocked = BLOCKED_NONE;
+	JAR_SaberResolve(a, d, 1, 0, 0, &hit);
+	CHECK(attack->saberMove == LS_V1_TL && guard->saberMove == LS_K1_T_);
+	// Both orders of the contest, including the MP unreachable tie and -1.
+	for (int gap = -2; gap <= 2; ++gap)
+	{
+		attack->saberMove = guard->saberMove = LS_A_TL2BR;
+		attack->saberBlocked = guard->saberBlocked = BLOCKED_NONE;
+		guard->weaponstate = WEAPON_FIRING;
+		otherPower = 2;
+		attack->fd.forcePowerLevel[FP_SABER_OFFENSE] = gap > 0 ? gap : 0;
+		guard->fd.forcePowerLevel[FP_SABER_OFFENSE] = gap < 0 ? -gap : 0;
+		CHECK(JAR_SaberExchange(a,d,2));
+		JAR_SaberResolve(a,d,2,0,0,&hit);
+		CHECK(attack->saberMove == (gap < -1 ? LS_V1_TL : gap <= 0 ? LS_B1_TL : LS_A_TL2BR));
+		CHECK(guard->saberMove == (gap > 1 ? LS_V1_TL : gap >= 0 ? LS_B1_TL : LS_A_TL2BR));
+	}
+}
+#endif
+
+int main(void)
+{
+#ifdef _GAME
+	level.maxclients = 4;
+	level.time = 1000;
+	Crossings();
+	Directions();
+	Exchange();
+#else
+	cgs.gametype = GT_FFA;
+#endif
+	Predictions();
+	printf("%d saber checks passed\n", checks);
+	return 0;
+}

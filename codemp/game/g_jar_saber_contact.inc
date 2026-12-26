@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Included by w_saber.c. Resolve ordinary campaign cuts against a live
+// opponent's blade. The server already has a broad-phase saber entity hit.
+typedef struct {
+	vec3_t base, tip, baseDelta, tipDelta;
+	float travel;
+} jarBladeSweep_t;
+
+typedef struct {
+	float time;
+	vec3_t position, normal;
+	vec3_t axis[2], motion[2];
+	int saber, blade;
+} jarBladeContact_t;
+
+static qboolean JAR_SaberFighter(const gentity_t *actor)
+{
+	playerState_t *ps = &actor->client->ps;
+	if (actor->health <= 0 || ps->weapon != WP_SABER || ps->saberInFlight ||
+		!ps->saberEntityNum || ps->saberLockTime >= level.time || ps->duelInProgress ||
+		ps->weaponstate == WEAPON_DROPPING || ps->weaponstate == WEAPON_RAISING ||
+		ps->m_iVehicleNum || ps->forceHandExtend != HANDEXTEND_NONE ||
+		PM_InKnockDown(ps) || BG_InRoll(ps, ps->legsAnim) ||
+		(ps->eFlags2 & EF2_HELD_BY_MONSTER) || BG_SuperBreakWinAnim(ps->torsoAnim) ||
+		BG_SuperBreakLoseAnim(ps->torsoAnim))
+		return qfalse;
+	if (actor->s.eType == ET_NPC)
+		return JAR_MP_AutonomousNPC(actor) && !actor->NPC->droidCombat;
+	return actor->s.eType == ET_PLAYER && actor->s.number < level.maxclients;
+}
+
+static qboolean JAR_SaberExchange(gentity_t *attacker, gentity_t *defender, int power)
+{
+	const playerState_t *guard = &defender->client->ps;
+	if ((attacker->s.eType != ET_NPC && defender->s.eType != ET_NPC) ||
+		!JAR_CampaignActive() || JAR_SceneActive() || power < FORCE_LEVEL_1 ||
+		!BG_SaberInAttackPure(attacker->client->ps.saberMove) || !SaberAttacking(attacker) ||
+		!JAR_SaberFighter(attacker) || !JAR_SaberFighter(defender) ||
+		BG_SabersOff(&defender->client->ps))
+		return qfalse;
+	if (BG_SaberInAttackPure(guard->saberMove))
+		return SaberAttacking(defender);
+
+	// SP normal deflections use animation power. MP's attack rating already
+	// doubles even a fast attack and adds one, making every cut "strong".
+	// Leave heavy attacks and vulnerable guards to the break/disarm rules.
+	return power < FORCE_LEVEL_3 && (guard->saberMove == LS_READY || PM_SaberInParry(guard->saberMove)) &&
+		(guard->saberBlocked == BLOCKED_NONE ||
+		 (guard->saberBlocked >= BLOCKED_UPPER_RIGHT && guard->saberBlocked <= BLOCKED_TOP)) &&
+		(guard->fd.forcePowerLevel[FP_SABER_DEFENSE] >= power || PM_SaberInParry(guard->saberMove));
+}
+
+static qboolean JAR_BladeSweep(const bladeInfo_t *blade, jarBladeSweep_t *sweep)
+{
+	if (blade->lengthMax <= 0 || blade->storageTime <= 0 || blade->storageTime > level.time ||
+		level.time - blade->storageTime > 100 || VectorLengthSquared(blade->muzzleDir) < 0.5f)
+		return qfalse;
+
+	// An opponent not processed this frame still occupies its last pose.
+	// Never slide that blade along the preceding frame's swing a second time.
+	vec3_t tip;
+	VectorMA(blade->muzzlePoint, blade->lengthMax, blade->muzzleDir, tip);
+	if (blade->storageTime == level.time && blade->trail.lastTime > 0 &&
+		blade->trail.lastTime <= level.time && level.time - blade->trail.lastTime <= 100 &&
+		VectorLengthSquared(blade->muzzleDirOld) >= 0.5f &&
+		DistanceSquared(blade->muzzlePointOld, blade->muzzlePoint) <= 64.0f * 64.0f)
+	{
+		VectorCopy(blade->muzzlePointOld, sweep->base);
+		VectorMA(sweep->base, blade->lengthMax, blade->muzzleDirOld, sweep->tip);
+	}
+	else
+	{
+		VectorCopy(blade->muzzlePoint, sweep->base);
+		VectorCopy(tip, sweep->tip);
+	}
+	VectorSubtract(blade->muzzlePoint, sweep->base, sweep->baseDelta);
+	VectorSubtract(tip, sweep->tip, sweep->tipDelta);
+	sweep->travel = fmaxf(VectorLength(sweep->baseDelta), VectorLength(sweep->tipDelta));
+	return qtrue;
+}
+
+static float JAR_BladeFraction(float value)
+{
+	return fminf(1.0f, fmaxf(0.0f, value));
+}
+
+// Solve the two finite segment parameters at the SAME instant. The existing
+// swept-triangle check also reports crossings at different times, and has
+// no area to test when a defender holds a perfectly still guard.
+static float JAR_BladeGap(const jarBladeSweep_t pair[2], float time, jarBladeContact_t *hit)
+{
+	vec3_t base[2], edge[2], offset, points[2];
+	for (int i = 0; i < 2; ++i)
+	{
+		vec3_t tip;
+		VectorMA(pair[i].base, time, pair[i].baseDelta, base[i]);
+		VectorMA(pair[i].tip, time, pair[i].tipDelta, tip);
+		VectorSubtract(tip, base[i], edge[i]);
+	}
+	VectorSubtract(base[0], base[1], offset);
+	const float a = DotProduct(edge[0], edge[0]), b = DotProduct(edge[0], edge[1]);
+	const float c = DotProduct(edge[1], edge[1]), d = DotProduct(edge[0], offset);
+	const float e = DotProduct(edge[1], offset), determinant = a*c - b*b;
+	if (a < 0.001f || c < 0.001f) return Q3_INFINITE;
+	float u = determinant > 0.000001f*a*c ? JAR_BladeFraction((b*e - c*d)/determinant) : 0;
+	const float v = JAR_BladeFraction((b*u + e)/c);
+	u = JAR_BladeFraction((b*v - d)/a);
+	VectorMA(base[0], u, edge[0], points[0]);
+	VectorMA(base[1], v, edge[1], points[1]);
+	if (hit)
+	{
+		hit->time = time;
+		VectorAdd(points[0], points[1], hit->position);
+		VectorScale(hit->position, 0.5f, hit->position);
+		for (int i = 0; i < 2; ++i)
+		{
+			vec3_t delta;
+			VectorNormalize2(edge[i], hit->axis[i]);
+			// Track the same material point from hilt to tip on both poses.
+			VectorSubtract(pair[i].tipDelta, pair[i].baseDelta, delta);
+			VectorMA(pair[i].baseDelta, i ? v : u, delta, hit->motion[i]);
+		}
+		VectorSubtract(points[0], points[1], hit->normal);
+		if (!VectorNormalize(hit->normal))
+		{
+			VectorSubtract(hit->motion[1], hit->motion[0], hit->normal);
+			if (!VectorNormalize(hit->normal)) VectorSet(hit->normal, 0, 0, 1);
+		}
+	}
+	return DistanceSquared(points[0], points[1]);
+}
+
+static qboolean JAR_BladeContact(const bladeInfo_t *blade, const gclient_t *defender,
+	jarBladeContact_t *hit)
+{
+	jarBladeSweep_t pair[2];
+	const int skill = Q_max(0, Q_min(2, g_npcspskill.integer));
+	const float reach = g_saberRealisticCombat.integer ? 6.0f : 8.0f + 2*skill;
+	if (!JAR_BladeSweep(blade, &pair[0])) return qfalse;
+	hit->time = 2;
+	for (int s = 0; s < MAX_SABERS; ++s)
+	{
+		const saberInfo_t *saber = &defender->saber[s];
+		if (!saber->model[0] || (s && (defender->ps.saberHolstered ||
+			(defender->ps.brokenLimbs & (1 << BROKENLIMB_LARM))))) continue;
+		for (int b = 0; b < saber->numBlades && b < MAX_BLADES; ++b)
+		{
+			if (b && !defender->saber[1].model[0] && defender->ps.saberHolstered) break;
+			if (!JAR_BladeSweep(&saber->blade[b], &pair[1])) continue;
+			// SP also admits close passes at a skill-dependent distance.
+			// Bound the number of samples and refine the first contact.
+			const int steps = (int)fminf(32, 1 + (pair[0].travel + pair[1].travel)/4.0f);
+			for (int k = 0; k <= steps; ++k)
+			{
+				float time = (float)k/steps;
+				if (JAR_BladeGap(pair, time, NULL) > reach*reach) continue;
+				if (k)
+				{
+					float low = (float)(k - 1)/steps;
+					for (int n = 0; n < 5; ++n)
+					{
+						const float mid = (time + low) * 0.5f;
+						if (JAR_BladeGap(pair, mid, NULL) <= reach*reach) time = mid;
+						else low = mid;
+					}
+				}
+				if (time < hit->time)
+				{
+					JAR_BladeGap(pair, time, hit);
+					hit->saber = s;
+					hit->blade = b;
+				}
+				break;
+			}
+		}
+	}
+	return hit->time <= 1;
+}
+
+// SP WP_GetSaberDeflectionAngle projects the reverse swing onto the plane
+// normal to the defending blade, then chooses a move in the attacker's yaw.
+static int JAR_SaberRebound(const playerState_t *ps, const vec3_t motion, const vec3_t axis)
+{
+	vec3_t swing, rebound, right, angles = { 0, ps->viewangles[YAW], 0 };
+	VectorNormalize2(motion, swing);
+	const float dot = DotProduct(swing, axis);
+	VectorScale(axis, dot, rebound);
+	VectorSubtract(rebound, swing, rebound);
+	if (fabsf(dot) < 0.25f || VectorNormalize(rebound) < 0.001f)
+		return PM_SaberBounceForAttack(ps->saberMove);
+
+	AngleVectors(angles, NULL, right, NULL);
+	const float side = DotProduct(right, rebound), up = rebound[2];
+	if (side > 0.25f) return up > 0.25f ? LS_D1_TR : up < -0.25f ? LS_D1_BR : LS_D1__R;
+	if (side < -0.25f) return up > 0.25f ? LS_D1_TL : up < -0.25f ? LS_D1_BL : LS_D1__L;
+	if (up < -0.25f) return LS_D1_B_;
+	if (up > 0.25f) return LS_D1_T_;
+	return side > 0 ? LS_D1_TR : side < 0 ? LS_D1_TL : LS_D1_T_;
+}
+
+static int JAR_SaberGuard(const playerState_t *ps, const vec3_t point)
+{
+	vec3_t right, diff, angles = { 0, ps->viewangles[YAW], 0 };
+	VectorSubtract(point, ps->origin, diff);
+	const float height = diff[2] - ps->viewheight;
+	diff[2] = 0;
+	VectorNormalize(diff);
+	AngleVectors(angles, NULL, right, NULL);
+	const float side = DotProduct(right, diff);
+	// SP WP_SaberBlockNonRandom, relative to the standing or crouched eye.
+	if (height <= -22) return side >= 0 ? LS_PARRY_LR : LS_PARRY_LL;
+	const float threshold = height > -5 ? 0.3f : 0.1f;
+	return side > threshold ? LS_PARRY_UR : side < -threshold ? LS_PARRY_UL : LS_PARRY_UP;
+}
+
+extern int bg_parryDebounce[NUM_FORCE_POWER_LEVELS];
+
+static void JAR_SaberRecoil(playerState_t *ps, const jarBladeContact_t *hit, int side, qboolean broken)
+{
+	ps->saberMove = broken ? BG_BrokenParryForAttack(ps->saberMove) :
+		JAR_SaberRebound(ps, hit->motion[side], hit->axis[1 - side]);
+	// A move has already been picked. BLOCKED_ATK_BOUNCE would read the
+	// new move as an old bounce and immediately transition out of it.
+	ps->saberBlocked = BLOCKED_BOUNCE_MOVE;
+	ps->saberEventFlags |= SEF_BLOCKED;
+}
+
+static int JAR_CutBonus(saberInfo_t *saber, int blade)
+{
+	return WP_SaberBladeUseSecondBladeStyle(saber, blade) ? saber->breakParryBonus2 : saber->breakParryBonus;
+}
+
+static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power,
+	int saberNum, int bladeNum, const jarBladeContact_t *hit)
+{
+	playerState_t *a = &attacker->client->ps, *d = &defender->client->ps;
+	const int attack = a->saberMove, defense = d->saberMove;
+	if (BG_SaberInAttackPure(defense))
+	{
+		// Compare the two actual cuts symmetrically. In the MP fallback
+		// attackAdv < 1 consumes both ties and single-point losses.
+		const int first = power + JAR_CutBonus(&attacker->client->saber[saberNum], bladeNum);
+		const int second = G_PowerLevelForSaberAnim(defender, hit->saber, qtrue) +
+			JAR_CutBonus(&defender->client->saber[hit->saber], hit->blade);
+		const int advantage = first + a->fd.forcePowerLevel[FP_SABER_OFFENSE] -
+			(second + d->fd.forcePowerLevel[FP_SABER_OFFENSE]);
+		if (advantage <= 0) JAR_SaberRecoil(a, hit, 0, advantage < -1);
+		if (advantage >= 0) JAR_SaberRecoil(d, hit, 1, advantage > 1);
+		if (!advantage)
+		{
+			a->saberEventFlags |= SEF_DEFLECTED;
+			d->saberEventFlags |= SEF_DEFLECTED;
+		}
+	}
+	else
+	{
+		const int guard = JAR_SaberGuard(d, hit->position);
+		const int rank = d->fd.forcePowerLevel[FP_SABER_DEFENSE];
+		const qboolean covering = defense == guard && d->weaponTime > 0;
+		const qboolean counter = covering && rank >= FORCE_LEVEL_3;
+		JAR_SaberRecoil(a, hit, 0, counter);
+		d->saberEventFlags |= SEF_PARRIED;
+		if (counter)
+		{
+			d->saberMove = G_KnockawayForParry(guard);
+			d->saberBlocked = BLOCKED_BOUNCE_MOVE;
+		}
+		else if (!covering)
+		{
+			d->saberMove = guard;
+			d->saberBlocked = BLOCKED_BOUNCE_MOVE;
+			// MP does not transmit FP_SABER_DEFENSE. Send the remaining
+			// recovery via weaponTime, which prediction can count down.
+			if (defender->s.eType == ET_PLAYER)
+				d->weaponTime = bg_parryDebounce[rank >= 0 && rank <= FORCE_LEVEL_3 ? rank : 0];
+		}
+	}
+	if (d_JediAI.integer)
+		trap->Print("Jedi contact %d:%d:%d vs %d:%d:%d at %d t %.3f moves %d>%d %d>%d blocked %d %d recovery %d\n",
+			attacker->s.number, saberNum, bladeNum, defender->s.number, hit->saber, hit->blade,
+			level.time, hit->time, attack, a->saberMove, defense, d->saberMove,
+			a->saberBlocked, d->saberBlocked, d->weaponTime);
+}

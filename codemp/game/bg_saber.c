@@ -2786,6 +2786,8 @@ int bg_parryDebounce[NUM_FORCE_POWER_LEVELS] =
 	50
 };
 
+#include "bg_jar_saber_guard.inc"
+
 qboolean PM_SaberPowerCheck(void)
 {
 	if (pm->ps->saberInFlight)
@@ -3191,12 +3193,7 @@ void PM_WeaponLightsaber(void)
 		switch ( pm->ps->saberBlocked )
 		{
 			case BLOCKED_BOUNCE_MOVE:
-				{ //act as a bounceMove and reset the saberMove instead of using a seperate value for it
-					pm->ps->torsoTimer = 0;
-					PM_SetSaberMove( pm->ps->saberMove );
-					pm->ps->weaponTime = pm->ps->torsoTimer;
-					pm->ps->saberBlocked = 0;
-				}
+				PM_ApplySaberContact();
 				break;
 			case BLOCKED_PARRY_BROKEN:
 				//whatever parry we were is in now broken, play the appropriate knocked-away anim

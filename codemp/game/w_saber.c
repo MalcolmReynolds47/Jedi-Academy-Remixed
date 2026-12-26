@@ -3912,6 +3912,7 @@ static float saberHitFraction = 1.0f;
 //version very much, but functionality is (hopefully) about the same.
 //This is a large function. I feel sort of bad inlining it. But it does get called tons of times per frame.
 qboolean BG_SuperBreakWinAnim( int anim );
+#include "g_jar_saber_contact.inc"
 
 static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBladeNum, vec3_t saberStart, vec3_t saberEnd, qboolean doInterpolate, int trMask, qboolean extrapolate )
 {
@@ -3934,6 +3935,8 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 	qboolean saberTraceDone = qfalse;
 	qboolean otherUnblockable = qfalse;
 	qboolean tryDeflectAgain = qfalse;
+	qboolean campaignContact = qfalse;
+	jarBladeContact_t contact;
 
 	gentity_t *otherOwner;
 
@@ -4841,7 +4844,15 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 		{//hit an in-hand saber, do extra collision check against it
 			if ( d_saberSPStyleDamage.integer )
 			{//use SP-style blade-collision test
-				if ( !WP_SabersIntersect( self, rSaberNum, rBladeNum, otherOwner, qfalse ) )
+				if (!unblockable && JAR_SaberExchange(self, otherOwner, attackStr))
+				{
+					if (!JAR_BladeContact(&self->client->saber[rSaberNum].blade[rBladeNum], otherOwner->client, &contact))
+						return qfalse;
+					campaignContact = qtrue;
+					VectorCopy(contact.position, tr.endpos);
+					VectorCopy(contact.normal, tr.plane.normal);
+				}
+				else if ( !WP_SabersIntersect( self, rSaberNum, rBladeNum, otherOwner, qfalse ) )
 				{//sabers did not actually intersect
 					return qfalse;
 				}
@@ -4901,7 +4912,7 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 
 		sabersClashed = qtrue;
 		saberHitSaber = qtrue;
-		saberHitFraction = tr.fraction;
+		saberHitFraction = campaignContact ? contact.time : tr.fraction;
 
 		if (saberCheckKnockdown_Smashed(&g_entities[tr.entityNum], otherOwner, self, dmg))
 		{ //smashed it out of the air
@@ -4955,6 +4966,13 @@ blockStuff:
 
 		if (!otherOwner || !otherOwner->client)
 		{
+			return didHit;
+		}
+
+		if (campaignContact)
+		{
+			JAR_SaberResolve(self, otherOwner, attackStr, rSaberNum, rBladeNum, &contact);
+			self->client->ps.saberAttackWound = level.time + g_saberDmgDelay_Wound.integer;
 			return didHit;
 		}
 
@@ -9210,6 +9228,8 @@ nextStep:
 				//do hit effects
 				WP_SaberDoHit( self, rSaberNum, rBladeNum );
 				WP_SaberDoClash( self, rSaberNum, rBladeNum );
+				// A second hilt or staff blade must earn its own clash.
+				if (saberDoClashEffect && JAR_CampaignActive()) saberDoClashEffect = qfalse;
 
 				rBladeNum++;
 			}
