@@ -54,7 +54,9 @@ setup without replacing your group's automatic checkpoint, choose
    mapping so the order in which players hear events does not matter.
 4. Choose **Enable and return**, review the groups and seed, then choose
    **New campaign**. Back discards edits. Guests join as usual. Check the
-   pause menu to see the party's seed and mode.
+   pause menu to see the party's seed and mode. During a randomized
+   mission anyone can choose **View randomizer** to see all 19 options
+   together. Only the host can change them.
 
 **Continue** and **Load save** use the settings in that checkpoint. You can
 see a randomized slot's seed and mode before loading. Rejoin with the same

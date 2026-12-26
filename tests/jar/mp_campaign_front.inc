@@ -95,6 +95,61 @@ static void CampaignTestCustomRules(void) {
     assert(!strcmp(command,"jar_manager_campaign academy1 31234 4 default 1 0\n"));
 }
 
+static void CampaignTestSummary(menuDef_t *pause, jarCampaignMenu_t *row) {
+    const int before = commands;
+    const jarCampaignRandom_t draft = campaign.draft, selected = campaign.rules;
+    const char *bad[] = {"","0:0:0","32:73:0","1:2147483648:0","31:6:2","1:0:1 bad"};
+    for (int host=0; host<=1; ++host) {
+        row->host=host;
+        Set("ui_jarCampaignActions",host ? "24" : "8");
+        MissionTestRow(row);
+        for (int i=0; i<ARRAY_LEN(bad); ++i) {
+            Set("ui_jarRemixActive",bad[i]);
+            CampaignTestRun("jarCampaignSummary","");
+            assert(focused==pause && !MissionTestVisible("campRules"));
+        }
+        Set("ui_jarRemixActive","524287:2147483647:1");
+        UI_JAR_Refresh();
+        assert(MissionTestVisible("campRules"));
+        assert(MissionTestVisible("campControl")==host);
+        CampaignTestRun("jarCampaignSummary","");
+        menuDef_t *page = focused;
+        assert(!strcmp(page->window.name,"jarMPCampaignSummary"));
+        const char *heading = Menu_FindItemByName(page,"jarSubtitle")->text;
+        assert(strstr(heading,"2147483647") && strstr(heading,"Per event") && strstr(heading,"19 of 19"));
+        for (int i=0; i<page->itemCount; ++i)
+            if (page->items[i]->action) assert(!strcmp(page->items[i]->window.name,"back"));
+        // Delayed settings and menu actions cannot turn this view into a draft.
+        const char *blocked[] = {"jarCampaignOptions","jarCampaignApply","jarCampaignConfirmRules",
+                                 "jarCampaignControl","jarCampaignSave","jarCampaignRule","jarCampaignDisable"};
+        for (int i=0; i<ARRAY_LEN(blocked); ++i) {
+            CampaignTestRun(blocked[i],"weapons");
+            assert(focused==page && commands==before);
+        }
+        for (int k=0; k<=ARRAY_LEN(campaignRules); ++k) {
+            int mask = k==ARRAY_LEN(campaignRules) ? JAR_CR_MASK : campaignRules[k].flag;
+            if (mask==JAR_CR_WIDE) mask |= JAR_CR_WEAPONS;
+            Set("ui_jarRemixActive",va("%d:0:0",mask));
+            UI_JAR_Refresh();
+            CampaignTestLayout();
+            assert(strstr(Menu_FindItemByName(page,"jarSubtitle")->text,"Seed 0   /   Fixed"));
+            for (int n=0; n<ARRAY_LEN(campaignRules); ++n) {
+                const itemDef_t *item=Menu_FindItemByName(page,campaignRules[n].id);
+                assert(item && (item->window.flags & WINDOW_VISIBLE) && !item->action);
+                assert(!strcmp(item->text,(mask & campaignRules[n].flag) ? "On" : "Off"));
+            }
+        }
+        CampaignTestRun("jarCampaignBack","");
+        assert(focused==pause);
+        CampaignTestRun("jarCampaignSummary","");
+        assert(focused==page);
+        Set("ui_jarRemixActive","");
+        UI_JAR_Refresh();
+        assert(focused==pause && commands==before);
+    }
+    assert(JAR_CR_Same(&campaign.rules,&selected) && JAR_CR_Same(&campaign.draft,&draft));
+}
+
 static void CampaignTestReview(void) {
     const int before = commands;
     CampaignTestRun("jarCampaignApply","");
@@ -624,6 +679,7 @@ static void TestCampaignFront(menuDef_t *pause) {
     assert(campaign.confirm==5 && commands==before);
     CampaignTestRun("jarCampaignMission","");
     assert(focused==pause && commands==before+1 && !strcmp(command,"cmd jar_campaign_restart\n"));
+    CampaignTestSummary(pause,&row);
     CampaignTestRestartRules(pause,&row);
     Set("ui_jarCampaignActions","1");
     CampaignTestRun("jarCampaignControl","");
