@@ -3942,11 +3942,12 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 	qboolean otherUnblockable = qfalse;
 	qboolean tryDeflectAgain = qfalse;
 	qboolean campaignContact = qfalse;
+	qboolean castContact = qfalse;
 	jarBladeContact_t contact;
 
 	gentity_t *otherOwner;
 
-	if (BG_SabersOff( &self->client->ps ))
+	if (BG_SabersOff( &self->client->ps ) || JAR_CommittedTombCast(self))
 	{
 		return qfalse;
 	}
@@ -4152,6 +4153,20 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 		(trMask & CONTENTS_BODY) && SaberAttacking(self))
 		SaberTraceGrip(self, saberStart, saberEnd, &tr);
 
+	gentity_t *guard = JAR_SaberTraceOwner(&tr);
+	if (guard && JAR_CommittedTombCast(guard))
+	{
+		// The linked saber box is larger than the blade. On a miss, only
+		// a fresh trace through this same actor's model may deal damage.
+		castContact = guard->client->ps.saberEntityNum == tr.entityNum &&
+			!guard->client->ps.saberInFlight && !BG_SabersOff(&guard->client->ps) &&
+			JAR_BladeContactRange(&self->client->saber[rSaberNum].blade[rBladeNum], guard->client, &contact, qtrue);
+		if (!castContact && !JAR_SaberBodyTrace(self, guard, &tr, trMask,
+			lastValidStart, lastValidEnd, saberTrMins, saberTrMaxs))
+			return qfalse;
+		if (!castContact) guard = NULL;
+	}
+
 	if ( self->client->ps.saberAttackWound < level.time
 		&& (SaberAttacking(self)
 			|| BG_SuperBreakWinAnim(self->client->ps.torsoAnim)
@@ -4248,10 +4263,9 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 			{//the longer the trace, the more damage it does
 				// Resolve campaign blade volumes before computing damage.
 				// A retry must use the body's actual hit fraction.
-				gentity_t *guard = JAR_SaberExchangeTarget(self, attackStr, &tr);
-				if (guard)
+				if (guard && JAR_SaberExchange(self, guard, attackStr))
 				{
-					campaignContact = JAR_BladeContact(&self->client->saber[rSaberNum].blade[rBladeNum], guard->client, &contact);
+					campaignContact = castContact || JAR_BladeContact(&self->client->saber[rSaberNum].blade[rBladeNum], guard->client, &contact);
 					if (!campaignContact && (!contact.passedGuard ||
 						!JAR_SaberBodyTrace(self, guard, &tr, trMask, lastValidStart, lastValidEnd, saberTrMins, saberTrMaxs)))
 						return qfalse;
@@ -4858,9 +4872,9 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 		}
 		else
 		{//hit an in-hand saber, do extra collision check against it
-			if ( d_saberSPStyleDamage.integer )
+			if ( d_saberSPStyleDamage.integer || castContact )
 			{//use SP-style blade-collision test
-				if (campaignContact)
+				if (campaignContact || castContact)
 				{
 					VectorCopy(contact.position, tr.endpos);
 					VectorCopy(contact.normal, tr.plane.normal);
@@ -4905,7 +4919,7 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 			return qfalse;
 		}
 
-		if ( g_debugSaberLocks.integer )
+		if ( g_debugSaberLocks.integer && !castContact )
 		{
 			WP_SabersCheckLock2( self, otherOwner, LOCK_RANDOM );
 			return qtrue;
@@ -4925,7 +4939,19 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 
 		sabersClashed = qtrue;
 		saberHitSaber = qtrue;
-		saberHitFraction = campaignContact ? contact.time : tr.fraction;
+		saberHitFraction = campaignContact || castContact ? contact.time : tr.fraction;
+
+		// Heavy and legacy contacts still spark, but must never enter
+		// the ordinary lock, disarm or guard animation paths mid-cast.
+		if (castContact)
+		{
+			if (campaignContact)
+			{
+				JAR_SaberResolve(self, otherOwner, attackStr, rSaberNum, rBladeNum, &contact);
+				self->client->ps.saberAttackWound = level.time + g_saberDmgDelay_Wound.integer;
+			}
+			return didHit;
+		}
 
 		if (saberCheckKnockdown_Smashed(&g_entities[tr.entityNum], otherOwner, self, dmg))
 		{ //smashed it out of the air
@@ -9307,6 +9333,10 @@ void WP_SaberBlockNonRandom( gentity_t *self, vec3_t hitloc, qboolean missileBlo
 	float rightdot;
 	float zdiff;
 
+	// Keep missile deflection intact without queuing a pose over the cast.
+	if (missileBlock && JAR_CommittedTombCast(self))
+		return;
+
 	VectorCopy(self->client->ps.origin, clEye);
 	clEye[2] += self->client->ps.viewheight;
 
@@ -9454,7 +9484,7 @@ int WP_SaberCanBlock(gentity_t *self, vec3_t point, int dflags, int mod, qboolea
 	qboolean thrownSaber = qfalse;
 	float blockFactor = 0;
 
-	if (!self || !self->client || !point)
+	if (!self || !self->client || !point || (!projectile && JAR_CommittedTombCast(self)))
 	{
 		return 0;
 	}

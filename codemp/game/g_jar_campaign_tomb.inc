@@ -38,6 +38,13 @@ static void JAR_TombPose(gentity_t *actor, int animation, int duration)
 {
 	playerState_t *ps = &actor->client->ps;
 	NPC_SetAnim(actor,SETANIM_BOTH,animation,SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD);
+	// A collision earlier in this frame can still be waiting for Pmove.
+	// The story cast replaces that move and owns the next weapon hold.
+	if (animation != BOTH_STAND1 && ps->weapon == WP_SABER && JAR_CampaignActor(actor)) {
+		ps->saberBlocked = BLOCKED_NONE;
+		ps->saberMove = LS_READY;
+		ps->saberBlocking = saberMoveData[LS_READY].blocking;
+	}
 	// Pmove can consume up to a second of old commands after a restore.
 	// Start this pose now and hold through the next AI tick at the phase
 	// boundary. The cast and damage timers keep their original deadlines.

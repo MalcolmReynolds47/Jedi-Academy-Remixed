@@ -170,6 +170,12 @@ static gclient_t clients[3];
 static gNPC_t npc;
 static qboolean scene, possessed;
 static qboolean authored = qtrue, scripted;
+static const char *castTimer;
+qboolean TIMER_Done(gentity_t *actor, const char *timer)
+{
+	CHECK(actor == &g_entities[MAX_CLIENTS]);
+	return !castTimer || strcmp(timer, castTimer) != 0;
+}
 static int pendingTask = -1;
 static int otherPower;
 vmCvar_t d_JediAI, g_npcspskill, g_saberRealisticCombat;
@@ -465,9 +471,9 @@ static void UncoveredBody(gentity_t *a, gentity_t *d)
 	trace_t tr = {0};
 	tr.entityNum = d->client->ps.saberEntityNum;
 	tr.fraction = .5f;
-	CHECK(JAR_SaberExchangeTarget(a, 1, &tr) == d);
+	CHECK(JAR_SaberTraceOwner(&tr) == d && JAR_SaberExchange(a, d, 1));
 	campaign = qfalse;
-	CHECK(!JAR_SaberExchangeTarget(a, 1, &tr));
+	CHECK(!JAR_SaberExchange(a, d, 1));
 	campaign = qtrue;
 
 	// The cut crosses an empty corner of a diagonal blade's box.
@@ -503,6 +509,99 @@ static void UncoveredBody(gentity_t *a, gentity_t *d)
 	modelMiss = qfalse;
 	CHECK(JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs));
 	CHECK(tr.fraction == .775f && bodyTraces == 4 && modelTraces == 2);
+}
+
+static void CommittedCasts(void)
+{
+	static gameImport_t imports;
+	trap = &imports;
+	trap->ICARUS_IsRunning = ScriptRunning;
+	trap->ICARUS_TaskIDPending = TaskPending;
+	gentity_t *a = &g_entities[1], *d = &g_entities[MAX_CLIENTS];
+	memset(clients, 0, sizeof(clients));
+	memset(a, 0, sizeof(*a));
+	memset(d, 0, sizeof(*d));
+	memset(&npc, 0, sizeof(npc));
+	a->s.eType = ET_PLAYER;
+	a->s.number = 1;
+	d->s.eType = ET_NPC;
+	d->s.number = MAX_CLIENTS;
+	d->NPC = &npc;
+	a->client = &clients[0];
+	d->client = &clients[1];
+	a->health = d->health = 100;
+	a->inuse = d->inuse = qtrue;
+	playerState_t *attack = &a->client->ps, *guard = &d->client->ps;
+	attack->weapon = guard->weapon = WP_SABER;
+	attack->saberEntityNum = 90;
+	guard->saberEntityNum = 91;
+	guard->saberMove = LS_READY;
+	guard->fd.forcePowerLevel[FP_SABER_DEFENSE] = 3;
+	attack->weaponstate = WEAPON_FIRING;
+	d->client->saber[0].model[0] = 'a';
+	d->client->saber[0].numBlades = 1;
+	bladeInfo_t *blade = d->client->saber[0].blade, cut;
+	jarBladeContact_t hit;
+	Blade(&cut, 0, -12, 12, 36, 1, 0, 0);
+	const int poses[] = { BOTH_TAVION_SCEPTERGROUND, BOTH_SCEPTER_START, BOTH_SCEPTER_HOLD,
+		BOTH_SCEPTER_STOP, BOTH_TAVION_SWORDPOWER };
+	const int holds[] = { 2750, 1200, 2200, 500, 4050 };
+	for (int i = 0; i < ARRAY_LEN(poses); ++i)
+	{
+		guard->legsAnim = guard->torsoAnim = poses[i];
+		guard->legsTimer = guard->torsoTimer = holds[i] + FRAMETIME;
+		guard->weaponTime = holds[i];
+		castTimer = NULL;
+		CHECK(!JAR_CommittedTombCast(d));
+		castTimer = i == 4 ? "jarScepterCast" : "jarSwordHeal";
+		CHECK(!JAR_CommittedTombCast(d));
+		castTimer = i == 4 ? "jarSwordHeal" : "jarScepterCast";
+		campaign = qfalse;
+		CHECK(!JAR_CommittedTombCast(d));
+		campaign = qtrue;
+		scene = qtrue;
+		CHECK(!JAR_CommittedTombCast(d));
+		scene = qfalse;
+		authored = qfalse;
+		CHECK(!JAR_CommittedTombCast(d));
+		authored = qtrue;
+		possessed = qtrue;
+		CHECK(!JAR_CommittedTombCast(d));
+		possessed = qfalse;
+		CHECK(JAR_CommittedTombCast(d));
+		// An eight-unit near miss is inside normal parry reach. During a
+		// cast, leave an opening for the separate same-owner body trace.
+		Blade(blade, 32, 0, 0, 44, 0, 0, 1);
+		CHECK(JAR_BladeContact(&cut, d->client, &hit));
+		CHECK(!JAR_BladeContactRange(&cut, d->client, &hit, qtrue));
+		Blade(blade, 32, 0, 0, 0, 0, 0, 1);
+		CHECK(JAR_BladeContactRange(&cut, d->client, &hit, qtrue));
+		for (int power = 1; power <= 2; ++power)
+		{
+			attack->saberMove = LS_A_TL2BR;
+			attack->saberBlocked = BLOCKED_NONE;
+			CHECK(JAR_SaberExchange(a, d, power));
+			numVictims = 0;
+			JAR_BeginSaberBlade(a);
+			numVictims = 1;
+			victimEntityNum[0] = d->s.number;
+			JAR_SaberResolve(a, d, power, 0, 0, &hit);
+			CHECK(attack->saberBlocked == BLOCKED_BOUNCE_MOVE && victimEntityNum[0] == ENTITYNUM_NONE);
+			CHECK(guard->saberMove == LS_READY && !guard->saberBlocked && !guard->saberEventFlags);
+			CHECK(guard->weaponTime == holds[i] && guard->torsoTimer == holds[i] + FRAMETIME);
+			CHECK(guard->torsoAnim == poses[i] && !guard->fd.forcePowerDebounce[FP_SABER_DEFENSE]);
+		}
+	}
+	// That animation on a runtime NPC retains ordinary MP contact rules.
+	authored = qfalse;
+	attack->saberMove = LS_A_TL2BR;
+	attack->saberBlocked = BLOCKED_NONE;
+	CHECK(JAR_SaberExchange(a, d, 1));
+	JAR_SaberResolve(a, d, 1, 0, 0, &hit);
+	CHECK(guard->saberBlocked == BLOCKED_BOUNCE_MOVE && PM_SaberInParry(guard->saberMove));
+	authored = qtrue;
+	castTimer = NULL;
+	numVictims = 0;
 }
 
 static void Exchange(void)
@@ -815,6 +914,7 @@ int main(void)
 	Exchange();
 	JediRecovery();
 	SimultaneousCuts();
+	CommittedCasts();
 #else
 	cgs.gametype = GT_FFA;
 #endif

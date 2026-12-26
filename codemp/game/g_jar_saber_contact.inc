@@ -185,15 +185,17 @@ static float JAR_BladeGraze(const jarBladeSweep_t pair[2], float lo, float hi,
 	return JAR_BladeGap(pair, time, NULL) <= reachSquared ? time : -1;
 }
 
-static qboolean JAR_BladeContact(const bladeInfo_t *blade, const gclient_t *defender,
-	jarBladeContact_t *hit)
+static qboolean JAR_BladeContactRange(const bladeInfo_t *blade, const gclient_t *defender,
+	jarBladeContact_t *hit, qboolean passive)
 {
 	jarBladeSweep_t pair[2];
 	const int skill = Q_max(0, Q_min(2, g_npcspskill.integer));
-	const float reach = g_saberRealisticCombat.integer ? 6.0f : 8.0f + 2*skill;
+	// A committed caster cannot move to meet a near miss. Use the same
+	// physical contact distance as realistic combat, without skill bonuses.
+	const float reach = passive || g_saberRealisticCombat.integer ? 6.0f : 8.0f + 2*skill;
 	// SP uses a wider distance for deciding whether to retry a body
 	// trace. A close pass can still protect the target without a clash.
-	const float cover = g_saberRealisticCombat.integer ? 6.0f : 12.0f + 4*skill;
+	const float cover = passive || g_saberRealisticCombat.integer ? 6.0f : 12.0f + 4*skill;
 	qboolean seen = qfalse, clear = qtrue;
 	float initialGap = Q3_INFINITE;
 	hit->passedGuard = qfalse;
@@ -279,7 +281,37 @@ static qboolean JAR_BladeContact(const bladeInfo_t *blade, const gclient_t *defe
 	return qfalse;
 }
 
-static gentity_t *JAR_SaberExchangeTarget(gentity_t *attacker, int power, const trace_t *tr)
+static qboolean JAR_BladeContact(const bladeInfo_t *blade, const gclient_t *defender,
+	jarBladeContact_t *hit)
+{
+	return JAR_BladeContactRange(blade, defender, hit, qfalse);
+}
+
+// Story impact and beam timers keep running even if a parry replaces
+// the pose. As in SP PM_LockedAnim, keep the whole cast committed.
+static qboolean JAR_CommittedTombCast(gentity_t *actor)
+{
+	if (actor->s.eType != ET_NPC || !actor->NPC || !actor->client || actor->health <= 0 ||
+		actor->client->ps.torsoTimer <= 0)
+		return qfalse;
+	const char *timer;
+	switch (actor->client->ps.torsoAnim)
+	{
+	case BOTH_TAVION_SCEPTERGROUND: case BOTH_SCEPTER_START:
+	case BOTH_SCEPTER_HOLD: case BOTH_SCEPTER_STOP:
+		timer = "jarScepterCast";
+		break;
+	case BOTH_TAVION_SWORDPOWER:
+		timer = "jarSwordHeal";
+		break;
+	default:
+		return qfalse;
+	}
+	return JAR_CampaignActor(actor) && JAR_MP_AutonomousNPC(actor) &&
+		!JAR_SceneActive() && !TIMER_Done(actor, timer);
+}
+
+static gentity_t *JAR_SaberTraceOwner(const trace_t *tr)
 {
 	if (tr->entityNum < 0 || tr->entityNum >= ENTITYNUM_WORLD ||
 		(tr->fraction == 1 && !tr->startsolid)) return NULL;
@@ -288,7 +320,7 @@ static gentity_t *JAR_SaberExchangeTarget(gentity_t *attacker, int power, const 
 		!box->inuse || box->takedamage || box->r.ownerNum < 0 || box->r.ownerNum >= ENTITYNUM_WORLD)
 		return NULL;
 	gentity_t *owner = &g_entities[box->r.ownerNum];
-	return owner->inuse && owner->client && JAR_SaberExchange(attacker, owner, power) ? owner : NULL;
+	return owner->inuse && owner->client ? owner : NULL;
 }
 
 // SP retries without the blade volume. Restrict the retry to the same
@@ -451,7 +483,13 @@ static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power
 {
 	playerState_t *a = &attacker->client->ps, *d = &defender->client->ps;
 	const int attack = a->saberMove, defense = d->saberMove;
-	if (BG_SaberInAttackPure(defense))
+	if (JAR_CommittedTombCast(defender))
+	{
+		// A physical blade can turn the attack. The casting hand cannot
+		// choose a guard, start a counter or shorten the warning.
+		JAR_SaberRecoil(a, hit, 0, qfalse);
+	}
+	else if (BG_SaberInAttackPure(defense))
 	{
 		// Compare the two actual cuts symmetrically. In the MP fallback
 		// attackAdv < 1 consumes both ties and single-point losses.
