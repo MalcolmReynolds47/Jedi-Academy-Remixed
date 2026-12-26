@@ -14,14 +14,15 @@ struct MemoryFS {
     enum Fault { None, Full, Short, Mismatch, IncompleteRead, Unavailable };
     Disk disk;
     std::string open, target;
-    size_t offset = 0;
+    size_t offset = 0, readAfter = 0;
     fsMode_t mode = FS_READ;
     Fault fault = None;
     int remaining = 0;
-    void Fail(const std::string &file, Fault f, int count = 1) {
+    void Fail(const std::string &file, Fault f, int count = 1, size_t after = 0) {
         target = file;
         fault = f;
         remaining = count;
+        readAfter = after;
     }
     bool Hit(Fault f) {
         if (fault != f || open != target) return false;
@@ -40,12 +41,27 @@ struct MemoryFS {
         if (access == FS_WRITE) disk[open].clear();
         return static_cast<int>(disk[open].size());
     }
+    int FS_GetFileList(const char *dir, const char *extension, char *names, int size) {
+        CHECK(open.empty() && !std::strcmp(dir,"campaign") && !std::strcmp(extension,".dat"));
+        int count = 0;
+        for (const auto &file : disk) {
+            const std::string name = file.first.substr(std::strlen("campaign/"));
+            if (name.compare(name.size()-4,4,extension)) continue;
+            const int bytes = static_cast<int>(name.size()+1);
+            CHECK(bytes < size);
+            std::memcpy(names,name.c_str(),bytes);
+            names += bytes;
+            size -= bytes;
+            ++count;
+        }
+        return count;
+    }
     int FS_Read(void *out, int len, fileHandle_t fd) {
         CHECK(fd == 1 && !open.empty() && mode == FS_READ && len > 0);
         const auto &buf = disk[open];
         CHECK(offset <= buf.size());
         int n = (std::min)(len, static_cast<int>(buf.size() - offset));
-        if (n && Hit(IncompleteRead)) --n;
+        if (n && offset >= readAfter && Hit(IncompleteRead)) --n;
         if (n) std::memcpy(out, &buf[offset], n);
         offset += n;
         return n;
@@ -69,7 +85,9 @@ struct MemoryFS {
     }
 } memory;
 static MemoryFS *trap = &memory;
+#define _GAME
 #include "../../codemp/game/g_jar_campaign_save.inc"
+#undef _GAME
 #include "../../code/qcommon/jar_randomizer.h"
 #include "../../codemp/qcommon/jar_capacity.h"
 enum { ENTITYNUM_WORLD = JAR_MP_ENTITY_SLOTS-2 };
@@ -458,6 +476,57 @@ void CommitReadback() {
     }
 }
 
+void ProtectReadableGeneration() {
+    Save off = Fixture(), on = off, loaded = {};
+    const Bytes world(JAR_CS_BLOCK+2,19);
+    on.random = {JAR_CR_MASK,73,1};
+    on.worldVersion = JAR_CS_PARTY_FORMAT;
+    on.worldBytes = static_cast<int>(world.size());
+    CHECK(JAR_CS_Write(party,0,&off,nullptr));
+    CHECK(JAR_CS_Write(party,0,&on,world.data()));
+    const auto both = memory.disk;
+    for (const char *path : {secondCommit,second}) {
+        for (auto fault : {MemoryFS::IncompleteRead, MemoryFS::Unavailable}) {
+            Save proposed = off;
+            memory.disk = both;
+            memory.Fail(path,fault);
+            CHECK(JAR_CS_WriteVerified(party,0,&proposed,nullptr)==JAR_CS_WRITE_VERIFIED);
+            CHECK(memory.fault==MemoryFS::None && proposed.generation==3);
+            CHECK(memory.disk.at(second)==both.at(second) && memory.disk.at(secondCommit)==both.at(secondCommit));
+            CHECK(JAR_CS_Previous(party,0,&loaded,nullptr,0) && loaded.generation==2);
+            CHECK(Metadata(loaded)==Metadata(on));
+
+            memory.disk = both;
+            memory.Fail(path,fault,2);
+            CHECK(JAR_CS_WriteVerified(party,0,&proposed,nullptr)==JAR_CS_WRITE_FAILED);
+            CHECK(memory.fault==MemoryFS::None && memory.disk==both);
+            CHECK(JAR_CS_Read(party,0,&loaded,nullptr,0) && loaded.generation==2);
+            CHECK(Metadata(loaded)==Metadata(on));
+        }
+    }
+    // Repeat an interrupted world read from byte zero, even after copying
+    // the first block. A second failure must not cost us that generation.
+    Bytes restored(world.size());
+    const size_t lastBlock = Metadata(on).size()+JAR_CS_BLOCK;
+    memory.Fail(second,MemoryFS::IncompleteRead,1,lastBlock);
+    CHECK(JAR_CS_Read(party,0,&loaded,restored.data(),on.worldBytes));
+    CHECK(memory.fault==MemoryFS::None && loaded.generation==2 && restored==world);
+    memory.Fail(second,MemoryFS::IncompleteRead,2,lastBlock);
+    CHECK(JAR_CS_WriteVerified(party,0,&off,nullptr)==JAR_CS_WRITE_FAILED);
+    CHECK(memory.fault==MemoryFS::None && memory.disk==both);
+
+    // An interrupted save may genuinely lack either file. Keep the
+    // verified sibling intact and allow the next successful save to repair it.
+    for (const char *path : {secondCommit,second}) {
+        memory.disk = both;
+        memory.disk.erase(path);
+        CHECK(JAR_CS_Write(party,0,&off,nullptr));
+        CHECK(memory.disk.at(first)==both.at(first) && memory.disk.at(firstCommit)==both.at(firstCommit));
+        CHECK(JAR_CS_Read(party,0,&loaded,nullptr,0) && Metadata(loaded)==Metadata(off));
+    }
+    memory.disk.clear();
+}
+
 void Route() {
     // Checkpoint every selection, optional early return, the fork and credits.
     for (bool remixed : {false, true}) for (int side : {JAR_CP_LIGHT, JAR_CP_DARK}) {
@@ -737,6 +806,7 @@ int main(int argc, char **argv) {
         Slots();
         Failures();
         CommitReadback();
+        ProtectReadableGeneration();
         Route();
         EarlierCheckpoint();
         ArrivalRecovery();

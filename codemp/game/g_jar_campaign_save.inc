@@ -366,21 +366,39 @@ static int JAR_CS_Probe(const char *key, int slot, int bank, jarCsSeal_t *seal) 
     return JAR_CS_READY;
 }
 
-static int JAR_CS_LoadBank(int slot, int bank, const jarCsSeal_t *seal, jarCampaignSave_t *s, void *world) {
+// The game file API reports the same failed open for an absent file and
+// a locked file. Before recycling a bank, check for that name separately.
+// The host's read-only index has no directory or write access.
+static int JAR_CS_Listed(int slot, int bank, int marker) {
+#ifdef _GAME
+    char body[JAR_CS_PATH], commit[JAR_CS_PATH], names[JAR_CS_SLOTS * 6 * JAR_CS_PATH];
+    JAR_CS_Paths(slot, bank, body, commit);
+    const char *name = strrchr(marker ? commit : body, '/') + 1;
+    const int count = trap->FS_GetFileList("campaign", ".dat", names, sizeof(names));
+    const char *item = names;
+    for (int i = 0; i < count; ++i, item += strlen(item) + 1) {
+        if (JAR_CP_Same(item, name)) return 1;
+    }
+#endif
+    return 0;
+}
+
+static int JAR_CS_TryBank(int slot, int bank, const jarCsSeal_t *seal, jarCampaignSave_t *s, void *world) {
     char path[JAR_CS_PATH], commit[JAR_CS_PATH];
     unsigned char meta[JAR_CS_META_MAX], chunk[JAR_CS_BLOCK];
     fileHandle_t file = 0;
     uint32_t crc = 0;
-    int size, done = 0, ok;
+    int size, done = 0, ok, shortRead;
     JAR_CS_Paths(slot, bank, path, commit);
     size = trap->FS_Open(path, &file, FS_READ);
-    if (!file) return 0;
+    if (!file) return JAR_CS_EMPTY;
     memset(s, 0, sizeof(*s));
     s->worldVersion = seal->worldVersion;
     s->worldBytes = seal->worldBytes;
     s->generation = seal->generation;
-    ok = size == seal->metaBytes + seal->worldBytes &&
-         trap->FS_Read(meta, seal->metaBytes, file) == seal->metaBytes &&
+    ok = size == seal->metaBytes + seal->worldBytes;
+    shortRead = size < 0 || (ok && trap->FS_Read(meta, seal->metaBytes, file) != seal->metaBytes);
+    ok = ok && !shortRead &&
          JAR_CS_CRC(0, meta, seal->metaBytes) == seal->metaCRC &&
          JAR_CS_Metadata(s, meta, seal->metaBytes, 0) == seal->metaBytes &&
          seal->format == (s->random.flags ? JAR_CS_FORMAT : JAR_CS_CLASSIC) &&
@@ -389,6 +407,7 @@ static int JAR_CS_LoadBank(int slot, int bank, const jarCsSeal_t *seal, jarCampa
         const int left = seal->worldBytes - done;
         const int n = left < JAR_CS_BLOCK ? left : JAR_CS_BLOCK;
         if (trap->FS_Read(chunk, n, file) != n) {
+            shortRead = 1;
             ok = 0;
             break;
         }
@@ -397,9 +416,15 @@ static int JAR_CS_LoadBank(int slot, int bank, const jarCsSeal_t *seal, jarCampa
         done += n;
     }
     trap->FS_Close(file);
-    if (ok && crc == seal->worldCRC) return 1;
+    if (ok && crc == seal->worldCRC) return JAR_CS_READY;
     if (world && done > 0) memset(world, 0, done);
-    return 0;
+    return shortRead ? JAR_CS_UNREADABLE : JAR_CS_DAMAGED;
+}
+
+static int JAR_CS_LoadBank(int slot, int bank, const jarCsSeal_t *seal, jarCampaignSave_t *s, void *world) {
+    const int state = JAR_CS_TryBank(slot, bank, seal, s, world);
+    if (state != JAR_CS_EMPTY && state != JAR_CS_UNREADABLE) return state;
+    return JAR_CS_TryBank(slot, bank, seal, s, world);
 }
 
 static int JAR_CS_Index(int slot, const jarCampaignSave_t *s, int publish) {
@@ -424,6 +449,8 @@ static int JAR_CS_Select(const char *key, int slot, jarCampaignSave_t *out, void
     for (i = 0; i < 2; ++i) {
         state[i] = JAR_CS_Probe(key, slot, i, &seal[i]);
         if (nextBank && (state[i] == JAR_CS_FOREIGN || state[i] == JAR_CS_UNREADABLE)) return 0;
+        if (nextBank && (state[i] == JAR_CS_EMPTY || state[i] == JAR_CS_UNSEALED) &&
+            JAR_CS_Listed(slot, i, 1)) return 0;
         if (state[i] < 0) recovery = 1;
         if (state[i] == JAR_CS_READY && seal[i].generation > highest) highest = seal[i].generation;
     }
@@ -436,12 +463,17 @@ static int JAR_CS_Select(const char *key, int slot, jarCampaignSave_t *out, void
         const int bank = first ^ i;
         const int fits = !world || (state[bank] == JAR_CS_READY && capacity >= seal[bank].worldBytes);
         if (state[bank] != JAR_CS_READY) continue;
-        if (JAR_CS_LoadBank(slot, bank, &seal[bank], out, fits ? world : 0)) {
+        const int result = JAR_CS_LoadBank(slot, bank, &seal[bank], out, fits ? world : 0);
+        if (result == JAR_CS_READY) {
             if (!fits) return 0;
             out->recovered = recovery;
             if (nextBank) *nextBank = 1 - bank;
             return 1;
         }
+        // Loading can recover from the older bank. A writer cannot assume
+        // the newest committed body is safe to replace after an I/O error.
+        if (nextBank && (result == JAR_CS_UNREADABLE ||
+                         (result == JAR_CS_EMPTY && JAR_CS_Listed(slot, bank, 0)))) return 0;
         recovery = 1;
     }
     // First save, or an interrupted first attempt. Preserve any damaged
@@ -566,5 +598,5 @@ static int JAR_CS_Previous(const char *party, int slot, jarCampaignSave_t *out,
         banks[0].generation == banks[1].generation) return 0;
     const int older = banks[0].generation < banks[1].generation ? 0 : 1;
     if (world && banks[older].worldBytes > capacity) return 0;
-    return JAR_CS_LoadBank(slot,older,&banks[older],out,world);
+    return JAR_CS_LoadBank(slot,older,&banks[older],out,world) == JAR_CS_READY;
 }
