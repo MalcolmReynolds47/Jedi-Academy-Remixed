@@ -8,7 +8,7 @@ import runpy
 import time
 
 from jar_test_desktop import ensure_test_desktop
-from mp_campaign_play import Party, mission
+from mp_campaign_play import CAMPAIGN_VERSION, Party, mission
 from mp_campaign_rules import party_items
 from mp_network_smoke import send
 
@@ -70,7 +70,7 @@ def inspect(p, rules, earned=False):
     for seat, view in enumerate(views):
         expected = STOCK | ((1 << 15) if earned and seat == 1 else 0)
         assert view['inventory'] == expected and view['choices'] == choices[int(earned):], (seat, view)
-        assert p.clients[seat][2].request('gameversion') == 'gameversion JA:R-coop-2'
+        assert p.clients[seat][2].request('gameversion') == f'gameversion {CAMPAIGN_VERSION}'
     return dict(rules=rules, rolls=rolls, items=items, inventories=[v['inventory'] for v in views])
 
 

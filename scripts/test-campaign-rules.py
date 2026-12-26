@@ -5,13 +5,13 @@ from pathlib import Path
 import shutil
 
 from jar_test_desktop import ensure_test_desktop, require_private_desktop
-from mp_campaign_play import Party, arena, mission
+from mp_campaign_play import CAMPAIGN_VERSION, Party, arena, mission
 from mp_network_smoke import send
 from mp_scenario_server import scenario
 
 
 def inspect(party, expected, campaign=True):
-    version = 'JA:R-coop-2' if campaign else 'basejka-1'
+    version = CAMPAIGN_VERSION if campaign else 'basejka-1'
     for client in party.clients:
         assert client[2].request('gameversion').split() == ['gameversion', version]
     rows = [client[2].request('campaignrules').split() for client in party.clients]

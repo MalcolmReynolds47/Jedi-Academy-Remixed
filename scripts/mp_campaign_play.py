@@ -9,6 +9,9 @@ from mp_network_smoke import OOB, section_map_data, send
 from mp_scenario_server import scenario
 
 
+CAMPAIGN_VERSION = 'JA:R-coop-3'
+
+
 def arena(mod, name, actors, *, wall=False, extra_entities=(), wall_height=220, wall_half_width=160,
           hurt_brush=None, hurt_flags=12):
     # Include the OPAQUE flag used by the campaign's solid world brushes.

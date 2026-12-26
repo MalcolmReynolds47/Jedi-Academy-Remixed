@@ -2,7 +2,7 @@
 """Exercise both directions of the co-op version boundary on a private desktop.
 
 Run under the playtest lock. Supply a complete previous development build
-using JA:R-coop-1.484 or select --legacy-release for 1.483.1. Include each
+with an older co-op token, or use --legacy-release for 1.483.1. Include each
 build's own native mission save writer. No installed files are replaced.
 Each connection uses a new, disposable player profile.
 """
@@ -20,14 +20,15 @@ import time
 
 import jar_test_desktop as guard
 from mp_campaign_arrival import HARD_ERRORS, catalog, frame, picture_stats, playable, shot_path, state
-from mp_campaign_play import mission
+from mp_campaign_play import CAMPAIGN_VERSION, mission
 from mp_listen_context_players import ContextWindow
 from mp_listen_pause import main_menu_after_disconnect
 from mp_local_lab import laboratory, server_status
 from mp_scenario_server import scenario
 
 
-VERSIONS = {'current': 'JA:R-coop-2', 'previous': 'JA:R-coop-1.484'}
+VERSIONS = {'current': CAMPAIGN_VERSION, 'previous': 'JA:R-coop-2'}
+EARLY_VERSION = 'JA:R-coop-1.484'
 BASE = 'basejka-1'
 LEVEL = 'vjun1'
 SETTINGS = ('set developer 1', 'set con_notifytime 0', 'set cl_allowDownload 0', 'set cl_motd 0',
@@ -47,19 +48,24 @@ def check_build(label, build, legacy_release=False):
                 assert b'Remixed Multiplayer 1.483.1:' in data, name
             if name.endswith('.dll'):
                 assert BASE.encode() + b'\0' in data, name
-        return
+        return BASE
+    allowed = {VERSIONS[label]}
+    if label == 'previous':
+        allowed.add(EARLY_VERSION)
     for name in ('jampgamex86_64.dll', 'cgamex86_64.dll'):
         data = (build / name).read_bytes()
-        versions = set(re.findall(rb'JA:R-coop-[0-9.]+(?=\0)', data))
-        assert versions == {VERSIONS[label].encode()} and BASE.encode() + b'\0' in data, (label, name, versions)
+        versions = {s.decode() for s in re.findall(rb'JA:R-coop-[0-9.]+(?=\0)', data)}
+        assert len(versions) == 1 and versions <= allowed and BASE.encode() + b'\0' in data, (label, name, versions)
+        allowed = versions  # Both modules of one build must agree.
+    return next(iter(allowed))
 
 
-def expected_error(server_label):
-    host = VERSIONS[server_label]
-    if server_label == 'current':
+def expected_error(server_label, previous):
+    host, guest = (CAMPAIGN_VERSION, previous) if server_label == 'current' else (previous, CAMPAIGN_VERSION)
+    if guest in (BASE, EARLY_VERSION):
         return f'Client/Server game mismatch: {BASE}/{host}'
     return ('Co-op version mismatch. Host and guests need the same JA:R build. '
-            f'Client {VERSIONS["current"]}, server {host}.')
+            f'Client {guest}, server {host}.')
 
 
 def check_rejected(text, events, error):
@@ -89,7 +95,7 @@ def roster(server, names, campaign):
     raise AssertionError(('Unexpected roster', actual, names))
 
 
-def reject(server, label, lab, endpoint):
+def reject(server, label, lab, endpoint, previous):
     # lab.client() waits for an active snapshot. A rejected connection must
     # never run activeAction, so monitor this player before that wait.
     log = server.mod / 'qconsole.log'
@@ -99,7 +105,7 @@ def reject(server, label, lab, endpoint):
     guest = lab.suite['Player']('Mixed', lab.mod, lab.game / 'Mixed', lab.results,
                                 lab.suite['free_port'](), entry, startup=dict(in_nograb=1), poll_commands=False)
     lab.stack.callback(lab.close, guest)
-    error = expected_error(label)
+    error = expected_error(label, previous)
     deadline = time.monotonic() + 50
     while time.monotonic() < deadline:
         assert guest.process.poll() is None, 'Mixed client exited'
@@ -164,7 +170,9 @@ def trial(args, label, campaign):
     # A current client uses the original animation clock on a basejka-1
     # campaign. Only the older guest on a new host must drop in this pair.
     legacy_host = args.legacy_release and label == 'previous'
-    version = VERSIONS[label] if campaign and not legacy_host else BASE
+    version = CAMPAIGN_VERSION if label == 'current' else args.previous_version
+    if not campaign:
+        version = BASE
     result = dict(server=label, mixed_client=other, version=version, campaign=campaign)
     if args.legacy_release:
         result['previous_release'] = '1.483.1'
@@ -176,9 +184,9 @@ def trial(args, label, campaign):
         if campaign and not legacy_host:
             with clients(other) as remote:
                 prepare(remote)
-                mixed = reject(server, label, remote, endpoint)
+                mixed = reject(server, label, remote, endpoint, args.previous_version)
             check_exit(mixed)
-            result['rejected'] = expected_error(label)
+            result['rejected'] = expected_error(label, args.previous_version)
             # Reuse the same server and the only available guest seat.
             guest = local.client('Guest', endpoint, settings=SETTINGS)
         else:
@@ -224,7 +232,7 @@ def main():
     if not __debug__:
         raise RuntimeError('Assertions required')
     check_build('current', args.build)
-    check_build('previous', args.previous_build, args.legacy_release)
+    args.previous_version = check_build('previous', args.previous_build, args.legacy_release)
     guard.ensure_test_desktop()
     guard.require_private_desktop()
     assert os.environ.get('JAR_TEST_SILENT') == '1'
