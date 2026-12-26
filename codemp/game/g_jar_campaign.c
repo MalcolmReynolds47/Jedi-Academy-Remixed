@@ -170,9 +170,12 @@ static int PartyRoles(void) {
 static void SendMenu(int n) {
     char data[JAR_CM_ROW_BYTES];
     jarCampaignMenu_t row = Menu(n);
-    if (Playing(n) && JAR_CM_Format(data, sizeof(data), &row))
-        trap->SendServerCommand(n, va("jar_mission \"%s\" %d %d %d", data,
-            story.actions | ((row.host && n!=Host()) ? 4 : 0), PlayableChapter() && story.lead >= 0 && n != story.lead, PartyRoles()));
+    if (!Playing(n) || !JAR_CM_Format(data, sizeof(data), &row)) return;
+    int actions = story.actions;
+    if (row.host && n != Host()) actions |= 4;
+    if (row.host && n == Host() && level.maxclients > 1 && (actions & 8)) actions |= 16;
+    trap->SendServerCommand(n, va("jar_mission \"%s\" %d %d %d", data, actions,
+        PlayableChapter() && story.lead >= 0 && n != story.lead, PartyRoles()));
 }
 
 static void UpdateMenu(void) {
@@ -823,8 +826,21 @@ qboolean JAR_CampaignCommand(gentity_t *ent, const char *cmd) {
         int slot = Number(1);
         if (slot>=0 && slot<JAR_CS_SLOTS && !story.changing && !story.restoring &&
             story.loadSlot<0 && story.saveSlot<0) story.loadSlot = slot;
-    } else if (!Q_stricmp(cmd,"jar_campaign_restart") && trap->Argc()==1) {
-        RestartChapter(n);
+    } else if (!Q_stricmp(cmd,"jar_campaign_restart")) {
+        if (trap->Argc()==1) {
+            RestartChapter(n,NULL);
+        } else if (trap->Argc()==3) {
+            char serial[16], text[32];
+            jarCampaignRandom_t rules;
+            trap->Argv(1,serial,sizeof(serial));
+            trap->Argv(2,text,sizeof(text));
+            if (level.maxclients <= 1 || strcmp(serial,va("%d",story.serial)) ||
+                !JAR_CR_Decode(text,&rules) || strcmp(text,va("%d:%d:%d",rules.flags,rules.seed,rules.mode))) {
+                trap->SendServerCommand(n,"print \"Check the settings and confirm the current mission again.\n\"");
+            } else {
+                RestartChapter(n,&rules);
+            }
+        }
     } else if (!Q_stricmp(cmd,"jar_campaign_choose") && trap->Argc()==3) {
         jarCampaignMenu_t row = Menu(n);
         int target = Number(2);

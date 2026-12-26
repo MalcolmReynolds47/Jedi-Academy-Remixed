@@ -295,12 +295,20 @@ static qboolean RestartAvailable(void) {
 // The host confirms this separately from returning to an automatic save.
 // Replace the automatic save after verifying the original mission loadout.
 // Re-enter the current map without granting another reward or gear offer.
-static void RestartChapter(int n) {
+static void RestartChapter(int n, const jarCampaignRandom_t *rules) {
     if (n != Host() || !RestartAvailable()) {
         trap->SendServerCommand(n,"print \"Mission start unavailable. Choose an earlier save.\n\"");
         return;
     }
     jarCampaignSave_t next = story.arrival;
+    // Only the confirmed host action can change the roll. Prepare a copy
+    // of the original entry so failed writes leave the live map, inventory
+    // and next shot untouched. The next load will rebuild the map and media.
+    if (rules && !JAR_CR_Same(rules,&next.random)) {
+        JAR_LoadoutRestartArsenal(&next,rules);
+        next.random = *rules;
+        next.nextShot = 0;
+    }
     next.players = PartySize();
     if (!JAR_CS_Write(story.party,0,&next,NULL)) {
         trap->SendServerCommand(n,"print \"Could not write the mission start. The previous save is intact.\n\"");

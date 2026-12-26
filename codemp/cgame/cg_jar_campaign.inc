@@ -53,7 +53,7 @@ qboolean CG_JARMissionCommand(const char *cmd) {
         trap->Cvar_Set("ui_jarMission",text);
         trap->Cvar_Set("ui_jarPartyRoles",va("%d",CG_JARSceneInt(4,JAR_CM_ROSTER_MAX)));
         trap->Cvar_Set("ui_jarCatchUp",CG_JARSceneInt(3,1)?"1":"0");
-        trap->Cvar_Set("ui_jarCampaignActions",va("%d",CG_JARSceneInt(2,15)));
+        trap->Cvar_Set("ui_jarCampaignActions",va("%d",CG_JARSceneInt(2,31)));
         if (!JAR_CM_Choosing(&row)) {
             missionOpen = 0;
             missionViewMap = row.progress.current;
