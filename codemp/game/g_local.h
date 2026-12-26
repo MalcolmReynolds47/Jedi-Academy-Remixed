@@ -808,6 +808,11 @@ struct gclient_s {
 		int		drainDebounce;
 		int		lightningDebounce;
 	} force;
+
+	// Server-only context of the last campaign saber sample. ClientSpawn
+	// clears this together with lastSaberStorageTime, even on saber reuse.
+	byte		lastSaberTeleportBit;
+	byte		lastSaberInFlight;
 };
 
 //Interest points

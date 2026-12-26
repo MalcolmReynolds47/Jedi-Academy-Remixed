@@ -80,6 +80,42 @@ static qboolean JAR_SaberExchange(gentity_t *attacker, gentity_t *defender, int 
 		(guard->fd.forcePowerLevel[FP_SABER_DEFENSE] >= power || PM_SaberInParry(guard->saberMove));
 }
 
+// The damage trace and the guard sweep have separate histories. A live
+// frame may run late, but a skipped actor update, a checkpoint hold or a
+// teleport must never connect the old position to the new one.
+static qboolean JAR_SaberPreviousFrame(const gclient_t *client)
+{
+	return level.previousTime > 0 && level.previousTime < level.time &&
+		level.time - level.previousTime <= 100 &&
+		client->lastSaberStorageTime == level.previousTime &&
+		client->lastSaberTeleportBit == (client->ps.eFlags & EF_TELEPORT_BIT);
+}
+
+// Launch continues from the hand. On return, the held model must not
+// sweep from the thrown model's last position or borrow its spin.
+static qboolean JAR_SaberReturned(const gclient_t *client)
+{
+	return client->lastSaberInFlight && !client->ps.saberInFlight;
+}
+
+static qboolean JAR_ResetBladeTrail(bladeInfo_t *blade, const vec3_t end, qboolean continuous)
+{
+	// A lock updates the rough trail but not the blade's actual bolt.
+	// A disabled offhand or staff blade can miss a sample independently.
+	if (continuous && blade->storageTime == level.previousTime &&
+		blade->trail.lastTime == level.previousTime)
+		return qfalse;
+
+	// As in SP's damage debounce, trace only the new pose. Copy both
+	// endpoints even during the first 100 ms when a zero time looks fresh.
+	VectorCopy(blade->muzzlePoint, blade->muzzlePointOld);
+	VectorCopy(blade->muzzleDir, blade->muzzleDirOld);
+	VectorCopy(blade->muzzlePoint, blade->trail.base);
+	VectorCopy(end, blade->trail.tip);
+	blade->trail.lastTime = 0;
+	return qtrue;
+}
+
 static qboolean JAR_BladeSweep(const bladeInfo_t *blade, jarBladeSweep_t *sweep)
 {
 	if (blade->lengthMax <= 0 || blade->storageTime <= 0 || blade->storageTime > level.time ||
@@ -219,6 +255,9 @@ static qboolean JAR_BladeContactRange(const bladeInfo_t *blade, const gclient_t 
 	qboolean seen = qfalse, clear = qtrue;
 	float initialGap = Q3_INFINITE;
 	hit->passedGuard = qfalse;
+	// An earlier attacker may see the old linked saber box before a
+	// relocated defender has supplied its next pose.
+	if (defender->lastSaberTeleportBit != (defender->ps.eFlags & EF_TELEPORT_BIT)) return qfalse;
 	if (!JAR_BladeSweep(blade, &pair[0])) return qfalse;
 	hit->time = 2;
 	for (int s = 0; s < MAX_SABERS; ++s)
@@ -229,7 +268,10 @@ static qboolean JAR_BladeContactRange(const bladeInfo_t *blade, const gclient_t 
 		for (int b = 0; b < saber->numBlades && b < MAX_BLADES; ++b)
 		{
 			if (b && !defender->saber[1].model[0] && defender->ps.saberHolstered) break;
-			if (!JAR_BladeSweep(&saber->blade[b], &pair[1]))
+			const bladeInfo_t *guard = &saber->blade[b];
+			const qboolean lastPose = guard->storageTime == level.previousTime && JAR_SaberPreviousFrame(defender);
+			if ((!s && JAR_SaberReturned(defender)) || (guard->storageTime != level.time && !lastPose) ||
+				!JAR_BladeSweep(guard, &pair[1]))
 			{
 				clear = qfalse;
 				continue;

@@ -313,6 +313,68 @@ static void Crossings(void)
 	g_saberRealisticCombat.integer = g_npcspskill.integer = 0;
 }
 
+static void BladeHistory(void)
+{
+	gclient_t actor = {0}, defender = {0};
+	bladeInfo_t cut, *guard = &defender.saber[0].blade[0];
+	jarBladeContact_t hit;
+	vec3_t end = { 40, 24, 20 };
+	defender.saber[0].model[0] = 's';
+	defender.saber[0].numBlades = 1;
+	Blade(guard, 24, 0, 0, 0, 0, 0, 1);
+	const int previous = level.previousTime;
+	const int delays[] = { 25, 50, 100, 101, 0, -25 };
+	for (int i = 0; i < ARRAY_LEN(delays); ++i)
+	{
+		level.previousTime = actor.lastSaberStorageTime = level.time - delays[i];
+		CHECK(JAR_SaberPreviousFrame(&actor) == (delays[i] > 0 && delays[i] <= 100));
+	}
+
+	// The same displacement in a late frame is a valid cut. A missing
+	// actor update, a new occupant, or a teleport breaks both histories.
+	level.previousTime = level.time - 50;
+	enum { Cut, Teleport, Caught, Skipped, Respawn, LockPose, Inactive, Cases };
+	for (int i = Cut; i < Cases; ++i)
+	{
+		Blade(&cut, 0, -24, 24, 20, 1, 0, 0);
+		cut.storageTime = cut.trail.lastTime = actor.lastSaberStorageTime = level.previousTime;
+		if (i == Caught) VectorSet(cut.muzzleDirOld, 0, 1, 0);
+		VectorCopy(cut.muzzlePointOld, cut.trail.base);
+		VectorMA(cut.trail.base, 40, cut.muzzleDirOld, cut.trail.tip);
+		actor.ps.eFlags = i == Teleport ? EF_TELEPORT_BIT : 0;
+		actor.lastSaberInFlight = i == Caught;
+		if (i == Skipped) actor.lastSaberStorageTime -= 25;
+		if (i == Respawn) actor.lastSaberStorageTime = 0;
+		if (i == LockPose || i == Inactive) cut.storageTime -= 25;
+		if (i == Inactive) cut.trail.lastTime -= 25;
+		const qboolean live = JAR_SaberPreviousFrame(&actor) && !JAR_SaberReturned(&actor);
+		CHECK(JAR_ResetBladeTrail(&cut, end, live) == (i != Cut));
+		CHECK(cut.trail.base[1] == (i == Cut ? -24 : 24) && cut.trail.tip[1] == cut.trail.base[1]);
+		CHECK(cut.muzzlePointOld[1] == cut.trail.base[1] && cut.muzzleDirOld[0] == 1);
+		cut.storageTime = level.time;
+		CHECK(JAR_BladeContact(&cut, &defender, &hit) == (i == Cut));
+	}
+	actor.ps.saberInFlight = qtrue;
+	CHECK(!JAR_SaberReturned(&actor));
+	actor.lastSaberInFlight = qtrue;
+	CHECK(!JAR_SaberReturned(&actor));
+
+	// Attackers are processed in entity order. The defender can move
+	// between samples before its saber box is relinked at the new pose.
+	Blade(&cut, 0, -24, 24, 20, 1, 0, 0);
+	guard->storageTime = defender.lastSaberStorageTime = level.previousTime;
+	CHECK(JAR_BladeContact(&cut, &defender, &hit));
+	guard->storageTime -= 25;
+	CHECK(!JAR_BladeContact(&cut, &defender, &hit));
+	guard->storageTime = level.previousTime;
+	defender.ps.eFlags ^= EF_TELEPORT_BIT;
+	CHECK(!JAR_BladeContact(&cut, &defender, &hit) && !hit.passedGuard);
+	defender.lastSaberTeleportBit = EF_TELEPORT_BIT;
+	guard->storageTime = level.time;
+	CHECK(JAR_BladeContact(&cut, &defender, &hit));
+	level.previousTime = previous;
+}
+
 static void InitialOverlap(void)
 {
 	// The angled blade is already touching the cut. A vertical blade
@@ -951,6 +1013,7 @@ int main(void)
 	level.maxclients = 4;
 	level.time = 1000;
 	Crossings();
+	BladeHistory();
 	InitialOverlap();
 	SwingArcs();
 	GrazingCuts();

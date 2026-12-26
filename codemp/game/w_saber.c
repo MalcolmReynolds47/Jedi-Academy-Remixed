@@ -8788,7 +8788,9 @@ nextStep:
 	BG_GiveMeVectorFromMatrix(&boltMatrix, NEGATIVE_Y, boltAngles);
 
 	//immediately store these values so we don't have to recalculate this again
-	if (self->client->lastSaberStorageTime && (level.time - self->client->lastSaberStorageTime) < 200)
+	const qboolean campaign = JAR_CampaignActive();
+	const qboolean continuous = !campaign || JAR_SaberPreviousFrame(self->client);
+	if (continuous && self->client->lastSaberStorageTime && (level.time - self->client->lastSaberStorageTime) < 200)
 	{ //alright
 		VectorCopy(self->client->lastSaberBase_Always, self->client->olderSaberBase);
 		self->client->olderIsValid = qtrue;
@@ -8801,6 +8803,8 @@ nextStep:
 	VectorCopy(boltOrigin, self->client->lastSaberBase_Always);
 	VectorCopy(boltAngles, self->client->lastSaberDir_Always);
 	self->client->lastSaberStorageTime = level.time;
+	if (campaign)
+		self->client->lastSaberTeleportBit = self->client->ps.eFlags & EF_TELEPORT_BIT;
 
 	VectorCopy(boltAngles, rawAngles);
 
@@ -8946,6 +8950,10 @@ nextStep:
 	if (!BG_SabersOff(&self->client->ps))
 	{
 		gentity_t *saberent = &g_entities[saberNum];
+		const qboolean returned = campaign && JAR_SaberReturned(self->client);
+		qboolean resetBox = qfalse;
+		if (campaign)
+			self->client->lastSaberInFlight = self->client->ps.saberInFlight;
 
 		if (!self->client->ps.saberInFlight && saberent)
 		{
@@ -9108,9 +9116,12 @@ nextStep:
 					VectorMA( boltOrigin, self->client->saber[rSaberNum].blade[rBladeNum].lengthMax, self->client->saber[rSaberNum].blade[rBladeNum].muzzleDir, end );
 				}
 
-				self->client->saber[rSaberNum].blade[rBladeNum].storageTime = level.time;
+				bladeInfo_t *blade = &self->client->saber[rSaberNum].blade[rBladeNum];
+				if (campaign && JAR_ResetBladeTrail(blade, end, continuous && (rSaberNum || !returned)))
+					resetBox = qtrue;
+				blade->storageTime = level.time;
 
-				if (d_saberSPStyleDamage.integer && JAR_CampaignActive())
+				if (d_saberSPStyleDamage.integer && campaign)
 					JAR_BeginSaberBlade(self);
 				if (self->client->hasCurrentPosition && d_saberInterpolate.integer)
 				{
@@ -9306,6 +9317,10 @@ nextStep:
 
 		if (mySaber && mySaber->inuse)
 		{
+			// The initial bounds included the previous muzzle and the
+			// current tip. Relink only the current blades after a reset.
+			if (resetBox && !self->client->ps.saberInFlight)
+				SetSaberBoxSize(mySaber);
 			trap->LinkEntity((sharedEntity_t *)mySaber);
 		}
 
