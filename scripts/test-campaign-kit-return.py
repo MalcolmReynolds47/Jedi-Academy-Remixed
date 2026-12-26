@@ -9,6 +9,7 @@ import subprocess
 import time
 
 from jar_test_desktop import ensure_test_desktop
+from mp_campaign_rules import party_items, remix_setting
 from mp_network_smoke import OOB, send
 from mp_scenario_server import scenario
 
@@ -92,6 +93,30 @@ def views(owner, guest):
 
 def stats(client):
     return list(map(int, client[2].request('campaignstats').split()[1:]))
+
+
+def inventories(party, expected):
+    members = list(party.members.values())
+    party_items(members, expected)
+    return [int(c[2].request('campaignpack').split()[6]) & 0xffff for c in members]
+
+
+def check_choices(owner, guest, remix):
+    # These kits have no guns in common aside from the compulsory pistol.
+    # A shared roll may include that pistol or overlap an individual choice.
+    first = {n for n in range(16) if owner & (1 << n)}
+    second = {n for n in range(16) if guest & (1 << n)}
+    bonus = (first & second) - {3, 4}
+    arsenal = remix and (int(remix.split(':')[0]) & 16)
+    assert first == {3, 4, 7, 9, 14} | bonus, (first, second)
+    assert second == {3, 4, 5, 6, 12} | bonus, (first, second)
+    if arsenal:
+        assert 2 <= len(bonus) <= 3 and bonus <= {5, 6, 7, 8, 9, 10, 11, 15}, bonus
+        if remix.endswith(':73:0'):
+            assert bonus == {9, 11, 15}, bonus
+    else:
+        assert not bonus, bonus
+    return sorted(bonus)
 
 
 def act(p, client, command, reached):
@@ -214,7 +239,8 @@ def run(args, case):
             except OSError:
                 shutil.copyfile(src, mod / src.name)
         writer = args.build / 'jar_mp_campaign_save_tests.exe'
-        data = subprocess.check_output([str(writer.resolve()), '--mission', name], text=True)
+        command = ['--remix', name, 'test', args.remix] if args.remix else ['--mission', name]
+        data = subprocess.check_output([str(writer.resolve()), *command], text=True)
         (mod / 'campaign').mkdir()
         expected = {'campaign/slot-0-a-commit.dat', 'campaign/slot-0-a.dat', 'campaign/slot-0.txt'}
         for line in data.splitlines():
@@ -231,7 +257,9 @@ def run(args, case):
 
     if case == 'handoff':
         with start(case) as server:
-            result, checkpoint = handoff(Party(server))
+            p = Party(server)
+            result, checkpoint = handoff(p)
+            original = inventories(p, args.remix)
 
         # Reopen the same synthetic save, with the organizer joining a
         # different seat after a new participant has resumed the story.
@@ -250,12 +278,15 @@ def run(args, case):
             p.advance(.5)
             result['late'] = stats(owner)
             assert result['late'][:5] == result['returning'][:5], result
+            assert inventories(p, args.remix)[1:] == original
         return result
 
     with start(case) as server:
         p = Party(server)
         if case.startswith('academy'):
-            return academy(p, case, args.play)
+            result = academy(p, case, args.play)
+            result['weapons'] = inventories(p, args.remix)
+            return result
         profile = ['jedi_tf/default', 'single_4', '#BC7153']
         partner = ['jedi_rm/default', 'single_2', '#55AACC']
         owner = p.join('Owner', profile)
@@ -266,6 +297,7 @@ def run(args, case):
         send(owner, f'campaign jar_campaign_choose {menu[0]} 10')
         a = p.row(owner, 'jar_loadout', lambda x: x[0] and not x[5])
         b = p.row(guest, 'jar_loadout', lambda x: x[0] and not x[5])
+        party_items(p.members.values(), args.remix)
         assert a[1:3] == b[1:3] == [10, 3]
         send(owner, f'campaign jar_loadout {a[0]} 7 9 14 3 {a[11]} 1')
         ready = p.row(owner, 'jar_loadout', lambda x: x[5])
@@ -295,13 +327,20 @@ def run(args, case):
         # confirmed before departure. Both clients must see the saved one.
         appearance = [[*profile, 'f'], [*partner, 'm']]
         p.wait(lambda: views(owner, guest) == [appearance, appearance], 6)
+        p.advance(.3)
+        # The guest stayed connected while the organizer rejoined.
+        weapons = inventories(p, args.remix)
+        bonus = check_choices(weapons[1], weapons[0], args.remix)
         send(owner, 'campaign jar_campaign_save 3')
         p.wait(lambda: 'Campaign checkpoint saved 3' in p.log())
         send(owner, 'campaign jar_campaign_load 3')
         p.wait(lambda: 'Campaign checkpoint restored 3, 2 returning' in p.log())
         assert [p.show(owner), p.show(guest)] == kits
         p.wait(lambda: views(owner, guest) == [appearance, appearance], 6)
-        return dict(case=case, kits=kits, appearance=appearance, saved=True, restored=True)
+        p.advance(.3)
+        assert inventories(p, args.remix) == weapons
+        return dict(case=case, kits=kits, appearance=appearance, saved=True, restored=True,
+                    weapons=weapons, bonus=bonus)
 
 
 def main():
@@ -310,12 +349,14 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     cases = ('rejoin', 'late', 'handoff', 'academy3', 'academy5')
     parser.add_argument('--case', choices=cases, nargs='+')
+    parser.add_argument('--remix', type=remix_setting, help='Saved host rules FLAGS:SEED:MODE')
     parser.add_argument('--play', action='store_true', help='Exercise the promoted kits in their next missions')
     args = parser.parse_args()
     args.results.mkdir(parents=True)
     reports = []
     for case in args.case or cases:
         result = run(args, case)
+        result['remix'] = args.remix
         reports.append(result)
         (args.results / 'result.json').write_text(json.dumps(reports, indent=2) + '\n')
         print(result, flush=True)
