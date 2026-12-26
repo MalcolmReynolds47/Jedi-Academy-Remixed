@@ -196,10 +196,14 @@ void RandomSettings() {
     }
     CHECK(JAR_CR_Decode("31:2147483647:1",&r));
     CHECK(r.seed == INT_MAX && r.flags == JAR_CR_DEFAULT && r.mode == 1);
-    for (const char *bad : {"", "4", "0:1:0", "256:0:0", "1:1:2", "31:1:00",
+    for (const char *bad : {"", "4", "0:1:0", "32:1:0", "1073741824:0:0", "1:1:2", "31:1:00",
                             "1:1:", "1:1:1:", "1::0", "1:21474836477:1"}) {
         CHECK(!JAR_CR_Decode(bad,&r) && r.seed == INT_MAX);
     }
+    CHECK(JAR_CR_Decode("7936:0:0",&r) && r.flags==JAR_CR_SOUND);
+    CHECK(JAR_CR_Decode("122880:0:0",&r) && r.flags==JAR_CR_VIEW);
+    CHECK(JAR_CR_Decode("131071:2147483647:1",&r) && r.flags==JAR_CR_MASK);
+    CHECK(!(JAR_CR_DEFAULT & (JAR_CR_VIEW | JAR_CR_SOUND)));
     for (int seed : {0,1,73,74,16777217,INT_MAX}) {
         r.seed = seed;
         for (const char *domain : {"weapons","ammo","supplies","wide-pickups-v1","arsenal-v1","npc-types-v1"}) {

@@ -8,9 +8,15 @@ enum {
     JAR_CR_WEAPONS = 1, JAR_CR_AMMO = 2, JAR_CR_SUPPLIES = 4,
     JAR_CR_ENEMIES = 8, JAR_CR_ARSENAL = 16, JAR_CR_WIDE = 32,
     JAR_CR_SHOTS = 64, JAR_CR_OBJECTS = 128,
+    JAR_CR_EFFECTS = 256, JAR_CR_UI = 512, JAR_CR_LOOPS = 1024,
+    JAR_CR_MUSIC = 2048, JAR_CR_VOICES = 4096,
+    JAR_CR_BRIGHTNESS = 8192, JAR_CR_FOV = 16384, JAR_CR_SKY = 32768, JAR_CR_LIGHTS = 65536,
+    JAR_CR_VIEW = JAR_CR_BRIGHTNESS | JAR_CR_FOV | JAR_CR_SKY | JAR_CR_LIGHTS,
+    JAR_CR_SOUND = JAR_CR_EFFECTS | JAR_CR_UI | JAR_CR_LOOPS | JAR_CR_MUSIC | JAR_CR_VOICES,
     JAR_CR_PICKUPS = JAR_CR_WEAPONS | JAR_CR_AMMO | JAR_CR_SUPPLIES,
     JAR_CR_DEFAULT = JAR_CR_PICKUPS | JAR_CR_ENEMIES | JAR_CR_ARSENAL,
-    JAR_CR_MASK = JAR_CR_DEFAULT | JAR_CR_WIDE | JAR_CR_SHOTS | JAR_CR_OBJECTS
+    JAR_CR_ENTITIES = JAR_CR_DEFAULT | JAR_CR_WIDE | JAR_CR_SHOTS | JAR_CR_OBJECTS,
+    JAR_CR_MASK = JAR_CR_ENTITIES | JAR_CR_SOUND | JAR_CR_VIEW
 };
 
 typedef struct {
@@ -19,6 +25,7 @@ typedef struct {
 
 static inline int JAR_CR_Valid(const jarCampaignRandom_t *r) {
     return r && !(r->flags & ~JAR_CR_MASK) && r->seed >= 0 &&
+        (!(r->flags & JAR_CR_WIDE) || (r->flags & JAR_CR_PICKUPS)) &&
         (r->mode == 0 || r->mode == 1) && (r->flags || (!r->seed && !r->mode));
 }
 
