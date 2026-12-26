@@ -93,6 +93,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define RDF_ForceSightOn	128		//using force sight
 #define RDF_JAR_SECTION_SKY 1024
 #define RDF_JAR_SKY_PARALLAX 2048
+#define RDF_JAR_FAST_SKY 4096
+
+// Only the main campaign view may simplify an ordinary sky shader.
+// Keep monitors, linked views, fog and actual portal traversal intact.
+static inline int JAR_SimpleSky(int flags, int portal, int monitor) {
+	return (flags & RDF_JAR_FAST_SKY) && !portal && !monitor &&
+		!(flags & (RDF_NOWORLDMODEL | RDF_HYPERSPACE | RDF_SKYBOXPORTAL | RDF_JAR_SECTION_SKY | RDF_AUTOMAP));
+}
 
 extern int	skyboxportal;
 extern int	drawskyboxportal;

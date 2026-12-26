@@ -777,7 +777,9 @@ Other things could be stuck in here, like birds in the sky, etc
 ================
 */
 void RB_StageIteratorSky( void ) {
-	if ( r_fastsky->integer ) {
+	if ( r_fastsky->integer || JAR_SimpleSky(backEnd.refdef.rdflags,
+		backEnd.viewParms.isPortal || backEnd.viewParms.isSkyPortal || backEnd.viewParms.linkedSky,
+		backEnd.viewParms.portalMonitor) ) {
 		return;
 	}
 

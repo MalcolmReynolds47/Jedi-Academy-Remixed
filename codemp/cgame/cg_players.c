@@ -5413,7 +5413,7 @@ static void CG_DoSaberLight( saberInfo_t *saber )
 			}
 		}
 
-		trap->R_AddLightToScene( mid, diameter + (Q_flrand(0.0f, 1.0f)*8.0f), rgb[0], rgb[1], rgb[2] );
+		CG_JARViewLight( mid, diameter + (Q_flrand(0.0f, 1.0f)*8.0f), rgb[0], rgb[1], rgb[2] );
 	}
 }
 
@@ -5480,7 +5480,7 @@ static void CG_DoSaber( vec3_t origin, vec3_t dir, float length, float lengthMax
 		CG_RGBForSaberColor( color, rgb );
 		if (customRGB)
 			VectorSet(rgb, customRGB[0] / 255.0f, customRGB[1] / 255.0f, customRGB[2] / 255.0f);
-		trap->R_AddLightToScene( mid, (length*1.4f) + (Q_flrand(0.0f, 1.0f)*3.0f), rgb[0], rgb[1], rgb[2] );
+		CG_JARViewLight( mid, (length*1.4f) + (Q_flrand(0.0f, 1.0f)*3.0f), rgb[0], rgb[1], rgb[2] );
 	}
 
 	memset( &saber, 0, sizeof( refEntity_t ));

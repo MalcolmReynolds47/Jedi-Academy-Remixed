@@ -575,7 +575,9 @@ void RB_BeginDrawingView (void) {
 		clearBits |= GL_STENCIL_BUFFER_BIT;
 	}
 
-	if ( r_fastsky->integer && !( backEnd.refdef.rdflags & RDF_NOWORLDMODEL ) )
+	if ( (r_fastsky->integer || JAR_SimpleSky(backEnd.refdef.rdflags,
+		backEnd.viewParms.isPortal || backEnd.viewParms.isSkyPortal || backEnd.viewParms.linkedSky,
+		backEnd.viewParms.portalMonitor)) && !( backEnd.refdef.rdflags & RDF_NOWORLDMODEL ) )
 	{
 		clearBits |= GL_COLOR_BUFFER_BIT;	// FIXME: only if sky shaders have been used
 #ifdef _DEBUG

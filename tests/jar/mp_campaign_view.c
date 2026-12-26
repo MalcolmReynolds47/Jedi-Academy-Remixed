@@ -319,6 +319,7 @@ static void MissionHUD(void)
 	cgs.gametype = GT_FFA;
 	CG_JARMissionReset();
 	assert(!CG_JARMissionActive());
+	assert(missionViewChanged && missionViewMap == JAR_CP_INVALID);
 	argc = 5;
 	Q_strncpyz(words[1], "bad", MAX_QPATH);
 	Q_strncpyz(words[2], "0", MAX_QPATH);
@@ -338,10 +339,12 @@ static void MissionHUD(void)
 		assert(!strcmp(displayedRules,publicRules));
 		cgs.gametype = GT_DUEL;
 		assert(!CG_JARMissionActive());
+		assert(missionViewChanged && missionViewMap == row.progress.current);
 		cgs.gametype = GT_FFA;
 		CG_JARMissionReset();
 		assert(!CG_JARMissionActive() && !*displayedRules);
 	}
+	assert(missionViewMap == JAR_CP_INVALID);
 }
 
 static int voiceCount, stopCount;

@@ -8417,6 +8417,7 @@ void CG_DrawActive( stereoFrame_t stereoView ) {
 
 	// draw 3D view
 	trap->R_RenderScene( &cg.refdef );
+	CG_JARViewOverlay();
 
 	// restore original viewpoint if running stereo
 	if ( separation != 0 ) {

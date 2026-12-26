@@ -809,7 +809,7 @@ static int CG_CalcFov( void ) {
 	float	fov_x, fov_y;
 	float	f;
 	int		inwater;
-	float	cgFov = cg_fov.value;
+	float	cgFov = CG_JARViewFov();
 
 	if (cgFov < 1)
 	{
@@ -1435,7 +1435,7 @@ void CG_DrawSkyBoxPortal(const char *cstr)
 
 	if (!fov_x)
 	{
-		fov_x = cg_fov.value;
+		fov_x = CG_JARViewFov();
 	}
 
 	// setup fog the first time, ignore this part of the configstring after that
@@ -1448,11 +1448,11 @@ void CG_DrawSkyBoxPortal(const char *cstr)
 	if ( cg.predictedPlayerState.pm_type == PM_INTERMISSION )
 	{
 		// if in intermission, use a fixed value
-		fov_x = cg_fov.value;
+		fov_x = CG_JARViewFov();
 	}
 	else
 	{
-		fov_x = cg_fov.value;
+		fov_x = CG_JARViewFov();
 		if ( fov_x < 1 )
 		{
 			fov_x = 1;
@@ -2130,6 +2130,7 @@ static float PreviewValue(const char *name,float low,float high,float current){
 }
 
 #include "cg_jar_security_camera.inc"
+#include "cg_jar_campaign_visuals.inc"
 
 void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demoPlayback ) {
 	int		inwater;
@@ -2352,6 +2353,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 	}
 
 	// build cg.refdef
+	CG_JARBeginView();
 	inwater = CG_CalcViewValues();
 	qboolean campaignView = CG_JARSceneView() || CG_JARSecurityView();
 	if (campaignView)
@@ -2381,6 +2383,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 	{ //we have a skyportal
 		CG_DrawSkyBoxPortal(cstr);
 	}
+	CG_JARViewSky(cstr);
 
 	if (!campaignView)
 		CG_CalcScreenEffects();
@@ -2475,6 +2478,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 
 	// actually issue the rendering calls
 	CG_DrawActive( stereoView );
+	CG_JAREndView();
 
 	CG_DrawAutoMap();
 

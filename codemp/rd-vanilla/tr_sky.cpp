@@ -794,7 +794,9 @@ void RB_StageIteratorSky( void )
 	if ( g_bRenderGlowingObjects )
 		return;
 
-	if ( r_fastsky->integer ) {
+	if ( r_fastsky->integer || JAR_SimpleSky(backEnd.refdef.rdflags,
+		backEnd.viewParms.isPortal || backEnd.viewParms.linkedPass != linkedPortalPass::None,
+		backEnd.viewParms.portalMonitor) ) {
 		return;
 	}
 

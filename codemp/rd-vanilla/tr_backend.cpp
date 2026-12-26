@@ -491,7 +491,9 @@ void RB_BeginDrawingView (void) {
 	}
 	else
 	{
-		if ( r_fastsky->integer && !( backEnd.refdef.rdflags & RDF_NOWORLDMODEL ) && !g_bRenderGlowingObjects )
+		if ( (r_fastsky->integer || JAR_SimpleSky(backEnd.refdef.rdflags,
+			backEnd.viewParms.isPortal || backEnd.viewParms.linkedPass != linkedPortalPass::None,
+			backEnd.viewParms.portalMonitor)) && !( backEnd.refdef.rdflags & RDF_NOWORLDMODEL ) && !g_bRenderGlowingObjects )
 		{
 			clearBits |= GL_COLOR_BUFFER_BIT;	// FIXME: only if sky shaders have been used
 #ifdef _DEBUG
