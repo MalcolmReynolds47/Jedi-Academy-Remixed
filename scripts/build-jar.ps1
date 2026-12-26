@@ -77,6 +77,7 @@ Invoke-JarTool 'cmake' @('--build', $jarBuild, '--config', $Configuration, '--pa
 Invoke-JarTool 'ctest' @('--test-dir', $jarBuild, '-C', $Configuration, '--output-on-failure')
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_resources.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_campaign.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
+Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_campaign_enemies.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_bsp_lighting.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_bsp_fogs.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_bsp_admission.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
