@@ -11,7 +11,7 @@ from mp_scenario_server import scenario
 
 
 def inspect(party, expected, campaign=True):
-    version = 'JA:R-coop-1.484' if campaign else 'basejka-1'
+    version = 'JA:R-coop-2' if campaign else 'basejka-1'
     for client in party.clients:
         assert client[2].request('gameversion').split() == ['gameversion', version]
     rows = [client[2].request('campaignrules').split() for client in party.clients]

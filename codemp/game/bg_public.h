@@ -38,10 +38,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // like a protocol version, but for mods
 #define	GAME_VERSION		"basejka-1"
-// Co-op parries carry a server-selected recovery in weaponTime. A legacy
-// cgame would replace it with the animation duration on every replay.
-// Keep this independent of the engine protocol and routine patch releases.
-#define JAR_COOP_GAME_VERSION	"JA:R-coop-1.484"
+// Co-op prediction contract, independent of release and protocol numbers.
+// The first timed-parry builds replayed repeated dual and staff reactions
+// differently. Both sides must now restart those reactions on the same clip.
+#define JAR_COOP_GAME_PREFIX	"JA:R-coop-"
+#define JAR_COOP_GAME_VERSION	JAR_COOP_GAME_PREFIX "2"
 
 #define DEFAULT_SABER			"Kyle"
 #define DEFAULT_SABER_STAFF		"dual_1"

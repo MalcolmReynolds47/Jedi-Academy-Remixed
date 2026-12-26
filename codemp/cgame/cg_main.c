@@ -2540,7 +2540,12 @@ Ghoul2 Insert End
 	// check version
 	s = CG_ConfigString( CS_GAME_VERSION );
 	if ( strcmp( s, GAME_VERSION ) && strcmp( s, JAR_COOP_GAME_VERSION ) ) {
-		trap->Error( ERR_DROP, "Client/Server game mismatch: %s/%s", GAME_VERSION, s );
+		if ( !strncmp( s, JAR_COOP_GAME_PREFIX, sizeof(JAR_COOP_GAME_PREFIX) - 1 ) ) {
+			trap->Error( ERR_DROP, "Co-op version mismatch. Host and guests need the same JA:R build. Client %s, server %s.",
+				JAR_COOP_GAME_VERSION, s );
+		} else {
+			trap->Error( ERR_DROP, "Client/Server game mismatch: %s/%s", GAME_VERSION, s );
+		}
 	}
 
 	s = CG_ConfigString( CS_LEVEL_START_TIME );
