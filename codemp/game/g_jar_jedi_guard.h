@@ -18,6 +18,88 @@ static inline qboolean JAR_JediCampaignGuard(const gentity_t *self)
 		!JAR_SceneActive();
 }
 
+// PMove consumes a physical clash on its next update. A speculative
+// parry must not overwrite the rebound selected by the server.
+static inline qboolean JAR_JediPendingContact(const gentity_t *self)
+{
+	int block = self->client->ps.saberBlocked;
+	return block == BLOCKED_ATK_BOUNCE || block == BLOCKED_PARRY_BROKEN ||
+		(block == BLOCKED_BOUNCE_MOVE && JAR_JediCampaignGuard(self));
+}
+
+// Preserve the conventional MP and projectile choices. For horizontal
+// campaign cuts, use the side of impact first, then the direction from
+// which the blade crossed the centre of the guard.
+static inline int JAR_JediHighGuard(float side, float height, const vec3_t dir, const vec3_t right,
+	qboolean melee, qboolean campaign)
+{
+	const qboolean sweep = melee && fabsf(dir[2]) < 0.25f;
+	if (sweep && !campaign) return BLOCKED_UPPER_RIGHT;
+	const float threshold = sweep || height < 5 ? 3.0f : 12.0f;
+	if (side > threshold) return BLOCKED_UPPER_RIGHT;
+	if (side < -threshold) return BLOCKED_UPPER_LEFT;
+	if (sweep) {
+		const float from = -DotProduct(dir, right);
+		if (from > 0.25f) return BLOCKED_UPPER_RIGHT;
+		if (from < -0.25f) return BLOCKED_UPPER_LEFT;
+	}
+	return BLOCKED_TOP;
+}
+
+typedef struct {
+	vec3_t hit, dir;
+	float leadMs, gap;
+	qboolean valid;
+} jarJediImpact_t;
+
+// Each blade bolt is updated once per server frame. Predict the same
+// point along the blade in both samples. A rotating tip can be dangerous
+// even when its hilt is stationary, and vice versa.
+static inline qboolean JAR_JediBladeImpact(int defender, int attacker, const bladeInfo_t *blade,
+	const vec3_t edge, const vec3_t axis, float gap, jarJediImpact_t *best)
+{
+	if (level.previousTime <= 0 || level.time <= level.previousTime ||
+		blade->storageTime < level.previousTime || blade->storageTime > level.time ||
+		VectorLengthSquared(blade->muzzleDirOld) < 0.5f ||
+		DistanceSquared(blade->muzzlePoint, blade->muzzlePointOld) > 128 * 128)
+		return qfalse;
+	const int frame = level.time - level.previousTime;
+	if (frame > 100) return qfalse;
+
+	vec3_t previous, dir, toSelf, end;
+	const float along = fminf(blade->lengthMax, Distance(edge, blade->muzzlePoint));
+	VectorMA(blade->muzzlePointOld, along, blade->muzzleDirOld, previous);
+	VectorSubtract(edge, previous, dir);
+	const float speed = VectorNormalize(dir) / frame;
+	VectorSubtract(axis, edge, toSelf);
+	if (speed < 0.01f || DotProduct(dir, toSelf) < 0.2f * gap)
+		return qfalse;
+
+	// Limit linear extrapolation to a short part of the swing and stop
+	// at intervening geometry or bodies. Only the defender is a hit.
+	const float reach = fminf(150.0f * speed, gap + 4.0f);
+	const vec3_t mins = {-4,-4,-4}, maxs = {4,4,4};
+	trace_t tr;
+	VectorMA(edge, reach, dir, end);
+	trap->Trace(&tr, edge, mins, maxs, end, attacker, MASK_SHOT, qfalse, 0, 0);
+	const qboolean touching = tr.startsolid || tr.allsolid;
+	if (tr.entityNum != defender || (!touching && tr.fraction >= 1.0f))
+		return qfalse;
+
+	// A receding or obstructed blade must not hide an incoming second
+	// blade. Break ties by distance, then retain stable hilt/blade order.
+	const float lead = touching ? 0 : tr.fraction * reach / speed;
+	if (best->valid && (lead > best->leadMs || (lead == best->leadMs && gap >= best->gap)))
+		return qfalse;
+	VectorCopy(dir, best->dir);
+	if (touching) VectorCopy(edge, best->hit);
+	else VectorCopy(tr.endpos, best->hit);
+	best->leadMs = lead;
+	best->gap = gap;
+	best->valid = qtrue;
+	return qtrue;
+}
+
 // MP uses reborn classes for both Alora definitions.
 static inline qboolean JAR_JediFastGuard(const gentity_t *self)
 {

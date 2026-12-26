@@ -13,6 +13,8 @@ static gentity_t actor;
 static gNPC_t brain;
 static gclient_t client;
 static qboolean campaign, autonomous, scene;
+static gameImport_t imports;
+gameImport_t *trap = &imports;
 
 qboolean JAR_CampaignActor(const gentity_t *self) { return campaign && self == &actor; }
 qboolean JAR_MP_AutonomousNPC(const gentity_t *self) { return autonomous && self->client && self->NPC; }
@@ -53,6 +55,135 @@ static void eligibility(void)
 	CHECK(!JAR_JediCampaignGuard(&actor));
 	client.ps.weapon = WP_SABER;
 	CHECK(JAR_JediCampaignGuard(&actor));
+	client.ps.saberBlocked = BLOCKED_BOUNCE_MOVE;
+	CHECK(JAR_JediPendingContact(&actor));
+	campaign = qfalse;
+	CHECK(!JAR_JediPendingContact(&actor));
+	client.ps.saberBlocked = BLOCKED_PARRY_BROKEN;
+	CHECK(JAR_JediPendingContact(&actor));
+	client.ps.saberBlocked = BLOCKED_ATK_BOUNCE;
+	CHECK(JAR_JediPendingContact(&actor));
+	client.ps.saberBlocked = BLOCKED_NONE;
+	campaign = qtrue;
+	CHECK(!JAR_JediPendingContact(&actor));
+}
+
+static void direction(void)
+{
+	const vec3_t right = {0, -1, 0}, fromLeft = {0, -1, 0}, fromRight = {0, 1, 0};
+	const vec3_t down = {0, 0, -1}, straight = {-1, 0, 0};
+	CHECK(JAR_JediHighGuard(-16, 0, fromLeft, right, qtrue, qtrue) == BLOCKED_UPPER_LEFT);
+	CHECK(JAR_JediHighGuard(16, 0, fromRight, right, qtrue, qtrue) == BLOCKED_UPPER_RIGHT);
+	CHECK(JAR_JediHighGuard(0, 0, fromLeft, right, qtrue, qtrue) == BLOCKED_UPPER_LEFT);
+	CHECK(JAR_JediHighGuard(0, 0, fromRight, right, qtrue, qtrue) == BLOCKED_UPPER_RIGHT);
+	CHECK(JAR_JediHighGuard(0, 6, down, right, qtrue, qtrue) == BLOCKED_TOP);
+	CHECK(JAR_JediHighGuard(0, 0, straight, right, qtrue, qtrue) == BLOCKED_TOP);
+	// Ordinary MP and projectile paths retain their previous branch order.
+	for (int s = -18; s <= 18; ++s)
+		for (int z = -5; z <= 10; ++z) {
+			int previous = (s > 12 || (s > 3 && z < 5)) ? BLOCKED_UPPER_RIGHT :
+				(s < -12 || (s < -3 && z < 5)) ? BLOCKED_UPPER_LEFT : BLOCKED_TOP;
+			CHECK(JAR_JediHighGuard(s, z, down, right, qtrue, qfalse) == previous);
+			CHECK(JAR_JediHighGuard(s, z, fromLeft, right, qtrue, qfalse) == BLOCKED_UPPER_RIGHT);
+			CHECK(JAR_JediHighGuard(s, z, fromLeft, right, qfalse, qtrue) == previous);
+			CHECK(JAR_JediHighGuard(s, z, fromRight, right, qfalse, qfalse) == previous);
+		}
+}
+
+// Synthetic defender at x=0 with 15 units of half-width. Use the same
+// four-unit blade hull as the server and allow an intervening obstruction.
+enum { DEFENDER = MAX_CLIENTS + 1, GUEST = 1 };
+static int contact = DEFENDER;
+static void trace(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3_t maxs,
+	const vec3_t end, int pass, int mask, int capsule, int flags, int lod)
+{
+	memset(tr, 0, sizeof(*tr));
+	CHECK(pass == GUEST && mask == MASK_SHOT);
+	CHECK(mins[0] == -4 && maxs[0] == 4);
+	CHECK(Distance(start, end) <= start[0] + 4.001f);
+	tr->entityNum = contact;
+	if (start[0] <= 19) {
+		tr->startsolid = qtrue;
+	} else if (end[0] > 19) {
+		tr->fraction = 1;
+		tr->entityNum = ENTITYNUM_NONE;
+	} else {
+		vec3_t travel;
+		VectorSubtract(end, start, travel);
+		tr->fraction = (19 - start[0]) / travel[0];
+		VectorMA(start, tr->fraction, travel, tr->endpos);
+	}
+}
+
+static qboolean predict(bladeInfo_t *blade, const vec3_t edge, jarJediImpact_t *best)
+{
+	const vec3_t axis = {0, 0, 24};
+	return JAR_JediBladeImpact(DEFENDER, GUEST, blade, edge, axis, edge[0], best);
+}
+
+static void projection(void)
+{
+	bladeInfo_t blade = {0};
+	jarJediImpact_t best = {0};
+	const vec3_t edge = {30, 0, 24};
+	imports.Trace = trace;
+	level.previousTime = level.time - 25;
+	blade.storageTime = level.time;
+	blade.lengthMax = 40;
+	VectorSet(blade.muzzlePoint, 30, -40, 24);
+	VectorSet(blade.muzzleDir, 0, 1, 0);
+	VectorCopy(blade.muzzlePoint, blade.muzzlePointOld);
+	CHECK(!predict(&blade, edge, &best)); // No previous direction.
+	VectorSet(blade.muzzleDirOld, -.28f, .96f, 0);
+	CHECK(!predict(&blade, edge, &best)); // Rotating away.
+	VectorSet(blade.muzzleDirOld, .28f, .96f, 0);
+	contact = ENTITYNUM_WORLD;
+	CHECK(!predict(&blade, edge, &best)); // Wall.
+	contact = 0;
+	CHECK(!predict(&blade, edge, &best)); // Other player.
+	contact = DEFENDER;
+	CHECK(predict(&blade, edge, &best)); // Fixed hilt, approaching tip.
+	CHECK(best.valid && best.dir[0] < -.98f && fabsf(best.hit[0] - 19) < .01f);
+	CHECK(fabsf(best.leadMs - 25 * 11 / 11.2f) < .01f);
+	CHECK(!predict(&blade, edge, &best)); // Equal contact keeps the first blade.
+
+	VectorSet(blade.muzzlePointOld, 41.2f, -38.4f, 24);
+	VectorSet(blade.muzzleDirOld, -.28f, .96f, 0);
+	best.valid = qfalse;
+	CHECK(!predict(&blade, edge, &best)); // Moving hilt, stationary tip.
+	VectorSet(blade.muzzlePoint, 30, 0, 24);
+	VectorSet(blade.muzzlePointOld, 41.2f, 1.6f, 24);
+	CHECK(predict(&blade, edge, &best)); // Same rotation, now threatened at the hilt.
+	blade.muzzlePointOld[0] += 200;
+	CHECK(!predict(&blade, edge, &best)); // Teleport discontinuity.
+	blade.muzzlePointOld[0] = 50;
+	blade.storageTime = level.previousTime - 1;
+	CHECK(!predict(&blade, edge, &best)); // Stale sample.
+
+	// A 200 units/sec incoming sweep always reaches the body in 55 ms.
+	// Replacing it with 50 units/sec would require 220 ms, beyond the
+	// prediction horizon. A second, faster blade wins at every tick rate.
+	static const int steps[] = {50, 33, 25, 17, 10};
+	blade.storageTime = level.time;
+	for (int i = 0; i < 5; ++i) {
+		const int ms = steps[i];
+		best.valid = qfalse;
+		level.previousTime = level.time - ms;
+		VectorSet(blade.muzzlePointOld, 30 + .05f * ms, 0, 24);
+		CHECK(!predict(&blade, edge, &best));
+		blade.muzzlePointOld[0] = 30 + .20f * ms;
+		CHECK(predict(&blade, edge, &best));
+		CHECK(fabsf(best.leadMs - 55) < .01f);
+		blade.muzzlePointOld[0] = 30 + .40f * ms;
+		CHECK(predict(&blade, edge, &best));
+		CHECK(fabsf(best.leadMs - 27.5f) < .01f);
+		blade.muzzlePointOld[0] = 30 + .10f * ms;
+		CHECK(!predict(&blade, edge, &best));
+	}
+	VectorSet(blade.muzzlePoint, 14, 0, 24);
+	VectorSet(blade.muzzlePointOld, 18, 0, 24);
+	CHECK(predict(&blade, blade.muzzlePoint, &best));
+	CHECK(best.leadMs == 0 && best.hit[0] == 14);
 }
 
 static void recovery(void)
@@ -109,5 +240,7 @@ int main(void)
 {
 	eligibility();
 	recovery();
+	direction();
+	projection();
 	return 0;
 }

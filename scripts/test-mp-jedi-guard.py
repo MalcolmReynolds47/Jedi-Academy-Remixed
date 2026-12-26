@@ -13,6 +13,21 @@ from mp_network_smoke import SECTION_MAP, send
 from mp_scenario_server import scenario
 
 
+def check_response(log, campaign):
+    predictions = re.findall(r'Jedi prediction \d+ target 1 lead ([\d.]+) direction '
+                             r'([-\d.]+) ([-\d.]+) ([-\d.]+)\n', log)
+    recoveries = re.findall(r'Jedi recovery \d+ target 1 evasion (\d+) delay (-?\d+) skill (\d+)\n', log)
+    assert bool(predictions) == campaign and bool(recoveries) == campaign, (predictions, recoveries)
+    for lead, *direction in predictions:
+        assert 0 <= float(lead) <= 150, lead
+        assert abs(math.hypot(*map(float, direction)) - 1) < .002, direction
+    for evasion, delay, skill in recoveries:
+        # Cartwheels use their animation timer. Even the fastest ordinary
+        # parry has a 50 ms recovery on the hardest setting.
+        assert (0 if int(evasion) == 8 else 50) <= int(delay) <= 2000, (evasion, delay, skill)
+    return len(predictions), len(recoveries)
+
+
 def guard(args, mode, fighter, saber, rate, expected):
     name = 'hoth3' if mode == 'campaign' else SECTION_MAP
 
@@ -38,6 +53,7 @@ def guard(args, mode, fighter, saber, rate, expected):
         server.command('set g_saberDamageScale .025')
         server.command('set d_JediAI 1')
         server.command('set d_npcfreeze 0')
+        before = party.frames.copy()
         deadline = time.monotonic() + 32
         sample = regroup = 0
         choices = collections.Counter()
@@ -66,7 +82,10 @@ def guard(args, mode, fighter, saber, rate, expected):
             choices = collections.Counter((int(s), int(b)) for s, b, _, _ in checks)
             assert all(0 < float(length) and 0 <= float(gap) <= 75 for _, _, length, gap in checks), checks[-5:]
             if set(choices) == expected and min(choices.values()) >= 3 and 'Keep parry choice' in log:
-                print(mode, fighter, saber, dict(choices), flush=True)
+                predictions, recoveries = check_response(log, mode == 'campaign')
+                assert not party.entering and all(b > a for a, b in zip(before, party.frames))
+                print(mode, fighter, saber, dict(choices), 'predictions', predictions,
+                      'recoveries', recoveries, 'snapshots', party.frames, flush=True)
                 return
         raise AssertionError((mode, fighter, choices))
 
