@@ -292,9 +292,24 @@ static void TitleScene(const refdef_t *view)
 	++overlays;
 }
 
+static char publicRules[48], displayedRules[48];
+const char *CG_ConfigString(int index)
+{
+	assert(index == CS_SERVERINFO);
+	return publicRules;
+}
+
+char *Info_ValueForKey(const char *info, const char *key)
+{
+	assert(info == publicRules && !strcmp(key,"jar_remix"));
+	return publicRules;
+}
+
 static void SetCvar(const char *name, const char *value)
 {
 	assert(name && value);
+	if (!strcmp(name,"ui_jarRemixActive"))
+		Q_strncpyz(displayedRules,value,sizeof(displayedRules));
 }
 
 static void MissionHUD(void)
@@ -316,12 +331,16 @@ static void MissionHUD(void)
 	for (int host = 0; host <= 1; ++host) {
 		row.host = host;
 		assert(JAR_CM_Format(words[1], MAX_QPATH, &row));
+		Q_strncpyz(publicRules,"31:0:1;bad",sizeof(publicRules));
+		assert(CG_JARMissionCommand("jar_mission") && !*displayedRules);
+		Q_strncpyz(publicRules,"31:2147483647:1",sizeof(publicRules));
 		assert(CG_JARMissionCommand("jar_mission") && CG_JARMissionActive());
+		assert(!strcmp(displayedRules,publicRules));
 		cgs.gametype = GT_DUEL;
 		assert(!CG_JARMissionActive());
 		cgs.gametype = GT_FFA;
 		CG_JARMissionReset();
-		assert(!CG_JARMissionActive());
+		assert(!CG_JARMissionActive() && !*displayedRules);
 	}
 }
 

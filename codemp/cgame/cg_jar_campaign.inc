@@ -2,6 +2,7 @@
 // Numeric progression and localized objective keys are server state. Do not
 // evaluate mission text, character names or asset paths as console commands.
 #include "game/jar_campaign_menu.h"
+#include "game/jar_campaign_random.h"
 #include "ui/ui_public.h"
 
 static int missionSerial, missionOpen, missionNoticeUntil, missionCount, missionChanged;
@@ -17,7 +18,7 @@ void CG_JARMissionReset(void) {
     missionOpen = missionSerial = missionNoticeUntil = missionCount = 0;
     *missionNotice = '\0';
     const char *const fields[] = {"ui_jarMission", "ui_jarPartyRoles", "ui_jarCatchUp", "ui_jarLoadoutData", "ui_jarCampaignSlotsReady",
-        "ui_jarCampaignActions", "ui_jarObjectiveCount", "ui_jarObjectiveRevision"};
+        "ui_jarCampaignActions", "ui_jarObjectiveCount", "ui_jarObjectiveRevision", "ui_jarRemixActive"};
     for (int i=0; i<ARRAY_LEN(fields); ++i) trap->Cvar_Set(fields[i],"");
 }
 
@@ -40,6 +41,9 @@ qboolean CG_JARMissionCommand(const char *cmd) {
         char text[JAR_CM_ROW_BYTES];
         Q_strncpyz(text,CG_Argv(1),sizeof(text));
         if (!JAR_CM_Parse(text,&row)) return qtrue;
+        jarCampaignRandom_t r;
+        const char *rules = Info_ValueForKey(CG_ConfigString(CS_SERVERINFO),"jar_remix");
+        trap->Cvar_Set("ui_jarRemixActive",JAR_CR_Decode(rules,&r) && r.flags ? rules : "");
         trap->Cvar_Set("ui_jarMission",text);
         trap->Cvar_Set("ui_jarPartyRoles",va("%d",CG_JARSceneInt(4,JAR_CM_ROSTER_MAX)));
         trap->Cvar_Set("ui_jarCatchUp",CG_JARSceneInt(3,1)?"1":"0");

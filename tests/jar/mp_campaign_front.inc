@@ -120,6 +120,7 @@ static void TestCampaignFront(menuDef_t *pause) {
     CampaignTestRun("jarCampaign","");
     CampaignTestRun("jarCampaignHost","");
     assert(!Menu_FindItemByName(focused,"seats2") && MissionTestVisible("dropIn"));
+    assert(!campaign.enabled && MissionTestVisible("remix") && MissionTestVisible("options"));
     Set("ui_jarCampaignPort","71234");
     before = commands;
     CampaignTestRun("jarCampaignContinue","");
@@ -131,6 +132,46 @@ static void TestCampaignFront(menuDef_t *pause) {
     assert(!strcmp(command,"jar_manager_campaign yavin1 31234 4 default 0 0\n"));
     CampaignTestRun("jarCampaign","");
     CampaignTestRun("jarCampaignHost","");
+    CampaignTestRun("jarCampaignToggle","");
+    assert(campaign.enabled && campaign.rules.flags == JAR_CR_DEFAULT);
+    CampaignTestRun("jarCampaignOptions","");
+    assert(!strcmp(focused->window.name,"jarMPCampaignRemix"));
+    CampaignTestRun("jarCampaignRule","mode");
+    Set("ui_jarRemixSeed","73");
+    CampaignTestRun("jarCampaignBack","");
+    assert(campaign.rules.seed == 1 && campaign.rules.mode == 0 && campaign.enabled);
+    CampaignTestRun("jarCampaignOptions","");
+    assert(!strcmp(V("ui_jarRemixSeed"),"1"));
+    for (int i=0; i<ARRAY_LEN(campaignRules); ++i) {
+        const int previous = campaign.draft.flags;
+        CampaignTestRun("jarCampaignRule",campaignRules[i].id);
+        assert((previous^campaign.draft.flags)==campaignRules[i].flag);
+        if (i<5) CampaignTestRun("jarCampaignRule",campaignRules[i].id);
+    }
+    CampaignTestRun("jarCampaignRule","mode");
+    before = commands;
+    for (int i=0; i<3; ++i) {
+        Set("ui_jarRemixSeed",i==0 ? "2147483648" : i==1 ? "1;quit" : "");
+        CampaignTestRun("jarCampaignApply","");
+        assert(!strcmp(focused->window.name,"jarMPCampaignRemix") && *campaign.status && commands==before);
+    }
+    Set("ui_jarRemixSeed","2147483647");
+    CampaignTestRun("jarCampaignApply","");
+    assert(!strcmp(focused->window.name,"jarMPCampaignHost") && campaign.enabled);
+    assert(strstr(Menu_FindItemByName(focused,"dropIn")->text,"2147483647"));
+    CampaignTestRun("jarCampaignNew","");
+    assert(campaign.confirm==1 && commands==before);
+    CampaignTestRun("jarCampaignToggle","");
+    assert(!campaign.enabled && !campaign.confirm);
+    CampaignTestRun("jarCampaignToggle","");
+    CampaignTestRun("jarCampaignNew","");
+    assert(campaign.confirm==1 && commands==before);
+    CampaignTestRun("jarCampaignNew","");
+    assert(!strcmp(command,"jar_manager_campaign yavin1 31234 4 default 0 0 255:2147483647:1\n"));
+    CampaignTestRun("jarCampaign","");
+    CampaignTestRun("jarCampaignHost","");
+    assert(!campaign.enabled);
+    CampaignTestRun("jarCampaignToggle","");
     CampaignTestRun("jarCampaignSlots","");
     CampaignTestRun("jarCampaignSlot","2");
     CampaignTestRun("jarCampaignAccept","");

@@ -3,6 +3,7 @@
 // Only fixed numeric game commands and validated local profile tokens leave
 // this UI. The game server independently checks the controller for each edit.
 #include "game/jar_campaign_menu.h"
+#include "game/jar_campaign_random.h"
 
 enum { CAMP_SOLO, CAMP_HOST, CAMP_SAVE, CAMP_LOAD };
 enum { CAMP_SLOTS = 10, CAMP_RECENT = 5 };
@@ -17,6 +18,9 @@ static struct {
     int mode, slot, serial, confirm, browser;
     unsigned confirmTime, launchTime, slotTime;
     qboolean launching, ready;
+    qboolean enabled;
+    jarCampaignRandom_t rules, draft;
+    char remix[112], labels[8][52];
     char party[17], recent[CAMP_RECENT][17];
     char heading[112], autosave[128], title[108], detail[96], status[160], confirmKey[224];
 } campaign;
@@ -209,6 +213,7 @@ static void CampaignBuild(void) {
     trap->Cvar_Register(NULL,"ui_jarCampaignParty","default",CVAR_ARCHIVE);
     trap->Cvar_Register(NULL,"ui_jarCampaignPort",XSTRING(JAR_DEFAULT_HOST_PORT),CVAR_ARCHIVE);
     trap->Cvar_Register(NULL,"ui_jarPartyEdit","",0);
+    trap->Cvar_Register(NULL,"ui_jarRemixSeed","1",CVAR_TEMP);
     for (int i=0; i<CAMP_RECENT; ++i)
         trap->Cvar_Register(NULL,va("ui_jarCampaignRecent%d",i),"",CVAR_ARCHIVE);
     menuDef_t *m = Page("jarMPCampaign","CAMPAIGN","PLAY SOLO OR WITH FRIENDS");
@@ -243,12 +248,62 @@ static void CampaignParties(void) {
     CampaignFooter(m,"uiScript jarCampaignBack ;");
 }
 
+// All options are local drafts until the host confirms a new campaign.
+// A loaded slot keeps its own settings, even in a private session.
+static const struct {
+    const char *id, *label;
+    int flag;
+} campaignRules[] = {
+    {"weapons", "Weapon pickups", JAR_CR_WEAPONS}, {"enemies", "Enemy squads", JAR_CR_ENEMIES},
+    {"ammo", "Ammo pickups", JAR_CR_AMMO}, {"arsenal", "Bonus arsenal", JAR_CR_ARSENAL},
+    {"supplies", "Health and shields", JAR_CR_SUPPLIES}, {"objects", "Decorative props", JAR_CR_OBJECTS},
+    {"wide", "Mixed pickup pool", JAR_CR_WIDE}, {"shots", "Bolts and beams", JAR_CR_SHOTS}
+};
+
+static void CampaignEditRules(void) {
+    CampaignCancel();
+    campaign.draft = campaign.rules;
+    trap->Cvar_Set("ui_jarRemixSeed",va("%d",campaign.draft.seed));
+    menuDef_t *m = Page("jarMPCampaignRemix","RANDOMIZER","HOST CO-OP  /  NEW CAMPAIGN");
+    if (!m) return;
+    if (!Menu_FindItemByName(m,"seed")) {
+        Field(m,"seed","Seed   ","ui_jarRemixSeed",128,10,qtrue);
+        Rect(Menu_FindItemByName(m,"seed"),32,125,272,36);
+        CampaignButton(m,"mode","",336,125,272,"uiScript jarCampaignRule mode ;");
+        Scale(Add(m,"ruleHint","",32,166,576,22,NULL),.64f);
+        for (int i=0; i<ARRAY_LEN(campaignRules); ++i)
+            CampaignButton(m,campaignRules[i].id,"",i%2 ? 336 : 32,195+(i/2)*43,272,
+                           va("uiScript jarCampaignRule %s ;",campaignRules[i].id));
+        Scale(Add(m,"guard","Story actors, keys and mission equipment stay protected.",32,367,576,22,NULL),.63f);
+        Scale(Add(m,"apply","Enable and return",384,440,224,32,"uiScript jarCampaignApply ;"),.72f);
+        CampaignFooter(m,"uiScript jarCampaignBack ;");
+    }
+    Open("jarMPCampaignRemix");
+}
+
+static void CampaignRuleLabels(menuDef_t *m) {
+    CampaignLabel(m,"mode",campaign.draft.mode ? "Mode   /   Per event" : "Mode   /   Fixed",.73f);
+    CampaignLabel(m,"ruleHint",campaign.draft.mode ?
+        "Each placement or shot can vary. Replays start the same sequence." :
+        "Each original item, enemy type or shot keeps the same replacement.",.63f);
+    for (int i=0; i<ARRAY_LEN(campaignRules); ++i) {
+        const int flag = campaignRules[i].flag;
+        const qboolean on = (campaign.draft.flags & flag) != 0;
+        Com_sprintf(campaign.labels[i],sizeof(campaign.labels[i]),"%s   /   %s",campaignRules[i].label,on?"On":"Off");
+        CampaignLabel(m,campaignRules[i].id,campaign.labels[i],.71f);
+        itemDef_t *item = Menu_FindItemByName(m,campaignRules[i].id);
+        if (item) Color(on ? jarAccent : jarEdge,item->window.borderColor);
+    }
+}
+
 static void CampaignHost(void) {
     menuDef_t *m = Page("jarMPCampaignHost","HOST CO-OP","CAMPAIGN");
     if (!m || Menu_FindItemByName(m,"port")) return;
     Field(m,"port","UDP port   ","ui_jarCampaignPort",127,5,qtrue);
-    Scale(Add(m,"partySize","UP TO FOUR PLAYERS",32,175,576,22,NULL),.65f);
-    Scale(Add(m,"dropIn","Friends can join mid-mission. Fights adapt as players join or leave.",32,205,576,22,NULL),.65f);
+    Scale(Add(m,"partySize","UP TO FOUR PLAYERS",388,130,220,22,NULL),.65f);
+    CampaignButton(m,"remix","",32,169,272,"uiScript jarCampaignToggle ;");
+    CampaignButton(m,"options","Randomizer settings",336,169,272,"uiScript jarCampaignOptions ;");
+    Scale(Add(m,"dropIn","",32,213,576,22,NULL),.65f);
     Scale(Add(m,"checkpoint","",32,257,576,22,NULL),.67f);
     CampaignButton(m,"new","New campaign",32,292,184,"uiScript jarCampaignNew ;");
     CampaignButton(m,"continue","Continue",228,292,184,"uiScript jarCampaignContinue ;");
@@ -318,6 +373,8 @@ static void CampaignHome(void) {
     CampaignRemember(key);
     CampaignCancel();
     campaign.mode = CAMP_SOLO;
+    campaign.enabled = qfalse;
+    campaign.rules = (jarCampaignRandom_t){JAR_CR_DEFAULT,1,0};
     campaign.browser = 0;
     campaign.launching = qfalse;
     CampaignIndex();
@@ -370,8 +427,11 @@ static void CampaignLaunch(int slot) {
         return;
     }
     const int map = slot >= 0 ? s->id : JAR_CP_YAVIN1;
-    Com_sprintf(command,sizeof(command),"jar_manager_campaign %s %d %d %s %d %d\n",
-                JAR_CP_MapName(map),port,players,key,slot>=0 ? 1 : 0,index);
+    char extra[32] = {0};
+    if (slot < 0 && players > 1 && campaign.enabled)
+        Com_sprintf(extra,sizeof(extra)," %d:%d:%d",campaign.rules.flags,campaign.rules.seed,campaign.rules.mode);
+    Com_sprintf(command,sizeof(command),"jar_manager_campaign %s %d %d %s %d %d%s\n",
+                JAR_CP_MapName(map),port,players,key,slot>=0 ? 1 : 0,index,extra);
     if (slot < 0 && *s->raw) {
         char context[224];
         Com_sprintf(context,sizeof(context),"%s%s",command,s->raw);
@@ -485,6 +545,14 @@ static void CampaignRefresh(menuDef_t *m) {
     jarCampaignMenu_t row;
     if (!Q_stricmp(page,"jarMPPause")) {
         VisibleControl(m,"campControl",CampaignAuthority(&row));
+        char text[40];
+        jarCampaignRandom_t r;
+        Value("ui_jarRemixActive",text,sizeof(text));
+        if (mission.valid && JAR_CR_Decode(text,&r) && r.flags) {
+            Com_sprintf(campaign.remix,sizeof(campaign.remix),"%s   /   Randomizer   /   Seed %d   /   %s",
+                        JAR_CP_Title(mission.row.progress.current),r.seed,r.mode?"Per event":"Fixed");
+            CampaignLabel(m,"jarSubtitle",campaign.remix,.69f);
+        }
         return;
     }
     if (Q_stricmpn(page,"jarMPCampaign",13)) return;
@@ -509,7 +577,9 @@ static void CampaignRefresh(menuDef_t *m) {
     }
     const qboolean blocked = slots && campaign.mode == CAMP_SAVE && CampaignPlayerDown();
     if (blocked && campaign.confirm==2) CampaignCancel();
-    if (control) {
+    if (!Q_stricmp(page,"jarMPCampaignRemix")) {
+        CampaignRuleLabels(m);
+    } else if (control) {
         const int actions = CampaignAllowed();
         VisibleControl(m,"skip",(actions & 1) != 0);
         VisibleControl(m,"defaults",(actions & 2) != 0);
@@ -546,6 +616,13 @@ static void CampaignRefresh(menuDef_t *m) {
         }
     } else {
         const qboolean host = !Q_stricmp(page,"jarMPCampaignHost");
+        if (host) {
+            CampaignLabel(m,"remix",campaign.enabled?"Randomizer   /   On":"Randomizer   /   Off",.74f);
+            Com_sprintf(campaign.remix,sizeof(campaign.remix),"New campaign   /   Seed %d   /   %s. Saves keep their settings.",
+                        campaign.rules.seed,campaign.rules.mode?"Per event":"Fixed");
+            CampaignLabel(m,"dropIn",campaign.enabled ? campaign.remix :
+                "Friends can join mid-mission. Saved campaigns keep their settings.",.64f);
+        }
         Com_sprintf(campaign.heading,sizeof(campaign.heading),"Party   /   %s   /   %s",campaign.party,
                     host ? "Independent server" : "Solo and co-op");
         CampaignLabel(m,"jarSubtitle",campaign.heading,.73f);
@@ -586,7 +663,7 @@ static qboolean CampaignActions(const char *name, char **args) {
             if (slots) Open("jarMPCampaignControl");
             else Open("jarMPPause");
         } else if (home) Open("main");
-        else if (slots && campaign.mode==CAMP_HOST) Open("jarMPCampaignHost");
+        else if ((slots && campaign.mode==CAMP_HOST) || !Q_stricmp(page,"jarMPCampaignRemix")) Open("jarMPCampaignHost");
         else CampaignHome();
         return qtrue;
     }
@@ -638,8 +715,35 @@ static qboolean CampaignActions(const char *name, char **args) {
         return qtrue;
     }
     if (Active()) return qtrue;
+    if (!Q_stricmp(page,"jarMPCampaignRemix") && campaign.mode == CAMP_HOST) {
+        CampaignCancel();
+        if (!Q_stricmp(name,"jarCampaignRule") && String_Parse(args,&arg)) {
+            if (!strcmp(arg,"mode")) campaign.draft.mode ^= 1;
+            for (int i=0; i<ARRAY_LEN(campaignRules); ++i)
+                if (!strcmp(arg,campaignRules[i].id)) campaign.draft.flags ^= campaignRules[i].flag;
+        } else if (!Q_stricmp(name,"jarCampaignApply")) {
+            char seed[64];
+            Value("ui_jarRemixSeed",seed,sizeof(seed));
+            if (strlen(seed)>10 || !JAR_CR_Number(seed,&campaign.draft.seed))
+                CampaignNote("Enter a seed from 0 to 2147483647.");
+            else if (!(campaign.draft.flags & ~JAR_CR_WIDE))
+                CampaignNote("Select at least one category.");
+            else if ((campaign.draft.flags & JAR_CR_WIDE) && !(campaign.draft.flags & JAR_CR_PICKUPS))
+                CampaignNote("Choose at least one pickup category for the mixed pool.");
+            else {
+                campaign.rules = campaign.draft;
+                campaign.enabled = qtrue;
+                Open("jarMPCampaignHost");
+            }
+        }
+        return qtrue;
+    }
     if (home || host) {
-        if (!Q_stricmp(name,"jarCampaignNew")) CampaignLaunch(-1);
+        if (host && !Q_stricmp(name,"jarCampaignToggle")) {
+            CampaignCancel();
+            campaign.enabled = !campaign.enabled;
+        } else if (host && !Q_stricmp(name,"jarCampaignOptions")) CampaignEditRules();
+        else if (!Q_stricmp(name,"jarCampaignNew")) CampaignLaunch(-1);
         else if (!Q_stricmp(name,"jarCampaignContinue")) CampaignLaunch(0);
         else if (!Q_stricmp(name,"jarCampaignSlots")) CampaignBrowse(host ? CAMP_HOST : CAMP_SOLO);
         else if (home && !Q_stricmp(name,"jarCampaignParties")) {
