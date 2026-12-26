@@ -2,8 +2,8 @@
 // Included by w_saber.c. Resolve ordinary campaign cuts against a live
 // opponent's blade. The server already has a broad-phase saber entity hit.
 typedef struct {
-	vec3_t base, tip, baseDelta, tipDelta;
-	float travel;
+	vec3_t base, baseDelta, direction, tangent;
+	float length, arc, travel;
 } jarBladeSweep_t;
 
 typedef struct {
@@ -58,24 +58,37 @@ static qboolean JAR_BladeSweep(const bladeInfo_t *blade, jarBladeSweep_t *sweep)
 
 	// An opponent not processed this frame still occupies its last pose.
 	// Never slide that blade along the preceding frame's swing a second time.
-	vec3_t tip;
-	VectorMA(blade->muzzlePoint, blade->lengthMax, blade->muzzleDir, tip);
+	vec3_t current;
+	sweep->length = blade->lengthMax * VectorNormalize2(blade->muzzleDir, current);
+	sweep->arc = 0;
+	VectorCopy(current, sweep->direction);
+	VectorCopy(blade->muzzlePoint, sweep->base);
 	if (blade->storageTime == level.time && blade->trail.lastTime > 0 &&
 		blade->trail.lastTime <= level.time && level.time - blade->trail.lastTime <= 100 &&
 		VectorLengthSquared(blade->muzzleDirOld) >= 0.5f &&
 		DistanceSquared(blade->muzzlePointOld, blade->muzzlePoint) <= 64.0f * 64.0f)
 	{
-		VectorCopy(blade->muzzlePointOld, sweep->base);
-		VectorMA(sweep->base, blade->lengthMax, blade->muzzleDirOld, sweep->tip);
-	}
-	else
-	{
-		VectorCopy(blade->muzzlePoint, sweep->base);
-		VectorCopy(tip, sweep->tip);
+		// Like SP's subdivided swing, retain the blade length along the
+		// arc. Interpolating just the tip halves the reach at 120 degrees.
+		vec3_t start, normal;
+		VectorNormalize2(blade->muzzleDirOld, start);
+		const float cosine = DotProduct(start, current);
+		CrossProduct(start, current, normal);
+		const float sine = VectorNormalize(normal);
+		// A half-turn has no unique sweep plane. Keep the current pose.
+		if (cosine >= 0 || sine > 0.001f)
+		{
+			VectorCopy(blade->muzzlePointOld, sweep->base);
+			if (sine > 0.0001f)
+			{
+				VectorCopy(start, sweep->direction);
+				CrossProduct(normal, start, sweep->tangent);
+				sweep->arc = atan2f(sine, cosine);
+			}
+		}
 	}
 	VectorSubtract(blade->muzzlePoint, sweep->base, sweep->baseDelta);
-	VectorSubtract(tip, sweep->tip, sweep->tipDelta);
-	sweep->travel = fmaxf(VectorLength(sweep->baseDelta), VectorLength(sweep->tipDelta));
+	sweep->travel = VectorLength(sweep->baseDelta) + sweep->length*sweep->arc;
 	return qtrue;
 }
 
@@ -92,10 +105,28 @@ static float JAR_BladeGap(const jarBladeSweep_t pair[2], float time, jarBladeCon
 	vec3_t base[2], edge[2], offset, points[2];
 	for (int i = 0; i < 2; ++i)
 	{
-		vec3_t tip;
-		VectorMA(pair[i].base, time, pair[i].baseDelta, base[i]);
-		VectorMA(pair[i].tip, time, pair[i].tipDelta, tip);
-		VectorSubtract(tip, base[i], edge[i]);
+		const jarBladeSweep_t *blade = &pair[i];
+		VectorMA(blade->base, time, blade->baseDelta, base[i]);
+		vec3_t axis;
+		if (blade->arc)
+		{
+			const float angle = blade->arc*time, c = cosf(angle), s = sinf(angle);
+			VectorScale(blade->direction, c, axis);
+			VectorMA(axis, s, blade->tangent, axis);
+			if (hit)
+			{
+				// Instantaneous direction of travel, tangent to the arc.
+				VectorScale(blade->direction, -s, hit->motion[i]);
+				VectorMA(hit->motion[i], c, blade->tangent, hit->motion[i]);
+			}
+		}
+		else
+		{
+			VectorCopy(blade->direction, axis);
+			if (hit) VectorClear(hit->motion[i]);
+		}
+		if (hit) VectorCopy(axis, hit->axis[i]);
+		VectorScale(axis, blade->length, edge[i]);
 	}
 	VectorSubtract(base[0], base[1], offset);
 	const float a = DotProduct(edge[0], edge[0]), b = DotProduct(edge[0], edge[1]);
@@ -114,11 +145,8 @@ static float JAR_BladeGap(const jarBladeSweep_t pair[2], float time, jarBladeCon
 		VectorScale(hit->position, 0.5f, hit->position);
 		for (int i = 0; i < 2; ++i)
 		{
-			vec3_t delta;
-			VectorNormalize2(edge[i], hit->axis[i]);
-			// Track the same material point from hilt to tip on both poses.
-			VectorSubtract(pair[i].tipDelta, pair[i].baseDelta, delta);
-			VectorMA(pair[i].baseDelta, i ? v : u, delta, hit->motion[i]);
+			const float speed = (i ? v : u) * pair[i].length * pair[i].arc;
+			VectorMA(pair[i].baseDelta, speed, hit->motion[i], hit->motion[i]);
 		}
 		VectorSubtract(points[0], points[1], hit->normal);
 		if (!VectorNormalize(hit->normal))
@@ -149,15 +177,26 @@ static qboolean JAR_BladeContact(const bladeInfo_t *blade, const gclient_t *defe
 			if (!JAR_BladeSweep(&saber->blade[b], &pair[1])) continue;
 			// SP also admits close passes at a skill-dependent distance.
 			// Bound the number of samples and refine the first contact.
-			const int steps = (int)fminf(32, 1 + (pair[0].travel + pair[1].travel)/4.0f);
+			const float travel = pair[0].travel + pair[1].travel;
+			const int steps = (int)fminf(48, 1 + travel/3.0f);
 			for (int k = 0; k <= steps; ++k)
 			{
 				float time = (float)k/steps;
-				if (JAR_BladeGap(pair, time, NULL) > reach*reach) continue;
+				const float gap = JAR_BladeGap(pair, time, NULL);
+				if (gap > reach*reach)
+				{
+					// Even the two fastest points cannot close the gap
+					// before this much of the sweep has elapsed.
+					const float separation = sqrtf(gap) - reach;
+					if (separation > travel*(1 - time) || !travel) break;
+					const int skip = (int)(separation*steps/travel);
+					if (skip > 1) k += skip - 1;
+					continue;
+				}
 				if (k)
 				{
 					float low = (float)(k - 1)/steps;
-					for (int n = 0; n < 5; ++n)
+					for (int n = 0; n < 7; ++n)
 					{
 						const float mid = (time + low) * 0.5f;
 						if (JAR_BladeGap(pair, mid, NULL) <= reach*reach) time = mid;
@@ -169,6 +208,7 @@ static qboolean JAR_BladeContact(const bladeInfo_t *blade, const gclient_t *defe
 					JAR_BladeGap(pair, time, hit);
 					hit->saber = s;
 					hit->blade = b;
+					if (!time) return qtrue;
 				}
 				break;
 			}

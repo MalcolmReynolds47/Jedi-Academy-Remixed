@@ -157,7 +157,7 @@ static void Crossings(void)
 	CHECK(JAR_BladeContact(&cut, defender, &hit));
 	CHECK(fabsf(hit.time - 1.0f/3) < 0.005f);
 	CHECK(fabsf(hit.position[0] - 24) < 0.01f && fabsf(hit.position[1] + 4) < 0.1f);
-	CHECK(hit.motion[0][1] == 48 && hit.axis[1][2] == 1 && hit.normal[1] == -1);
+	CHECK(hit.motion[0][1] == 48 && hit.axis[1][2] == 1 && fabsf(hit.normal[1] + 1) < .00001f);
 	// Overlapping swept faces, but always moving 16 units apart.
 	Blade(&guard->blade[0], 24, -8, 40, 0, 0, 0, 1);
 	CHECK(!JAR_BladeContact(&cut, defender, &hit));
@@ -193,7 +193,10 @@ static void Crossings(void)
 	Blade(&cut, 0, 0, 0, 20, 0, 1, 0);
 	VectorSet(cut.muzzleDirOld, 1, 0, 0);
 	CHECK(JAR_BladeContact(&cut, defender, &hit));
-	CHECK(hit.motion[0][0] == -24 && hit.motion[0][1] == 24);
+	CHECK(!hit.time && !hit.motion[0][0] && fabsf(hit.motion[0][1] - 12*M_PI) < .001f);
+	// There is no reliable sweep plane for a half-turn between poses.
+	VectorSet(cut.muzzleDir, -1, 0, 0);
+	CHECK(!JAR_BladeContact(&cut, defender, &hit));
 	// Parallel static blades should yield a finite contact and a usable normal.
 	Blade(&cut, 0, 0, 0, 20, 1, 0, 0);
 	Blade(&guard->blade[0], 20, 0, 0, 20, 1, 0, 0);
@@ -205,6 +208,38 @@ static void Crossings(void)
 	g_saberRealisticCombat.integer = 1;
 	CHECK(!JAR_BladeContact(&cut, defender, &hit));
 	g_saberRealisticCombat.integer = g_npcspskill.integer = 0;
+}
+
+static void SwingArcs(void)
+{
+	// A horizontal cut rotates through a vertical defender. Solve for
+	// first contact against the blade interior or its rounded tip.
+	gclient_t *defender = &clients[1];
+	memset(defender, 0, sizeof(*defender));
+	defender->saber[0].model[0] = 'a';
+	defender->saber[0].numBlades = 1;
+	const float reach = 8, length = 40;
+	for (int degrees = 15; degrees <= 150; degrees += 15)
+	{
+		const float arc = degrees * M_PI/180, half = arc/2;
+		bladeInfo_t cut;
+		Blade(&cut, 0, 0, 0, 20, cosf(half), sinf(half), 0);
+		VectorSet(cut.muzzleDirOld, cosf(half), -sinf(half), 0);
+		for (float r = 19.75f; r < 50; r += 2)
+		{
+			jarBladeContact_t hit;
+			Blade(&defender->saber[0].blade[0], r, 0, 0, 0, 0, 0, 1);
+			const qboolean contact = JAR_BladeContact(&cut, defender, &hit);
+			CHECK(contact == (r < length + reach));
+			if (!contact) continue;
+			const float angle = r*r < length*length + reach*reach ? asinf(reach/r) :
+				acosf((r*r + length*length - reach*reach)/(2*length*r));
+			const float time = fmaxf(0, (half - angle)/arc);
+			CHECK(fabsf(hit.time - time) < .0025f);
+			CHECK(fabsf(DotProduct(hit.motion[0], hit.axis[0])) < .001f);
+			CHECK(hit.motion[0][1] > 0);
+		}
+	}
 }
 
 static void Directions(void)
@@ -368,6 +403,7 @@ int main(void)
 	level.maxclients = 4;
 	level.time = 1000;
 	Crossings();
+	SwingArcs();
 	Directions();
 	Exchange();
 #else
