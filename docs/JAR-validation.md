@@ -176,9 +176,15 @@ starts over on respawn or checkpoint restore.
 * At the three ordinary difficulties, single-player bosses, sub-bosses
   and shadowtroopers can deal 7, 11 or 15 points before additional
   modifiers. Ordinary enemies use 30, 40 or 50. The party adjustment
-  still applies to the campaign's named bosses. Thrown blades, lock
-  finishers, downward stabs, realistic combat, alternate MP damage
+  still applies to the campaign's named bosses. Lock finishers,
+  downward stabs, saber droids, realistic combat, alternate MP damage
   rules and player attacks keep their existing damage handling.
+* A single thrown saber could damage a player through both the blade
+  sweep and the nearby hilt on the same frame. Both now use one limit.
+  Of 1,296 simulated non-spinning returns, none hurt the player. All
+  1,296 returns with explicit return damage still did. The left blade
+  could still hit while the primary saber returned. The change left
+  the results of the 41,400 held-blade cases unchanged.
 * The MP calculation matched 135,168 guard choices and 49,920
   nonparallel rebound directions from the local single-player functions.
   At exact parallel contact MP always uses the upper deflection. SP can

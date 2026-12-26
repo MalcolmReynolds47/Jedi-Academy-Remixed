@@ -157,12 +157,13 @@ Heavy attacks can still break a weak defense. Jedi can parry a second
 attacker while pursuing the first. Troopers who turn to fight different
 players split into separate squads and regroup when their targets change.
 
-If an enemy blade stays in contact with you across several frames,
-its hits share a damage limit for about 50 milliseconds. The limit
-depends on difficulty and applies separately to each player. Party
-size, armor and hit location still affect the final damage. Stay on
-guard through long swings. A finishing stab or saber lock finisher
-can still be lethal.
+In standard combat an enemy Jedi's blade and thrown hilt share a
+damage limit for about 50 milliseconds. The limit depends on difficulty
+and applies separately to each player. Party size, armor and hit location
+still affect the final damage. Stay on guard through long swings.
+Finishers can still kill. An enemy's ordinary returning saber stops
+doing damage once it stops spinning. Some sabers can still hit you
+on the way back.
 
 With friendly fire off, a stray player rocket blast spares eligible allied
 NPCs. A direct hit can still hurt them. Story deaths and mission failures
