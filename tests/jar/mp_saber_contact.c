@@ -320,6 +320,47 @@ static void SwingArcs(void)
 	}
 }
 
+static void GrazingCuts(void)
+{
+	// Close the guard by just 0.01 unit between two otherwise clear
+	// samples. For a translating or rotating tip and a vertical opponent,
+	// the first touch has a closed-form time. Keep the near misses clear.
+	gclient_t *defender = &clients[1];
+	memset(defender, 0, sizeof(*defender));
+	defender->saber[0].model[0] = 'a';
+	defender->saber[0].numBlades = 1;
+	for (int mode = 0; mode < 4; ++mode)
+	{
+		const float reach = 6 + 2*mode;
+		g_saberRealisticCombat.integer = !mode;
+		g_npcspskill.integer = mode ? mode - 1 : 0;
+		for (int kind = 0; kind < 2; ++kind)
+		for (int step = 1; step <= 11; ++step)
+		{
+			const float phase = step/12.0f, arc = M_PI*0.75f;
+			bladeInfo_t cut;
+			if (kind)
+			{
+				Blade(&cut, 0, 0, 0, 20, cosf(arc*(1-phase)), sinf(arc*(1-phase)), 0);
+				VectorSet(cut.muzzleDirOld, cosf(arc*phase), -sinf(arc*phase), 0);
+			}
+			else
+				Blade(&cut, 0, -45*phase, 45*(1-phase), 20, 1, 0, 0);
+			const float r = 40 + reach - 0.01f;
+			const float angle = acosf((r*r + 40*40 - reach*reach)/(80*r));
+			const float offset = sqrtf(reach*reach - (r - 40)*(r - 40));
+			jarBladeContact_t hit;
+			Blade(&defender->saber[0].blade[0], r, 0, 0, 0, 0, 0, 1);
+			CHECK(JAR_BladeContact(&cut, defender, &hit));
+			CHECK(fabsf(hit.time - (phase - (kind ? angle/arc : offset/45))) < .001f);
+			CHECK(hit.motion[0][1] > 0 && fabsf(hit.axis[0][2]) < .001f);
+			Blade(&defender->saber[0].blade[0], r + .02f, 0, 0, 0, 0, 0, 1);
+			CHECK(!JAR_BladeContact(&cut, defender, &hit));
+		}
+	}
+	g_saberRealisticCombat.integer = g_npcspskill.integer = 0;
+}
+
 static void Directions(void)
 {
 	playerState_t ps = {0};
@@ -714,6 +755,7 @@ int main(void)
 	Crossings();
 	InitialOverlap();
 	SwingArcs();
+	GrazingCuts();
 	Directions();
 	Exchange();
 	JediRecovery();

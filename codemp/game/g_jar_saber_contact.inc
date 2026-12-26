@@ -168,6 +168,23 @@ static float JAR_BladeGap(const jarBladeSweep_t pair[2], float time, jarBladeCon
 	return DistanceSquared(points[0], points[1]);
 }
 
+// A tip can graze another blade and leave contact in less than one
+// sample interval. Estimate the minimum of squared separation, then
+// require an actual in-range pair of finite segments at that instant.
+static float JAR_BladeGraze(const jarBladeSweep_t pair[2], float lo, float hi,
+	float before, float after, float reachSquared)
+{
+	const float middle = (lo + hi)*0.5f;
+	const float midGap = JAR_BladeGap(pair, middle, NULL);
+	if (midGap <= reachSquared) return middle;
+	const float bend = before + after - 2*midGap;
+	if (bend <= 0) return -1;
+	const float fraction = 0.5f + 0.25f*(before - after)/bend;
+	if (fraction <= 0 || fraction >= 1) return -1;
+	const float time = lo + (hi - lo)*fraction;
+	return JAR_BladeGap(pair, time, NULL) <= reachSquared ? time : -1;
+}
+
 static qboolean JAR_BladeContact(const bladeInfo_t *blade, const gclient_t *defender,
 	jarBladeContact_t *hit)
 {
@@ -200,6 +217,10 @@ static qboolean JAR_BladeContact(const bladeInfo_t *blade, const gclient_t *defe
 			// Bound the number of samples and refine the first contact.
 			const float travel = pair[0].travel + pair[1].travel;
 			const int steps = (int)fminf(48, 1 + travel/3.0f);
+			// An unseen contact requires the two endpoint gaps to
+			// sum to at most twice the reach plus one step of travel.
+			const float stride = travel/steps;
+			float previous = Q3_INFINITE;
 			for (int k = 0; k <= steps; ++k)
 			{
 				float time = (float)k/steps;
@@ -210,17 +231,26 @@ static qboolean JAR_BladeContact(const bladeInfo_t *blade, const gclient_t *defe
 					// Even the two fastest points cannot close the gap
 					// before this much of the sweep has elapsed.
 					const float distance = sqrtf(gap);
-					if (distance <= cover + 0.5f*travel/steps) clear = qfalse;
-					const float separation = distance - (clear ? cover : reach);
-					if (separation > travel*(1 - time) || !travel) break;
-					const int skip = (int)(separation*steps/travel);
-					if (skip > 1) k += skip - 1;
-					continue;
+					if (distance <= cover + 0.5f*stride) clear = qfalse;
+					const float between = 2*reach + stride - distance;
+					float crossing = -1;
+					if (between > reach && previous <= between*between)
+						crossing = JAR_BladeGraze(pair, (float)(k - 1)/steps, time, previous, gap, reach*reach);
+					if (crossing < 0)
+					{
+						const float separation = distance - (clear ? cover : reach);
+						if (separation > travel*(1 - time) || !travel) break;
+						const int skip = (int)(separation*steps/travel);
+						previous = skip > 1 ? Q3_INFINITE : gap;
+						if (skip > 1) k += skip - 1;
+						continue;
+					}
+					time = crossing;
 				}
 				if (k)
 				{
 					float low = (float)(k - 1)/steps;
-					for (int n = 0; n < 7; ++n)
+					for (int n = 0; n < 9; ++n)
 					{
 						const float mid = (time + low) * 0.5f;
 						if (JAR_BladeGap(pair, mid, NULL) <= reach*reach) time = mid;
