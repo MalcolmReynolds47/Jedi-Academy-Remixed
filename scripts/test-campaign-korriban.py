@@ -17,6 +17,9 @@ from mp_campaign_play import KorribanRemix, Party, mission
 from mp_network_smoke import send
 
 
+STYLES = {1: 'fast', 2: 'medium', 3: 'strong'}
+
+
 class Duel(Party):
     def __init__(self, server, size, *, profiles=False):
         self.moves = {}
@@ -82,8 +85,26 @@ class Duel(Party):
         self.pump(.25)
         return True
 
-    def tomb(self, side):
+    def styles(self):
+        return [STYLES.get(int(c[2].request('campaignstats').split()[3])) for c in self.clients]
+
+    def choose_styles(self, requested):
+        # A toggle can arrive on a tick that was already processed.
+        # Wait for a new snapshot before deciding whether to send another.
+        for _ in range(7):
+            current = self.styles()
+            if current == requested:
+                return
+            for n, wanted in enumerate(requested):
+                if current[n] != wanted:
+                    send(self.clients[n], 'stance 6148 4816 -3768')
+            self.pump(.65)
+        assert self.styles() == requested, (requested, self.styles())
+
+    def tomb(self, side, styles=None):
         self.skip_to('KOR2_OBJ1')
+        if styles:
+            self.choose_styles(styles)
         send(self.lead, 'setviewpos 6148 4816 -3768 270')
         self.pump(8, f'master_fight_{side}')
         send(self.lead, 'setviewpos 9856 2672 -2432 0')
@@ -167,7 +188,7 @@ def play(args, side):
         with mission(initial, 'kor2', dark=dark, remix=args.remix) as server:
             first = Duel(server, args.players, profiles=True)
             remix.check(first, 'kor2', 'initial')
-            first.tomb(side)
+            first.tomb(side, args.styles)
             remix.check(first, 'kor2', 'warmup', slot=1)
             cast = re.search(r'Campaign scepter (beam fired|slam landed)', first.log())[1]
             manual = {p.name: p.read_bytes() for p in (server.mod / 'campaign').glob('slot-1*')}
@@ -184,7 +205,7 @@ def play(args, side):
         branch = side[0] + 's'
         for attempt in range(1, args.attempts+1):
             if attempt == 1 and not args.cold_resume:
-                duel.tomb(side)
+                duel.tomb(side, args.styles)
             else:
                 duel.offset += len(duel.log())
                 send(duel.lead, 'campaign jar_campaign_load 1')
@@ -195,7 +216,9 @@ def play(args, side):
                     assert not re.search('Campaign scepter (?:beam|slam) started', duel.log())
                     assert all((server.mod / 'campaign' / k).read_bytes() == v for k, v in manual.items())
             remix.check(duel, 'kor2', f'scepter-{attempt}', slot=1)
-            print(side, 'attempt', attempt, flush=True)
+            if args.styles:
+                assert duel.styles() == args.styles, ('scepter', attempt, duel.styles())
+            print(side, 'attempt', attempt, 'styles', duel.styles(), flush=True)
             if not duel.fight(f'midboss_{branch}(?:_2)? executed by'):
                 duel.pump(7, 'Campaign failed')
                 continue
@@ -214,6 +237,8 @@ def play(args, side):
         if args.cold_resume:
             assert all((server.mod / 'campaign' / k).read_bytes() == v for k, v in manual.items())
             report['coldResume'] = dict(profiles=args.players, warmup=cast, manualPreserved=True)
+        if args.styles:
+            report['styles'] = args.styles
         if remix.checks:
             report['remix'] = remix.checks
         return report
@@ -225,11 +250,15 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--players', type=int, choices=range(1, 5), default=4)
     parser.add_argument('--sides', choices=('light', 'dark'), nargs='+', default=['light', 'dark'])
+    parser.add_argument('--styles', nargs='+', choices=tuple(STYLES.values()),
+                        help='Choose one saber stance per seat and verify it on every scepter reload')
     parser.add_argument('--cold-resume', action='store_true',
                         help='Reopen the mid-attack manual save on a fresh server with the same characters')
     parser.add_argument('--attempts', type=int, default=3)
     parser.add_argument('--remix', metavar='FLAGS:SEED:MODE', help='Verify the same seed through combat and credits')
     args = parser.parse_args()
+    if args.styles and len(args.styles) != args.players:
+        parser.error('Choose one style for each player')
     root = args.results
     root.mkdir(parents=True, exist_ok=False)
     report = {}
