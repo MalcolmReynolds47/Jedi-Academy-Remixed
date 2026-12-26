@@ -124,7 +124,10 @@ def exercise(args, case):
     trial = copy(args)
     trial.players = 2
     trial.results /= case
-    with mission(trial, name, remix=remix) as server:
+    # A checkpoint reload uses map, losing the initial devmap permission.
+    # Only the fixed case positions a player again after that reload.
+    settings = {'jar_hostCheats': 1} if case == 'fixed' else {}
+    with mission(trial, name, remix=remix, **settings) as server:
         p = Movement(server, 2)
         p.pump(8, 'Campaign scene active')
         if name == 't1_sour':
@@ -170,6 +173,8 @@ def exercise(args, case):
             # the first Bakura objective with the host profile active.
             send(p.lead, 'setviewpos -2744 -2512 4539 180')
             p.pump(.6)
+            host = state(p.lead)
+            assert math.dist(host.position, (-2744, -2512, 4536)) < 48, ('Bakura console', host)
             p.hold('look -2800 -2512 4540', .15)
             p.hold('use -2800 -2512 4540', .52)
             p.pump(.8)
