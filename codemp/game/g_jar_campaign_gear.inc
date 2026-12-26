@@ -114,6 +114,17 @@ static void JAR_LO_ClearWeapons(jarCampaignCharacter_t *p)
 	memset(p->ammo,0,sizeof(p->ammo));
 }
 
+static void JAR_LO_AddGuns(jarCampaignCharacter_t *p, uint32_t bonus)
+{
+	for (int w=1; bonus && w<WP_EMPLACED_GUN; ++w) {
+		if (!(bonus & (1u<<w))) continue;
+		const int slot = weaponData[w].ammoIndex;
+		if (slot <= AMMO_NONE || slot >= AMMO_MAX) continue;
+		p->weapons |= 1u<<w;
+		p->ammo[slot] = ammoData[slot].max;
+	}
+}
+
 static void JAR_LO_BonusGuns(jarCampaignCharacter_t *p, int id)
 {
 	// Late joiners in a continuous mission start with the same roll as the
@@ -123,13 +134,40 @@ static void JAR_LO_BonusGuns(jarCampaignCharacter_t *p, int id)
 	case JAR_CP_VJUN2: case JAR_CP_VJUN3: id = JAR_CP_VJUN1; break;
 	case JAR_CP_TASPIR2: case JAR_CP_KOR1: case JAR_CP_KOR2: id = JAR_CP_TASPIR1; break;
 	}
-	const uint32_t bonus = JAR_CampaignArsenal(id);
-	for (int w=1; bonus && w<WP_EMPLACED_GUN; ++w) {
-		if (!(bonus & (1u<<w))) continue;
-		const int slot = weaponData[w].ammoIndex;
-		if (slot <= AMMO_NONE || slot >= AMMO_MAX) continue;
-		p->weapons |= 1u<<w;
-		p->ammo[slot] = ammoData[slot].max;
+	JAR_LO_AddGuns(p,JAR_CampaignArsenal(id));
+}
+
+// The caller owns an entry copy, before committing its new rules. Rebuild
+// from the selected kit because a bonus can share a gun or an ammo pool
+// with the player's choice. Never replay a transition or a Force award.
+void JAR_LoadoutRestartArsenal(jarCampaignSave_t *entry, const jarCampaignRandom_t *rules)
+{
+	if (!entry || entry->worldBytes || entry->worldVersion ||
+		entry->records < 1 || entry->records > JAR_CS_RECORDS ||
+		!JAR_CR_Valid(&entry->random) || !JAR_CR_Valid(rules) ||
+		JAR_CR_Same(&entry->random,rules)) return;
+	const int id = entry->progress.current;
+	const jarCampaignMap_t *map = JAR_CP_Map(id);
+	if (!map || !(map->flags & JAR_CP_WEAPONS) || JAR_LO_Unarmed(id)) return;
+	const uint32_t prior = JAR_CampaignArsenalFor(id,&entry->random);
+	const uint32_t next = JAR_CampaignArsenalFor(id,rules);
+	if (prior == next) return;
+	for (int i=0; i<entry->records; ++i) {
+		jarCampaignCharacter_t *p = &entry->character[i];
+		if (p->missionSerial != id+1 || !JAR_LO_Gear(p->missionGear,JAR_LO_Tier(id))) continue;
+		jarCampaignCharacter_t kit = *p;
+		JAR_LO_Equip(&kit);
+		JAR_LO_AddGuns(&kit,prior);
+		// Custom inventories, earned pickups and spent ammo have no reliable
+		// provenance. Leave those records intact, including offline members.
+		if (kit.weapons != p->weapons || memcmp(kit.ammo,p->ammo,sizeof(kit.ammo)) ||
+			p->weapon <= WP_NONE || p->weapon >= WP_EMPLACED_GUN ||
+			!(p->weapons & (1u<<p->weapon))) continue;
+		JAR_LO_Equip(&kit);
+		JAR_LO_AddGuns(&kit,next);
+		p->weapons = kit.weapons;
+		memcpy(p->ammo,kit.ammo,sizeof(p->ammo));
+		if (!(p->weapons & (1u<<p->weapon))) p->weapon = kit.weapon;
 	}
 }
 

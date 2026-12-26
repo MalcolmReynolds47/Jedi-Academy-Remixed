@@ -33,6 +33,15 @@ uint32_t JAR_CampaignArsenal(int destination)
 	return bonus;
 }
 
+// Fixed rolls verified against the real pickup catalog by mp_campaign_pickups.
+uint32_t JAR_CampaignArsenalFor(int destination, const jarCampaignRandom_t *rules)
+{
+	REQUIRE(destination == jarLoadoutMap);
+	if (!(rules->flags & JAR_CR_ARSENAL)) return 0;
+	return rules->seed == 73 ? (1u<<WP_CONCUSSION)|(1u<<WP_DEMP2)|(1u<<WP_ROCKET_LAUNCHER) :
+		(1u<<WP_DISRUPTOR)|(1u<<WP_BOWCASTER)|(1u<<WP_BLASTER);
+}
+
 gitem_t *BG_FindItemForHoldable(holdable_t h)
 {
 	REQUIRE(h > HI_NONE && h < HI_NUM_HOLDABLE);
@@ -760,6 +769,87 @@ static void BonusGear(void)
 	bonus = 0;
 }
 
+static void RestartArsenal(void)
+{
+	const jarCampaignRandom_t rules[] = {
+		{0}, {JAR_CR_DEFAULT,73,0}, {JAR_CR_ARSENAL,73,0}, {JAR_CR_DEFAULT,74,0}, {0}
+	};
+	int reissued = 0;
+	for (int id=0; id<JAR_CP_COUNT; ++id) {
+		Init(id,1);
+		Join(0);
+		jarCampaignSave_t entry = {0};
+		entry.players = 1;
+		entry.records = JAR_CS_RECORDS;
+		entry.progress.current = id;
+		REQUIRE(JAR_LoadoutExport(0,&entry.character[0]));
+		// Include offline profiles with the chosen DEMP2 overlapping seed
+		// 73 and the bowcaster overlapping seed 74.
+		for (int n=1; n<entry.records; ++n) {
+			jarCampaignCharacter_t *p = &entry.character[n];
+			p->missionGear[0] = WP_BOWCASTER;
+			p->missionGear[1] = WP_DEMP2;
+			p->missionGear[2] = WP_DET_PACK;
+			JAR_LO_Enter(p,id,1);
+			p->health = 47+n;
+			p->armor = 8;
+			p->holdables = 1u<<HI_MEDPAC;
+			p->force[FP_HEAL] = 2;
+			if (p->weapons & (1u<<WP_DEMP2)) p->weapon = WP_DEMP2;
+		}
+		const int issued = (JAR_CP_Map(id)->flags & JAR_CP_WEAPONS) && id!=JAR_CP_T2_DPRED;
+		reissued += issued;
+		for (int step=1; step<ARRAY_LEN(rules); ++step) {
+			jarCampaignSave_t expected = entry;
+			if (issued) {
+				bonus = JAR_CampaignArsenalFor(id,&rules[step]);
+				for (int n=0; n<entry.records; ++n) {
+					jarCampaignCharacter_t *p = &expected.character[n];
+					jarCampaignCharacter_t fresh = *p;
+					JAR_LO_Enter(&fresh,id,1);
+					p->weapons = fresh.weapons;
+					memcpy(p->ammo,fresh.ammo,sizeof(p->ammo));
+				}
+				bonus = 0;
+			}
+			JAR_LoadoutRestartArsenal(&entry,&rules[step]);
+			REQUIRE(!memcmp(&entry,&expected,sizeof(entry)));
+			if (issued && step == 1) {
+				// The stock and player-selected masks from the two-client fixtures.
+				REQUIRE(entry.character[0].weapons == 39544 && entry.character[15].weapons == 51864);
+				REQUIRE(entry.character[0].ammo[AMMO_ROCKETS] == ammoData[AMMO_ROCKETS].max);
+			}
+			entry.random = rules[step];
+			expected = entry;
+			JAR_LoadoutRestartArsenal(&entry,&rules[step]);
+			REQUIRE(!memcmp(&entry,&expected,sizeof(entry)));
+		}
+	}
+	REQUIRE(reissued == 17);
+
+	// Mixed entries must not lose earned equipment or regain spent rounds.
+	Init(JAR_CP_T1_RAIL,1);
+	jarCampaignSave_t entry = {0};
+	entry.records = 7;
+	entry.players = 1;
+	entry.progress.current = JAR_CP_T1_RAIL;
+	bonus = JAR_CampaignArsenalFor(entry.progress.current,&rules[1]);
+	for (int i=0; i<entry.records; ++i) JAR_LO_Enter(&entry.character[i],entry.progress.current,1);
+	bonus = 0;
+	entry.random = rules[1];
+	entry.character[0].missionSerial = 0;
+	entry.character[1].ammo[AMMO_ROCKETS]--;
+	entry.character[2].weapons |= 1u<<WP_FLECHETTE;
+	entry.character[3].missionGear[0] = 0;
+	entry.character[4].missionGear[0] = WP_FLECHETTE;
+	entry.character[5].weapon = WP_NONE;
+	entry.character[6].weapon = WP_ROCKET_LAUNCHER;
+	jarCampaignSave_t expected = entry;
+	JAR_LO_Equip(&expected.character[6]);
+	JAR_LoadoutRestartArsenal(&entry,&rules[0]);
+	REQUIRE(!memcmp(&entry,&expected,sizeof(entry)));
+}
+
 int main(void)
 {
 	api.GetUserinfo=GetUserinfo;
@@ -773,6 +863,7 @@ int main(void)
 	profile[3]="\\model\\jedi_tf/default\\saber1\\single\\color1\\4";
 	RuleMatrix();
 	BonusGear();
+	RestartArsenal();
 	Party();
 	DownedInventory();
 	ReturningChoices();

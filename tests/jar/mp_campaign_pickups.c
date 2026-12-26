@@ -78,10 +78,20 @@ int main(void)
 		definitions[i].quantity = 1;
 		definitions[i].world_model[0] = "test";
 	}
+	// Preview a changed arsenal while the live map has no randomization.
+	const jarCampaignRandom_t roll = {JAR_CR_DEFAULT,73,0};
+	const unsigned guns73 = (1u<<WP_DEMP2)|(1u<<WP_ROCKET_LAUNCHER)|(1u<<WP_CONCUSSION);
+	Prepare("t1_rail",0,0,0);
+	assert(JAR_CampaignArsenalFor(JAR_CP_T1_RAIL,&roll) == guns73);
+	assert(!registered && !JAR_CampaignArsenal(JAR_CP_T1_RAIL) && Pick(gun,22) == gun);
+	for (int i=0; i<ARRAY_LEN(jarPickupItems); ++i) assert(!jarPickupItems[i]);
 	Prepare("t1_rail",JAR_CR_DEFAULT,73,0);
 	assert(Bits(registered) == 9);
-	assert(JAR_CampaignArsenal(JAR_CP_T1_RAIL) ==
-		((1u<<WP_DEMP2)|(1u<<WP_ROCKET_LAUNCHER)|(1u<<WP_CONCUSSION)));
+	assert(JAR_CampaignArsenal(JAR_CP_T1_RAIL) == guns73);
+	const jarCampaignRandom_t off = {0};
+	assert(!JAR_CampaignArsenalFor(JAR_CP_T1_RAIL,&off));
+	assert(!JAR_CampaignArsenalFor(JAR_CP_T2_DPRED,&roll));
+	assert(JAR_CampaignArsenal(JAR_CP_T1_RAIL) == guns73);
 	assert(!strcmp(Pick(gun,22),"weapon_concussion_rifle"));
 	assert(Pick(gun,0) == gun && Pick(health,1) == health);
 	assert(Spawn(gun,1,"spawnflags","256",256) == gun);
@@ -110,12 +120,16 @@ int main(void)
 		assert(Spawn(gun,17,"spawnflags","1",1) == gun);
 		const unsigned guns = JAR_CampaignArsenal(JAR_CP_T1_SOUR);
 		assert(Bits(guns) == 3 && !(guns & ~registered));
+		assert(JAR_CampaignArsenalFor(JAR_CP_T1_SOUR,&settings) == guns);
 		Prepare("hoth3",JAR_CR_DEFAULT | JAR_CR_WIDE,seed,mode);
 		assert(guns == JAR_CampaignArsenal(JAR_CP_T1_SOUR));
 		if (!mode) assert(!strcmp(a,Pick(gun,44)));
 	}
 	blocked = 5;
+	const unsigned restricted = JAR_CampaignArsenalFor(JAR_CP_T1_RAIL,&roll);
+	assert(!(restricted & (1u<<WP_CONCUSSION)));
 	Prepare("t1_rail",JAR_CR_DEFAULT,73,0);
+	assert(restricted == JAR_CampaignArsenal(JAR_CP_T1_RAIL));
 	assert(strcmp(Pick(gun,22),"weapon_concussion_rifle") && !(registered & (1u<<WP_CONCUSSION)));
 	blocked = 1;
 	Prepare("t1_rail",JAR_CR_DEFAULT,73,0);

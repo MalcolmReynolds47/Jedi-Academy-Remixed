@@ -8,6 +8,9 @@
 enum { JAR_REGROUP_HEALTH = 25 };
 
 uint32_t JAR_CampaignArsenal(int destination);
+uint32_t JAR_CampaignArsenalFor(int destination, const jarCampaignRandom_t *rules);
+// Pass the mission-entry copy before assigning its new randomizer settings.
+void JAR_LoadoutRestartArsenal(jarCampaignSave_t *entry, const jarCampaignRandom_t *rules);
 void JAR_LoadoutInit(int mapId);
 void JAR_LoadoutProgress(const jarCampaignProgress_t *progress);
 qboolean JAR_LoadoutImport(int slot, const jarCampaignCharacter_t *profile);

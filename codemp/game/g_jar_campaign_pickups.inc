@@ -42,6 +42,16 @@ static int JAR_PU_Gun(const jarPickup_t *p)
 		p->tag == WP_DISRUPTOR || p->tag == WP_DEMP2 || p->tag == WP_ROCKET_LAUNCHER);
 }
 
+static gitem_t *JAR_PU_Item(const jarPickup_t *p)
+{
+	gitem_t *item = BG_FindItem(p->name);
+	if (!item || strcmp(item->classname,p->name) || item->giType != p->type ||
+		item->giTag != p->tag || item->quantity <= 0 ||
+		!item->world_model[0] || !item->world_model[0][0]) return NULL;
+	if (p->type == IT_WEAPON ? !JAR_MP_WeaponAllowed(item) : G_ItemDisabled(item)) return NULL;
+	return item;
+}
+
 static void JAR_PU_Prepare(void)
 {
 	const jarCampaignRandom_t *r = JAR_CampaignRandom();
@@ -56,11 +66,8 @@ static void JAR_PU_Prepare(void)
 	jarPickupTrace = trap->Cvar_VariableIntegerValue("developer") > 0;
 	for (int i=0; i<ARRAY_LEN(jarPickups); ++i) {
 		const jarPickup_t *p = &jarPickups[i];
-		gitem_t *item = BG_FindItem(p->name);
-		if (!item || strcmp(item->classname,p->name) || item->giType != p->type ||
-			item->giTag != p->tag || item->quantity <= 0 ||
-			!item->world_model[0] || !item->world_model[0][0]) continue;
-		if (p->type == IT_WEAPON ? !JAR_MP_WeaponAllowed(item) : G_ItemDisabled(item)) continue;
+		gitem_t *item = JAR_PU_Item(p);
+		if (!item) continue;
 		jarPickupItems[i] = item;
 		// Also cover gear carried between chapters and late arrivals.
 		if ((r->flags & JAR_CR_ARSENAL) && JAR_PU_Gun(p)) RegisterItem(item);
@@ -85,17 +92,17 @@ static int JAR_PU_Choose(const jarCampaignRandom_t *r, const char *map, int ordi
 	return best;
 }
 
-uint32_t JAR_CampaignArsenal(int destination)
+static uint32_t JAR_PU_Arsenal(int destination, const jarCampaignRandom_t *r, gitem_t *const *cache)
 {
 	static const char *const keys[] = {"player/slot-1","player/slot-2","player/slot-3"};
-	const jarCampaignRandom_t *r = JAR_CampaignRandom();
 	const char *map = JAR_CP_MapName(destination);
 	uint32_t result = 0;
 	int pool[ARRAY_LEN(jarPickups)], count = 0;
 	if (!r || !(r->flags & JAR_CR_ARSENAL) || !*map || destination == JAR_CP_T2_DPRED ||
 		!(JAR_CP_Map(destination)->flags & JAR_CP_WEAPONS)) return 0;
 	for (int i=0; i<ARRAY_LEN(jarPickups); ++i)
-		if (jarPickupItems[i] && JAR_PU_Gun(&jarPickups[i])) pool[count++] = i;
+		if (JAR_PU_Gun(&jarPickups[i]) && (cache ? cache[i] : JAR_PU_Item(&jarPickups[i])))
+			pool[count++] = i;
 	for (int slot=0; slot<ARRAY_LEN(keys) && count; ++slot) {
 		const int choice = JAR_PU_Choose(r,map,slot+1,"arsenal-v1",
 			r->mode ? "player" : keys[slot],pool,count);
@@ -103,6 +110,18 @@ uint32_t JAR_CampaignArsenal(int destination)
 		pool[choice] = pool[--count];
 	}
 	return result;
+}
+
+uint32_t JAR_CampaignArsenal(int destination)
+{
+	return JAR_PU_Arsenal(destination,JAR_CampaignRandom(),jarPickupItems);
+}
+
+// A restart can enable the arsenal on a map whose pickup cache is empty.
+// Check eligibility without registering items or changing the live map.
+uint32_t JAR_CampaignArsenalFor(int destination, const jarCampaignRandom_t *rules)
+{
+	return JAR_PU_Arsenal(destination,rules,NULL);
 }
 
 static int JAR_PU_Ordinary(const gentity_t *ent, int wide)
