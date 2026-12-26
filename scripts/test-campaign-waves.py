@@ -124,7 +124,7 @@ def run(args, case):
     rules, entry, guard = CASES[case]
     # Freeze NPC decisions to keep the BSP anchors valid. Keep devmap
     # positioning available after the campaign queues a normal map command.
-    with mission(args, 't3_rift', remix=rules, jar_campaignRandom='8:999:1',
+    with mission(args, 't3_rift', remix=rules,
                  d_npcfreeze=1, jar_hostCheats=1) as server:
         p = Party(server, 1)
         p.pump(90, OBJECTIVE + '1')
