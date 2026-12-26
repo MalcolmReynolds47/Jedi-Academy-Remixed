@@ -172,10 +172,16 @@ qboolean JAR_CampaignReviveInput(gentity_t *player, usercmd_t *cmd) {
 
 static void Revive(int n,int rescuer) {
     gentity_t *p = &g_entities[n];
+    const int teleport = (p->client->ps.eFlags ^ EF_TELEPORT_BIT) & EF_TELEPORT_BIT;
     ResetLife(n);
     ClientSpawn(p);
     if (rescuer>=0 && rescuer!=story.lead)
         JAR_CampaignFollow(p,&g_entities[rescuer]);
+    // ClientSpawn, the leader's formation and the rescuer's formation can
+    // each toggle this bit in the same frame. Publish one discontinuity to
+    // both the returning player and observers, even if placement failed.
+    p->client->ps.eFlags = (p->client->ps.eFlags & ~EF_TELEPORT_BIT) | teleport;
+    p->s.eFlags = (p->s.eFlags & ~EF_TELEPORT_BIT) | teleport;
     p->health = level.clients[n].ps.stats[STAT_HEALTH] = rescuer>=0 ? 50 : JAR_REGROUP_HEALTH;
     level.clients[n].ps.stats[STAT_ARMOR] = 0;
     trap->SendServerCommand(n,rescuer>=0 ? "cp \"You were revived.\"" : "cp \"Regrouped with your party.\"");
