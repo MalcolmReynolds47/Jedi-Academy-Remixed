@@ -196,9 +196,14 @@ def locked_fallback(args):
                 for n, client in enumerate(p.clients):
                     send(client, f'setviewpos {-8530 - 110*n} -2088 1984 0')
                 p.pump(.35)
+                # Native setviewpos adds one unit and launches the player
+                # forward at 400 units/s. Check each snapshot along its own
+                # ballistic path under stock gravity, allowing for snapping.
                 for n in range(2):
                     x, y, z = map(float, p.latest[n][19].split(',')[:3])
-                    assert abs(x + 8530 + 110*n) < 65 and abs(y + 2088) < 65 and z < 1984, (n, x, y, z)
+                    travel = x + 8530 + 110*n
+                    assert 0 < travel < 300 and abs(y + 2088) < 2 and z < 1984, (n, x, y, z)
+                    assert abs(z - (1985 - travel*travel/400)) < 12, (n, x, y, z)
                 p.pump(12, 'Campaign failed MISSIONFAILED')
                 p.pump(25, 'Campaign ready taspir2')
         return dict(snapshots=p.frames, markers=markers, returned=markers[old],
