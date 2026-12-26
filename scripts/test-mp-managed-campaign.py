@@ -81,6 +81,12 @@ def index_test(test, build):
     player.wait('Start a new campaign on Yavin 4 or load an existing party.')
     player.do(f'jar_manager_campaign yavin1 {test.port} 3 test_party 1 9')
     player.wait('That save slot is empty or has changed.')
+    # No new rules on solo, a load, a masked-out category or an invalid seed.
+    for tail in ('1 test_party 0 0 31:73:0', '4 test_party 1 0 31:73:0',
+                 '2 test_party 0 0 32:73:0', '2 test_party 0 0 31:2147483648:0'):
+        offset = len(player.text())
+        player.do(f'jar_manager_campaign yavin1 {test.port} {tail}')
+        assert 'Choose valid randomizer settings' in player.text()[offset:]
     assert server_status(test.port) == ({}, [])
     player.close()
     assert {p.name: p.read_bytes() for p in catalog.iterdir()} == files
@@ -130,19 +136,38 @@ def check_solo(test, owner):
     print('Returned to Sandbox with isolated settings and profile', flush=True)
 
 
-def check_hosted(test, owner, capacity):
+def client_rules(player, expected):
+    offset = len(player.text())
+    player.do('ui_jarRemixActive')
+    output = re.sub(r'\^[0-9]', '', player.text()[offset:])
+    assert f'Cvar ui_jarRemixActive = "{expected or ""}"' in output, output[-650:]
+
+
+def check_hosted(test, owner, capacity, rules):
     guest = test.client('Partner', f'connect 127.0.0.1:{test.port}', settings=('set developer 1',))
     campaign_status(test, capacity, [owner.name, guest.name])
+    assert server_status(test.port)[0].get('jar_remix', '') == (rules or '')
+    for peer in (owner, guest):
+        client_rules(peer, rules)
+    guest.do('cmd jar_campaign_save 4')
+    guest.wait('Only the campaign host can do that.', 6)
     owner.do('cmd jar_world_create mp/ffa3')
     owner.wait('Server Worlds is available in Sandbox.')
     owner.close()
     campaign_status(test, capacity, [guest.name])
+    # The remaining guest may advance the story but cannot take over
+    # the server's save slots or change the active rules.
+    offset = len(guest.text())
+    guest.do('cmd jar_campaign_save 5', 'wait 30')
+    assert 'Only the campaign host can do that.' in guest.text()[offset:]
+    client_rules(guest, rules)
     guest.close()
     campaign_status(test, capacity, [])
     time.sleep(3.5)
     campaign_status(test, capacity, [])
     control = test.client('Rejoin', f'jar_manager_attach {test.port}')
     campaign_status(test, capacity, [control.name])
+    client_rules(control, rules)
     test.stop(control)
     print('Campaign survived the owner leaving and all slots becoming vacant', flush=True)
 
@@ -155,6 +180,8 @@ def run(args):
             party = 'team_' + secrets.token_hex(4)
             name = args.map
             command = f'jar_manager_campaign {name} {test.port} {args.players} {party} 0'
+            if args.remix:
+                command += f' 0 {args.remix}'
             owner = test.client('Control', command, test.port,
                                 settings=('set developer 1', 'set sv_hostname "Campaign test"'))
             profile = test.host / 'campaign' / ('party-' + party) / test.mod.name
@@ -162,8 +189,9 @@ def run(args):
             if args.players == 1:
                 check_solo(test, owner)
             else:
-                check_hosted(test, owner, 4)
-            report.update(mission=name, capacity=1 if args.players == 1 else 4, independent=True)
+                check_hosted(test, owner, 4, args.remix)
+                assert not any((profile / 'campaign').glob('slot-[45]*'))
+            report.update(mission=name, remix=args.remix, capacity=1 if args.players == 1 else 4, independent=True)
         (test.results / 'result.json').write_text(json.dumps(report, indent=2) + '\n')
         print(report, flush=True)
 
@@ -177,4 +205,9 @@ if __name__ == '__main__':
     parser.add_argument('--only-index', action='store_true')
     parser.add_argument('--players', type=int, choices=range(1, 5), default=1)
     parser.add_argument('--map', default='yavin1')
-    run(parser.parse_args())
+    parser.add_argument('--remix', help='New hosted campaign rules FLAGS:SEED:MODE')
+    args = parser.parse_args()
+    if args.remix is not None and (args.players < 2 or
+            not re.fullmatch(r'[1-9][0-9]{0,9}:(0|[1-9][0-9]{0,9}):[01]', args.remix)):
+        parser.error('Use a canonical FLAGS:SEED:MODE value and a hosted party')
+    run(args)
