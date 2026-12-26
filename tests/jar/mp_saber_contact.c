@@ -99,11 +99,16 @@ static void Predictions(void)
 static gclient_t clients[2];
 static gNPC_t npc;
 static qboolean scene, possessed;
+static qboolean authored = qtrue, scripted;
+static int pendingTask = -1;
 static int otherPower;
 vmCvar_t d_JediAI, g_npcspskill, g_saberRealisticCombat;
 int bg_parryDebounce[NUM_FORCE_POWER_LEVELS] = { 500, 300, 150, 50 };
 qboolean JAR_MP_AutonomousNPC(const gentity_t *actor) { return actor->NPC && !possessed; }
+qboolean JAR_CampaignActor(const gentity_t *actor) { return campaign && authored && actor->NPC; }
 qboolean JAR_SceneActive(void) { return scene; }
+static qboolean ScriptRunning(int entID) { return scripted; }
+static qboolean TaskPending(sharedEntity_t *ent, int task) { return task == pendingTask; }
 static qboolean SaberAttacking(gentity_t *actor)
 {
 	return actor->client->ps.weaponstate == WEAPON_FIRING && !actor->client->ps.saberBlocked;
@@ -424,6 +429,7 @@ static void Exchange(void)
 	CHECK(attack->saberMove == LS_B1_TL && attack->saberBlocked == BLOCKED_BOUNCE_MOVE);
 	CHECK(guard->saberMove == LS_PARRY_UP && guard->saberBlocked == BLOCKED_BOUNCE_MOVE);
 	CHECK(guard->weaponTime == 50 && (guard->saberEventFlags & SEF_PARRIED));
+	CHECK(!guard->fd.forcePowerDebounce[FP_SABER_DEFENSE]);
 	CHECK(!JAR_SaberExchange(a,d,1));
 	// A trained defender already covering that side can knock the cut away.
 	attack->saberMove = LS_A_TL2BR;
@@ -470,6 +476,95 @@ static void Exchange(void)
 		CHECK(guard->saberMove == (gap > 1 ? LS_V1_TL : gap >= 0 ? LS_B1_TL : LS_A_TL2BR));
 	}
 }
+
+static void JediRecovery(void)
+{
+	static gameImport_t imports;
+	trap = &imports;
+	trap->ICARUS_IsRunning = ScriptRunning;
+	trap->ICARUS_TaskIDPending = TaskPending;
+	jarBladeContact_t hit = {0};
+	VectorSet(hit.axis[0], 1, 0, 0);
+	VectorSet(hit.axis[1], 0, 0, 1);
+	VectorSet(hit.motion[0], 0, 1, 0);
+	numVictims = 0;
+	enum { FIRST, SHORTER, LONGER, QUEUED, TURNING, COUNTER, OTHER_CLASS,
+		RUNTIME_SPAWN, LOCKED, FROZEN, CINEMATIC, SCRIPTING, NAVIGATING, SCENARIOS };
+	for (int ally = 0; ally < 2; ++ally)
+	for (int skill = 0; skill < 3; ++skill)
+	for (int test = 0; test < SCENARIOS; ++test)
+	{
+		gentity_t *a = &g_entities[ally ? MAX_CLIENTS + 1 : 1], *d = &g_entities[MAX_CLIENTS];
+		memset(a, 0, sizeof(*a));
+		memset(d, 0, sizeof(*d));
+		memset(clients, 0, sizeof(clients));
+		memset(&npc, 0, sizeof(npc));
+		a->s.eType = ally ? ET_NPC : ET_PLAYER;
+		a->s.number = ally ? MAX_CLIENTS + 1 : 1;
+		if (ally) a->NPC = &npc;
+		d->s.eType = ET_NPC;
+		d->s.number = MAX_CLIENTS;
+		d->NPC = &npc;
+		a->client = &clients[0];
+		d->client = &clients[1];
+		a->health = d->health = 100;
+		a->client->playerTeam = ally ? NPCTEAM_ENEMY : NPCTEAM_PLAYER;
+		d->client->playerTeam = ally ? NPCTEAM_PLAYER : NPCTEAM_ENEMY;
+		d->client->NPC_class = ally ? CLASS_JEDI : CLASS_REBORN;
+		npc.behaviorState = ally ? BS_FOLLOW_LEADER : BS_DEFAULT;
+		npc.rank = RANK_CREWMAN;
+		g_npcspskill.integer = skill;
+		playerState_t *attack = &a->client->ps, *guard = &d->client->ps;
+		attack->weapon = guard->weapon = WP_SABER;
+		attack->saberEntityNum = 90;
+		guard->saberEntityNum = 91;
+		attack->weaponstate = WEAPON_FIRING;
+		attack->saberMove = LS_A_TL2BR;
+		guard->clientNum = d->s.number;
+		guard->saberMove = LS_READY;
+		guard->fd.forcePowerLevel[FP_SABER_DEFENSE] = 3;
+		int *deadline = &guard->fd.forcePowerDebounce[FP_SABER_DEFENSE];
+		*deadline = test == FIRST ? 0 : level.time + (test == LONGER ? 1200 : 25);
+		int expected = *deadline;
+		if (test == QUEUED) guard->saberBlocked = BLOCKED_UPPER_LEFT;
+		if (test == TURNING) guard->saberMove = LS_PARRY_UL;
+		if (test == COUNTER) { guard->saberMove = LS_PARRY_UP; guard->weaponTime = 100; }
+		if (test == OTHER_CLASS) d->client->NPC_class = CLASS_STORMTROOPER;
+		if (test == LOCKED) npc.scriptFlags = SCF_LOCKED_ENEMY;
+		if (test == FROZEN) d->r.svFlags = SVF_ICARUS_FREEZE;
+		if (test == CINEMATIC) npc.behaviorState = BS_CINEMATIC;
+		authored = test != RUNTIME_SPAWN;
+		scripted = test == SCRIPTING;
+		pendingTask = test == NAVIGATING ? TID_MOVE_NAV : -1;
+
+		campaign = qfalse;
+		CHECK(!JAR_SaberExchange(a, d, 1));
+		campaign = qtrue;
+
+		// A crewman rolls once per fresh parry. Replaying the same seed
+		// checks that a queued or turning guard never rolls a second time.
+		Rand_Init(1225);
+		if (test == FIRST || test == SHORTER || test == LONGER)
+		{
+			const int until = level.time + (400 >> skill) * Q_irand(1, 2);
+			if (expected < until) expected = until;
+		}
+		const int next = Q_irand(0, 32767);
+		Rand_Init(1225);
+		CHECK(JAR_SaberExchange(a, d, 1));
+		JAR_BeginSaberBlade(a);
+		JAR_SaberResolve(a, d, 1, 0, 0, &hit);
+		CHECK(guard->saberBlocked == BLOCKED_BOUNCE_MOVE);
+		CHECK(guard->saberMove == (test == COUNTER ? LS_K1_T_ : LS_PARRY_UP));
+		CHECK(*deadline == expected && Q_irand(0, 32767) == next);
+		pm->ps = guard;
+		PM_ApplySaberContact();
+		CHECK(guard->weaponTime == 230 && !guard->saberBlocked && *deadline == expected);
+	}
+	authored = qtrue;
+	scripted = qfalse;
+	pendingTask = -1;
+}
 #endif
 
 int main(void)
@@ -481,6 +576,7 @@ int main(void)
 	SwingArcs();
 	Directions();
 	Exchange();
+	JediRecovery();
 #else
 	cgs.gametype = GT_FFA;
 #endif

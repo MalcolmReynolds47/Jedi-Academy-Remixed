@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Included by w_saber.c. Resolve ordinary campaign cuts against a live
 // opponent's blade. The server already has a broad-phase saber entity hit.
+#include "b_local.h"
+#include "g_jar_jedi_guard.h"
+
 typedef struct {
 	vec3_t base, baseDelta, direction, tangent;
 	float length, arc, travel;
@@ -367,6 +370,38 @@ static void JAR_CancelParriedDamage(gentity_t *attacker, const gentity_t *defend
 	}
 }
 
+// Like SP WP_SaberBlockNonRandom, a fresh contact from ready starts the
+// Jedi's defense clock. A queued or playing guard already had its turn.
+static void JAR_JediContactRecovery(gentity_t *defender)
+{
+	playerState_t *ps = &defender->client->ps;
+	if (ps->saberMove != LS_READY || ps->saberBlocked != BLOCKED_NONE ||
+		!JAR_JediCampaignGuard(defender) || ps->pm_type != PM_NORMAL ||
+		(defender->r.svFlags & SVF_ICARUS_FREEZE) ||
+		(defender->NPC->scriptFlags & SCF_LOCKED_ENEMY) ||
+		defender->NPC->tempBehavior != BS_DEFAULT ||
+		(defender->NPC->behaviorState != BS_DEFAULT && defender->NPC->behaviorState != BS_FOLLOW_LEADER) ||
+		JAR_JediLockedPose(ps) || trap->ICARUS_IsRunning(defender->s.number))
+		return;
+
+	switch (defender->client->NPC_class)
+	{
+	case CLASS_JEDI: case CLASS_REBORN: case CLASS_SHADOWTROOPER:
+	case CLASS_KYLE: case CLASS_LUKE: case CLASS_TAVION: case CLASS_DESANN:
+		break;
+	default:
+		return;
+	}
+	static const taskID_t controls[] = { TID_MOVE_NAV, TID_ANGLE_FACE, TID_BSTATE, TID_SHOOT,
+		TID_ANIM_LOWER, TID_ANIM_UPPER, TID_ANIM_BOTH };
+	for (int i = 0; i < ARRAY_LEN(controls); ++i)
+		if (trap->ICARUS_TaskIDPending((sharedEntity_t *)defender, controls[i])) return;
+
+	const int until = level.time + JAR_JediGuardTime(defender, EVASION_PARRY, g_npcspskill.integer);
+	if (ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] < until)
+		ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] = until;
+}
+
 static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power,
 	int saberNum, int bladeNum, const jarBladeContact_t *hit)
 {
@@ -404,6 +439,8 @@ static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power
 		}
 		else if (!covering)
 		{
+			if (defender->s.eType == ET_NPC)
+				JAR_JediContactRecovery(defender);
 			d->saberMove = guard;
 			d->saberBlocked = BLOCKED_BOUNCE_MOVE;
 			// MP does not transmit FP_SABER_DEFENSE. Send the remaining
