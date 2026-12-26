@@ -35,14 +35,15 @@ CONTACT = runpy.run_path(str(HERE / 'test-mp-saber-contact.py'))['CONTACT']
 
 def guard_lane(lumps):
     # Keep an autonomous melee opponent in front of the idle guest.
-    # MONSTERCLIP restricts NPC movement only. It cannot intercept a
-    # saber trace, block the camera, or move either participant.
-    rails = ((922, -40, 0, 942, 40, 160), (990, -40, 0, 1010, 40, 160),
-             (922, -40, 0, 1010, -23, 160), (922, 23, 0, 1010, 40, 160),
-             (922, -40, 95, 1010, 40, 160))
+    # Normal MP Jedi movement uses MASK_PLAYERSOLID. PLAYERCLIP stops
+    # both bodies but is outside MASK_SHOT and the saber trace mask.
+    # Keep the guest west of the lane, including placement tolerance.
+    rails = ((934, -40, 0, 945, 40, 120), (988, -40, 0, 1008, 40, 120),
+             (934, -40, 0, 1008, -20, 120), (934, 20, 0, 1008, 40, 120),
+             (934, -40, 74, 1008, 40, 120))
     assert len(lumps[2]) == 12*16 and len(lumps[8]) == 12 and len(lumps[9]) == 6*12
     shader = len(lumps[1]) // 72
-    lumps[1] += struct.pack('<64sii', b'textures/common/monsterclip', 0, 0x20)
+    lumps[1] += struct.pack('<64sii', b'textures/common/playerclip', 0, 0x10)
     for i, (x0, y0, z0, x1, y1, z1) in enumerate(rails, 1):
         for plane in ((-1, 0, 0, -x0), (1, 0, 0, x1), (0, -1, 0, -y0),
                       (0, 1, 0, y1), (0, 0, -1, -z0), (0, 0, 1, z1)):
@@ -193,7 +194,7 @@ def exchange(players, windows, images, label, attacking, seconds):
         time.sleep(seconds/2)
 
 
-def fight(server, players, campaign, loss, seconds):
+def fight(server, players, campaign, loss, seconds, lane):
     owner, guest = players
     windows = [ContextWindow(p) for p in players]
     images = {p.name: {} for p in players}
@@ -234,7 +235,12 @@ def fight(server, players, campaign, loss, seconds):
         guest.do('cg_showMiss 0')
         position = re.search(r'weapon 3 origin (-?\d+) (-?\d+) ', server.command('jar_squad'))
         assert position, 'RebornMaster missing after first exchange'
-        place(guest, int(position[1])-47, int(position[2]), 32, 0)
+        x, y = int(position[1]), int(position[2])
+        if lane:
+            assert 958 <= x <= 975 and abs(y) <= 7, ('Jedi left the lane', x, y)
+            place(guest, 915, 0, 32, 0)
+        else:
+            place(guest, x-47, y, 32, 0)
         guest.do('wait 20', 'cg_showMiss 2')
         server.command('set d_npcfreeze 0')
         exchange(players, windows, images, 'counter', [1], seconds)
@@ -332,7 +338,7 @@ def run(args, mode, rate):
             client.wait('SDL audio driver is "dummy".', 5)
             client.wait(f'CM_LoadMap( maps/{level}.bsp', 5)
         check_session(server, level, players, campaign)
-        images = fight(server, players, campaign, args.guest_loss, args.seconds)
+        images = fight(server, players, campaign, args.guest_loss, args.seconds, args.guard_lane)
         check_session(server, level, players, campaign)
     result = review(server, clients, players, images, campaign, args.guest_loss)
     print(mode, rate, result['server'], {k: v['console'] for k, v in result['clients'].items()}, flush=True)
