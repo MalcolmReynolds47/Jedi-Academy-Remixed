@@ -33,6 +33,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../game/jar_mp_prop.h"
 #include "../game/jar_mp_crystal_crate.h"
 #include "cg_jar_vehicle_prediction.inc"
+#include "cg_jar_slope_prediction.h"
+
+static jarSlopeHistory_t jarSlopeHistory;
 
 static	pmove_t		cg_pmove;
 #include "cg_jar_gel_prediction.inc"
@@ -864,6 +867,7 @@ void CG_PmoveClientPointerUpdate()
 {
 	int i;
 
+	CG_JAR_ClearSlopeHistory(&jarSlopeHistory);
 	memset(&cgSendPSPool[0], 0, sizeof(cgSendPSPool));
 
 	for ( i = 0 ; i < MAX_GENTITIES ; i++ )
@@ -941,6 +945,10 @@ void CG_PredictPlayerState( void ) {
 	centity_t *pEnt;
 	clientInfo_t *ci;
 
+	const qboolean slopeReplay = CG_JAR_UseSlopeHistory(cgs.gametype, CG_ConfigString(CS_GAME_VERSION));
+	if (!slopeReplay || !cg.validPPS || cg.mapRestart || cg.thisFrameTeleport || cg.nextFrameTeleport)
+		CG_JAR_ClearSlopeHistory(&jarSlopeHistory);
+
 	const qboolean oldPortableTeleport=jarTeleportPredicted;
 	const qboolean oldVehicleTeleport=jarVehicleTeleportPredicted;
 	jarTeleportPredicted=jarVehicleTeleportPredicted=qfalse;
@@ -960,6 +968,7 @@ void CG_PredictPlayerState( void ) {
 
 	// demo playback just copies the moves
 	if ( cg.demoPlayback || (cg.snap->ps.pm_flags & PMF_FOLLOW) ) {
+		CG_JAR_ClearSlopeHistory(&jarSlopeHistory);
 		CG_InterpolatePlayerState( qfalse );
 		if (CG_Piloting(cg.predictedPlayerState.m_iVehicleNum))
 		{
@@ -970,6 +979,7 @@ void CG_PredictPlayerState( void ) {
 
 	// non-predicting local movement will grab the latest angles
 	if ( cg_noPredict.integer || g_synchronousClients.integer || CG_UsingEWeb() ) {
+		CG_JAR_ClearSlopeHistory(&jarSlopeHistory);
 		CG_InterpolatePlayerState( qtrue );
 		if (CG_Piloting(cg.predictedPlayerState.m_iVehicleNum))
 		{
@@ -1032,6 +1042,7 @@ void CG_PredictPlayerState( void ) {
 	trap->GetUserCmd( cmdNum, &oldestCmd );
 	if ( oldestCmd.serverTime > cg.snap->ps.commandTime
 		&& oldestCmd.serverTime < cg.time ) {	// special check for map_restart
+		CG_JAR_ClearSlopeHistory(&jarSlopeHistory);
 		if ( cg_showMiss.integer ) {
 			trap->Print ("exceeded PACKET_BACKUP on commands\n");
 		}
@@ -1046,7 +1057,8 @@ void CG_PredictPlayerState( void ) {
 	// because predicted player positions are going to
 	// be ahead of everything else anyway
 	if ( cg.nextSnap && !cg.nextFrameTeleport && !cg.thisFrameTeleport ) {
-		cg.nextSnap->ps.slopeRecalcTime = cg.predictedPlayerState.slopeRecalcTime; //this is the only value we want to maintain seperately on server/client
+		if (!slopeReplay)
+			cg.nextSnap->ps.slopeRecalcTime = cg.predictedPlayerState.slopeRecalcTime;
 		cg.predictedPlayerState = cg.nextSnap->ps;
 		if (CG_Piloting(cg.nextSnap->ps.m_iVehicleNum))
 		{
@@ -1055,7 +1067,8 @@ void CG_PredictPlayerState( void ) {
 		cg.physicsTime = cg.nextSnap->serverTime;
 		CG_UseGelSnapshot(cg.nextSnap);
 	} else {
-		cg.snap->ps.slopeRecalcTime = cg.predictedPlayerState.slopeRecalcTime; //this is the only value we want to maintain seperately on server/client
+		if (!slopeReplay)
+			cg.snap->ps.slopeRecalcTime = cg.predictedPlayerState.slopeRecalcTime;
 		cg.predictedPlayerState = cg.snap->ps;
 		if (CG_Piloting(cg.snap->ps.m_iVehicleNum))
 		{
@@ -1064,6 +1077,9 @@ void CG_PredictPlayerState( void ) {
 		cg.physicsTime = cg.snap->serverTime;
 		CG_UseGelSnapshot(cg.snap);
 	}
+
+	if (slopeReplay)
+		CG_JAR_BeginSlopeReplay(&jarSlopeHistory, &cg.predictedPlayerState, cg.clientNum, current);
 
 	if ( pmove_msec.integer < 8 ) {
 		trap->Cvar_Set("pmove_msec", "8");
@@ -1413,6 +1429,14 @@ void CG_PredictPlayerState( void ) {
 		// add push trigger movement effects
 		CG_TouchTriggerPrediction();
 		if (teleportVehicle) CG_JAR_PredictVehicleTeleportVolumes(&cg_vehPmove, teleportVehicle);
+
+		if (jarSlopeHistory.active)
+		{
+			if (cg.hyperspace || jarTeleportPredicted)
+				CG_JAR_ClearSlopeHistory(&jarSlopeHistory);
+			else
+				CG_JAR_RecordSlope(&jarSlopeHistory, &cg.predictedPlayerState, cmdNum);
+		}
 
 		// check for predictable events that changed from previous predictions
 		//CG_CheckChangedPredictableEvents(&cg.predictedPlayerState);

@@ -2,6 +2,9 @@
 #include "mp_capacity_snapshot.inc"
 #include "mp_crowd_demo.inc"
 #include "../../codemp/game/jar_mp_teleport_volume.h"
+#include "../../codemp/rd-common/tr_types.h"
+#include "../../codemp/cgame/cg_public.h"
+#include "../../codemp/cgame/cg_jar_slope_prediction.h"
 #include "../../codemp/server/sv_legacy_usercmd.h"
 #include "../../shared/qcommon/jar_galak_surfaces.h"
 #include "../../codemp/server/sv_entity_visibility.h"
@@ -45,6 +48,73 @@ static void CampaignMovementSnapshotCases() {
         }
     }
     printf("%d campaign movement snapshots preserved gravity, speed, base speed and jump velocity.\n", cases);
+}
+
+// Slope deadlines stay local. Replaying from the latest predicted deadline
+// instead of the acknowledged one holds a step while Pmove clears velocity.
+static void CampaignSlopeSnapshotCases() {
+    assert(CG_JAR_UseSlopeHistory(GT_FFA, JAR_COOP_GAME_VERSION));
+    assert(!CG_JAR_UseSlopeHistory(GT_FFA, GAME_VERSION));
+    assert(!CG_JAR_UseSlopeHistory(GT_DUEL, JAR_COOP_GAME_VERSION));
+
+    jarSlopeHistory_t history{};
+    playerState_t sent{}, received{}, base{};
+    sent.clientNum = 1;
+    sent.pm_type = PM_NORMAL;
+    sent.commandTime = 24023;
+    sent.legsAnim = LEGS_LEFTUP4;
+    sent.persistant[PERS_SPAWN_COUNT] = 2;
+    CG_JAR_BeginSlopeReplay(&history, &sent, 1, 110);
+    sent.slopeRecalcTime = sent.commandTime + 8;
+    CG_JAR_RecordSlope(&history, &sent, 104);
+    auto latest = sent;
+    latest.commandTime += 50;
+    latest.slopeRecalcTime += 50;
+    latest.legsAnim = LEGS_LEFTUP2;
+    CG_JAR_RecordSlope(&history, &latest, 110);
+
+    byte data[4096]{};
+    msg_t wire{};
+    MSG_Init(&wire, data, sizeof(data));
+    MSG_WriteDeltaPlayerstate(&wire, &base, &sent);
+    MSG_BeginReading(&wire);
+    MSG_ReadDeltaPlayerstate(&wire, &base, &received);
+    assert(!wire.overflowed && !received.slopeRecalcTime);
+    for (int pass = 0; pass < 2; ++pass) {
+        auto replay = received;
+        CG_JAR_BeginSlopeReplay(&history, &replay, 1, 110);
+        assert(replay.slopeRecalcTime == sent.slopeRecalcTime);
+        assert(replay.slopeRecalcTime < replay.commandTime + 16);
+        assert(latest.slopeRecalcTime > replay.commandTime + 16);
+    }
+
+    // A changed pose, seat or lifetime must not inherit a previous timer.
+    for (int i = 0; i < 14; ++i) {
+        auto copy = history;
+        auto ps = received;
+        int current = 110;
+        int seat = 1;
+        switch (i) {
+            case 0: ps.legsAnim = LEGS_LEFTUP3; break;
+            case 1: ps.legsFlip = qtrue; break;
+            case 2: ps.commandTime++; break;
+            case 3: ps.eFlags ^= EF_TELEPORT_BIT; break;
+            case 4: ps.persistant[PERS_SPAWN_COUNT]++; break;
+            case 5: ps.clientNum = seat = 0; break;
+            case 6: ps.pm_flags |= PMF_FOLLOW; break;
+            case 7: ps.persistant[PERS_TEAM] = TEAM_SPECTATOR; break;
+            case 8: ps.pm_type = PM_DEAD; break;
+            case 9: ps.m_iVehicleNum = 80; break;
+            case 10: seat = 0; break;
+            case 11: current = 104 + CMD_BACKUP; break;
+            case 12: current--; break;
+            case 13: CG_JAR_ClearSlopeHistory(&copy); break;
+        }
+        ps.slopeRecalcTime = latest.slopeRecalcTime;
+        CG_JAR_BeginSlopeReplay(&copy, &ps, seat, current);
+        assert(ps.slopeRecalcTime == 0);
+    }
+    puts("Campaign slope replay matched the acknowledged pose and rejected stale deadlines.");
 }
 
 // Contact selection runs on the server. Prediction receives a move and a
@@ -406,6 +476,7 @@ int main(int argc, char **argv){
     StoppedNpcSnapshotCases();
     SaberContactSnapshotCases();
     CampaignMovementSnapshotCases();
+    CampaignSlopeSnapshotCases();
     {
         playerState_t base{},holding{},received{};
         holding.stats[STAT_JAR_PHYSGUN_HOLD]=10001;
