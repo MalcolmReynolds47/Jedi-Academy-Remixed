@@ -33,7 +33,28 @@ static qboolean JAR_SaberBoss(const gentity_t *actor)
 	}
 }
 
-// SP checks a held saber every FRAMETIME/2 (50 ms) and caps the sum of
+static qboolean JAR_CampaignSaberTarget(const gentity_t *actor, const gentity_t *victim)
+{
+	return actor->s.eType == ET_NPC && victim->s.eType == ET_PLAYER && victim->client &&
+		victim->s.number >= 0 && victim->s.number < level.maxclients &&
+		JAR_CampaignActor(actor) && JAR_MP_AutonomousNPC(actor) && !actor->NPC->droidCombat &&
+		actor->client->playerTeam == NPCTEAM_ENEMY &&
+		d_saberSPStyleDamage.integer && !g_saberRealisticCombat.integer;
+}
+
+// SP's non-spinning return can touch a player without wounding them.
+// Decide per hilt, before the primary and the held left blade are summed.
+static qboolean JAR_CampaignSafeReturn(const gentity_t *actor, const gentity_t *victim, int saberNum)
+{
+	if (saberNum || !actor->client->ps.saberInFlight ||
+		(actor->client->saber[0].saberFlags & SFL_RETURN_DAMAGE))
+		return qfalse;
+	const int saber = actor->client->ps.saberEntityNum;
+	return saber >= MAX_CLIENTS && saber < ENTITYNUM_WORLD && g_entities[saber].inuse &&
+		!g_entities[saber].s.saberInFlight && JAR_CampaignSaberTarget(actor, victim);
+}
+
+// SP checks a saber every FRAMETIME/2 (50 ms) and caps the sum of
 // all traces per victim. Keep MP's full-rate contact and parry checks.
 // Each opponent can spend the same limit across several smaller hits
 // before armor and party scaling. Allow 48 ms for three 16 ms frames at
@@ -44,11 +65,7 @@ static int JAR_CampaignSaberWound(gentity_t *actor, const gentity_t *victim, int
 	const int skill = Q_max(0, Q_min(3, g_npcspskill.integer));
 	gNPC_t *npc = actor->NPC;
 	int limit;
-	if (damage <= 0 || actor->s.eType != ET_NPC || victim->s.eType != ET_PLAYER ||
-		!victim->client || seat < 0 || seat >= level.maxclients ||
-		!JAR_CampaignActor(actor) || !JAR_MP_AutonomousNPC(actor) || npc->droidCombat ||
-		actor->client->playerTeam != NPCTEAM_ENEMY || actor->client->ps.saberInFlight ||
-		!d_saberSPStyleDamage.integer || g_saberRealisticCombat.integer ||
+	if (damage <= 0 || !JAR_CampaignSaberTarget(actor, victim) ||
 		BG_SuperBreakWinAnim(actor->client->ps.torsoAnim) || BG_StabDownAnim(actor->client->ps.torsoAnim))
 		return damage;
 

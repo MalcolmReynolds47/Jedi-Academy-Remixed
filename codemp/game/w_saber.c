@@ -3606,6 +3606,37 @@ void WP_SaberDamageAdd( int trVictimEntityNum, vec3_t trDmgDir, vec3_t trDmgSpot
 }
 
 static int JAR_CampaignSaberWound(gentity_t *actor, const gentity_t *victim, int damage);
+static qboolean JAR_CampaignSafeReturn(const gentity_t *actor, const gentity_t *victim, int saberNum);
+
+// The blade sweep and the flying hilt's proximity check can both reach
+// the same player in one frame. Spend the same allowance in either order.
+// The caller still owns contact feedback, return and attack cooldown.
+static void WP_ApplySaberWound(gentity_t *self, gentity_t *victim, vec3_t dir, vec3_t point,
+	int raw, int dflags, qboolean proximity)
+{
+	int damage = raw;
+	if (raw > 0 && self->s.eType == ET_NPC && victim->s.eType == ET_PLAYER)
+	{
+		damage = proximity && JAR_CampaignSafeReturn(self, victim, 0) ? 0 :
+			JAR_CampaignSaberWound(self, victim, raw);
+		if (g_debugDamage.integer > 1 && JAR_CampaignActive() && self->client)
+		{
+			const playerState_t *ps = &self->client->ps;
+			const char *motion = BG_SuperBreakWinAnim(ps->torsoAnim) ? "break" :
+				BG_StabDownAnim(ps->torsoAnim) ? "stab" : ps->saberInFlight ? "throw" : "held";
+			const int saber = ps->saberEntityNum;
+			const int outbound = saber > 0 && saber < ENTITYNUM_WORLD && g_entities[saber].s.saberInFlight;
+			trap->Print("Campaign saber %i: actor %i victim %i raw %i wound %i motion %s move %i anim %i"
+				" flight %i blade %i outbound %i rank %i class %i type %s source %s\n",
+				level.time, self->s.number, victim->s.number, raw, damage,
+				motion, ps->saberMove, ps->torsoAnim, ps->saberInFlight, saber, outbound,
+				ps->fd.forcePowerLevel[FP_SABERTHROW], self->client->NPC_class,
+				self->NPC_type ? self->NPC_type : "-", proximity ? "hilt" : "blade");
+		}
+		if (!damage) return; // G_Damage otherwise enforces a minimum hit.
+	}
+	G_Damage(victim, self, self, dir, point, damage, dflags, MOD_SABER);
+}
 
 void WP_SaberApplyDamage( gentity_t *self )
 {
@@ -3618,7 +3649,6 @@ void WP_SaberApplyDamage( gentity_t *self )
 	{
 		gentity_t *victim = NULL;
 		int dflags = 0;
-		int damage;
 
 		if (victimEntityNum[i] == ENTITYNUM_NONE) continue;
 		victim = &g_entities[victimEntityNum[i]];
@@ -3635,27 +3665,7 @@ void WP_SaberApplyDamage( gentity_t *self )
 		}
 		dflags |= saberKnockbackFlags[i];
 
-		damage = (int)totalDmg[i];
-		if (damage > 0 && self->s.eType == ET_NPC && victim->s.eType == ET_PLAYER)
-		{
-			damage = JAR_CampaignSaberWound(self, victim, damage);
-			if (g_debugDamage.integer > 1 && JAR_CampaignActive() && self->client)
-			{
-				const playerState_t *ps = &self->client->ps;
-				const char *motion = BG_SuperBreakWinAnim(ps->torsoAnim) ? "break" :
-					BG_StabDownAnim(ps->torsoAnim) ? "stab" : ps->saberInFlight ? "throw" : "held";
-				const int saber = ps->saberEntityNum;
-				const int outbound = saber > 0 && saber < ENTITYNUM_WORLD && g_entities[saber].s.saberInFlight;
-				trap->Print("Campaign saber %i: actor %i victim %i raw %i wound %i motion %s move %i anim %i"
-					" flight %i blade %i outbound %i rank %i class %i type %s\n",
-					level.time, self->s.number, victim->s.number, (int)totalDmg[i], damage,
-					motion, ps->saberMove, ps->torsoAnim, ps->saberInFlight, saber, outbound,
-					ps->fd.forcePowerLevel[FP_SABERTHROW], self->client->NPC_class,
-					self->NPC_type ? self->NPC_type : "-");
-			}
-			if (!damage) continue; // G_Damage otherwise enforces a minimum hit.
-		}
-		G_Damage( victim, self, self, dmgDir[i], dmgSpot[i], damage, dflags, MOD_SABER );
+		WP_ApplySaberWound(self, victim, dmgDir[i], dmgSpot[i], (int)totalDmg[i], dflags, qfalse);
 	}
 }
 
@@ -4850,7 +4860,8 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 				}
 			}
 
-			WP_SaberDamageAdd( tr.entityNum, dir, tr.endpos, dmg, doDismemberment, knockbackFlags );
+			if (!JAR_CampaignSafeReturn(self, &g_entities[tr.entityNum], rSaberNum))
+				WP_SaberDamageAdd( tr.entityNum, dir, tr.endpos, dmg, doDismemberment, knockbackFlags );
 
 			if (g_entities[tr.entityNum].client)
 			{
@@ -6143,14 +6154,8 @@ static QINLINE qboolean CheckThrownSaberDamaged(gentity_t *saberent, gentity_t *
 						dflags |= DAMAGE_SABER_KNOCKBACK1;
 					}
 
-					if (saberOwner->client->ps.isJediMaster)
-					{ //2x damage for the Jedi Master
-						G_Damage(ent, saberOwner, saberOwner, dir, tr.endpos, saberent->damage*2, dflags, MOD_SABER);
-					}
-					else
-					{
-						G_Damage(ent, saberOwner, saberOwner, dir, tr.endpos, saberent->damage, dflags, MOD_SABER);
-					}
+					const int damage = saberOwner->client->ps.isJediMaster ? saberent->damage * 2 : saberent->damage;
+					WP_ApplySaberWound(saberOwner, ent, dir, tr.endpos, damage, dflags, qtrue);
 
 					te = G_TempEntity( tr.endpos, EV_SABER_HIT );
 					te->s.otherEntityNum = ent->s.number;

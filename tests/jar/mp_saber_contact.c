@@ -309,9 +309,36 @@ static void SaberWounds(void)
 		CHECK(JAR_CampaignSaberWound(actor, target, 80) == 80);
 	}
 	actor->client->ps.torsoAnim = 0;
+	// A launched hilt can enter the blade and proximity paths in either
+	// order. Reversing the two hits cannot buy the throw another 30.
+	gentity_t *hilt = &g_entities[MAX_CLIENTS + 2];
+	actor->client->ps.saberEntityNum = MAX_CLIENTS + 2;
 	actor->client->ps.saberInFlight = qtrue;
-	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 80);
+	hilt->inuse = hilt->s.saberInFlight = qtrue;
+	CHECK(!JAR_CampaignSafeReturn(actor, target, 0));
+	level.time += 50;
+	CHECK(JAR_CampaignSaberWound(actor, target, 2) == 2);
+	CHECK(JAR_CampaignSaberWound(actor, target, 30) == 5);
+	level.time += 50;
+	CHECK(JAR_CampaignSaberWound(actor, target, 30) == 7);
+	CHECK(!JAR_CampaignSaberWound(actor, target, 78));
+	hilt->s.saberInFlight = qfalse;
+	CHECK(JAR_CampaignSafeReturn(actor, target, 0));
+	CHECK(!JAR_CampaignSafeReturn(actor, target, 1));
+	actor->client->saber[0].saberFlags |= SFL_RETURN_DAMAGE;
+	CHECK(!JAR_CampaignSafeReturn(actor, target, 0));
+	actor->client->saber[0].saberFlags &= ~SFL_RETURN_DAMAGE;
+	campaign = qfalse;
+	CHECK(!JAR_CampaignSafeReturn(actor, target, 0));
+	CHECK(JAR_CampaignSaberWound(actor, target, 78) == 78);
+	campaign = qtrue;
+	actor->s.eType = ET_PLAYER;
+	CHECK(!JAR_CampaignSafeReturn(actor, target, 0));
+	actor->s.eType = ET_NPC;
+	actor->client->ps.saberEntityNum = 0;
+	CHECK(!JAR_CampaignSafeReturn(actor, target, 0));
 	actor->client->ps.saberInFlight = qfalse;
+	memset(hilt, 0, sizeof(*hilt));
 	g_saberRealisticCombat.integer = 1;
 	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 80);
 	g_saberRealisticCombat.integer = d_saberSPStyleDamage.integer = 0;
