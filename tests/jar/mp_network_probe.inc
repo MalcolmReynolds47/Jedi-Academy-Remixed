@@ -176,6 +176,13 @@ static int NetworkProbe(){
   }else if(action=="campaignrules"){
    std::cout<<"campaignrules "<<(campaignRules.empty()?"-":campaignRules)<<' '
             <<(registeredItems.empty()?"-":registeredItems)<<std::endl;
+  }else if(action=="campaignmove"){
+   std::cout<<"campaignmove "<<snapshotTime<<' '<<latestPlayer.commandTime<<' '<<latestPlayer.clientNum<<' '
+            <<latestPlayer.gravity<<' '<<latestPlayer.basespeed<<' '<<latestPlayer.speed<<' '
+            <<int(latestPlayer.groundEntityNum!=ENTITYNUM_NONE)<<' '<<latestPlayer.pm_type;
+   for(float coord:latestPlayer.origin)std::cout<<' '<<coord;
+   for(float component:latestPlayer.velocity)std::cout<<' '<<component;
+   std::cout<<std::endl;
   }else if(action=="campaignpack"){
    std::cout<<"campaignpack "<<latestPlayer.ammo[AMMO_BLASTER]<<' '<<latestPlayer.ammo[AMMO_POWERCELL]<<' '
             <<latestPlayer.ammo[AMMO_THERMAL]<<' '<<latestPlayer.stats[STAT_HEALTH]<<' '<<latestPlayer.stats[STAT_ARMOR]<<' '
