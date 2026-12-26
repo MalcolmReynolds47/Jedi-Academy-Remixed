@@ -123,6 +123,12 @@ static int G_KnockawayForParry(int guard)
 	CHECK(guard == LS_PARRY_UP);
 	return LS_K1_T_;
 }
+// Two slots of w_saber.c's pending damage queue.
+#define MAX_SABER_VICTIMS 2
+static int numVictims, victimEntityNum[MAX_SABER_VICTIMS], saberKnockbackFlags[MAX_SABER_VICTIMS];
+static qboolean victimHitEffectDone[MAX_SABER_VICTIMS], dismemberDmg[MAX_SABER_VICTIMS];
+static float totalDmg[MAX_SABER_VICTIMS];
+static vec3_t dmgDir[MAX_SABER_VICTIMS], dmgSpot[MAX_SABER_VICTIMS];
 #include "game/g_jar_saber_contact.inc"
 
 static void Blade(bladeInfo_t *blade, float x, float y0, float y1, float z,
@@ -291,7 +297,20 @@ static void Exchange(void)
 	VectorSet(hit.axis[1], 0, 0, 1);
 	VectorSet(hit.motion[0], 0, 1, 0);
 	VectorSet(hit.motion[1], 0, -1, 0);
+	// An early body trace on the guarded target must not inflict damage
+	// or signal a hit. Keep an independent hit from this same sweep.
+	a->enemy = d;
+	g_entities[2].client = d->client;
+	JAR_BeginSaberBlade(a);
+	numVictims = 2;
+	victimEntityNum[0] = d->s.number;
+	victimEntityNum[1] = 2;
+	totalDmg[0] = 7;
+	totalDmg[1] = 3;
+	attack->saberEventFlags |= SEF_HITENEMY | SEF_HITOBJECT;
 	JAR_SaberResolve(a, d, 1, 0, 0, &hit);
+	CHECK(victimEntityNum[0] == ENTITYNUM_NONE && victimEntityNum[1] == 2 && totalDmg[1] == 3);
+	CHECK(!(attack->saberEventFlags & SEF_HITENEMY) && (attack->saberEventFlags & SEF_HITOBJECT));
 	CHECK(attack->saberMove == LS_B1_TL && attack->saberBlocked == BLOCKED_BOUNCE_MOVE);
 	CHECK(guard->saberMove == LS_PARRY_UP && guard->saberBlocked == BLOCKED_BOUNCE_MOVE);
 	CHECK(guard->weaponTime == 50 && (guard->saberEventFlags & SEF_PARRIED));
@@ -299,8 +318,28 @@ static void Exchange(void)
 	// A trained defender already covering that side can knock the cut away.
 	attack->saberMove = LS_A_TL2BR;
 	attack->saberBlocked = guard->saberBlocked = BLOCKED_NONE;
-	JAR_SaberResolve(a, d, 1, 0, 0, &hit);
+	// Keep the first hilt's damage, point, flags and completed effect.
+	numVictims = 1;
+	victimEntityNum[0] = d->s.number;
+	victimHitEffectDone[0] = qtrue;
+	totalDmg[0] = 7;
+	saberKnockbackFlags[0] = DAMAGE_SABER_KNOCKBACK1;
+	attack->saberEventFlags |= SEF_HITENEMY;
+	JAR_BeginSaberBlade(a);
+	totalDmg[0] += 12;
+	dismemberDmg[0] = qtrue;
+	saberKnockbackFlags[0] |= DAMAGE_SABER_KNOCKBACK2;
+	dmgDir[0][0] = dmgSpot[0][1] = 1;
+	JAR_SaberResolve(a, d, 1, 1, 0, &hit);
+	CHECK(victimEntityNum[0] == d->s.number && totalDmg[0] == 7 && victimHitEffectDone[0]);
+	CHECK(!dismemberDmg[0] && saberKnockbackFlags[0] == DAMAGE_SABER_KNOCKBACK1);
+	CHECK(!dmgDir[0][0] && !dmgSpot[0][1] && (attack->saberEventFlags & SEF_HITENEMY));
 	CHECK(attack->saberMove == LS_V1_TL && guard->saberMove == LS_K1_T_);
+	victimHitEffectDone[0] = qfalse;
+	g_saberRealisticCombat.integer = 2;
+	JAR_CancelParriedDamage(a,d);
+	CHECK(victimEntityNum[0] == d->s.number);
+	g_saberRealisticCombat.integer = 0;
 	// Both orders of the contest, including the MP unreachable tie and -1.
 	for (int gap = -2; gap <= 2; ++gap)
 	{
@@ -311,7 +350,12 @@ static void Exchange(void)
 		attack->fd.forcePowerLevel[FP_SABER_OFFENSE] = gap > 0 ? gap : 0;
 		guard->fd.forcePowerLevel[FP_SABER_OFFENSE] = gap < 0 ? -gap : 0;
 		CHECK(JAR_SaberExchange(a,d,2));
+		numVictims = 0;
+		JAR_BeginSaberBlade(a);
+		numVictims = 1;
+		victimEntityNum[0] = d->s.number;
 		JAR_SaberResolve(a,d,2,0,0,&hit);
+		CHECK(victimEntityNum[0] == (gap > 0 ? d->s.number : ENTITYNUM_NONE));
 		CHECK(attack->saberMove == (gap < -1 ? LS_V1_TL : gap <= 0 ? LS_B1_TL : LS_A_TL2BR));
 		CHECK(guard->saberMove == (gap > 1 ? LS_V1_TL : gap >= 0 ? LS_B1_TL : LS_A_TL2BR));
 	}

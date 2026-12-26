@@ -230,6 +230,62 @@ static int JAR_CutBonus(saberInfo_t *saber, int blade)
 	return WP_SaberBladeUseSecondBladeStyle(saber, blade) ? saber->breakParryBonus2 : saber->breakParryBonus;
 }
 
+// SP clears the parried victim's damage for this blade. MP accumulates
+// several blades into one queue, and a body trace can precede the clash.
+// Keep any earlier blade's hit, including its flags and contact point.
+static struct {
+	float damage;
+	qboolean dismember;
+	int knockback;
+	vec3_t dir, spot;
+} jarEarlierHit[MAX_SABER_VICTIMS];
+static int jarEarlierHitFlags;
+
+static void JAR_BeginSaberBlade(const gentity_t *attacker)
+{
+	jarEarlierHitFlags = attacker->client->ps.saberEventFlags & (SEF_HITENEMY | SEF_HITOBJECT);
+	for (int i = 0; i < numVictims; ++i)
+	{
+		jarEarlierHit[i].damage = totalDmg[i];
+		jarEarlierHit[i].dismember = dismemberDmg[i];
+		jarEarlierHit[i].knockback = saberKnockbackFlags[i];
+		VectorCopy(dmgDir[i], jarEarlierHit[i].dir);
+		VectorCopy(dmgSpot[i], jarEarlierHit[i].spot);
+	}
+}
+
+static void JAR_CancelParriedDamage(gentity_t *attacker, const gentity_t *defender)
+{
+	if (g_saberRealisticCombat.integer > 1) return;
+	for (int i = 0; i < numVictims; ++i)
+	{
+		if (victimEntityNum[i] != defender->s.number) continue;
+		if (victimHitEffectDone[i])
+		{
+			totalDmg[i] = jarEarlierHit[i].damage;
+			dismemberDmg[i] = jarEarlierHit[i].dismember;
+			saberKnockbackFlags[i] = jarEarlierHit[i].knockback;
+			VectorCopy(jarEarlierHit[i].dir, dmgDir[i]);
+			VectorCopy(jarEarlierHit[i].spot, dmgSpot[i]);
+		}
+		else
+		{
+			// Never send even a zero-point hit through G_Damage.
+			victimEntityNum[i] = ENTITYNUM_NONE;
+			attacker->client->ps.saberEventFlags &= ~(SEF_HITENEMY | SEF_HITOBJECT);
+			attacker->client->ps.saberEventFlags |= jarEarlierHitFlags;
+			for (int j = 0; j < numVictims; ++j)
+			{
+				if (victimEntityNum[j] == ENTITYNUM_NONE) continue;
+				const gentity_t *other = &g_entities[victimEntityNum[j]];
+				if (other->client)
+					attacker->client->ps.saberEventFlags |= other == attacker->enemy ? SEF_HITENEMY : SEF_HITOBJECT;
+			}
+		}
+		return;
+	}
+}
+
 static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power,
 	int saberNum, int bladeNum, const jarBladeContact_t *hit)
 {
@@ -275,6 +331,8 @@ static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power
 				d->weaponTime = bg_parryDebounce[rank >= 0 && rank <= FORCE_LEVEL_3 ? rank : 0];
 		}
 	}
+	if (a->saberBlocked == BLOCKED_BOUNCE_MOVE)
+		JAR_CancelParriedDamage(attacker, defender);
 	if (d_JediAI.integer)
 		trap->Print("Jedi contact %d:%d:%d vs %d:%d:%d at %d t %.3f moves %d>%d %d>%d blocked %d %d recovery %d\n",
 			attacker->s.number, saberNum, bladeNum, defender->s.number, hit->saber, hit->blade,

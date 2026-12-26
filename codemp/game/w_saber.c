@@ -3611,6 +3611,7 @@ void WP_SaberApplyDamage( gentity_t *self )
 		gentity_t *victim = NULL;
 		int dflags = 0;
 
+		if (victimEntityNum[i] == ENTITYNUM_NONE) continue;
 		victim = &g_entities[victimEntityNum[i]];
 
 // nmckenzie: SABER_DAMAGE_WALLS
@@ -3642,7 +3643,7 @@ void WP_SaberDoHit( gentity_t *self, int saberNum, int bladeNum )
 		gentity_t *te = NULL, *victim = NULL;
 		qboolean isDroid = qfalse;
 
-		if ( victimHitEffectDone[i] )
+		if ( victimHitEffectDone[i] || victimEntityNum[i] == ENTITYNUM_NONE )
 		{
 			continue;
 		}
@@ -9051,6 +9052,8 @@ nextStep:
 
 				self->client->saber[rSaberNum].blade[rBladeNum].storageTime = level.time;
 
+				if (d_saberSPStyleDamage.integer && JAR_CampaignActive())
+					JAR_BeginSaberBlade(self);
 				if (self->client->hasCurrentPosition && d_saberInterpolate.integer)
 				{
 					if (self->client->ps.weaponTime <= 0)
