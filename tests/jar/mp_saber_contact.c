@@ -92,6 +92,33 @@ static void SaberClocks(void)
 	pm->cmd.serverTime = pml.saberSeed = 0;
 }
 
+static void LongChains(void)
+{
+	playerState_t ps = {0};
+	for (int mode = 0; mode < 4; ++mode)
+	{
+		ps.clientNum = mode == 2 ? MAX_CLIENTS + 1 : 1;
+		campaign = mode != 0;
+		int limit = mode == 1 ? 15 : 16;
+#ifdef _CGAME
+		olderServer = mode == 3;
+#else
+		if (mode == 3) continue;
+#endif
+		ps.saberAttackChainCount = 0;
+		for (int swings = 1; swings <= 64; ++swings)
+		{
+			++ps.saberAttackChainCount;
+			PM_LimitSaberChain(&ps);
+			CHECK(ps.saberAttackChainCount == (swings < limit ? swings : limit));
+		}
+	}
+#ifdef _CGAME
+	olderServer = qfalse;
+#endif
+	campaign = qtrue;
+}
+
 static void Predictions(void)
 {
 	playerState_t ps = {0};
@@ -1370,6 +1397,7 @@ int main(void)
 	cgs.gametype = GT_FFA;
 #endif
 	SaberClocks();
+	LongChains();
 	Predictions();
 	RepeatedReactions();
 	printf("%d saber checks passed\n", checks);

@@ -61,6 +61,7 @@ static void SaberContactSnapshotCases() {
             sent.weapon = WP_SABER;
             sent.commandTime = 123450;
             sent.saberMove = move;
+            sent.saberAttackChainCount = move % 16;
             sent.saberBlocked = BLOCKED_BOUNCE_MOVE;
             sent.torsoAnim = BOTH_A1_TL_BR;
             sent.torsoTimer = 390;
@@ -83,6 +84,7 @@ static void SaberContactSnapshotCases() {
                 }
                 if (step == 4) {
                     sent.saberMove = LS_READY;
+                    sent.saberAttackChainCount = 0;
                     sent.torsoTimer = sent.weaponTime = 0;
                     sent.torsoFlip = qfalse;
                     sent.torsoAnim = BOTH_STAND1;
@@ -99,6 +101,7 @@ static void SaberContactSnapshotCases() {
                 MSG_ReadDeltaEntity(&wire, &lastActor, &visible, MSG_ReadBits(&wire, GENTITYNUM_BITS));
                 assert(received.clientNum == sent.clientNum && received.commandTime == sent.commandTime);
                 assert(received.saberMove == sent.saberMove && received.saberBlocked == sent.saberBlocked);
+                assert(received.saberAttackChainCount == sent.saberAttackChainCount);
                 assert(received.weaponTime == sent.weaponTime && received.torsoTimer == sent.torsoTimer);
                 assert(received.torsoAnim == sent.torsoAnim && received.torsoFlip == sent.torsoFlip);
                 assert(received.fd.forcePowerLevel[FP_SABER_DEFENSE] == 0);

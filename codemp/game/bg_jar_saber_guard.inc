@@ -26,6 +26,15 @@ static float PM_SaberRandom(void)
 	return Q_random(PM_CampaignSaberRules() ? &pml.saberSeed : &pm->cmd.serverTime);
 }
 
+// Delta playerstate sends four bits for this count. Sixteen wrapped to
+// zero just as a long fast combo had to decide between attacking and
+// returning to ready. Keep the original ceiling for other modes and NPCs.
+static void PM_LimitSaberChain(playerState_t *ps)
+{
+	if (ps->saberAttackChainCount > 15)
+		ps->saberAttackChainCount = PM_CampaignSaberPlayer(ps) ? 15 : 16;
+}
+
 // The server can queue the same reaction just as the previous one ends.
 // Like SP, compare the actual clip after the style offset. Without a
 // restart BG_SetAnim skips a matching part even when its timer expired.

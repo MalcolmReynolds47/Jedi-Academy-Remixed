@@ -3843,10 +3843,7 @@ void PM_SetSaberMove(short newMove)
 		pm->ps->saberAttackChainCount++;
 	}
 
-	if (pm->ps->saberAttackChainCount > 16)
-	{ //for the sake of being able to send the value over the net within a reasonable bit count
-		pm->ps->saberAttackChainCount = 16;
-	}
+	PM_LimitSaberChain(pm->ps);
 
 	if ( newMove == LS_DRAW || newMove == LS_PUTAWAY )
 	{
