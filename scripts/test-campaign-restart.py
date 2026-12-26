@@ -5,6 +5,7 @@ commands stage a fall, a train hazard and four prisoner deaths. Map triggers, sc
 movement, USE input, autosave and automatic recovery run unmodified.
 """
 import argparse
+from copy import copy
 import json
 from pathlib import Path
 import time
@@ -50,13 +51,49 @@ def restart(p, name, cue, count, initial):
     assert equipment(p) == gear and all(int(row[4]) > 0 for row in p.latest.values())
 
 
-def fall(args):
-    with mission(args, 'taspir2', remix=args.remix) as server:
+def different_seed(rules):
+    if not rules:
+        return '31:73:0'
+    flags, seed, mode = rules.split(':')
+    return f'{flags}:{int(seed) ^ 1}:{mode}'
+
+
+def old_checkpoint(args):
+    # Write a genuine earlier playthrough of the same map with the same
+    # story choices. Only the party rules distinguish the two checkpoints.
+    previous = copy(args)
+    previous.results /= 'prior'
+    rules = different_seed(args.remix)
+    with mission(previous, 'taspir2', remix=rules) as server:
+        p = Party(server, args.players)
+        p.skip_to('TASPIR2_OBJ1')
+        party_items(p.clients, rules)
+        send(p.lead, 'campaign jar_campaign_save 2')
+        p.pump(12, 'Campaign checkpoint saved 2')
+        p.pump(.3)
+        files = manual_files(p)
+        assert len(files) == 4, sorted(files)
+        return files
+
+
+def fall(args, mixed=False):
+    old = old_checkpoint(args) if mixed else None
+
+    def prepare(mod):
+        for name, contents in old.items():
+            with (mod / 'campaign' / name).open('xb') as f:
+                f.write(contents)
+
+    if mixed:
+        args = copy(args)
+        args.results /= 'mixed'
+    with mission(args, 'taspir2', remix=args.remix, fixture=prepare if mixed else None) as server:
         p = Party(server, args.players, allow_down=True)
         p.skip_to('TASPIR2_OBJ1')
         initial = equipment(p), party_items(p.clients, args.remix), args.remix
-        send(p.lead, 'campaign jar_campaign_save 2')
-        p.pump(12, 'Campaign checkpoint saved 2')
+        if not mixed:
+            send(p.lead, 'campaign jar_campaign_save 2')
+            p.pump(12, 'Campaign checkpoint saved 2')
         p.pump(1.2)
         # Leave both banks valid but put the newest world in free fall over
         # the map's death volume. An ordinary load can read it successfully.
@@ -80,18 +117,27 @@ def fall(args):
                 send(p.clients.pop(), 'disconnect')
             time.sleep(5)
             join(p, 'Return')
-        p.pump(15, 'Trying the previous checkpoint generation')
-        p.pump(25, 'Campaign checkpoint restored 2')
+        if mixed:
+            p.pump(15, "Trying the same mission's autosave")
+            assert 'Trying the previous checkpoint generation' not in p.log()
+            p.pump(25, 'Campaign ready taspir2')
+        else:
+            p.pump(15, 'Trying the previous checkpoint generation')
+            p.pump(25, 'Campaign checkpoint restored 2')
         while len(p.clients) < args.players:
             join(p, f'Return{len(p.clients)}')
+        if mixed:
+            p.skip_to('TASPIR2_OBJ1')
         p.pump(4.4)
+        assert party_items(p.clients, args.remix) == initial[1]
         assert p.log().count('Campaign failed') == 1
         assert all(int(row[4]) > 0 for row in p.latest.values())
         assert abs(p.position()[0] - 112) < 70
         assert manual_files(p) == saved
         restart(p, 'taspir2', 'TASPIR2_OBJ1', 31, initial)
         assert manual_files(p) == saved
-        return dict(snapshots=p.frames, wipes=2, previous=True, manualPreserved=True,
+        return dict(snapshots=p.frames, wipes=2, previous=not mixed, manualPreserved=True,
+                    excluded_seed=different_seed(args.remix) if mixed else None,
                     reconnected=args.reconnect, entryEquipment=initial[0], remix=args.remix)
 
 
@@ -196,7 +242,9 @@ def main():
     parser.add_argument('--players', type=int, choices=range(1, 5), default=2)
     parser.add_argument('--reconnect', action='store_true', help='Empty the server during the repeated wipe')
     cases = {'fall': fall, 'train': train, 'prisoners': prisoners}
-    parser.add_argument('--case', choices=tuple(cases), nargs='+', default=list(cases))
+    defaults = list(cases)
+    cases['cross-seed'] = lambda args: fall(args, mixed=True)
+    parser.add_argument('--case', choices=tuple(cases), nargs='+', default=defaults)
     parser.add_argument('--remix', type=remix_setting, help='Saved campaign rules FLAGS:SEED:MODE')
     args = parser.parse_args()
     args.results.mkdir(parents=True, exist_ok=False)
