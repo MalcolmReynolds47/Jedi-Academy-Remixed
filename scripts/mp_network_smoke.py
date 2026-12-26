@@ -118,7 +118,7 @@ SECTION_SPEAKERS = {
 
 
 def section_map_data(*, wall=False, extra_entities=(), opaque_floor=False, wall_height=220, wall_half_width=160,
-                     hurt_brush=None):
+                     hurt_brush=None, hurt_flags=12):
     """Native RBSP with a flat solid floor, one visible cluster and an optional test wall."""
     extent = 8192
     entities = ['{ "classname" "worldspawn" }',
@@ -127,7 +127,7 @@ def section_map_data(*, wall=False, extra_entities=(), opaque_floor=False, wall_
         entities.append(f'{{ "classname" "info_player_deathmatch" "origin" "0 {y} 32" "angle" "0" }}')
     entities.extend(extra_entities)
     if hurt_brush:
-        entities.append('{ "classname" "trigger_hurt" "model" "*1" "dmg" "9999" "spawnflags" "12" }')
+        entities.append(f'{{ "classname" "trigger_hurt" "model" "*1" "dmg" "9999" "spawnflags" "{hurt_flags}" }}')
     # qfiles.h RBSP lumps. Each axis-aligned plane is paired with its inverse.
     lumps = [b''] * 18
     lumps[0] = ('\n'.join(entities) + '\n\0').encode('ascii')

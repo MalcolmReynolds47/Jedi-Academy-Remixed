@@ -1,4 +1,6 @@
-"""Late join and catch up next to a floor-level, lethal campaign trigger."""
+"""Exercise co-op arrival, catch-up and monster release near lethal floors."""
+import copy
+from importlib import import_module
 import math
 
 from jar_test_desktop import ensure_test_desktop
@@ -49,3 +51,8 @@ if __name__ == '__main__':
     options = arguments()
     options.players = 2
     landings(options)
+    rancor = import_module('test-mp-rancor')
+    for case in ('restore', 'blocked'):
+        local = copy.copy(options)
+        local.results = options.results / case
+        rancor.examine(local, 'campaign', 1, case, 40)

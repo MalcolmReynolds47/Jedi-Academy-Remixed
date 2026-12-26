@@ -2,7 +2,7 @@
 // Flat-floor engine fixture for the actual join, revive and catch-up search.
 static vec3_t playerMins = {-15,-15,DEFAULT_MINS_2}, playerMaxs = {15,15,DEFAULT_MAXS_2};
 static vec3_t hazard;
-static int liquid, wholeFloor;
+static int liquid, wholeFloor, blockedRing, clipWall;
 
 qboolean JAR_CampaignActor(const gentity_t *actor) { return qfalse; }
 int TAG_GetOrigin2(const char *owner, const char *name, vec3_t point) { return 0; }
@@ -14,6 +14,10 @@ void JAR_CampaignPlace(gentity_t *player, const vec3_t at, const vec3_t angles) 
 // A low hazard touches the feet but does not reach the origin. Its brush
 // bounds include other clear positions, so a box query alone is insufficient.
 static qboolean landingContact(const vec3_t low, const vec3_t high, const sharedEntity_t *e, int capsule) {
+	if (blockedRing) {
+		const float x = (low[0]+high[0])*.5f, y = (low[1]+high[1])*.5f;
+		return x*x+y*y < 120*120;
+	}
 	return wholeFloor || (low[2] < 3 && high[2] > 0 &&
 		low[0] < hazard[0]+2 && high[0] > hazard[0]-2 && low[1] < hazard[1]+2 && high[1] > hazard[1]-2);
 }
@@ -33,7 +37,10 @@ static void landingTrace(trace_t *t, const vec3_t start, const vec3_t mins, cons
 	memset(t,0,sizeof(*t));
 	t->fraction = 1;
 	VectorCopy(end,t->endpos);
-	if (!mins) return;
+	if (!mins) {
+		if (clipWall && (mask & CONTENTS_PLAYERCLIP)) t->fraction = .5f;
+		return;
+	}
 	if (end[2] < start[2]) {
 		t->fraction = (start[2]+mins[2]) / (start[2]-end[2]);
 		t->endpos[2] = -mins[2];
@@ -45,6 +52,49 @@ static void landingTrace(trace_t *t, const vec3_t start, const vec3_t mins, cons
 		VectorAdd(start,maxs,high);
 		t->startsolid = landingContact(low,high,NULL,0);
 	}
+}
+
+static void testCaptiveLandings(const int *hazards, int count) {
+	gentity_t *beast = g_entities+MAX_CLIENTS, *guest = g_entities+1;
+	VectorSet(beast->r.currentOrigin,0,0,48);
+	beast->r.mins[2] = -48;
+	beast->r.maxs[0] = 61;
+	VectorCopy(playerMins,guest->r.mins);
+	VectorCopy(playerMaxs,guest->r.maxs);
+	guest->clipmask = MASK_PLAYERSOLID;
+	vec3_t at, low, high;
+	for (int h=0; h<count; ++h) {
+		liquid = hazards[h];
+		for (int yaw=0; yaw<360; yaw+=45) {
+			beast->client->ps.viewangles[YAW] = yaw;
+			VectorSet(hazard,cosf(DEG2RAD(yaw))*100,sinf(DEG2RAD(yaw))*100,0);
+			VectorSet(guest->client->ps.origin,hazard[0],hazard[1],80);
+			CHECK(G_MonsterLanding(beast,guest,at));
+			VectorAdd(at,playerMins,low);
+			VectorAdd(at,playerMaxs,high);
+			CHECK(!landingContact(low,high,NULL,0));
+		}
+	}
+	liquid = 0;
+	blockedRing = 1;
+	CHECK(G_MonsterLanding(beast,guest,at) && VectorLength(at)>120);
+	blockedRing = 0;
+	object->flags |= FL_INACTIVE;
+	VectorSet(actors[0].ps.origin,hazard[0],hazard[1],24);
+	CHECK(G_MonsterLanding(beast,guest,at) && Distance(at,actors[0].ps.origin)>32);
+	clipWall = 1;
+	CHECK(!G_MonsterLanding(beast,guest,at));
+	clipWall = 0;
+	object->flags &= ~FL_INACTIVE;
+	wholeFloor = 1;
+	VectorSet(at,10,20,30);
+	CHECK(!G_MonsterLanding(beast,guest,at) && at[0]==10 && at[1]==20 && at[2]==30);
+	campaign = 0;
+	CHECK(G_MonsterLanding(beast,guest,at) && fabsf(at[0]-hazard[0])<.01f);
+	campaign = 1;
+	wholeFloor = 0;
+	VectorSet(actors[0].ps.origin,0,0,24);
+	VectorSet(actors[1].ps.origin,0,0,24);
 }
 
 static void testLandings(void) {
@@ -64,6 +114,7 @@ static void testLandings(void) {
 		VectorSet(actors[n].ps.origin,0,0,24);
 	}
 	const int hazards[] = {0,CONTENTS_LAVA,CONTENTS_SLIME};
+	testCaptiveLandings(hazards,ARRAY_LEN(hazards));
 	for (int h=0; h<ARRAY_LEN(hazards); ++h) {
 		liquid = hazards[h];
 		for (int yaw=0; yaw<360; yaw+=45) {

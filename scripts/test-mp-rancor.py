@@ -24,7 +24,11 @@ def examine(args, mode, seat, kind, rate):
 
     def setup(mod):
         entity = ('Monster_Rancor', '"spawnflags" "1"') if mutant else ('spawner', '"NPC_type" "rancor" "spawnflags" "1"')
-        arena(mod, name, [(entity[0], entity[1] + ' "NPC_targetname" "test_grip"', 965, 0)])
+        # Only players can take damage here. The test subject uses god mode
+        # to reach the grab, but a restored character would have no protection.
+        hazard = (220, -1000, 0, 2400, 1000, 6) if kind == 'blocked' else None
+        arena(mod, name, [(entity[0], entity[1] + ' "NPC_targetname" "test_grip"', 965, 0)],
+              hurt_brush=hazard, hurt_flags=6)
 
     settings = dict(d_npcfreeze=1, g_npcspskill=2, sv_fps=rate)
     if campaign:
@@ -34,6 +38,14 @@ def examine(args, mode, seat, kind, rate):
                          jar_sandbox=int(mode == 'sandbox'), developer=1, **settings)
     with match as server:
         party = Party(server, 2)
+        if kind == 'blocked':
+            def manual():
+                return {f.name: f.read_bytes() for f in (server.mod / 'campaign').glob('slot-1*')}
+
+            send(party.lead, 'campaign jar_campaign_save 1')
+            party.pump(8, 'Campaign checkpoint saved 1,')
+            previous = manual()
+            assert previous
         player = party.clients[seat]
         partner = party.clients[1-seat]
         send(partner, 'notarget')
@@ -112,12 +124,18 @@ def examine(args, mode, seat, kind, rate):
                     maximum = max(maximum, z)
                     if not held and z > 55:
                         held = True
-                        if kind == 'restore':
+                        if kind in ('restore', 'blocked'):
                             send(party.lead, 'campaign jar_campaign_save 1')
-                            party.pump(8, 'Campaign checkpoint saved 1,')
+                            if kind == 'blocked':
+                                party.pump(8, 'Campaign checkpoint declined 1, previous generation retained')
+                                assert manual() == previous
+                            else:
+                                party.pump(8, 'Campaign checkpoint saved 1,')
                             send(party.lead, 'campaign jar_campaign_load 1')
                             party.pump(26, 'Campaign checkpoint restored 1,')
                             party.pump(.3)
+                            if kind == 'blocked':
+                                assert float(party.latest[seat][19].split(',')[0]) < 200
                             start = int(party.latest[seat][1]) - elapsed
                             release = elapsed
                         elif kind == 'leave':

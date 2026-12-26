@@ -118,19 +118,20 @@ static qboolean CaptureParty(jarCampaignSave_t *save, partyBookmark_t *b) {
         VectorCopy(ps->velocity,p->velocity);
         // A returning player gets a new body. Save a place to stand
         // instead of the position of an animated hand above the monster.
-        if ((ps->eFlags2 & EF2_HELD_BY_MONSTER) && ps->hasLookTarget &&
-            ps->lookTarget >= MAX_CLIENTS && ps->lookTarget < ENTITYNUM_WORLD) {
-            // Clear temporary hand and mouth animations on release.
+        if (ps->eFlags2 & EF2_HELD_BY_MONSTER) {
+            // If the grip is changing or every landing is unsafe, keep the
+            // previous save intact. Automatic checkpoints can retry.
+            if (!ps->hasLookTarget || ps->lookTarget < MAX_CLIENTS || ps->lookTarget >= ENTITYNUM_WORLD)
+                return qfalse;
+            gentity_t *captor = &g_entities[ps->lookTarget];
+            if (!captor->inuse || !captor->client || captor->activator != e ||
+                (captor->client->NPC_class != CLASS_WAMPA && captor->client->NPC_class != CLASS_RANCOR &&
+                 captor->client->NPC_class != CLASS_SAND_CREATURE) ||
+                !G_MonsterLanding(captor, e, p->origin)) return qfalse;
             p->torso = p->legs = BOTH_STAND1;
             p->torsoTime = p->legsTime = 0;
-            gentity_t *captor = &g_entities[ps->lookTarget];
-            if (captor->inuse && captor->client && captor->activator == e &&
-                (captor->client->NPC_class == CLASS_WAMPA || captor->client->NPC_class == CLASS_RANCOR ||
-                 captor->client->NPC_class == CLASS_SAND_CREATURE) &&
-                G_MonsterLanding(captor, e, p->origin)) {
-                VectorSet(p->angles, 30, AngleNormalize180(captor->client->ps.viewangles[YAW]+180), 0);
-                VectorClear(p->velocity);
-            }
+            VectorSet(p->angles, 30, AngleNormalize180(captor->client->ps.viewangles[YAW]+180), 0);
+            VectorClear(p->velocity);
         }
     }
     return qtrue;

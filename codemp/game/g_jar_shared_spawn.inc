@@ -60,6 +60,52 @@ static qboolean JAR_StartSpace(const gentity_t *player, const vec3_t at, qboolea
 	return !protect || !JAR_HarmfulLanding(player,at);
 }
 
+// A swipe can leave the hand over the monster's hull. Look for a clear
+// standing volume near the hand, without crossing a wall to put someone down.
+// Co-op uses the same safe floor for a live release and a restored checkpoint.
+qboolean G_MonsterLanding(const gentity_t *self, const gentity_t *victim, vec3_t landing)
+{
+	static const float turns[] = {0, 45, -45, 90, -90, 135, -135, 180};
+	const qboolean coop = victim->s.number >= 0 && victim->s.number < level.maxclients &&
+		!(victim->r.svFlags & SVF_BOT) && JAR_CampaignActive();
+	const int count = (int)ARRAY_LEN(turns);
+	const int pathMask = coop ? MASK_PLAYERSOLID & ~CONTENTS_BODY : MASK_SOLID;
+	vec3_t point, from, forward, angles = {0};
+	trace_t tr;
+	VectorCopy(self->r.currentOrigin, from);
+	from[2] += 12;
+	// Keep the hand and original eight directions first. Two short extra
+	// rings let a party member clear the edge of a narrow hazard.
+	for (int i = -1; i < count * (coop ? 3 : 1); ++i)
+	{
+		if (i < 0)
+			VectorCopy(victim->client->ps.origin, point);
+		else
+		{
+			const int ring = i / count;
+			angles[YAW] = self->client->ps.viewangles[YAW] + turns[i % count] + (ring == 1 ? 22.5f : 0);
+			AngleVectors(angles, forward, NULL, NULL);
+			VectorMA(from, self->r.maxs[0] + victim->r.maxs[0] + 24 + 48*ring, forward, point);
+		}
+		trap->Trace(&tr, from, NULL, NULL, point, self->s.number, pathMask, qfalse, 0, 0);
+		if (tr.startsolid || tr.allsolid || tr.fraction < 1)
+			continue;
+		vec3_t floor;
+		VectorCopy(point, floor);
+		floor[2] = self->r.currentOrigin[2] + self->r.mins[2] - 96;
+		trap->Trace(&tr, point, coop ? playerMins : victim->r.mins, coop ? playerMaxs : victim->r.maxs, floor,
+			victim->s.number, coop ? MASK_PLAYERSOLID : victim->clipmask, qfalse, 0, 0);
+		if (tr.startsolid || tr.allsolid || tr.fraction == 1 || tr.plane.normal[2] < 0.7f ||
+			(tr.entityNum < ENTITYNUM_WORLD && g_entities[tr.entityNum].client))
+			continue;
+		tr.endpos[2] += 0.125f;
+		if (coop && !JAR_StartSpace(victim,tr.endpos,qtrue)) continue;
+		VectorCopy(tr.endpos, landing);
+		return qtrue;
+	}
+	return qfalse;
+}
+
 static qboolean JAR_SharedStart(gentity_t *player, vec3_t origin, float yaw, qboolean regroup)
 {
 	// Keep authored starts and cutscene marks when they are unobstructed.
