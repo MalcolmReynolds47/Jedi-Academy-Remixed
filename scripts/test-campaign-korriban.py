@@ -20,6 +20,29 @@ from mp_network_smoke import send
 STYLES = {1: 'fast', 2: 'medium', 3: 'strong'}
 
 
+def stair_approach(seat, origin, target):
+    """Return a walking target when the altar's side ledge blocks a straight charge."""
+    x, y, z = origin
+    tx, ty, tz = target
+    offset = x - 14112
+    side = -1 if offset < 0 else 1
+    # There is a 112-unit rise from the floor. A target already down
+    # on the floor, or a player on the stairs, needs no intervention.
+    if (ty > -1290 or abs(tx-14112) > 196 or tz < -3220 or
+            z > -3234 or tz-z < 44 or abs(offset) < 150):
+        return None
+    # Clear the altar's projecting corners, then pass between the side
+    # pillars and the steps. Separate lanes prevent teammates blocking
+    # each other on the approach. Use ordinary movement all the way.
+    if y < -1440 and abs(offset) < 305:
+        return 14112 + side * 359, min(y, -1640)
+    if y < -1290:
+        return 14112 + side * 319, -1280
+    if y < -1195:
+        return 14112 + side * 220, -1100
+    return 14112 + (seat * 2 - 3) * 29, -1100
+
+
 class Duel(Party):
     def __init__(self, server, size, *, profiles=False):
         self.moves = {}
@@ -69,7 +92,7 @@ class Duel(Party):
         with path.open('a', encoding='utf8') as output:
             output.write(json.dumps(dict(attempt=attempt, phase=phase, seats=seats, actors=nearby)) + '\n')
 
-    def fight(self, until, timeout=75, *, trace=None):
+    def fight(self, until, timeout=75, *, altar=False, trace=None):
         tick = 0
         ward = 0
         observe_at = 0
@@ -98,6 +121,12 @@ class Duel(Party):
                     a, b = 14112 + 227*math.cos(angle), -790 + 335*math.sin(angle)
                     self.moves[n] = f'gunshot 3 0 {a} {b} {z+34} 127 0 0'
                     continue
+                if altar:
+                    origin = list(map(float, self.latest[n][19].split(',')[:3]))
+                    waypoint = stair_approach(n, origin, (x, y, z))
+                    if waypoint:
+                        self.moves[n] = f'gunshot 3 0 {waypoint[0]} {waypoint[1]} {origin[2]+28} 127 0 0'
+                        continue
                 forward = 127 if distance > 65 else 50 if distance > 48 else -34 if distance < 36 else 0
                 right = 0 if distance > 76 else (1 if n % 2 == 0 else -1) * (83 if tick % 42 < 21 else -76)
                 self.moves[n] = f'gunshot 3 1 {x} {y} {z+34} {forward} {right} 0'
@@ -252,7 +281,7 @@ def play(args, side):
                 duel.pump(7, 'Campaign failed')
                 continue
             duel.pump(175, 'kyleboss_spawn executed' if dark else 'tavion_ragnos_spawn executed')
-            if duel.fight(f'endgame_{branch}(?:_2)? executed by',
+            if duel.fight(f'endgame_{branch}(?:_2)? executed by', altar=not dark,
                           trace=(attempt, 'final') if args.trace_fights else None):
                 break
             duel.pump(7, 'Campaign failed')
