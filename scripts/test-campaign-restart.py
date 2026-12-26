@@ -149,7 +149,9 @@ def locked_fallback(args):
     # both files to be read before the first client enters the new map.
     trial = copy(args)
     trial.results /= 'locked'
-    with mission(trial, 'taspir2') as server:
+    # The two campaign transitions use map, so the initial devmap
+    # setting no longer applies when staging the fall after the load.
+    with mission(trial, 'taspir2', jar_hostCheats=1) as server:
         p = Party(server, 2, allow_down=True)
         p.skip_to('TASPIR2_OBJ1')
         initial = party_items(p.clients, None)
@@ -193,6 +195,10 @@ def locked_fallback(args):
                 p.offset += len(p.log())
                 for n, client in enumerate(p.clients):
                     send(client, f'setviewpos {-8530 - 110*n} -2088 1984 0')
+                p.pump(.35)
+                for n in range(2):
+                    x, y, z = map(float, p.latest[n][19].split(',')[:3])
+                    assert abs(x + 8530 + 110*n) < 65 and abs(y + 2088) < 65 and z < 1984, (n, x, y, z)
                 p.pump(12, 'Campaign failed MISSIONFAILED')
                 p.pump(25, 'Campaign ready taspir2')
         return dict(snapshots=p.frames, markers=markers, returned=markers[old],
