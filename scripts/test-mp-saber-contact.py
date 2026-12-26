@@ -16,13 +16,69 @@ from pathlib import Path
 from jar_test_desktop import ensure_test_desktop
 from mp_arsenal_smoke import frame
 from mp_campaign_play import Party, arena, mission
-from mp_network_smoke import SECTION_MAP, send
+from mp_network_smoke import OOB, SECTION_MAP, send
 from mp_scenario_server import scenario
 
 
 CONTACT = re.compile(
     r'Jedi contact (\d+):(\d+):(\d+) vs (\d+):(\d+):(\d+) at (\d+) t ([\d.]+) '
     r'moves (\d+)>(\d+) (\d+)>(\d+) blocked (\d+) (\d+) recovery (-?\d+)')
+
+
+class PacketQueue:
+    """Delay by whole datagrams, then drop a fixed subset before delivery."""
+    def __init__(self, depth, interval):
+        self.depth, self.interval = depth, interval
+        self.pending = collections.deque()
+        self.received = self.dropped = 0
+        self.times = []
+
+    def push(self, data):
+        now = time.monotonic()
+        self.received += 1
+        self.pending.append((now, data))
+        if len(self.pending) <= self.depth:
+            return None
+        start, ready = self.pending.popleft()
+        if (self.received-self.depth) % self.interval == 0:
+            self.dropped += 1
+            return None
+        self.times.append((now-start)*1000)
+        return ready
+
+    def report(self):
+        assert self.dropped > 0 and len(self.times) > 20
+        assert self.received == self.dropped + len(self.times) + len(self.pending)
+        times = sorted(self.times)
+        return dict(delivered=len(times), dropped=self.dropped, queued=len(self.pending),
+                    median_ms=round(times[len(times)//2], 2), p95_ms=round(times[95*len(times)//100], 2))
+
+
+class GuestLink:
+    """Only affect the guest's already connected loopback socket during combat."""
+    def __init__(self, sock, rate):
+        assert sock.getpeername()[0] == '127.0.0.1'
+        self.sock = sock
+        self.snapshots = PacketQueue(max(1, round(rate*.05)), 13)
+        self.commands = PacketQueue(2, 17)
+
+    def fileno(self):
+        return self.sock.fileno()
+
+    def send(self, data):
+        ready = self.commands.push(data)
+        if ready is not None:
+            sent = self.sock.send(ready)
+            assert sent == len(ready)
+        return len(data)
+
+    def recv(self, size):
+        # Party.pump ignores out-of-band packets. Never feed placeholders
+        # to the delta decoder, and leave actual out-of-band data alone.
+        data = self.sock.recv(size)
+        if data.startswith(OOB):
+            return data
+        return self.snapshots.push(data) or OOB
 
 
 class Duel(Party):
@@ -172,6 +228,9 @@ def run(options, mode, rate):
         if campaign:
             server.command('set g_saberDamageScale .025')
             server.command('set d_npcfreeze 0')
+        if options.guest_link:
+            link = GuestLink(guest[1], rate)
+            party.clients[1] = (guest[0], link, *guest[2:])
         start = time.monotonic()
         sample = 6
         while (elapsed := time.monotonic()-start) < options.seconds:
@@ -187,6 +246,9 @@ def run(options, mode, rate):
                         {s for s, t, name in result['mirrored'] if name == 'cut'} == {0, 1}):
                     break
         result = evidence(party.states, party.log())
+        if options.guest_link:
+            result['link'] = dict(snapshots=link.snapshots.report(), commands=link.commands.report())
+            print('Guest combat link', result['link'], flush=True)
         (server.results/'saber-frames.json').write_text(json.dumps(party.states) + '\n', encoding='utf8')
         (server.results/'saber-result.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf8')
         print(mode, rate, result['frames'], 'shared clashes', result['clashes'], 'hits', result['hits'],
@@ -196,6 +258,8 @@ def run(options, mode, rate):
 
 
 if __name__ == '__main__':
+    if not __debug__:
+        raise RuntimeError("This test requires assertions")
     ensure_test_desktop()
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('game-data', 'build', 'package', 'results'):
@@ -203,6 +267,8 @@ if __name__ == '__main__':
     parser.add_argument('--rates', nargs='+', choices=(20, 30, 40, 60), type=int, default=[40])
     parser.add_argument('--modes', nargs='+', choices=('campaign', 'ffa'), default=['campaign', 'ffa'])
     parser.add_argument('--seconds', type=int, choices=range(6, 61), default=28)
+    parser.add_argument('--guest-link', action='store_true',
+                        help='Buffer guest traffic during combat and drop every 13th snapshot datagram and 17th command packet')
     args = parser.parse_args()
     for mode in args.modes:
         for rate in args.rates:
