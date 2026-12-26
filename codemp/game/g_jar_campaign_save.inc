@@ -477,10 +477,25 @@ static int JAR_CS_Select(const char *key, int slot, jarCampaignSave_t *out, void
     // A failed readback can leave a newer complete entry on disk. Recheck
     // the party's last confirmed autosave first so a second failed write
     // cannot destroy that fallback. Keep the higher generation counter.
-    if (nextBank && confirmed && *confirmed && state[1-first] == JAR_CS_READY) {
-        char stamp[JAR_CS_STAMP];
-        JAR_CS_Stamp(stamp,seal[1-first].generation,seal[1-first].sealCRC);
-        if (!strcmp(stamp,confirmed)) first = 1-first;
+    int pinned = 0;
+    if (nextBank && confirmed && *confirmed && strcmp(confirmed,"none")) {
+        for (i = 0; i < 2; ++i) {
+            char stamp[JAR_CS_STAMP];
+            if (state[i] != JAR_CS_READY) continue;
+            JAR_CS_Stamp(stamp,seal[i].generation,seal[i].sealCRC);
+            if (!strcmp(stamp,confirmed)) {
+                first = i;
+                pinned = 1;
+                break;
+            }
+        }
+        // A missing marker does not release the corresponding body.
+        // The file may reappear once a temporary rename is reversed.
+        if (!pinned) {
+            for (i = 0; i < 2; ++i)
+                if (state[i] == JAR_CS_UNSEALED || state[i] == JAR_CS_DAMAGED ||
+                    (state[i] == JAR_CS_EMPTY && JAR_CS_Listed(slot,i,0))) return 0;
+        }
     }
     for (i = 0; i < 2; ++i) {
         const int bank = first ^ i;
@@ -493,8 +508,9 @@ static int JAR_CS_Select(const char *key, int slot, jarCampaignSave_t *out, void
             if (nextBank) *nextBank = 1 - bank;
             return 1;
         }
-        // Loading can recover from the older bank. A writer cannot assume
-        // the newest committed body is safe to replace after an I/O error.
+        // Never recycle a confirmed marker if its body cannot be
+        // verified. Reads can still recover from the other bank.
+        if (pinned) return 0;
         if (nextBank && (result == JAR_CS_UNREADABLE ||
                          (result == JAR_CS_EMPTY && JAR_CS_Listed(slot, bank, 0)))) return 0;
         recovery = 1;

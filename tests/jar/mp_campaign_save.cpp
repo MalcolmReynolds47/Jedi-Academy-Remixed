@@ -657,7 +657,10 @@ void ManualRetryFallback() {
     // Even a successful manual save cannot release the automatic fallback.
     CHECK(JAR_CS_WriteAfter(party,2,&live,world,nullptr,pin)==JAR_CS_WRITE_VERIFIED);
     CHECK(JAR_CS_AutoFallback(party,pin,&fallback) && !fallback.worldBytes);
+    // If the old generation was removed completely the empty bank can
+    // still take a new save, even if the first readback fails again.
     memory.disk.erase(firstCommit);
+    memory.disk.erase(first);
     CHECK(!JAR_CS_AutoFallback(party,pin,&fallback));
     memory.Fail(firstCommit,MemoryFS::IncompleteRead,2);
     CHECK(JAR_CS_WriteAfter(party,0,&live,world,nullptr,pin)==JAR_CS_WRITE_UNCERTAIN);
@@ -709,6 +712,22 @@ void KeepConfirmedAuto() {
                 CHECK(JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,pin)==JAR_CS_WRITE_FAILED);
                 CHECK(memory.fault==MemoryFS::None && *pin);
                 CHECK(memory.disk.at(safe)==both.at(safe) && memory.disk.at(marker)==both.at(marker));
+                CHECK(JAR_CS_AutoFallback(party,pin,&out) && out.sealCRC==entry.sealCRC);
+            }
+        }
+        // A temporarily renamed body or marker may come back after
+        // the retry. Neither half of the confirmed pair is disposable.
+        for (const char *missing : {safe,marker}) {
+            for (auto error : {MemoryFS::Short,MemoryFS::Mismatch,MemoryFS::Full,MemoryFS::None}) {
+                memory.disk = both;
+                memory.disk.erase(missing);
+                const Disk held = memory.disk;
+                memory.Fail(missing==safe ? marker : safe,error);
+                next.random.seed = 101;
+                CHECK(JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,pin)==JAR_CS_WRITE_FAILED);
+                CHECK(memory.disk==held && *pin);
+                memory.fault = MemoryFS::None;
+                memory.disk[missing] = both.at(missing);
                 CHECK(JAR_CS_AutoFallback(party,pin,&out) && out.sealCRC==entry.sealCRC);
             }
         }
