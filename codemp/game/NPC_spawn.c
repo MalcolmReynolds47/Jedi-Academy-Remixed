@@ -229,6 +229,7 @@ NPC_SetMiscDefaultData
 
 extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel, int boltNum, int weaponNum );
 #include "g_jar_campaign_bosses.h"
+#include "g_jar_campaign_enemies.inc"
 #include "g_jar_campaign_actors.inc"
 
 // Solo classes which do not break ranks on danger alerts. Seed the
@@ -2064,6 +2065,7 @@ void SP_NPC_spawner( gentity_t *self)
 		self->nextthink = level.time;
 		return;
 	}
+	JAR_CR_RollEnemy(self);
 	if ( !self->fullName || !self->fullName[0] )
 	{
 		//FIXME: make an index into an external string table for localization

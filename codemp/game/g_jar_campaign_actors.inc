@@ -21,6 +21,7 @@ static jarCastMember_t jarCast[MAX_GENTITIES];
 
 void JAR_CampaignActorsReset(void) {
 	memset(jarCast, 0, sizeof(jarCast));
+	JAR_CR_LoadEnemies();
 }
 
 qboolean JAR_CampaignActor(const gentity_t *ent) {

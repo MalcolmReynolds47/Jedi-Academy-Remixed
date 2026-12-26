@@ -678,3 +678,10 @@ target_include_directories(jar_mp_jedi_guard_tests PRIVATE ${MPDir} ${SharedDir}
     ${CMAKE_BINARY_DIR}/shared ${GSLIncludeDirectory})
 target_compile_definitions(jar_mp_jedi_guard_tests PRIVATE JAR_MP _GAME FINAL_BUILD)
 add_test(NAME jar_mp_jedi_guard_tests COMMAND jar_mp_jedi_guard_tests)
+
+add_executable(jar_mp_campaign_enemies_tests mp_campaign_enemies.c
+    ${MPDir}/qcommon/q_shared.c ${SharedDir}/qcommon/q_math.c ${SharedDir}/qcommon/q_string.c)
+target_include_directories(jar_mp_campaign_enemies_tests PRIVATE ${MPDir} ${SharedDir}
+    ${CMAKE_BINARY_DIR}/shared ${GSLIncludeDirectory})
+target_compile_definitions(jar_mp_campaign_enemies_tests PRIVATE JAR_MP _GAME FINAL_BUILD)
+add_test(NAME jar_mp_campaign_enemies_tests COMMAND jar_mp_campaign_enemies_tests)
