@@ -406,6 +406,8 @@ static void testWiring(void) {
 	CHECK(!JAR_CampaignPuzzleSpawn(e));
 }
 
+#include "mp_campaign_landings.inc"
+
 int main(void) {
 	imports.LinkEntity=link_ent;
 	imports.UnlinkEntity=unlink_ent;
@@ -415,6 +417,7 @@ int main(void) {
 	testForce();
 	testVolumes();
 	testWiring();
+	testLandings();
 	printf("Campaign puzzle checks passed (%u)\n",checks);
 	return 0;
 }

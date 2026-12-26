@@ -9,7 +9,8 @@ from mp_network_smoke import OOB, section_map_data, send
 from mp_scenario_server import scenario
 
 
-def arena(mod, name, actors, *, wall=False, extra_entities=(), wall_height=220, wall_half_width=160):
+def arena(mod, name, actors, *, wall=False, extra_entities=(), wall_height=220, wall_half_width=160,
+          hurt_brush=None):
     # Include the OPAQUE flag used by the campaign's solid world brushes.
     # Give the initial gamestate a static entity baseline before the
     # delayed NPC spawners run. Keep it outside the combat area.
@@ -22,7 +23,8 @@ def arena(mod, name, actors, *, wall=False, extra_entities=(), wall_height=220, 
     path = mod / 'maps' / f'{name}.bsp'
     path.parent.mkdir(parents=True)
     path.write_bytes(section_map_data(extra_entities=entities, opaque_floor=True, wall=wall,
-                                      wall_height=wall_height, wall_half_width=wall_half_width))
+                                      wall_height=wall_height, wall_half_width=wall_half_width,
+                                      hurt_brush=hurt_brush))
 
 
 def mission(args, name, *, dark=False, fixture=None, remix=None, **settings):

@@ -1,11 +1,34 @@
 // Shared Sandbox and co-op starts. GPL-2.0-only.
 // A stock SP map often has a single start. Never use another player or
 // NPC as a disposable blocker when the next member of the party arrives.
-static qboolean JAR_StartSpace(const gentity_t *player, const vec3_t at)
+// A clear floor can sit inside a non-solid damage brush. Check the same
+// standing hull as G_TouchTriggers, without firing any trigger callbacks.
+static qboolean JAR_HarmfulLanding(const gentity_t *player, const vec3_t at)
+{
+	vec3_t low, high;
+	int nearby[128];
+	VectorAdd(at,playerMins,low);
+	VectorAdd(at,playerMaxs,high);
+	const int count = trap->EntitiesInBox(low,high,nearby,ARRAY_LEN(nearby));
+	if (count < 0 || count >= (int)ARRAY_LEN(nearby)) return qtrue;
+	for (int i=0; i<count; ++i) {
+		const gentity_t *volume = &g_entities[nearby[i]];
+		if (!volume->inuse || !volume->touch || !volume->damage || (volume->flags & FL_INACTIVE) ||
+		    !(volume->r.contents & CONTENTS_TRIGGER) || !VALIDSTRING(volume->classname) ||
+		    Q_stricmp(volume->classname,"trigger_hurt")) continue;
+		if (VALIDSTRING(volume->NPC_targetname) && (!VALIDSTRING(player->script_targetname) ||
+		    Q_stricmp(volume->NPC_targetname,player->script_targetname))) continue;
+		if (trap->EntityContact(low,high,(const sharedEntity_t *)volume,qfalse)) return qtrue;
+	}
+	return qfalse;
+}
+
+static qboolean JAR_StartSpace(const gentity_t *player, const vec3_t at, qboolean candidate)
 {
 	trace_t occupied;
+	const qboolean protect = candidate && JAR_CampaignActive();
 	trap->Trace(&occupied,at,playerMins,playerMaxs,at,player->s.number,
-	            MASK_PLAYERSOLID,qfalse,0,0);
+	            MASK_PLAYERSOLID | (protect ? CONTENTS_LAVA|CONTENTS_SLIME : 0),qfalse,0,0);
 	if (occupied.startsolid || occupied.allsolid) return qfalse;
 	// Ghosted/temporarily non-solid players still own their standing space.
 	for (int i=0; i<level.maxclients; ++i) {
@@ -33,12 +56,14 @@ static qboolean JAR_StartSpace(const gentity_t *player, const vec3_t at)
 				return qfalse;
 		}
 	}
-	return !(trap->PointContents(at,player->s.number) & (CONTENTS_LAVA|CONTENTS_SLIME|CONTENTS_SOLID));
+	if (trap->PointContents(at,player->s.number) & (CONTENTS_LAVA|CONTENTS_SLIME|CONTENTS_SOLID)) return qfalse;
+	return !protect || !JAR_HarmfulLanding(player,at);
 }
 
 static qboolean JAR_SharedStart(gentity_t *player, vec3_t origin, float yaw, qboolean regroup)
 {
-	if (JAR_StartSpace(player,origin)) return qtrue;
+	// Keep authored starts and cutscene marks when they are unobstructed.
+	if (JAR_StartSpace(player,origin,regroup)) return qtrue;
 	// After the river puzzle the party faces the path out. A fourth
 	// player on Rosh's side can pen him in behind the group. Prefer the
 	// opposite side of the scripted mark, even when guests stay put.
@@ -83,13 +108,13 @@ static qboolean JAR_SharedStart(gentity_t *player, vec3_t origin, float yaw, qbo
 			tr.endpos[2] += .25f;
 			if (tr.plane.normal[2] < .7f) {
 				if (!slide && ring<=2 && tr.plane.normal[2]>.2f && JAR_CampaignActive() &&
-				    JAR_StartSpace(player,tr.endpos)) {
+				    JAR_StartSpace(player,tr.endpos,qtrue)) {
 					VectorCopy(tr.endpos,slope);
 					slide = qtrue;
 				}
 				continue;
 			}
-			if (!JAR_StartSpace(player,tr.endpos)) continue;
+			if (!JAR_StartSpace(player,tr.endpos,qtrue)) continue;
 			if (behind && ring <= 2 && i > 2*ring) {
 				// Try the next ring's rear 90 degrees before using a side gap.
 				if (!deferred) VectorCopy(tr.endpos,fallback);

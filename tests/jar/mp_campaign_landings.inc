@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Flat-floor engine fixture for the actual join, revive and catch-up search.
+static vec3_t playerMins = {-15,-15,DEFAULT_MINS_2}, playerMaxs = {15,15,DEFAULT_MAXS_2};
+static vec3_t hazard;
+static int liquid, wholeFloor;
+
+qboolean JAR_CampaignActor(const gentity_t *actor) { return qfalse; }
+int TAG_GetOrigin2(const char *owner, const char *name, vec3_t point) { return 0; }
+void JAR_CampaignPlace(gentity_t *player, const vec3_t at, const vec3_t angles) {
+	VectorCopy(at,player->client->ps.origin);
+}
+#include "game/g_jar_shared_spawn.inc"
+
+// A low hazard touches the feet but does not reach the origin. Its brush
+// bounds include other clear positions, so a box query alone is insufficient.
+static qboolean landingContact(const vec3_t low, const vec3_t high, const sharedEntity_t *e, int capsule) {
+	return wholeFloor || (low[2] < 3 && high[2] > 0 &&
+		low[0] < hazard[0]+2 && high[0] > hazard[0]-2 && low[1] < hazard[1]+2 && high[1] > hazard[1]-2);
+}
+
+static int landingHits(const vec3_t low, const vec3_t high, int *list, int capacity) {
+	if (liquid || !object->r.linked) return 0;
+	list[0] = object->s.number;
+	return 1;
+}
+
+static int landingPoint(const vec3_t at, int skip) {
+	return landingContact(at,at,NULL,0) ? liquid : 0;
+}
+
+static void landingTrace(trace_t *t, const vec3_t start, const vec3_t mins, const vec3_t maxs,
+	const vec3_t end, int skip, int mask, int capsule, int flags, int lod) {
+	memset(t,0,sizeof(*t));
+	t->fraction = 1;
+	VectorCopy(end,t->endpos);
+	if (!mins) return;
+	if (end[2] < start[2]) {
+		t->fraction = (start[2]+mins[2]) / (start[2]-end[2]);
+		t->endpos[2] = -mins[2];
+		t->plane.normal[2] = 1;
+		t->entityNum = ENTITYNUM_WORLD;
+	} else if (mask & liquid) {
+		vec3_t low, high;
+		VectorAdd(start,mins,low);
+		VectorAdd(start,maxs,high);
+		t->startsolid = landingContact(low,high,NULL,0);
+	}
+}
+
+static void testLandings(void) {
+	gentity_t *e = reset("trigger_hurt",42);
+	e->damage = 5000;
+	CHECK(JAR_CampaignPuzzleSpawn(e));
+	e->r.contents = CONTENTS_TRIGGER;
+	level.maxclients = 4;
+	level.num_entities = DEVICE+1;
+	level.mapname[0] = 0;
+	imports.Trace = landingTrace;
+	imports.PointContents = landingPoint;
+	imports.EntitiesInBox = landingHits;
+	imports.EntityContact = landingContact;
+	for (int n=0; n<4; ++n) {
+		actors[n].pers.connected = CON_CONNECTED;
+		VectorSet(actors[n].ps.origin,0,0,24);
+	}
+	const int hazards[] = {0,CONTENTS_LAVA,CONTENTS_SLIME};
+	for (int h=0; h<ARRAY_LEN(hazards); ++h) {
+		liquid = hazards[h];
+		for (int yaw=0; yaw<360; yaw+=45) {
+			const float angle = DEG2RAD(yaw+180);
+			VectorSet(hazard,cosf(angle)*48,sinf(angle)*48,24.25f);
+			for (int seat=1; seat<4; ++seat) {
+				vec3_t at = {0,0,24}, low, high;
+				CHECK(JAR_SharedStart(g_entities+seat,at,yaw,qtrue));
+				VectorAdd(at,playerMins,low);
+				VectorAdd(at,playerMaxs,high);
+				CHECK(!landingContact(low,high,NULL,0));
+			}
+		}
+	}
+	liquid = 0;
+	wholeFloor = 1;
+	vec3_t at = {0,0,24};
+	CHECK(!JAR_SharedStart(g_entities+1,at,0,qtrue));
+	CHECK(VectorCompare(at,actors[0].ps.origin));
+	e->flags |= FL_INACTIVE;
+	CHECK(JAR_SharedStart(g_entities+1,at,0,qtrue) && fabsf(at[0]+48)<.01f);
+	e->flags &= ~FL_INACTIVE;
+	VectorCopy(actors[0].ps.origin,at);
+	e->NPC_targetname = "patrol";
+	CHECK(JAR_SharedStart(g_entities+1,at,0,qtrue));
+	e->NPC_targetname = NULL;
+	VectorCopy(actors[0].ps.origin,at);
+	e->touch = NULL;
+	CHECK(JAR_SharedStart(g_entities+1,at,0,qtrue));
+	e->touch = JAR_MapHurt;
+	// Keep exact authored cutscene marks and Sandbox placement intact.
+	CHECK(JAR_SharedStart(g_entities+1,at,0,qfalse));
+	campaign = 0;
+	VectorCopy(actors[0].ps.origin,at);
+	CHECK(JAR_SharedStart(g_entities+1,at,0,qtrue));
+	CHECK(!damage && !targetEvents);
+}

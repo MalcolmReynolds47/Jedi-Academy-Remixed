@@ -117,7 +117,8 @@ SECTION_SPEAKERS = {
 }
 
 
-def section_map_data(*, wall=False, extra_entities=(), opaque_floor=False, wall_height=220, wall_half_width=160):
+def section_map_data(*, wall=False, extra_entities=(), opaque_floor=False, wall_height=220, wall_half_width=160,
+                     hurt_brush=None):
     """Native RBSP with a flat solid floor, one visible cluster and an optional test wall."""
     extent = 8192
     entities = ['{ "classname" "worldspawn" }',
@@ -125,6 +126,8 @@ def section_map_data(*, wall=False, extra_entities=(), opaque_floor=False, wall_
     for y in (-128, 128):
         entities.append(f'{{ "classname" "info_player_deathmatch" "origin" "0 {y} 32" "angle" "0" }}')
     entities.extend(extra_entities)
+    if hurt_brush:
+        entities.append('{ "classname" "trigger_hurt" "model" "*1" "dmg" "9999" "spawnflags" "12" }')
     # qfiles.h RBSP lumps. Each axis-aligned plane is paired with its inverse.
     lumps = [b''] * 18
     lumps[0] = ('\n'.join(entities) + '\n\0').encode('ascii')
@@ -135,15 +138,23 @@ def section_map_data(*, wall=False, extra_entities=(), opaque_floor=False, wall_
         # Upright world brush beside the standing player's test lane.
         planes.extend([(-1, 0, 0, -1024), (1, 0, 0, 1072), (0, -1, 0, wall_half_width),
                        (0, 1, 0, wall_half_width), (0, 0, -1, 0), (0, 0, 1, wall_height)])
+    # Keep the trigger in its own inline model, outside world collision.
+    world_brushes = len(planes) // 6
+    if hurt_brush:
+        x0, y0, z0, x1, y1, z1 = hurt_brush
+        planes.extend([(-1, 0, 0, -x0), (1, 0, 0, x1), (0, -1, 0, -y0),
+                       (0, 1, 0, y1), (0, 0, -1, -z0), (0, 0, 1, z1)])
     brushes = len(planes) // 6
     lumps[2] = b''.join(struct.pack('<4f', *plane) + struct.pack('<4f', *(-v for v in plane))
                         for plane in planes)
     bounds = (-extent, -extent, -128, extent, extent, 4096)
     lumps[3] = struct.pack('<9i', 10, -1, -2, *bounds)
-    leaf = struct.pack('<12i', 0, 0, *bounds, 0, 0, 0, brushes)
+    leaf = struct.pack('<12i', 0, 0, *bounds, 0, 0, 0, world_brushes)
     lumps[4] = leaf * 2
-    lumps[6] = b''.join(struct.pack('<i', i) for i in range(brushes))
-    lumps[7] = struct.pack('<6f4i', *bounds, 0, 0, 0, brushes)
+    lumps[6] = b''.join(struct.pack('<i', i) for i in range(world_brushes))
+    lumps[7] = struct.pack('<6f4i', *bounds, 0, 0, 0, world_brushes)
+    if hurt_brush:
+        lumps[7] += struct.pack('<6f4i', *hurt_brush, 0, 0, world_brushes, 1)
     lumps[8] = b''.join(struct.pack('<3i', 6*i, 6, 0) for i in range(brushes))
     lumps[9] = b''.join(struct.pack('<3i', index * 2, 0, -1) for index in range(len(planes)))
     offset = 8 + 8 * len(lumps)
