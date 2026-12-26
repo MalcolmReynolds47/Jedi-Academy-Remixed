@@ -348,7 +348,7 @@ static void CampaignEditRules(const jarCampaignRandom_t *current) {
         }
         // The edit field drops excess digits, including on paste. Keep one
         // extra so Apply rejects an overlong seed instead of using its prefix.
-        Field(m,"seed","Seed   ","ui_jarRemixSeed",128,11,qtrue);
+        Scale(Field(m,"seed","Seed   ","ui_jarRemixSeed",128,11,qtrue),.95f);
         Rect(Menu_FindItemByName(m,"seed"),32,125,272,36);
         CampaignButton(m,"mode","",336,125,272,"uiScript jarCampaignRule mode ;");
         Scale(Add(m,"ruleHint","",32,166,576,22,NULL),.64f);
@@ -456,7 +456,7 @@ static void CampaignRuleLabels(menuDef_t *m) {
     CampaignLabel(m,"clearRules",off,.69f);
     CampaignLabel(m,"allRules",on,.69f);
     VisibleControl(m,"pickupRules",mask == JAR_CR_ENTITIES);
-    CampaignLabel(m,"mode",campaign.draft.mode ? "Mode   /   Per event" : "Mode   /   Fixed",.73f);
+    CampaignLabel(m,"mode",campaign.draft.mode ? "Mode   /   Per event" : "Mode   /   Fixed",.95f);
     CampaignLabel(m,"ruleHint",review ? "Restart this mission for everyone and replace the automatic save?" :
         mask == JAR_CR_SOUND ? "Music uses supported map cues. Barks stay with the same character." :
         mask == JAR_CR_MOVEMENT ? "Stock Bakura, Tatooine Mercenary Activity, Byss and Ord Mantell." :

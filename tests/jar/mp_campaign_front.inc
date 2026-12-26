@@ -190,6 +190,11 @@ static void CampaignTestRestartRules(menuDef_t *pause, jarCampaignMenu_t *row) {
     menuDef_t *editor = focused;
     assert(!strcmp(editor->window.name,"jarMPCampaignRemix") && !campaign.confirm);
     assert(!campaign.draft.flags && !strcmp(V("ui_jarRemixSeed"),"1"));
+    const itemDef_t *seedEditor = Menu_FindItemByName(editor,"seed");
+    assert(seedEditor && seedEditor->textscale >= .9f && seedEditor->typeData.edit->maxChars == 11);
+    // Label, the extra digit for rejecting overflow, caret, text gap and padding.
+    assert(MissionWidth("Seed   21474836470_",seedEditor->textscale)+28 <= seedEditor->window.rectClient.w);
+    assert(Menu_FindItemByName(editor,"mode")->textscale >= .9f);
     CampaignTestRun("jarCampaignConfirmRules","");
     assert(!campaign.confirm && commands == before);
     // A malformed seed or unsupported mixed pool must never disable the rules.
