@@ -314,24 +314,42 @@ static void JAR_CS_EncodeSeal(unsigned char *bytes, const char *key, int slot, i
     JAR_CS_Put(bytes+60, JAR_CS_CRC(0, bytes, 60));
 }
 
-enum { JAR_CS_UNSEALED = -3, JAR_CS_FOREIGN = -2, JAR_CS_DAMAGED = -1, JAR_CS_EMPTY = 0, JAR_CS_READY = 1 };
+enum {
+    JAR_CS_UNREADABLE = -4, JAR_CS_UNSEALED = -3, JAR_CS_FOREIGN = -2,
+    JAR_CS_DAMAGED = -1, JAR_CS_EMPTY = 0, JAR_CS_READY = 1
+};
+
+// Retry a failed open or short read once from offset zero. A short read
+// of an existing marker must never make its generation available for reuse.
+static int JAR_CS_ReadMarker(const char *path, unsigned char *bytes) {
+    int state = JAR_CS_EMPTY;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        fileHandle_t file = 0;
+        const int size = trap->FS_Open(path, &file, FS_READ);
+        if (!file) continue;
+        const int ok = size == JAR_CS_SEAL_BYTES && trap->FS_Read(bytes, size, file) == size;
+        trap->FS_Close(file);
+        if (ok) return JAR_CS_READY;
+        if (size >= 0 && size != JAR_CS_SEAL_BYTES) return JAR_CS_DAMAGED;
+        state = JAR_CS_UNREADABLE;
+    }
+    return state;
+}
 
 static int JAR_CS_Probe(const char *key, int slot, int bank, jarCsSeal_t *seal) {
     char body[JAR_CS_PATH], path[JAR_CS_PATH];
     unsigned char bytes[JAR_CS_SEAL_BYTES];
     fileHandle_t file = 0;
-    int size, ok;
     JAR_CS_Paths(slot, bank, body, path);
-    size = trap->FS_Open(path, &file, FS_READ);
-    if (!file) {
+    const int state = JAR_CS_ReadMarker(path, bytes);
+    if (state == JAR_CS_EMPTY) {
         trap->FS_Open(body, &file, FS_READ);
         if (!file) return JAR_CS_EMPTY;
         trap->FS_Close(file);
         return JAR_CS_UNSEALED;
     }
-    ok = size == JAR_CS_SEAL_BYTES && trap->FS_Read(bytes, size, file) == size;
-    trap->FS_Close(file);
-    if (!ok || JAR_CS_Get(bytes+60) != JAR_CS_CRC(0, bytes, 60)) return JAR_CS_DAMAGED;
+    if (state != JAR_CS_READY) return state;
+    if (JAR_CS_Get(bytes+60) != JAR_CS_CRC(0, bytes, 60)) return JAR_CS_DAMAGED;
     if (memcmp(bytes, "JACS", 4) ||
         (JAR_CS_Get(bytes+4) != JAR_CS_CLASSIC && JAR_CS_Get(bytes+4) != JAR_CS_FORMAT) || bytes[8] != slot ||
         bytes[9] != bank || memcmp(bytes+40, key, 17)) return JAR_CS_FOREIGN;
@@ -405,7 +423,7 @@ static int JAR_CS_Select(const char *key, int slot, jarCampaignSave_t *out, void
     uint64_t highest = 0;
     for (i = 0; i < 2; ++i) {
         state[i] = JAR_CS_Probe(key, slot, i, &seal[i]);
-        if (nextBank && state[i] == JAR_CS_FOREIGN) return 0;
+        if (nextBank && (state[i] == JAR_CS_FOREIGN || state[i] == JAR_CS_UNREADABLE)) return 0;
         if (state[i] < 0) recovery = 1;
         if (state[i] == JAR_CS_READY && seal[i].generation > highest) highest = seal[i].generation;
     }
@@ -455,17 +473,17 @@ int JAR_CS_RefreshIndex(const char *party, int slot) {
     return !s.indexPending || JAR_CS_Index(slot, &s, 1);
 }
 
-int JAR_CS_Write(const char *party, int slot, jarCampaignSave_t *s, const void *world) {
+jarCampaignWriteResult_t JAR_CS_WriteVerified(const char *party, int slot, jarCampaignSave_t *s, const void *world) {
     char key[17], body[JAR_CS_PATH], commit[JAR_CS_PATH];
     unsigned char meta[JAR_CS_META_MAX], marker[JAR_CS_SEAL_BYTES];
     jarCampaignSave_t previous;
     jarCsSeal_t seal;
     int bank;
-    if (!JAR_CS_Key(party, slot, key) || !JAR_CS_Valid(s) || (s->worldBytes && !world)) return 0;
-    if (!JAR_CS_Select(key, slot, &previous, 0, 0, &bank, &seal.generation)) return 0;
+    if (!JAR_CS_Key(party, slot, key) || !JAR_CS_Valid(s) || (s->worldBytes && !world)) return JAR_CS_WRITE_FAILED;
+    if (!JAR_CS_Select(key, slot, &previous, 0, 0, &bank, &seal.generation)) return JAR_CS_WRITE_FAILED;
     seal.format = s->random.flags ? JAR_CS_FORMAT : JAR_CS_CLASSIC;
     seal.metaBytes = JAR_CS_Metadata(s, meta, JAR_CS_META_MAX, 1);
-    if (!seal.metaBytes) return 0;
+    if (!seal.metaBytes) return JAR_CS_WRITE_FAILED;
     seal.metaCRC = JAR_CS_CRC(0, meta, seal.metaBytes);
     seal.worldVersion = s->worldVersion;
     seal.worldBytes = s->worldBytes;
@@ -474,12 +492,21 @@ int JAR_CS_Write(const char *party, int slot, jarCampaignSave_t *s, const void *
     JAR_CS_Paths(slot, bank, body, commit);
     if (!JAR_CS_Store(body, meta, seal.metaBytes, world, seal.worldBytes) ||
         !JAR_CS_Matches(body, meta, seal.metaBytes, world, seal.worldBytes) ||
-        !JAR_CS_Store(commit, marker, JAR_CS_SEAL_BYTES, 0, 0) ||
-        !JAR_CS_Matches(commit, marker, JAR_CS_SEAL_BYTES, 0, 0)) return 0;
+        !JAR_CS_Store(commit, marker, JAR_CS_SEAL_BYTES, 0, 0)) return JAR_CS_WRITE_FAILED;
+    // The new generation may already be authoritative. Never rewrite or
+    // remove either bank to compensate for an unsuccessful verification.
+    unsigned char stored[JAR_CS_SEAL_BYTES];
+    const int state = JAR_CS_ReadMarker(commit, stored);
+    if (state == JAR_CS_EMPTY || state == JAR_CS_UNREADABLE) return JAR_CS_WRITE_UNCERTAIN;
+    if (state != JAR_CS_READY || memcmp(marker, stored, sizeof(stored))) return JAR_CS_WRITE_FAILED;
     s->generation = seal.generation;
     s->recovered = 0;
     s->indexPending = !JAR_CS_Index(slot, s, 1);
-    return 1;
+    return JAR_CS_WRITE_VERIFIED;
+}
+
+int JAR_CS_Write(const char *party, int slot, jarCampaignSave_t *s, const void *world) {
+    return JAR_CS_WriteVerified(party, slot, s, world) == JAR_CS_WRITE_VERIFIED;
 }
 
 // Keep the mission entry separate from the running world. Each public

@@ -57,6 +57,17 @@ int JAR_CS_Find(const jarCampaignSave_t *save, const char *guid);
 // current worker's isolated party profile. Supplying NULL,0 to Read still
 // verifies the whole world before returning metadata. Ignore output on error.
 int JAR_CS_Read(const char *party, int slot, jarCampaignSave_t *out, void *world, int capacity);
+
+// A complete marker write can become visible even when we cannot reopen it.
+// Only VERIFIED updates the caller's generation and publishes the slot index.
+typedef enum {
+    JAR_CS_WRITE_FAILED = 0,
+    JAR_CS_WRITE_VERIFIED = 1,
+    JAR_CS_WRITE_UNCERTAIN = 2
+} jarCampaignWriteResult_t;
+
+jarCampaignWriteResult_t JAR_CS_WriteVerified(const char *party, int slot, jarCampaignSave_t *save, const void *world);
+// Compatibility wrapper. True only for a verified commit.
 int JAR_CS_Write(const char *party, int slot, jarCampaignSave_t *save, const void *world);
 int JAR_CS_RefreshIndex(const char *party, int slot);
 

@@ -11,16 +11,21 @@ enum fsMode_t { FS_READ, FS_WRITE };
 using Bytes = std::vector<unsigned char>;
 using Disk = std::map<std::string, Bytes>;
 struct MemoryFS {
-    enum Fault { None, Full, Short, Mismatch, IncompleteRead };
+    enum Fault { None, Full, Short, Mismatch, IncompleteRead, Unavailable };
     Disk disk;
     std::string open, target;
     size_t offset = 0;
     fsMode_t mode = FS_READ;
     Fault fault = None;
-    void Fail(const std::string &file, Fault f) { target = file; fault = f; }
+    int remaining = 0;
+    void Fail(const std::string &file, Fault f, int count = 1) {
+        target = file;
+        fault = f;
+        remaining = count;
+    }
     bool Hit(Fault f) {
         if (fault != f || open != target) return false;
-        fault = None;
+        if (!--remaining) fault = None;
         return true;
     }
     int FS_Open(const char *name, fileHandle_t *fd, fsMode_t access) {
@@ -28,7 +33,7 @@ struct MemoryFS {
         CHECK(std::string(name).find("campaign/slot-") == 0);
         if (access == FS_READ && !disk.count(name)) return -1;
         open = name;
-        if (access == FS_WRITE && Hit(Full)) { open.clear(); return -1; }
+        if (Hit(access == FS_WRITE ? Full : Unavailable)) { open.clear(); return -1; }
         *fd = 1;
         mode = access;
         offset = 0;
@@ -403,6 +408,56 @@ void Failures() {
     memory.disk.clear();
 }
 
+void CommitReadback() {
+    for (bool enabling : {true, false}) {
+        Save off = Fixture(), on = off, loaded = {};
+        on.random = {JAR_CR_MASK,73,1};
+        Save previous = enabling ? off : on;
+        Save next = enabling ? on : off;
+        next.players = 2;
+        CHECK(JAR_CS_Write(party,0,&previous,nullptr));
+        const auto original = memory.disk;
+        for (auto fault : {MemoryFS::IncompleteRead, MemoryFS::Unavailable}) {
+            // The existing marker sets the generation floor. Losing it on
+            // preflight used to publish two generation-1 banks and load A.
+            for (const char *path : {firstCommit, secondCommit}) {
+                memory.disk = original;
+                Save proposed = next;
+                memory.Fail(path,fault);
+                CHECK(JAR_CS_WriteVerified(party,0,&proposed,nullptr)==JAR_CS_WRITE_VERIFIED);
+                CHECK(memory.fault==MemoryFS::None && proposed.generation==2 && !proposed.indexPending);
+                CHECK(JAR_CS_Read(party,0,&loaded,nullptr,0) && loaded.generation==2);
+                CHECK(Metadata(loaded)==Metadata(next) && !loaded.indexPending);
+                CHECK(JAR_CS_Previous(party,0,&loaded,nullptr,0) && Metadata(loaded)==Metadata(previous));
+            }
+            // A complete new seal can outlive a failed verification. Leave
+            // both banks alone, do not publish, and do not signal success.
+            for (bool legacy : {true, false}) {
+                memory.disk = original;
+                Save proposed = next;
+                memory.Fail(secondCommit,fault,2);
+                if (legacy) CHECK(!JAR_CS_Write(party,0,&proposed,nullptr));
+                else CHECK(JAR_CS_WriteVerified(party,0,&proposed,nullptr)==JAR_CS_WRITE_UNCERTAIN);
+                CHECK(memory.fault==MemoryFS::None && !proposed.generation && !proposed.indexPending);
+                CHECK(memory.disk.at(indexFile)==original.at(indexFile));
+                CHECK(memory.disk.at(first)==original.at(first) && memory.disk.at(firstCommit)==original.at(firstCommit));
+                CHECK(JAR_CS_Read(party,0,&loaded,nullptr,0) && loaded.generation==2 && loaded.indexPending);
+                CHECK(Metadata(loaded)==Metadata(next));
+                CHECK(JAR_CS_Previous(party,0,&loaded,nullptr,0) && Metadata(loaded)==Metadata(previous));
+                CHECK(JAR_CS_RefreshIndex(party,0));
+            }
+        }
+        // A known but unreadable seal is not a damaged generation to recycle.
+        const auto both = memory.disk;
+        for (const char *path : {firstCommit,secondCommit}) {
+            memory.Fail(path,MemoryFS::IncompleteRead,2);
+            CHECK(JAR_CS_WriteVerified(party,0,&next,nullptr)==JAR_CS_WRITE_FAILED);
+            CHECK(memory.fault==MemoryFS::None && memory.disk==both);
+        }
+        memory.disk.clear();
+    }
+}
+
 void Route() {
     // Checkpoint every selection, optional early return, the fork and credits.
     for (bool remixed : {false, true}) for (int side : {JAR_CP_LIGHT, JAR_CP_DARK}) {
@@ -681,6 +736,7 @@ int main(int argc, char **argv) {
         RandomSettings();
         Slots();
         Failures();
+        CommitReadback();
         Route();
         EarlierCheckpoint();
         ArrivalRecovery();
