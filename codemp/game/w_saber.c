@@ -426,6 +426,8 @@ static QINLINE void SetSaberBoxSize(gentity_t *saberent)
 	if ( PM_SaberInBrokenParry(owner->client->ps.saberMove)
 		|| BG_SuperBreakLoseAnim( owner->client->ps.torsoAnim ) )
 	{ //let swings go right through when we're in this state
+		// As in SP, only explicitly flagged blades can still guard.
+		memset(alwaysBlock, 0, sizeof(alwaysBlock));
 		for ( i = 0; i < MAX_SABERS; i++ )
 		{
 			if ( i > 0 && !dualSabers )
@@ -476,8 +478,11 @@ static QINLINE void SetSaberBoxSize(gentity_t *saberent)
 		}
 	}
 
+	// Preserve the offhand freshness check for a forced dual guard.
+	// The blade loop above can leave j at MAX_BLADES.
+	const int sampleSaber = forceBlock && dualSabers ? 1 : 0;
 	if ((level.time - owner->client->lastSaberStorageTime) > 200 ||
-		(level.time - owner->client->saber[j].blade[k].storageTime) > 100)
+		(level.time - owner->client->saber[sampleSaber].blade[0].storageTime) > 100)
 	{ //it's been too long since we got a reliable point storage, so use the defaults and leave.
 		VectorSet( saberent->r.mins, -SABER_BOX_SIZE, -SABER_BOX_SIZE, -SABER_BOX_SIZE );
 		VectorSet( saberent->r.maxs, SABER_BOX_SIZE, SABER_BOX_SIZE, SABER_BOX_SIZE );

@@ -193,6 +193,10 @@ static void Crossings(void)
 	CHECK(JAR_BladeContact(&cut, defender, &hit) && hit.saber == 0);
 	defender->ps.saberHolstered = 0;
 	CHECK(JAR_BladeContact(&cut, defender, &hit) && hit.saber == 1);
+	// A valid offhand still guards when the primary sample goes stale.
+	guard->blade[0].storageTime -= 101;
+	CHECK(JAR_BladeContact(&cut, defender, &hit) && hit.saber == 1);
+	guard->blade[0].storageTime = level.time;
 	defender->ps.brokenLimbs = (1 << BROKENLIMB_LARM);
 	CHECK(JAR_BladeContact(&cut, defender, &hit) && hit.saber == 0);
 	defender->ps.brokenLimbs = 0;
