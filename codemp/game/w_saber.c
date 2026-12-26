@@ -42,6 +42,7 @@ qboolean PM_SaberInBounce( int move );
 qboolean BG_SaberInReturn( int move );
 qboolean BG_InKnockDownOnGround( playerState_t *ps );
 qboolean BG_StabDownAnim( int anim );
+qboolean BG_SuperBreakWinAnim( int anim );
 qboolean BG_SabersOff( playerState_t *ps );
 qboolean BG_SaberInTransitionAny( int move );
 qboolean BG_SaberInAttackPure( int move );
@@ -3638,9 +3639,20 @@ void WP_SaberApplyDamage( gentity_t *self )
 		if (damage > 0 && self->s.eType == ET_NPC && victim->s.eType == ET_PLAYER)
 		{
 			damage = JAR_CampaignSaberWound(self, victim, damage);
-			if (g_debugDamage.integer > 1 && JAR_CampaignActive())
-				trap->Print("Campaign saber %i: actor %i victim %i raw %i wound %i\n",
-					level.time, self->s.number, victim->s.number, (int)totalDmg[i], damage);
+			if (g_debugDamage.integer > 1 && JAR_CampaignActive() && self->client)
+			{
+				const playerState_t *ps = &self->client->ps;
+				const char *motion = BG_SuperBreakWinAnim(ps->torsoAnim) ? "break" :
+					BG_StabDownAnim(ps->torsoAnim) ? "stab" : ps->saberInFlight ? "throw" : "held";
+				const int saber = ps->saberEntityNum;
+				const int outbound = saber > 0 && saber < ENTITYNUM_WORLD && g_entities[saber].s.saberInFlight;
+				trap->Print("Campaign saber %i: actor %i victim %i raw %i wound %i motion %s move %i anim %i"
+					" flight %i blade %i outbound %i rank %i class %i type %s\n",
+					level.time, self->s.number, victim->s.number, (int)totalDmg[i], damage,
+					motion, ps->saberMove, ps->torsoAnim, ps->saberInFlight, saber, outbound,
+					ps->fd.forcePowerLevel[FP_SABERTHROW], self->client->NPC_class,
+					self->NPC_type ? self->NPC_type : "-");
+			}
 			if (!damage) continue; // G_Damage otherwise enforces a minimum hit.
 		}
 		G_Damage( victim, self, self, dmgDir[i], dmgSpot[i], damage, dflags, MOD_SABER );
@@ -3929,7 +3941,6 @@ static float saberHitFraction = 1.0f;
 //triggering a broken parry, doing actual damage, etc. are done for the saber. It doesn't resemble the SP
 //version very much, but functionality is (hopefully) about the same.
 //This is a large function. I feel sort of bad inlining it. But it does get called tons of times per frame.
-qboolean BG_SuperBreakWinAnim( int anim );
 #include "g_jar_saber_contact.inc"
 #include "g_jar_jedi_bolts.h"
 

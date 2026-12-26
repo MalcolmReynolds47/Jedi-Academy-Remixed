@@ -50,10 +50,12 @@ def stair_approach(seat, origin, target=None):
 def saber_wounds(text, players):
     # These are the totals presented to G_Damage. Armor, hit location and
     # party size can still affect the amount taken from a player's health.
-    impacts = re.findall(r'Campaign saber (-?\d+): actor (\d+) victim (\d+) raw (\d+) wound (\d+)', text)
-    totals = [dict(contacts=0, limited=0, suppressed=0, peakRaw=0, peakWound=0) for _ in range(players)]
+    impacts = re.findall(r'Campaign saber (-?\d+): actor (\d+) victim (\d+) raw (\d+) wound (\d+)'
+                         r'(?: motion (\w+) move -?\d+ anim -?\d+)?', text)
+    totals = [dict(contacts=0, limited=0, suppressed=0, peakRaw=0, peakWound=0, byMotion={})
+              for _ in range(players)]
     for line in impacts:
-        _, actor, seat, raw, wound = map(int, line)
+        _, actor, seat, raw, wound = map(int, line[:5])
         assert actor >= players and seat < players and 0 <= wound <= raw, line
         row = totals[seat]
         row['contacts'] += 1
@@ -61,6 +63,10 @@ def saber_wounds(text, players):
         row['suppressed'] += int(wound == 0)
         row['peakRaw'] = max(row['peakRaw'], raw)
         row['peakWound'] = max(row['peakWound'], wound)
+        motion = line[5] or 'unspecified'
+        group = row['byMotion'].setdefault(motion, dict(contacts=0, peak=0))
+        group['contacts'] += 1
+        group['peak'] = max(group['peak'], wound)
     return totals
 
 
