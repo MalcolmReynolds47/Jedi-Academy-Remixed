@@ -68,7 +68,8 @@ static int NetworkProbe(){
  int serverId=0;
  int snapshotTime=0;
  playerState_t latestPlayer{};
- std::string arsenalFrame, mountFrame, gazeFrame;
+ std::string arsenalFrame, mountFrame, gazeFrame, lineFrame;
+ bool inspectLines = false;
  std::string saberFrame;
  bool inspectSabers = false;
  bool inspectGaze = false;
@@ -195,6 +196,9 @@ static int NetworkProbe(){
   }else if(action=="pose"){
    std::cout<<"pose "<<latestPlayer.legsAnim<<' '<<latestPlayer.torsoAnim<<' '
             <<latestPlayer.legsTimer<<' '<<latestPlayer.torsoTimer<<' '<<latestPlayer.weaponTime<<std::endl;
+  }else if(action=="testlines"){
+   inspectLines = true;
+   std::cout<<"testlines "<<(lineFrame.empty()?"-":lineFrame)<<std::endl;
   }else if(action=="gaze"){
    inspectGaze = true;
    std::cout<<"gaze "<<(gazeFrame.empty()?"-":gazeFrame)<<std::endl;
@@ -495,6 +499,7 @@ static int NetworkProbe(){
      latestProps.clear();
      arsenalFrame.clear();
      saberFrame.clear();
+     lineFrame.clear();
      gazeFrame.clear();
      mountFrame.clear();
      std::fill(baselines.begin(), baselines.end(), entityState_t{});
@@ -553,6 +558,7 @@ static int NetworkProbe(){
      std::vector<PropTarget> propTargets;
      if(inspectArsenal)arsenalFrame.clear();
      if(inspectSabers)saberFrame.clear();
+     if(inspectLines)lineFrame.clear();
      if(inspectGaze)gazeFrame.clear();
      if(inspectMounts)mountFrame.clear();
      for(;;){
@@ -573,6 +579,14 @@ static int NetworkProbe(){
                     std::to_string(current.otherEntityNum)+','+std::to_string(current.weapon)+','+std::to_string(current.legsAnim);
         for(float coord:current.pos.trBase)saberFrame+=','+std::to_string(coord);
        }
+      }
+      // Decode the existing debug draw events, including d_npcai's
+      // commander-to-member lines. This uses the normal wire snapshot.
+      if(inspectLines && active && current.eType==ET_EVENTS+EV_TESTLINE) {
+       if(!lineFrame.empty())lineFrame+=';';
+       lineFrame+=std::to_string(index)+','+std::to_string(current.weapon)+','+std::to_string(current.time2);
+       for(float coord:current.origin)lineFrame+=','+std::to_string(coord);
+       for(float coord:current.origin2)lineFrame+=','+std::to_string(coord);
       }
       if(inspectMounts && active && current.eType==ET_NPC && current.m_iVehicleNum) {
        if(!mountFrame.empty())mountFrame+=';';
