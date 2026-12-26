@@ -15,6 +15,7 @@ import subprocess
 import time
 
 from jar_test_desktop import ensure_test_desktop
+from mp_campaign_rules import party_items, remix_setting
 from mp_network_smoke import OOB, send
 from mp_scenario_server import scenario
 
@@ -29,9 +30,11 @@ CASES = {
 
 
 class Party:
-    def __init__(self, server, case):
+    def __init__(self, server, case, remix=None):
         self.case = case
         self.mission, self.size = CASES[case]
+        self.remix = remix
+        self.checks = {}
         self.server = server
         self.clients = []
         self.slots = {}
@@ -41,6 +44,31 @@ class Party:
 
     def log(self):
         return (self.server.mod / 'qconsole.log').read_text(encoding='utf8', errors='replace')
+
+    def check_rules(self, milestone, *, movement=False):
+        if not self.remix:
+            return
+        seats = list(self.slots.values())
+        party_items([self.clients[i] for i in seats], self.remix)
+        self.checks[milestone] = dict(seats=seats)
+        if not movement:
+            return
+        # Only sample movement during ordinary play. Cameras and cutscenes
+        # temporarily return control of the players to the mission script.
+        flags = int(self.remix.split(':')[0]) & (131072 | 262144)
+        gravity, speed = 0, 0
+        if flags and self.size > 1 and self.mission in ('t1_fatal', 't1_sour'):
+            rolls = set(re.findall(rf'Campaign movement {self.mission} flags={flags} '
+                                   r'gravity=(\d+) speed=(\d+)', self.log()))
+            assert len(rolls) == 1, (milestone, rolls)
+            gravity, speed = map(int, rolls.pop())
+            assert (600 <= gravity <= 800 if flags & 131072 else gravity == 0), gravity
+            assert (250 <= speed <= 313 if flags & 262144 else speed == 0), speed
+        for i in seats:
+            row = self.clients[i][2].request('campaignmove').split()
+            assert len(row) == 15 and row[0] == 'campaignmove' and row[8] == '0', (milestone, row)
+            assert tuple(map(int, row[3:6])) == (i, gravity or 800, speed or 250), (milestone, row)
+        self.checks[milestone].update(gravity=gravity or 800, speed=speed or 250)
 
     def command(self, index, text):
         send(self.clients[index], text)
@@ -191,6 +219,7 @@ def bakura(p):
     p.position(0, '-2652 -2480 4539 0')
     p.advance(12, 'numBombsDisarmed')
     p.advance(.45)
+    p.check_rules('bombs', movement=True)
 
     if p.case == 'shared':
         p.press(BOMBS[0], ('-900 392 4827 90', BOMBS[0][1]))
@@ -226,6 +255,7 @@ def bakura(p):
     p.advance(25, 'Campaign event SET_OBJECTIVE_SHOW T1_FATAL_OBJ6')
     if p.case in ('auto', 'manual'):
         assert all(n > old + 10 for n, old in zip(p.frames, before))
+        p.check_rules('restored')
     else:
         p.position(0, '-1776 -4608 4608 270')
         p.advance(22, 'Campaign exit +ingameMissionSelect')
@@ -361,6 +391,7 @@ def rescue(p):
     guest = p.join()
     p.command(guest, 'notarget')
     p.advance(.3)
+    p.check_rules('late-join')
     hatch = p.case == 'hatch'
     if hatch:
         p.position(guest, '2128 5440 395 0')
@@ -414,6 +445,7 @@ def hangar(p):
     p.fight((44, 48), [(8072, -944, 40), (8336, -1104, 40)])
     p.advance(26, 'SET_OBJECTIVE_SHOW T1_SOUR_OBJ3')
     p.advance(1.2)
+    p.check_rules('courtyard', movement=True)
     p.position(1, '4970 -2034 68 0')
     p.advance(12, 't1_sour/midgame02 executed')
     p.advance(45, 'use( "takeThat" )')
@@ -429,6 +461,7 @@ def hangar(p):
     p.advance(20, 'use( "chew_live_door" )')
     p.position(0, '7196 -4644 55 270')
     p.advance(1.2)
+    p.check_rules('hangar', movement=True)
     p.fight((40, 44), [(5392, -3568, 24), (5808, -3464, 32), (5648, -5000, 40),
                        (6176, -5088, 40), (5064, -3960, 40), (5376, -4648, 40)])
     p.advance(14, 't1_sour/end_cin executed')
@@ -460,7 +493,8 @@ def exercise(args, case):
             except OSError:
                 shutil.copyfile(src, mod / src.name)
         writer = args.build / 'jar_mp_campaign_save_tests.exe'
-        data = subprocess.check_output([str(writer.resolve()), '--mission', name], text=True)
+        command = (['--remix', name, 'test', args.remix] if args.remix else ['--mission', name])
+        data = subprocess.check_output([str(writer.resolve()), *command], text=True)
         (mod / 'campaign').mkdir()
         expected = {'campaign/slot-0-a-commit.dat', 'campaign/slot-0-a.dat', 'campaign/slot-0.txt'}
         for line in data.splitlines():
@@ -473,10 +507,11 @@ def exercise(args, case):
                   sv_maxclients=size, jar_sandbox=0, jar_campaign=1, jar_campaignHost=0,
                   jar_campaignParty='test', jar_campaignLoad=1, jar_campaignSlot=0,
                   developer=1) as server:
-        p = Party(server, case)
+        p = Party(server, case, args.remix)
         for _ in range(size - int(name == 't1_surprise')):
             p.join()
         p.advance(8, 'Campaign scene active')
+        p.check_rules('arrival')
         if name == 't1_inter':
             p.advance(120, 'Campaign exit +ingameMissionSelect1')
             result = {}
@@ -487,7 +522,11 @@ def exercise(args, case):
             for i in range(len(p.clients)):
                 p.command(i, 'notarget')
             p.advance(.3)
+            p.check_rules('play', movement=True)
             result = ROUTES[name](p)
+        if args.remix:
+            p.check_rules('finish')
+            result.update(remix=args.remix, checks=p.checks)
         text = p.log()
         assert 'Campaign failed' not in text and 'MOD_TELEFRAG' not in text
         assert min(p.frames) > 10
@@ -499,6 +538,7 @@ def main():
     for name in ('game-data', 'package', 'build', 'results'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--case', choices=tuple(CASES), nargs='+')
+    parser.add_argument('--remix', type=remix_setting, help='Saved campaign rules FLAGS:SEED:MODE')
     args = parser.parse_args()
     args.results.mkdir(parents=True)
     reports = []
