@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Leave ordinary multiplayer respawns alone. A campaign retains its live
 // world as long as somebody is up, including when the protagonist leaves.
+#include "g_jar_campaign_bosses.h"
+
 enum { RESCUE_DISTANCE = 112, RESCUE_MSEC = 1250, REGROUP_MSEC = 20000 };
 
 static qboolean Standing(int n) {
@@ -103,7 +105,7 @@ gentity_t *JAR_CampaignDecisionActor(gentity_t *actor, qboolean ignite) {
     return actor;
 }
 
-qboolean JAR_CampaignProtect(gentity_t *target,gentity_t *attacker,int mod) {
+qboolean JAR_CampaignProtect(gentity_t *target,gentity_t *attacker,int mod,int flags) {
     // An in-flight projectile retains its owner slot after a disconnect.
     // Keep that slot subject to the Rosh check below.
     if (!story.active || !target || !attacker || attacker->s.number < 0 ||
@@ -111,10 +113,34 @@ qboolean JAR_CampaignProtect(gentity_t *target,gentity_t *attacker,int mod) {
     if (Playing(attacker->s.number) && Playing(target->s.number) &&
         target != attacker && mod != MOD_TELEFRAG) return qtrue;
     // A companion's stray shot must never choose the dark ending.
-    return story.current == JAR_CP_TASPIR2 && target->NPC &&
+    if (story.current == JAR_CP_TASPIR2 && target->NPC &&
         ((target->script_targetname && !Q_stricmp(target->script_targetname,"npc_rosh3")) ||
-         (target->targetname && !Q_stricmp(target->targetname,"npc_rosh3"))) &&
-        (attacker->s.number != Decision() || !Standing(attacker->s.number));
+         (target->targetname && !Q_stricmp(target->targetname,"npc_rosh3"))))
+        return attacker->s.number != Decision() || !Standing(attacker->s.number);
+
+    // SP spares teammates from blast damage. Campaign FFA needs the NPC
+    // allegiance here, since OnSameTeam cannot identify an allied actor.
+    if (!(flags & DAMAGE_RADIUS) || (flags & (DAMAGE_IGNORE_TEAM | DAMAGE_NO_PROTECTION)) ||
+        g_friendlyFire.integer || !Playing(attacker->s.number) || attacker->s.eType != ET_PLAYER ||
+        !target->NPC || !target->client || target->s.eType != ET_NPC || target->health <= 0 ||
+        !JAR_CampaignActor(target) || attacker->client->playerTeam != NPCTEAM_PLAYER ||
+        target->client->playerTeam != NPCTEAM_PLAYER || target->client->enemyTeam == NPCTEAM_PLAYER ||
+        target->NPC->charmedTime > level.time || target->client->NPC_class == CLASS_VEHICLE ||
+        target->m_pVehicle || target->client->ps.m_iVehicleNum || attacker->client->ps.m_iVehicleNum ||
+        (target->enemy && target->enemy->inuse && target->enemy->client &&
+         target->enemy->client->playerTeam == NPCTEAM_PLAYER) || JAR_CampaignIsBoss(target))
+        return qfalse;
+
+    // Only player weapons. Scripted explosions and hazards can also credit
+    // a player. Some weapons use the same MOD for direct hits and splash.
+    switch (mod) {
+    case MOD_REPEATER_ALT_SPLASH: case MOD_FLECHETTE_ALT_SPLASH: case MOD_CONC:
+    case MOD_ROCKET_SPLASH: case MOD_ROCKET_HOMING_SPLASH: case MOD_THERMAL_SPLASH:
+    case MOD_TRIP_MINE_SPLASH: case MOD_TIMED_MINE_SPLASH: case MOD_DET_PACK_SPLASH:
+        return qtrue;
+    default:
+        return qfalse;
+    }
 }
 
 static void ClearRescue(int n) {

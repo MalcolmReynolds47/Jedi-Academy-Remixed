@@ -24,7 +24,7 @@ qboolean JAR_CampaignRestoring(void);
 qboolean JAR_CampaignHoldFrame(void);
 void JAR_CampaignVoteInput(gentity_t *player, usercmd_t *cmd, qboolean fresh);
 qboolean JAR_CampaignReviveInput(gentity_t *player, usercmd_t *cmd);
-qboolean JAR_CampaignProtect(gentity_t *target,gentity_t *attacker,int mod);
+qboolean JAR_CampaignProtect(gentity_t *target,gentity_t *attacker,int mod,int flags);
 int JAR_CampaignScaleHit(gentity_t *target,gentity_t *attacker,int damage,int flags);
 gentity_t *JAR_CampaignDecisionActor(gentity_t *actor, qboolean ignite);
 gentity_t *JAR_CampaignScriptEnemy(gentity_t *actor, gentity_t *enemy);

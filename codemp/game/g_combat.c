@@ -4445,7 +4445,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 	int			take, asave, max, subamt = 0, knockback;
 	float		famt = 0, hamt = 0, shieldAbsorbed = 0;
 
-	if (JAR_SceneProtected(targ, mod) || JAR_CampaignProtect(targ, attacker, mod))
+	if (JAR_SceneProtected(targ, mod) || JAR_CampaignProtect(targ, attacker, mod, dflags))
 		return;
 	if (!targ || JAR_MP_BreakableDamageBlocked(targ) || JAR_MP_SectionCityDamageBlocked(targ) ||
 		JAR_MP_SmallCargoDamageBlocked(targ, inflictor, dflags, mod) ||

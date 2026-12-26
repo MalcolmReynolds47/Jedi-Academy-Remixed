@@ -205,7 +205,7 @@ static qboolean NPC_TroopShove(gentity_t *actor, qboolean visible, float range)
 			if (visible && VectorNormalize(dir) < 100 && foe->s.number == ai->troop.shoveTarget &&
 				JAR_MP_EntityEpoch(foe->s.number) == ai->troop.shoveEpoch &&
 				!(foe->flags & (FL_NO_KNOCKBACK | FL_GODMODE)) && foe->takedamage &&
-				!foe->client->ps.m_iVehicleNum && !JAR_CampaignProtect(foe, actor, MOD_MELEE))
+				!foe->client->ps.m_iVehicleNum && !JAR_CampaignProtect(foe, actor, MOD_MELEE, 0))
 			{
 				trace_t trace;
 				trap->Trace(&trace, actor->r.currentOrigin, NULL, NULL, foe->r.currentOrigin,
