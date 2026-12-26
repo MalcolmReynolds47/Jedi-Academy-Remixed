@@ -313,6 +313,25 @@ static void Crossings(void)
 	g_saberRealisticCombat.integer = g_npcspskill.integer = 0;
 }
 
+static void BladeSurfaces(void)
+{
+	const int full = MASK_PLAYERSOLID | MASK_SHOT | CONTENTS_LIGHTSABER;
+	const int story = CONTENTS_SOLID | CONTENTS_BODY | CONTENTS_CORPSE |
+		CONTENTS_TERRAIN | CONTENTS_SHOTCLIP | CONTENTS_LIGHTSABER;
+	const int restricted[] = { 0, CONTENTS_LIGHTSABER, MASK_SHOT, MASK_SOLID };
+	campaign = qfalse;
+	CHECK(JAR_SaberTraceMask(full) == full);
+	campaign = qtrue;
+	CHECK(JAR_SaberTraceMask(full) == story);
+	// Korriban encloses its two saber targets in a movement-only brush.
+	CHECK(!(JAR_SaberTraceMask(full) & CONTENTS_PLAYERCLIP));
+	CHECK(JAR_SaberTraceMask(full) & (CONTENTS_PLAYERCLIP | CONTENTS_SHOTCLIP));
+	CHECK(JAR_SaberTraceMask(full) & CONTENTS_SOLID);
+	CHECK(JAR_SaberTraceMask(full) & CONTENTS_SHOTCLIP);
+	for (int i = 0; i < ARRAY_LEN(restricted); ++i)
+		CHECK(JAR_SaberTraceMask(restricted[i]) == restricted[i]);
+}
+
 static void BladeHistory(void)
 {
 	gclient_t actor = {0}, defender = {0};
@@ -1013,6 +1032,7 @@ int main(void)
 	level.maxclients = 4;
 	level.time = 1000;
 	Crossings();
+	BladeSurfaces();
 	BladeHistory();
 	InitialOverlap();
 	SwingArcs();

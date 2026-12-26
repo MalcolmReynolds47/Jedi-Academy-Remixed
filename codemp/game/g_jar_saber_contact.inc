@@ -17,6 +17,17 @@ typedef struct {
 	qboolean passedGuard;
 } jarBladeContact_t;
 
+// SP's held saber uses MASK_SHOT | CONTENTS_LIGHTSABER for both sides.
+// MP's full blade trace also includes player clip, but its MASK_SHOT omits
+// shot clip. Keep movement barriers out of the swing and respect shot-only
+// surfaces. Never broaden a blade-only pass or change ordinary MP.
+static int JAR_SaberTraceMask(int mask)
+{
+	if ((mask & CONTENTS_PLAYERCLIP) && JAR_CampaignActive())
+		return (mask & ~CONTENTS_PLAYERCLIP) | CONTENTS_SHOTCLIP;
+	return mask;
+}
+
 // SP checks both lock timers before starting any new blade reaction.
 // A third cut can come from a teammate. Check the existing pair so a
 // player fighting an NPC keeps that lock when another human hits it.

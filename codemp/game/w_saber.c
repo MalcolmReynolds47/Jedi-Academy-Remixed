@@ -3953,11 +3953,7 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 		return qfalse;
 	}
 
-	// Story maps put player clip around exposed saber targets, including
-	// Korriban's door supports. Match the story blade trace while keeping
-	// the normal movement hull and every solid hit in the damage sweep.
-	if ((trMask & CONTENTS_PLAYERCLIP) && self->s.number < level.maxclients && JAR_CampaignActive())
-		trMask &= ~CONTENTS_PLAYERCLIP;
+	trMask = JAR_SaberTraceMask(trMask);
 
 	selfSaberLevel = G_SaberAttackPower(self, SaberAttacking(self));
 
