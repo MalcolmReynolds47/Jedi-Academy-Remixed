@@ -10,7 +10,10 @@ from mp_network_smoke import send
 from mp_scenario_server import scenario
 
 
-def inspect(party, expected):
+def inspect(party, expected, campaign=True):
+    version = 'JA:R-coop-1.484' if campaign else 'basejka-1'
+    for client in party.clients:
+        assert client[2].request('gameversion').split() == ['gameversion', version]
     rows = [client[2].request('campaignrules').split() for client in party.clients]
     for tag, rules, items in rows:
         assert tag == 'campaignrules' and rules == (expected or '-'), rows
@@ -19,9 +22,9 @@ def inspect(party, expected):
     return rows[0][2]
 
 
-def late_join(server, expected):
+def late_join(server, expected, campaign=True):
     p = Party(server, 1)
-    items = inspect(p, expected)
+    items = inspect(p, expected, campaign)
     # This is the administrator's next launch preference. Mutating it after
     # spawn must not change either the active game or the guest's gamestate.
     server.command('set jar_campaignRandom 1:999:0')
@@ -32,7 +35,7 @@ def late_join(server, expected):
     p.frames.append(0)
     p.pump(.7)
     assert min(p.frames) > 0
-    assert inspect(p, expected) == items
+    assert inspect(p, expected, campaign) == items
     return p
 
 
@@ -50,7 +53,7 @@ def start(args, campaign, rules):
                   sv_maxclients=2, jar_sandbox=0, jar_campaign=int(campaign), jar_campaignHost=0,
                   jar_campaignParty='test', jar_campaignLoad=0, jar_campaignRandom=rules or '0',
                   developer=1) as server:
-        p = late_join(server, rules if campaign else None)
+        p = late_join(server, rules if campaign else None, campaign)
         return dict(rules=rules if campaign else None, snapshots=p.frames)
 
 

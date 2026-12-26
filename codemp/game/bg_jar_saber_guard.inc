@@ -11,7 +11,9 @@ static void PM_ApplySaberContact(void)
 		extern qboolean JAR_CampaignActive(void);
 		timed = JAR_CampaignActive();
 #elif defined(_CGAME)
-		timed = cgs.gametype == GT_FFA && atoi(Info_ValueForKey(CG_ConfigString(CS_SERVERINFO), "jar_campaign"));
+		// A new client can still join an older co-op server. In that
+		// direction both sides must retain the old animation clock.
+		timed = cgs.gametype == GT_FFA && !strcmp(CG_ConfigString(CS_GAME_VERSION), JAR_COOP_GAME_VERSION);
 #endif
 	}
 	ps->torsoTimer = 0;

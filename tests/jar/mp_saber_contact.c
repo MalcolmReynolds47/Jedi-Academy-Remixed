@@ -35,9 +35,12 @@ qboolean JAR_CampaignActive(void) { return campaign; }
 cgs_t cgs;
 cg_t cg;
 cgameImport_t *trap;
+static qboolean olderServer;
 void *BG_Alloc(int size) { abort(); return NULL; }
 const char *CG_ConfigString(int index)
 {
+	if (index == CS_GAME_VERSION)
+		return campaign && !olderServer ? JAR_COOP_GAME_VERSION : GAME_VERSION;
 	CHECK(index == CS_SERVERINFO);
 	return campaign ? "\\jar_campaign\\1" : "\\jar_campaign\\0";
 }
@@ -93,6 +96,18 @@ static void Predictions(void)
 		PM_ApplySaberContact();
 		CHECK(ps.weaponTime == 230 && !ps.saberBlocked);
 	}
+#ifdef _CGAME
+	// A legacy host advertises jar_campaign but does not send a timed parry.
+	olderServer = qtrue;
+	campaign = qtrue;
+	ps.clientNum = 1;
+	ps.saberMove = LS_PARRY_UP;
+	ps.saberBlocked = BLOCKED_BOUNCE_MOVE;
+	ps.weaponTime = 500;
+	PM_ApplySaberContact();
+	CHECK(ps.weaponTime == 230 && !ps.saberBlocked);
+	olderServer = qfalse;
+#endif
 }
 
 #ifdef _GAME

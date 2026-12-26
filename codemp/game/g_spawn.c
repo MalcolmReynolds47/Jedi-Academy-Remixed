@@ -1462,7 +1462,7 @@ void SP_worldspawn( void )
 	}
 
 	// make some data visible to connecting client
-	trap->SetConfigstring( CS_GAME_VERSION, GAME_VERSION );
+	trap->SetConfigstring( CS_GAME_VERSION, JAR_CampaignActive() ? JAR_COOP_GAME_VERSION : GAME_VERSION );
 
 	trap->SetConfigstring( CS_LEVEL_START_TIME, va("%i", level.startTime ) );
 

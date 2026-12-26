@@ -2539,7 +2539,7 @@ Ghoul2 Insert End
 
 	// check version
 	s = CG_ConfigString( CS_GAME_VERSION );
-	if ( strcmp( s, GAME_VERSION ) ) {
+	if ( strcmp( s, GAME_VERSION ) && strcmp( s, JAR_COOP_GAME_VERSION ) ) {
 		trap->Error( ERR_DROP, "Client/Server game mismatch: %s/%s", GAME_VERSION, s );
 	}
 
