@@ -31,6 +31,7 @@ from mp_scenario_server import scenario
 
 HERE = Path(__file__).resolve().parent
 CONTACT = runpy.run_path(str(HERE / 'test-mp-saber-contact.py'))['CONTACT']
+FENCER = 'RebornFencer'
 
 
 def guard_lane(lumps):
@@ -58,9 +59,12 @@ def guard_lane(lumps):
         lumps[i] = bytes(record)
 
 
-def rendered_arena(mod, level, campaign, lane=False):
+def rendered_arena(mod, level, campaign, lane=False, fast_opponent=False):
     """Keep the wire fixture's entity layout, collision and NPC. Add one vertex-lit room."""
-    actors = [('spawner', '"NPC_type" "RebornMaster" "NPC_targetname" "guard" "spawnflags" "1"', 965, 0)]
+    # Retail RebornFencer starts in style 1. Jedi_AdjustSaberAnimLevel
+    # keeps enemy lieutenants (junior grade) on fast attacks.
+    opponent = FENCER if campaign and lane and fast_opponent else 'RebornMaster'
+    actors = [('spawner', f'"NPC_type" "{opponent}" "NPC_targetname" "guard" "spawnflags" "1"', 965, 0)]
     arena(mod, level, actors if campaign else [])
     path = mod / 'maps' / (level + '.bsp')
     data = path.read_bytes()
@@ -231,6 +235,39 @@ def move_names():
     return names
 
 
+def fencer_evidence(reader, directory):
+    # Verify the active NPC and actual fast cuts on both connections. Master
+    # uses CLASS_SHADOWTROOPER. Exclude specials, starts and recoveries.
+    game = HERE.parent / 'codemp/game'
+    classes = re.findall(r'^\s*(CLASS_\w+)\s*,', (game / 'teams.h').read_text(encoding='utf8'), re.M)
+    reborn = classes.index('CLASS_REBORN')
+    animations = re.findall(r'^\s*([A-Z0-9_]+)\s*,',
+                            (game / 'anims.h').read_text(encoding='utf8').split('typedef enum', 1)[1], re.M)
+    start = animations.index('BOTH_A1_T__B_')
+    end = animations.index('BOTH_A1_TR_BL')
+    assert end-start == 6
+    entities, cuts = set(), []
+    for name in ('Control', 'Guest'):
+        demo, = directory.glob(f'{name}-duel.dm_*')
+        output = subprocess.check_output([str(reader), '--actor-combat-demo', str(demo)], text=True, timeout=30)
+        observed = set()
+        for line in output.splitlines():
+            tick, _, _, *entries = line.split()
+            for entry in entries:
+                if entry.startswith('n,'):
+                    actor, kind, _, torso = map(int, entry.split(',')[1:])
+                    assert kind == reborn, (name, tick, actor, kind)
+                    entities.add(actor)
+                    if start <= torso <= end:
+                        observed.add((int(tick), animations[torso]))
+        cuts.append(observed)
+    assert len(entities) == 1, ('Expected a single fencer', entities)
+    entity, = entities
+    shared = cuts[0] & cuts[1]
+    return dict(name=FENCER, entity=entity, shared_fast_ticks=len(shared),
+                moves=sorted({move for _, move in shared}))
+
+
 def contacts(log, guest):
     names = move_names()
     rows = CONTACT.findall(log)
@@ -306,7 +343,7 @@ def fight(server, players, campaign, loss, seconds, lane):
         server.command('set d_npcfreeze 1')
         guest.do('cg_showMiss 0')
         position = re.search(r'weapon 3 origin (-?\d+) (-?\d+) ', server.command('jar_squad'))
-        assert position, 'RebornMaster missing after first exchange'
+        assert position, 'Campaign saber opponent missing after first exchange'
         x, y = int(position[1]), int(position[2])
         if lane:
             assert 958 <= x <= 975 and abs(y) <= 7, ('Jedi left the lane', x, y)
@@ -347,6 +384,11 @@ def review(server, clients, players, images, campaign, loss):
                   clients=reports, shared_ticks=len(common),
                   close_ticks=sum(math.dist(tracks[0][t][2:], tracks[1][t][2:]) <= 80 for t in common),
                   server=contacts(log, tracks[1]))
+    if campaign and clients.fast_opponent:
+        result['fast_opponent'] = fencer_evidence(reader, clients.results)
+        print('Guard lane opponent', result['fast_opponent'], flush=True)
+        attackers = {int(r[0]) for r in CONTACT.findall(log) if r[3] == '1'}
+        assert attackers <= {result['fast_opponent']['entity']}, ('Unexpected guest attackers', attackers)
     (clients.results.parent / 'result.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf8')
     return result
 
@@ -367,6 +409,8 @@ def verify(result):
     if result['guest_loss_percent']:
         assert result['clients']['Guest']['console']['dropped'], 'Guest loss was not observed'
     if campaign:
+        if 'fast_opponent' in result:
+            assert result['fast_opponent']['shared_fast_ticks'], 'No common fast cut by the fencer'
         assert server['parries'], 'No guard change for an idle guest matched a server parry'
         assert all(0 < row['recovery'] <= 500 for row in server['parries']), 'Invalid parry recovery'
         assert server['guest_cuts'], 'No guest-initiated clash'
@@ -383,7 +427,8 @@ def run(args, mode, rate):
     campaign = mode == 'campaign'
     # Vjun supplies the guest with stock rank-two saber defense.
     level = ('vjun1' if args.guard_lane else 'hoth3') if campaign else SECTION_MAP
-    prepare = partial(rendered_arena, level=level, campaign=campaign, lane=args.guard_lane)
+    prepare = partial(rendered_arena, level=level, campaign=campaign, lane=args.guard_lane,
+                      fast_opponent=args.fast_opponent)
     if campaign:
         match = mission(trial, level, fixture=prepare, d_npcfreeze=1, g_npcspskill=2, sv_fps=rate)
     else:
@@ -435,8 +480,12 @@ def main():
                         help='Compare observed blade moves, recovery and animation changes on the two recordings')
     parser.add_argument('--guard-lane', action='store_true',
                         help='Constrain NPC movement in the Vjun rank-two defense fixture')
+    parser.add_argument('--fast-opponent', action='store_true',
+                        help='Use retail RebornFencer in the campaign guard lane and verify paired fast attacks')
     parser.add_argument('--guest-loss', type=int, choices=(0, 5), default=0, help='Guest net_dropsim percentage')
     args = parser.parse_args()
+    if args.fast_opponent and (not args.guard_lane or 'campaign' not in args.modes):
+        parser.error('--fast-opponent requires --guard-lane and a campaign trial')
     if not __debug__:
         raise RuntimeError('Assertions required')
     guard.ensure_test_desktop()
