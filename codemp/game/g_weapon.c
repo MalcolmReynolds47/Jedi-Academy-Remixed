@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_local.h"
 #include "g_jar_campaign.h"
+#include "g_jar_jedi_bolts.h"
 #include "g_jar_sandbox.h"
 #include "jar_galak.h"
 #include "botlib/be_aas.h"
@@ -627,6 +628,7 @@ static void WP_DisruptorMainFire( gentity_t *ent )
 
 		if ( Jedi_DodgeEvasion( traceEnt, ent, &tr, G_GetHitLocation(traceEnt, tr.endpos) ) )
 		{//act like we didn't even hit him
+			JAR_JediDefendedBeam(traceEnt, ent);
 			VectorCopy( tr.endpos, start );
 			ignore = tr.entityNum;
 			traces++;
@@ -653,6 +655,7 @@ static void WP_DisruptorMainFire( gentity_t *ent )
 				te->s.weapon = 0;//saberNum
 				te->s.legsAnim = 0;//bladeNum
 
+				JAR_JediDefendedBeam(traceEnt, ent);
 				return;
 			}
 		}
@@ -845,6 +848,7 @@ static void WP_DisruptorAltFire( gentity_t *ent, int tier )
 
 		if (Jedi_DodgeEvasion(traceEnt, ent, &tr, G_GetHitLocation(traceEnt, tr.endpos)))
 		{
+			JAR_JediDefendedBeam(traceEnt, ent);
 			skip = tr.entityNum;
 			VectorCopy(tr.endpos, start);
 			continue;
@@ -871,6 +875,7 @@ static void WP_DisruptorAltFire( gentity_t *ent, int tier )
 				te->s.weapon = 0;//saberNum
 				te->s.legsAnim = 0;//bladeNum
 
+				JAR_JediDefendedBeam(traceEnt, ent);
 				return;
 			}
 		}

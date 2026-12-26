@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Server-side anticipation only. G_MissileImpact still resolves each hit.
+// Server-side anticipation and shooter recognition. Normal weapon code
+// still resolves each hit.
 #pragma once
 
+#include "b_local.h"
 #include "g_jar_jedi_guard.h"
 
 typedef struct {
@@ -70,18 +72,33 @@ static inline qboolean JAR_JediTrackBolt(gentity_t *self, gentity_t *shot,
 	return qtrue;
 }
 
-static inline gentity_t *JAR_JediBoltShooter(gentity_t *self, const gentity_t *shot)
+static inline qboolean JAR_JediCanTargetShooter(const gentity_t *self, const gentity_t *owner)
 {
 	// Keep a live opponent. A bolt already in flight is still a threat
 	// after its owner goes down, but the owner is no longer a target.
 	gentity_t *current = self->enemy;
 	if (current && (current->NPC || !current->client || current->s.number < 0 ||
 		current->s.number >= level.maxclients || NPC_PlayerInPlay(current)))
-		return NULL;
+		return qfalse;
+	return NPC_PlayerInPlay(owner) && owner->client->ps.pm_type == PM_NORMAL &&
+		!(owner->client->ps.pm_flags & PMF_FOLLOW) && !(owner->s.eFlags & EF_NODRAW) &&
+		!(owner->flags & FL_DONT_SHOOT) && NPC_ValidEnemyFor(self, owner);
+}
+
+static inline gentity_t *JAR_JediBoltShooter(gentity_t *self, const gentity_t *shot)
+{
 	gentity_t *owner = &g_entities[shot->r.ownerNum];
-	if (!NPC_PlayerInPlay(owner) || owner->client->ps.pm_type != PM_NORMAL ||
-		(owner->client->ps.pm_flags & PMF_FOLLOW) || (owner->s.eFlags & EF_NODRAW) ||
-		(owner->flags & FL_DONT_SHOOT) || !NPC_ValidEnemyFor(self, owner))
-		return NULL;
-	return owner;
+	return JAR_JediCanTargetShooter(self, owner) ? owner : NULL;
+}
+
+// A disruptor beam has no missile to notice and a successful defense
+// causes no pain alert. Match SP's dodge response after an actual defense,
+// even if the player fired the beam from another gun.
+static inline void JAR_JediDefendedBeam(gentity_t *self, gentity_t *shooter)
+{
+	if (self->NPC && shooter->s.eType == ET_PLAYER && !(shooter->r.svFlags & SVF_BOT) &&
+		JAR_JediCampaignGuard(self) && !JAR_MP_ActorControlled(shooter) &&
+		JAR_JediCanTargetShooter(self, shooter) && !shooter->client->ps.m_iVehicleNum &&
+		JAR_JediFreeToChoose(self))
+		G_SetEnemy(self, shooter);
 }

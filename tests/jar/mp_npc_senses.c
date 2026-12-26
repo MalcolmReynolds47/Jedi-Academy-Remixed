@@ -201,6 +201,69 @@ static void boltTargets(gentity_t *self)
     imports.Trace = mapTrace;
 }
 
+static int acquisitions;
+static qboolean controlled;
+qboolean JAR_MP_ActorControlled(const gentity_t *actor) { return controlled; }
+void G_SetEnemy(gentity_t *self, gentity_t *enemy)
+{
+    assert(self == NPCS.NPC);
+    self->enemy = enemy;
+    ++acquisitions;
+}
+
+static void beamTargets(gentity_t *self)
+{
+    for (int seat = 0; seat < 2; ++seat) {
+        gentity_t *shooter = &g_entities[seat], *other = &g_entities[1-seat];
+        shooter->client->ps.weapon = seat ? WP_BLASTER : WP_DISRUPTOR;
+        shooter->s.weapon = shooter->client->ps.weapon;
+        self->enemy = NULL;
+        acquisitions = 0;
+        JAR_JediDefendedBeam(self, shooter);
+        assert(self->enemy == shooter && acquisitions == 1);
+        JAR_JediDefendedBeam(self, other);
+        assert(self->enemy == shooter && acquisitions == 1);
+        shooter->health = 0;
+        JAR_JediDefendedBeam(self, other);
+        assert(self->enemy == other && acquisitions == 2);
+        shooter->health = 100;
+
+        self->enemy = NULL;
+        JAR_JediDefendedBeam(other, shooter); // Player defending against another player.
+        campaign = qfalse;
+        JAR_JediDefendedBeam(self, shooter);
+        campaign = qtrue;
+        scene = qtrue;
+        JAR_JediDefendedBeam(self, shooter);
+        scene = qfalse;
+        running = qtrue;
+        JAR_JediDefendedBeam(self, shooter);
+        running = qfalse;
+        controlled = qtrue;
+        JAR_JediDefendedBeam(self, shooter);
+        controlled = qfalse;
+        self->NPC->scriptFlags |= SCF_LOCKED_ENEMY;
+        JAR_JediDefendedBeam(self, shooter);
+        self->NPC->scriptFlags &= ~SCF_LOCKED_ENEMY;
+        self->client->playerTeam = NPCTEAM_PLAYER;
+        JAR_JediDefendedBeam(self, shooter);
+        self->client->playerTeam = NPCTEAM_ENEMY;
+        shooter->r.svFlags |= SVF_BOT;
+        JAR_JediDefendedBeam(self, shooter);
+        shooter->r.svFlags &= ~SVF_BOT;
+        shooter->client->ps.m_iVehicleNum = MAX_CLIENTS + 1;
+        JAR_JediDefendedBeam(self, shooter);
+        shooter->client->ps.m_iVehicleNum = 0;
+        shooter->flags |= FL_NOTARGET;
+        JAR_JediDefendedBeam(self, shooter);
+        shooter->flags &= ~FL_NOTARGET;
+        shooter->client->sess.sessionTeam = TEAM_SPECTATOR;
+        JAR_JediDefendedBeam(self, shooter);
+        shooter->client->sess.sessionTeam = TEAM_FREE;
+        assert(!self->enemy && acquisitions == 2);
+    }
+}
+
 static void reconsider(void)
 {
     static gclient_t clients[4];
@@ -234,6 +297,7 @@ static void reconsider(void)
         {
             gentity_t *player = &g_entities[i];
             memset(player, 0, sizeof(*player));
+            player->s.eType = ET_PLAYER;
             player->s.number = i;
             player->client = &clients[i];
             memset(player->client, 0, sizeof(*player->client));
@@ -243,7 +307,10 @@ static void reconsider(void)
             player->health = 100;
             VectorSet(player->r.currentOrigin, 120, 0, 0);
         }
-        if (a == 0 && b == 1) boltTargets(self);
+        if (a == 0 && b == 1) {
+            boltTargets(self);
+            beamTargets(self);
+        }
         gentity_t *current = self->enemy = &g_entities[a];
         gentity_t *previous = self->lastEnemy = &g_entities[b];
         const int before = traces;
