@@ -4241,6 +4241,16 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 			}
 			if ( fDmg )
 			{//the longer the trace, the more damage it does
+				// Resolve campaign blade volumes before computing damage.
+				// A retry must use the body's actual hit fraction.
+				gentity_t *guard = JAR_SaberExchangeTarget(self, attackStr, &tr);
+				if (guard)
+				{
+					campaignContact = JAR_BladeContact(&self->client->saber[rSaberNum].blade[rBladeNum], guard->client, &contact);
+					if (!campaignContact && (!contact.passedGuard ||
+						!JAR_SaberBodyTrace(self, guard, &tr, trMask, lastValidStart, lastValidEnd, saberTrMins, saberTrMaxs)))
+						return qfalse;
+				}
 				//FIXME: in SP, we only use the part of the trace that's actually *inside* the hit ent...
 				float traceLength = Distance( saberEnd, saberStart );
 				if ( tr.fraction >= 1.0f )
@@ -4845,11 +4855,8 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 		{//hit an in-hand saber, do extra collision check against it
 			if ( d_saberSPStyleDamage.integer )
 			{//use SP-style blade-collision test
-				if (!unblockable && JAR_SaberExchange(self, otherOwner, attackStr))
+				if (campaignContact)
 				{
-					if (!JAR_BladeContact(&self->client->saber[rSaberNum].blade[rBladeNum], otherOwner->client, &contact))
-						return qfalse;
-					campaignContact = qtrue;
 					VectorCopy(contact.position, tr.endpos);
 					VectorCopy(contact.normal, tr.plane.normal);
 				}

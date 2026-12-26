@@ -123,6 +123,24 @@ static int G_KnockawayForParry(int guard)
 	CHECK(guard == LS_PARRY_UP);
 	return LS_K1_T_;
 }
+static int bodyTarget, bodyTraces, modelTraces;
+static qboolean friendly, modelMiss;
+qboolean OnSameTeam(gentity_t *a, gentity_t *b) { return friendly; }
+static void BodyTrace(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3_t maxs,
+	const vec3_t end, int pass, int mask, int capsule, int flags, int lod)
+{
+	CHECK(pass == MAX_CLIENTS && mask == (MASK_SHOT & ~CONTENTS_LIGHTSABER));
+	CHECK(start[2] == 12 && end[0] == 40 && mins[0] == -2 && maxs[0] == 2);
+	++bodyTraces;
+	tr->entityNum = bodyTarget;
+	tr->fraction = .775f;
+}
+static qboolean G_G2TraceCollide(trace_t *tr, vec3_t start, vec3_t end, vec3_t mins, vec3_t maxs)
+{
+	++modelTraces;
+	if (modelMiss) tr->entityNum = ENTITYNUM_NONE;
+	return !modelMiss;
+}
 // Two slots of w_saber.c's pending damage queue.
 #define MAX_SABER_VICTIMS 2
 static int numVictims, victimEntityNum[MAX_SABER_VICTIMS], saberKnockbackFlags[MAX_SABER_VICTIMS];
@@ -180,7 +198,7 @@ static void Crossings(void)
 	defender->ps.brokenLimbs = 0;
 	guard[1].model[0] = 0;
 	guard->blade[0].storageTime -= 101;
-	CHECK(!JAR_BladeContact(&cut, defender, &hit));
+	CHECK(!JAR_BladeContact(&cut, defender, &hit) && !hit.passedGuard);
 	guard->blade[0].storageTime = level.time+1;
 	CHECK(!JAR_BladeContact(&cut, defender, &hit));
 	// A first or post-teleport sample cannot sweep through the old pose.
@@ -202,11 +220,11 @@ static void Crossings(void)
 	Blade(&guard->blade[0], 20, 0, 0, 20, 1, 0, 0);
 	CHECK(JAR_BladeContact(&cut, defender, &hit) && VectorLengthSquared(hit.normal) > .99f);
 	Blade(&guard->blade[0], 20, 9, 9, 20, 1, 0, 0);
-	CHECK(!JAR_BladeContact(&cut, defender, &hit));
+	CHECK(!JAR_BladeContact(&cut, defender, &hit) && !hit.passedGuard);
 	g_npcspskill.integer = 1;
 	CHECK(JAR_BladeContact(&cut, defender, &hit));
 	g_saberRealisticCombat.integer = 1;
-	CHECK(!JAR_BladeContact(&cut, defender, &hit));
+	CHECK(!JAR_BladeContact(&cut, defender, &hit) && hit.passedGuard);
 	g_saberRealisticCombat.integer = g_npcspskill.integer = 0;
 }
 
@@ -279,6 +297,58 @@ static void Directions(void)
 	}
 }
 
+static void UncoveredBody(gentity_t *a, gentity_t *d)
+{
+	static gameImport_t imports;
+	trap = &imports;
+	trap->Trace = BodyTrace;
+	gentity_t *box = &g_entities[d->client->ps.saberEntityNum];
+	box->inuse = d->inuse = d->takedamage = qtrue;
+	box->r.contents = CONTENTS_LIGHTSABER;
+	box->r.ownerNum = d->s.number;
+	trace_t tr = {0};
+	tr.entityNum = d->client->ps.saberEntityNum;
+	tr.fraction = .5f;
+	CHECK(JAR_SaberExchangeTarget(a, 1, &tr) == d);
+	campaign = qfalse;
+	CHECK(!JAR_SaberExchangeTarget(a, 1, &tr));
+	campaign = qtrue;
+
+	// The cut crosses an empty corner of a diagonal blade's box.
+	jarBladeContact_t hit;
+	bladeInfo_t cut;
+	Blade(&cut, 0, 0, 0, 12, 1, 0, 0);
+	d->client->saber[0].model[0] = 'a';
+	d->client->saber[0].numBlades = 1;
+	Blade(&d->client->saber[0].blade[0], 22, -3, -3, -15, 0, .70710678f, .70710678f);
+	CHECK(!JAR_BladeContact(&cut, d->client, &hit) && hit.passedGuard);
+	g_npcspskill.integer = 2;
+	CHECK(!JAR_BladeContact(&cut, d->client, &hit) && !hit.passedGuard);
+	g_npcspskill.integer = 0;
+
+	const int mask = MASK_SHOT | CONTENTS_LIGHTSABER;
+	vec3_t start = {0,0,12}, end = {40,0,12}, mins = {-2,-2,-2}, maxs = {2,2,2};
+	CHECK(!JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs));
+	a->client->playerTeam = NPCTEAM_ENEMY;
+	d->client->playerTeam = NPCTEAM_PLAYER;
+	CHECK(!JAR_SaberBodyTrace(a,d,&tr,CONTENTS_LIGHTSABER,start,end,mins,maxs));
+	friendly = qtrue;
+	CHECK(!JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs));
+	friendly = qfalse;
+	CHECK(!bodyTraces);
+	bodyTarget = ENTITYNUM_WORLD;
+	CHECK(!JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs));
+	bodyTarget = 2;
+	CHECK(!JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs));
+	CHECK(!modelTraces);
+	bodyTarget = d->s.number;
+	modelMiss = qtrue;
+	CHECK(!JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs));
+	modelMiss = qfalse;
+	CHECK(JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs));
+	CHECK(tr.fraction == .775f && bodyTraces == 4 && modelTraces == 2);
+}
+
 static void Exchange(void)
 {
 	gentity_t *a = &g_entities[MAX_CLIENTS], *d = &g_entities[1];
@@ -300,6 +370,7 @@ static void Exchange(void)
 	guard->saberMove = LS_READY;
 	guard->fd.forcePowerLevel[FP_SABER_DEFENSE] = 3;
 	CHECK(JAR_SaberExchange(a,d,2));
+	UncoveredBody(a,d);
 	CHECK(!JAR_SaberExchange(a,d,3));
 	campaign = qfalse;
 	CHECK(!JAR_SaberExchange(a,d,1));

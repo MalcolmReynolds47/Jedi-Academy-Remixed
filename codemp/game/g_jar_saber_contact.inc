@@ -11,6 +11,7 @@ typedef struct {
 	vec3_t position, normal;
 	vec3_t axis[2], motion[2];
 	int saber, blade;
+	qboolean passedGuard;
 } jarBladeContact_t;
 
 static qboolean JAR_SaberFighter(const gentity_t *actor)
@@ -164,6 +165,11 @@ static qboolean JAR_BladeContact(const bladeInfo_t *blade, const gclient_t *defe
 	jarBladeSweep_t pair[2];
 	const int skill = Q_max(0, Q_min(2, g_npcspskill.integer));
 	const float reach = g_saberRealisticCombat.integer ? 6.0f : 8.0f + 2*skill;
+	// SP uses a wider distance for deciding whether to retry a body
+	// trace. A close pass can still protect the target without a clash.
+	const float cover = g_saberRealisticCombat.integer ? 6.0f : 12.0f + 4*skill;
+	qboolean seen = qfalse, clear = qtrue;
+	hit->passedGuard = qfalse;
 	if (!JAR_BladeSweep(blade, &pair[0])) return qfalse;
 	hit->time = 2;
 	for (int s = 0; s < MAX_SABERS; ++s)
@@ -174,7 +180,12 @@ static qboolean JAR_BladeContact(const bladeInfo_t *blade, const gclient_t *defe
 		for (int b = 0; b < saber->numBlades && b < MAX_BLADES; ++b)
 		{
 			if (b && !defender->saber[1].model[0] && defender->ps.saberHolstered) break;
-			if (!JAR_BladeSweep(&saber->blade[b], &pair[1])) continue;
+			if (!JAR_BladeSweep(&saber->blade[b], &pair[1]))
+			{
+				clear = qfalse;
+				continue;
+			}
+			seen = qtrue;
 			// SP also admits close passes at a skill-dependent distance.
 			// Bound the number of samples and refine the first contact.
 			const float travel = pair[0].travel + pair[1].travel;
@@ -187,7 +198,9 @@ static qboolean JAR_BladeContact(const bladeInfo_t *blade, const gclient_t *defe
 				{
 					// Even the two fastest points cannot close the gap
 					// before this much of the sweep has elapsed.
-					const float separation = sqrtf(gap) - reach;
+					const float distance = sqrtf(gap);
+					if (distance <= cover + 0.5f*travel/steps) clear = qfalse;
+					const float separation = distance - (clear ? cover : reach);
 					if (separation > travel*(1 - time) || !travel) break;
 					const int skip = (int)(separation*steps/travel);
 					if (skip > 1) k += skip - 1;
@@ -214,7 +227,35 @@ static qboolean JAR_BladeContact(const bladeInfo_t *blade, const gclient_t *defe
 			}
 		}
 	}
-	return hit->time <= 1;
+	if (hit->time <= 1) return qtrue;
+	hit->passedGuard = seen && clear;
+	return qfalse;
+}
+
+static gentity_t *JAR_SaberExchangeTarget(gentity_t *attacker, int power, const trace_t *tr)
+{
+	if (tr->entityNum < 0 || tr->entityNum >= ENTITYNUM_WORLD ||
+		(tr->fraction == 1 && !tr->startsolid)) return NULL;
+	const gentity_t *box = &g_entities[tr->entityNum];
+	if (!(box->r.contents & CONTENTS_LIGHTSABER) || box->r.contents == -1 ||
+		!box->inuse || box->takedamage || box->r.ownerNum < 0 || box->r.ownerNum >= ENTITYNUM_WORLD)
+		return NULL;
+	gentity_t *owner = &g_entities[box->r.ownerNum];
+	return owner->inuse && owner->client && JAR_SaberExchange(attacker, owner, power) ? owner : NULL;
+}
+
+// SP retries without the blade volume. Restrict the retry to the same
+// opponent so it cannot turn a missed NPC guard into a hit on a bystander.
+static qboolean JAR_SaberBodyTrace(gentity_t *attacker, gentity_t *owner, trace_t *tr,
+	int mask, vec3_t start, vec3_t end, vec3_t mins, vec3_t maxs)
+{
+	if (!(mask & CONTENTS_BODY) || !owner->takedamage ||
+		attacker->client->playerTeam == owner->client->playerTeam || OnSameTeam(attacker, owner))
+		return qfalse;
+	trap->Trace(tr, start, mins, maxs, end, attacker->s.number, mask & ~CONTENTS_LIGHTSABER, qfalse, 0, 0);
+	if (tr->entityNum != owner->s.number || (tr->fraction == 1 && !tr->startsolid)) return qfalse;
+	G_G2TraceCollide(tr, start, end, mins, maxs);
+	return tr->entityNum == owner->s.number;
 }
 
 // SP WP_GetSaberDeflectionAngle projects the reverse swing onto the plane
