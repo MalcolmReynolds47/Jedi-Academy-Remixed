@@ -675,6 +675,58 @@ void ManualRetryFallback() {
     memory.disk.clear();
 }
 
+void KeepConfirmedAuto() {
+    for (int swap=0; swap<2; ++swap) {
+        Save entry = Fixture(), next = entry, out = {};
+        if (swap) CHECK(JAR_CS_Write(party,0,&entry,nullptr));
+        CHECK(JAR_CS_Write(party,0,&entry,nullptr));
+        const char *safe = swap ? second : first;
+        const char *marker = swap ? secondCommit : firstCommit;
+        const char *other = swap ? first : second;
+        const char *replacement = swap ? firstCommit : secondCommit;
+        memory.disk.erase(replacement);
+        char pin[JAR_CS_STAMP] = {};
+        next.random = {JAR_CR_MASK,73,1};
+        memory.Fail(replacement,MemoryFS::Unavailable,2);
+        CHECK(JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,pin)==JAR_CS_WRITE_UNCERTAIN);
+        CHECK(*pin && JAR_CS_AutoFallback(party,pin,&out) && !out.random.flags);
+        const Disk both = memory.disk;
+        // A short write to the confirmed body used to break automatic
+        // fallback and leave only the uncertain generation.
+        char trial[JAR_CS_STAMP];
+        std::memcpy(trial,pin,sizeof(pin));
+        memory.Fail(safe,MemoryFS::Short);
+        const auto written = JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,trial);
+        CHECK(memory.disk.at(safe)==both.at(safe) && memory.disk.at(marker)==both.at(marker));
+        CHECK(written==JAR_CS_WRITE_VERIFIED && !*trial);
+        memory.fault = MemoryFS::None;
+        // Another user-initiated save must keep the last confirmed bank
+        // intact even if the unconfirmed marker has become readable.
+        for (auto error : {MemoryFS::Short, MemoryFS::Mismatch, MemoryFS::Full}) {
+            for (const char *target : {other,replacement}) {
+                memory.disk = both;
+                memory.Fail(target,error);
+                CHECK(JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,pin)==JAR_CS_WRITE_FAILED);
+                CHECK(memory.fault==MemoryFS::None && *pin);
+                CHECK(memory.disk.at(safe)==both.at(safe) && memory.disk.at(marker)==both.at(marker));
+                CHECK(JAR_CS_AutoFallback(party,pin,&out) && out.sealCRC==entry.sealCRC);
+            }
+        }
+        // Do not sacrifice the newer complete body if the known copy
+        // cannot be verified again.
+        memory.disk = both;
+        memory.Fail(safe,MemoryFS::Unavailable,2);
+        CHECK(JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,pin)==JAR_CS_WRITE_FAILED);
+        CHECK(memory.disk==both && memory.fault==MemoryFS::None);
+        next.random.seed = 101;
+        CHECK(JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,pin)==JAR_CS_WRITE_VERIFIED);
+        CHECK(!*pin && next.generation==entry.generation+2);
+        CHECK(JAR_CS_Previous(party,0,&out,nullptr,0) && out.sealCRC==entry.sealCRC);
+        CHECK(JAR_CS_Read(party,0,&out,nullptr,0) && out.random.seed==101);
+        memory.disk.clear();
+    }
+}
+
 void Route() {
     // Checkpoint every selection, optional early return, the fork and credits.
     for (bool remixed : {false, true}) for (int side : {JAR_CP_LIGHT, JAR_CP_DARK}) {
@@ -958,6 +1010,7 @@ int main(int argc, char **argv) {
         QueuedGeneration();
         RetryAcrossMapLoad();
         ManualRetryFallback();
+        KeepConfirmedAuto();
         Route();
         EarlierCheckpoint();
         ArrivalRecovery();

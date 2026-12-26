@@ -439,11 +439,24 @@ static int JAR_CS_Index(int slot, const jarCampaignSave_t *s, int publish) {
     return JAR_CS_Matches(path, line, size, 0, 0);
 }
 
+// A generation number alone can be reused when a bank disappears. Bind
+// queued loads to its complete seal, including the party, slot, rules and
+// world. Never infer a particular generation from its rank at map load.
+static void JAR_CS_Stamp(char *stamp, uint64_t generation, uint32_t sealCRC) {
+    if (!generation) {
+        *stamp = 0;
+        return;
+    }
+    snprintf(stamp,JAR_CS_STAMP,"%08x%08x:%08x",
+             (unsigned)(generation >> 32),(unsigned)generation,(unsigned)sealCRC);
+}
+
 // A short destination buffer cannot silently select an older checkpoint.
 // A foreign party, wrong-slot copy or newer format can never be overwritten
 // by this writer, even if the sibling generation still loads.
 static int JAR_CS_Select(const char *key, int slot, jarCampaignSave_t *out, void *world,
-                         int capacity, int *nextBank, uint64_t *nextGeneration) {
+                         int capacity, int *nextBank, uint64_t *nextGeneration,
+                         const char *confirmed) {
     jarCsSeal_t seal[2];
     int state[2], first, i;
     int recovery = 0;
@@ -461,6 +474,14 @@ static int JAR_CS_Select(const char *key, int slot, jarCampaignSave_t *out, void
         *nextGeneration = highest + 1;
     }
     first = state[1] == JAR_CS_READY && (state[0] != JAR_CS_READY || seal[1].generation > seal[0].generation);
+    // A failed readback can leave a newer complete entry on disk. Recheck
+    // the party's last confirmed autosave first so a second failed write
+    // cannot destroy that fallback. Keep the higher generation counter.
+    if (nextBank && confirmed && *confirmed && state[1-first] == JAR_CS_READY) {
+        char stamp[JAR_CS_STAMP];
+        JAR_CS_Stamp(stamp,seal[1-first].generation,seal[1-first].sealCRC);
+        if (!strcmp(stamp,confirmed)) first = 1-first;
+    }
     for (i = 0; i < 2; ++i) {
         const int bank = first ^ i;
         const int fits = !world || (state[bank] == JAR_CS_READY && capacity >= seal[bank].worldBytes);
@@ -498,22 +519,10 @@ int JAR_CS_Read(const char *party, int slot, jarCampaignSave_t *out, void *world
     char key[17];
     jarCampaignSave_t candidate;
     if (!out || capacity < 0 || (!world && capacity) || !JAR_CS_Key(party, slot, key)) return 0;
-    if (!JAR_CS_Select(key, slot, &candidate, world, capacity, 0, 0)) return 0;
+    if (!JAR_CS_Select(key, slot, &candidate, world, capacity, 0, 0, NULL)) return 0;
     candidate.indexPending = !JAR_CS_Index(slot, &candidate, 0);
     *out = candidate;
     return 1;
-}
-
-// A generation number alone can be reused when a bank disappears. Bind
-// queued loads to its complete seal, including the party, slot, rules and
-// world. Never infer a particular generation from its rank at map load.
-static void JAR_CS_Stamp(char *stamp, uint64_t generation, uint32_t sealCRC) {
-    if (!generation) {
-        *stamp = 0;
-        return;
-    }
-    snprintf(stamp,JAR_CS_STAMP,"%08x%08x:%08x",
-             (unsigned)(generation >> 32),(unsigned)generation,(unsigned)sealCRC);
 }
 
 static int JAR_CS_ReadStamped(const char *party, int slot, const char *stamp,
@@ -581,7 +590,8 @@ static jarCampaignWriteResult_t JAR_CS_WriteAfter(const char *party, int slot, j
     jarCsSeal_t seal;
     int bank;
     if (!JAR_CS_Key(party, slot, key) || !JAR_CS_Valid(s) || (s->worldBytes && !world)) return JAR_CS_WRITE_FAILED;
-    if (!JAR_CS_Select(key, slot, &previous, 0, 0, &bank, &seal.generation)) return JAR_CS_WRITE_FAILED;
+    const char *confirmed = !slot && !expected ? autoPin : NULL;
+    if (!JAR_CS_Select(key, slot, &previous, 0, 0, &bank, &seal.generation, confirmed)) return JAR_CS_WRITE_FAILED;
     // An arrival refresh must never recycle the bank it just recovered
     // because a different generation became readable during the join.
     if (expected && (!expected->generation || previous.generation != expected->generation ||
