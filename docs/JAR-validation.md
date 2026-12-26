@@ -209,11 +209,72 @@ starts over on respawn or checkpoint restore.
   development build. Sustained attacks remain dangerous. On easy,
   9 of 180 strong Reborn cuts still dealt at least 100 damage.
 
+### Combo timing and player movement
+
+The MP and SP move tables agree on start and end directions and follow-up
+moves in all 162 records checked. The rules for continuing a combo differed. This
+update brings the SP stance, primary saber and Force Rage checks to
+campaign players and Jedi on foot. Recovery allows one ordinary swing
+before returning to ready. Active Rage allows an uninterrupted chain.
+A custom primary saber limit above 15 uses 15 for players and at most
+16 for NPCs. A malformed limit below -1 uses the stance default.
+Forced continuations, direct counters and vehicle attacks retain their
+MP paths.
+
+* With equivalent random draws, the MP check matched the local SP
+  decisions and transitions in 3,150,112 ordinary cases after accounting
+  for those hilt limits. This compares the two decisions given the same
+  roll. The networked game uses a repeatable command-based sequence.
+* The MP counter could reach 16. The four-bit player field then sent
+  zero. In 90 continuous attack trials across five styles, 18,709 of
+  91,860 commands exposed the wrap. Eighteen changed a predicted move,
+  recovery and torso clip. Limiting the campaign player count to 15
+  removed all of those differences. The FFA control still reproduced
+  the same 18 mismatches as its baseline.
+* A saber choice could overwrite the movement clock. In two recorded
+  fights the guest reported 79 implausible times despite zero logged
+  position corrections. The deadline for moving off a slope could be
+  hours ahead. A native reproduction kept a fighter at zero velocity
+  after each step for 4.096 seconds. With a separate seed for the same
+  draws the fighter reached 250 units per second. Old NPC saves discard
+  impossible future foot placement deadlines.
+* Replaying an older command with the latest foot placement deadline
+  also delayed movement. The client now looks up the command the server
+  acknowledged and checks the leg pose. It discards unrelated history
+  at respawn, teleport and seat changes. With simulated ground, retail
+  timing and 50 or 100 ms delay, 80,960 comparisons found 3,008 position
+  differences and 1,504 saber move or torso differences before the fix.
+  Both fell to zero. All 43,776 predicted player states in each of the
+  FFA and legacy campaign controls remained byte-identical.
+
+### Rendered clients and party control
+
+A host left the train mission and another player took the vacated slot.
+The substitute leader and new guest could not change the rules. The
+owner rejoined in the third slot, regained control and kept the original
+manual save. A separate late guest on a delayed link picked up a seeded
+concussion rifle. The server rejected the guest's restart. The host
+changed the seed from 73 to 74, then restored 73 with the rifle and
+the original item registrations intact. The test dropped 14 outbound
+and 25 inbound guest packets.
+
+Two earlier fights against a fast Reborn used the classic renderer for
+the observer and Rend2 for the guest. Their demos agreed on weapon,
+holster, move, torso animation and animation restart across 4,270 common
+snapshots. All 24 server-selected idle parries appeared on both clients
+one 25 ms server frame later. The guest lost 107 packets in the second fight.
+A separate FFA exchange at the same server rate shared 1,667 snapshots
+and never used the campaign resolver. These checks used a controlled
+arena with invulnerable players. The timing traces above exposed the
+additional movement defects after those fights.
+
 The repeatable tests include `test-campaign-rules.py`,
 `test-campaign-checkpoints.py`, `test-campaign-kit-return.py`,
-`test-campaign-shots.py`, `test-campaign-saber-cover.py` and
-`test-mp-saber-contact.py --guest-link` under `scripts/`. Keep results and
-test profiles separate from installed saves.
+`test-campaign-shots.py`, `test-campaign-saber-cover.py`,
+`test-campaign-host-return.py`, `test-campaign-remix-link.py`,
+`test-mp-rendered-sabers.py --guard-lane --fast-opponent --compare-demos`
+and `test-mp-saber-contact.py --guest-link` under `scripts/`. Keep results
+and test profiles separate from installed saves.
 
 ## Multiplayer Korriban FFA
 
