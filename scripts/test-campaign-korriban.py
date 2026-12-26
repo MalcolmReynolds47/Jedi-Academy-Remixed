@@ -211,13 +211,47 @@ class Duel(Party):
         assert sum(row[8] for row in rows) == 1
         return rows
 
-    def ending(self, side):
+    def final_phase(self, branch, attempt, args, remix):
+        """Optionally retry the last opponent without replaying the first boss."""
+        spawn = 'kyleboss_spawn executed' if branch == 'ds' else 'tavion_ragnos_spawn executed'
+        self.pump(175, spawn)
+        cue = f'script scripts/kor2/midboss_{branch}_2 executed'
+        if args.phase_reloads:
+            assert self.log().lower().count(cue) == 1
+            send(self.lead, 'campaign jar_campaign_save 2')
+            self.pump(9, 'Campaign checkpoint saved 2')
+            self.pump(.25)
+            saved = {p.name: p.read_bytes() for p in (self.server.mod / 'campaign').glob('slot-2*')}
+            assert 'slot-2.txt' in saved and any(n.endswith('-commit.dat') for n in saved)
+        for trial in range(1, max(1, args.phase_reloads) + 1):
+            tag = 'final'
+            if args.phase_reloads:
+                self.offset += len(self.log())
+                send(self.lead, 'campaign jar_campaign_load 2')
+                self.pump(27, f'Campaign checkpoint restored 2, {args.players} returning')
+                self.pump(.25)
+                tag = f'final-{trial}'
+                remix.check(self, 'kor2', f'{tag}-attempt-{attempt}', slot=2)
+                assert all((self.server.mod / 'campaign' / k).read_bytes() == v for k, v in saved.items())
+                print(branch, 'final checkpoint', attempt, trial, flush=True)
+            won = self.fight(f'endgame_{branch}(?:_2)? executed by', altar=branch == 'ls',
+                             trace=(attempt, tag) if args.trace_fights else None)
+            if args.phase_reloads:
+                assert cue not in self.log().lower() and spawn not in self.log()
+                assert 'KOR2_OBJ1' not in self.log() and 'Campaign scepter ' not in self.log()
+            if won:
+                return trial
+            self.pump(7, 'Campaign failed')
+        return 0
+
+    def ending(self, side, *, resumed=False):
         expected = 1 if side == 'light' else 2
         self.pump(360, 'Campaign exit SET_CLOSINGCREDITS')
         self.pump(1)
         assert self.log().count('Campaign exit SET_CLOSINGCREDITS') == 1
-        for phase in ('midboss', 'endgame'):
-            assert self.log().lower().count(f'script scripts/kor2/{phase}_{side[0]}s_2 executed') == 1
+        # A final-phase reload starts after the one verified handoff.
+        for phase, count in (('midboss', int(not resumed)), ('endgame', 1)):
+            assert self.log().lower().count(f'script scripts/kor2/{phase}_{side[0]}s_2 executed') == count
         rows = self.result_rows(expected)
 
         def saves():
@@ -288,22 +322,22 @@ def play(args, side):
                               trace=(attempt, 'scepter') if args.trace_fights else None):
                 duel.pump(7, 'Campaign failed')
                 continue
-            duel.pump(175, 'kyleboss_spawn executed' if dark else 'tavion_ragnos_spawn executed')
-            if duel.fight(f'endgame_{branch}(?:_2)? executed by', altar=not dark,
-                          trace=(attempt, 'final') if args.trace_fights else None):
+            final_trial = duel.final_phase(branch, attempt, args, remix)
+            if final_trial:
                 break
-            duel.pump(7, 'Campaign failed')
         else:
             raise AssertionError((side, 'party wiped'))
         watch = 'Campaign Sith sword recharge '
         assert duel.log().count(watch + 'started') == duel.log().count(watch + 'complete') == int(not dark)
-        result = duel.ending(side)
+        result = duel.ending(side, resumed=bool(args.phase_reloads))
         remix.check(duel, 'kor2', 'ending')
         report = dict(snapshots=duel.frames, result=result, attempts=attempt,
                       animations=sorted(duel.seen), recharges=int(not dark))
         if args.cold_resume:
             assert all((server.mod / 'campaign' / k).read_bytes() == v for k, v in manual.items())
             report['coldResume'] = dict(profiles=args.players, warmup=cast, manualPreserved=True)
+        if args.phase_reloads:
+            report['finalCheckpointTrial'] = final_trial
         if args.styles:
             report['styles'] = args.styles
         if remix.checks:
@@ -323,6 +357,8 @@ def main():
                         help='Reopen the mid-attack manual save on a fresh server with the same characters')
     parser.add_argument('--trace-fights', action='store_true',
                         help='Log the two boss encounters, including timeouts and failed attempts')
+    parser.add_argument('--phase-reloads', type=int, choices=range(0, 7), default=0,
+                        help='Save after the handoff and make up to this many attempts from slot 2')
     parser.add_argument('--attempts', type=int, default=3)
     parser.add_argument('--remix', metavar='FLAGS:SEED:MODE', help='Verify the same seed through combat and credits')
     args = parser.parse_args()
