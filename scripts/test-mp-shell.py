@@ -506,19 +506,60 @@ def direct_join(lab,report,name,kind):
     return guest
 
 
-def coop(lab,report,*,resume=False):
+def choose_remix(c):
+    # Exercise the real menu, including an abandoned preset, the empty
+    # selection and the mixed-pool dependency. No settings console writes.
+    c.click('preset-on',147,184)
+    c.click('preset-off',147,184)
+    c.click('custom',473,184)
+    c.check(ui_jarRemixSeed=1)
+    c.click('empty-selection',491,455)
+    c.click('pool-alone',144,335)
+    c.click('missing-category',491,455)
+    c.click('cancel-remix',89,455)
+    c.click('custom-again',472,184)
+    c.click('world-all',513,376)
+    c.click('per-event',479,144)
+    c.w.click(187,143)
+    tap(c.w,0x23)  # End of the initial "1".
+    for ch in '6777217':
+        c.w.post(WM_CHAR,ord(ch),1)
+    c.w.cvar('ui_jarRemixSeed','16777217')
+    tap(c.w,0x0d)
+    c.capture('world-custom')
+    for label,x in (('sound',249),('view',392),('movement',534)):
+        c.click(label,x,88)
+        c.click(label+'-all',523,378)
+    c.click('ready',488,455)
+    c.verify_titles({'hostcoop':['preset-on','preset-off','cancel-remix','ready'],
+                     'custom':['empty-selection','missing-category','custom-again']})
+    return '524287:16777217:1'
+
+
+def remix(lab,report):
+    coop(lab,report,custom=True)
+
+
+def coop(lab,report,*,resume=False,custom=False):
     c=Control(lab,report,network=True,home=lab.host)
     c.click('campaign',129,174)
     if resume:
         c.check(ui_jarCampaignSlot0=report['privateEntry'])
     c.click('hostcoop',442,214)
+    rules=choose_remix(c) if custom else ''
     if resume:
         c.final_click('continue-from-private',305,309)
     else:
         c.final_click('start',135,309)
-    wait_status(lab,[c.name],jar_campaign=1,jar_sandbox=0,sv_maxclients=4)
+    first=wait_status(lab,[c.name],jar_campaign=1,jar_sandbox=0,sv_maxclients=4)
+    assert first.get('jar_remix','')==rules, first
     guest=direct_join(lab,report,'Guest','campaign')
-    wait_status(lab,[c.name,guest.name],jar_campaign=1,jar_sandbox=0,sv_maxclients=4)
+    joined=wait_status(lab,[c.name,guest.name],jar_campaign=1,jar_sandbox=0,sv_maxclients=4)
+    assert joined.get('jar_remix','')==rules,joined
+    if custom:
+        c.check(ui_jarRemixActive=rules)
+        guest.check(ui_jarRemixActive=rules)
+        report['remix']=rules
     c.esc('host-controls')
     guest.esc('guest-controls')
     c.click('campaign-panel',504,351)
@@ -539,7 +580,9 @@ def coop(lab,report,*,resume=False):
     assert all((saves/path).read_bytes()==data for path,data in samples.items()), 'Save replaced without confirmation'
     assert not list(saves.glob('slot-8-*.dat'))
     reply=re.findall(r' : jar_campaign_slots ([^\r\n]+)',c.p.text()[offset:])[-1].split()
-    assert len(reply)==30 and reply[-9:]==['0','1','0']*3,reply
+    assert len(reply)==(40 if custom and reply[0]!='0' else 30) and reply[21:30]==['0','1','0']*3,reply
+    if len(reply)==40:
+        assert reply[30:]==[rules]+['-']*9,reply
     c.live_click(166,155)
     c.live_shot('manual-slot')
     offset=len(c.p.text())
@@ -547,7 +590,10 @@ def coop(lab,report,*,resume=False):
     c.w.wait_text(offset,' : jar_campaign_slots ')
     c.live_shot('save-now')
     reply=re.findall(r' : jar_campaign_slots ([^\r\n]+)',c.p.text()[offset:])[-1].split()
-    assert len(reply)==30 and int(reply[3])>0 and reply[5]=='2' and reply[-9:]==['0','1','0']*3,reply
+    assert len(reply)==(40 if custom else 30) and int(reply[3])>0 and reply[5]=='2' and reply[21:30]==['0','1','0']*3,reply
+    if custom:
+        assert reply[31:]==[rules]+['-']*8,reply
+        assert reply[30]==(rules if reply[0]!='0' else '-'),reply
     print('Manual summaries',[(p.name,p.read_text().strip()) for p in saves.glob('slot-*.txt')],flush=True)
     guest.close()
     c.live_click(99,456)
@@ -693,7 +739,7 @@ def picker(lab,report):
             owner.wait('JA:R host: Server stopped.',25)
             assert server_status(port)==({},[])
 
-CASES={case.__name__:case for case in (pages,configuration,solo,hosted,practice,multiplayer,classic_join,campaign,coop,picker,
+CASES={case.__name__:case for case in (pages,configuration,solo,hosted,practice,multiplayer,classic_join,campaign,coop,remix,picker,
                                         campaign_rejoin,campaign_switch,sandbox_rejoin,duplicate_host)}
 
 
