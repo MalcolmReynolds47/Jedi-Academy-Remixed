@@ -72,7 +72,10 @@ static void CG_JARBeginView(void)
 	if (missionViewChanged) CG_JARPrepareView();
 	campaignLook.active = campaignLook.flags && CG_JARMissionActive() && cg.snap &&
 		!cg.hyperspace && !cg.zoomed && !cg.showScores && !cg.testModelEntity.hModel &&
-		!com_cameraMode.integer && !jarClientScene.flags && !jarClientScene.movie &&
+		!com_cameraMode.integer && !jarClientScene.movie &&
+		// VIDEO_IN and VIDEO_OUT are playback preferences. They remain
+		// set after the camera returns to the player, including on late joins.
+		!(jarClientScene.flags & ~(JAR_SCENE_VIDEO_IN | JAR_SCENE_VIDEO_OUT)) &&
 		// After a successful skip, voteState 1 outlives its short HUD notice.
 		jarClientScene.voteState != 2 && !(trap->Key_GetCatcher() & KEYCATCH_UI) &&
 		CG_JARPlayerView(&cg.snap->ps) && CG_JARPlayerView(&cg.predictedPlayerState) &&

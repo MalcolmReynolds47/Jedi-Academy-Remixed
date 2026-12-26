@@ -3,6 +3,7 @@
 #include "cgame/cg_local.h"
 #include "cgame/cg_jar_scenes.h"
 #include "game/jar_campaign_menu.h"
+#include "qcommon/jar_cinematics.h"
 #include <assert.h>
 
 cg_t cg;
@@ -156,8 +157,19 @@ int main(void)
 	serial = 0; Unchanged(); serial = 1;
 	catcher = KEYCATCH_UI; Unchanged(); catcher = 0;
 	security = 1; Unchanged(); security = 0;
-	jarClientScene.flags = 1; Unchanged(); jarClientScene.flags = 0;
-	jarClientScene.movie = 1; Unchanged(); jarClientScene.movie = 0;
+	// Real Bakura gameplay still advertises both video fade preferences
+	// after the opening camera stops. Cover every scene bit combination.
+	for (int flags = 0; flags <= JAR_SCENE_MASK; ++flags) {
+		jarClientScene.flags = flags;
+		jarClientScene.movie = 1;
+		Unchanged();
+		jarClientScene.movie = 0;
+		if (flags & (JAR_SCENE_VIEW | JAR_SCENE_LOCK | JAR_SCENE_NOGUNS | JAR_SCENE_NOHUD))
+			Unchanged();
+		else
+			Check(83, 1.210f, 1, 40);
+	}
+	jarClientScene.flags = 0;
 	snapshot.ps.zoomMode = 2; Unchanged(); snapshot.ps.zoomMode = 0;
 	cg.predictedPlayerState.zoomMode = 1; Unchanged(); cg.predictedPlayerState.zoomMode = 0;
 	snapshot.ps.pm_flags = PMF_FOLLOW; Unchanged(); snapshot.ps.pm_flags = 0;
