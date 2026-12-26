@@ -8,6 +8,81 @@
 
 int RetailVisibilityCase(const char* bsp, const char* map);
 
+// Contact selection runs on the server. Prediction receives a move and a
+// remaining hold, while observers see the same direction via entityState.
+static void SaberContactSnapshotCases() {
+    byte data[4096]{};
+    msg_t wire{};
+    int pairs = 0;
+    for (int move = LS_B1_BR; move <= LS_PARRY_LL; ++move) {
+        for (int hold : {50, 150, 300, 500}) {
+            playerState_t previous{}, sent{}, received{};
+            entityState_t lastActor{}, actor{}, visible{};
+            sent.clientNum = 1;
+            sent.weapon = WP_SABER;
+            sent.commandTime = 123450;
+            sent.saberMove = move;
+            sent.saberBlocked = BLOCKED_BOUNCE_MOVE;
+            sent.torsoAnim = BOTH_A1_TL_BR;
+            sent.torsoTimer = 390;
+            sent.weaponTime = hold;
+            sent.fd.forcePowerLevel[FP_SABER_DEFENSE] = 3;
+            actor.number = hold == 50 ? MAX_GENTITIES - 3 : sent.clientNum;
+            actor.eType = hold == 50 ? ET_NPC : ET_PLAYER;
+            // First contact, animation handoff, subsequent command,
+            // late join during recovery, then return to ready.
+            for (int step = 0; step < 5; ++step) {
+                if (step == 1) {
+                    sent.saberBlocked = BLOCKED_NONE;
+                    sent.torsoFlip = qtrue;
+                    sent.torsoAnim = BOTH_P1_S1_TR;
+                    sent.torsoTimer = sent.weaponTime < 230 ? 230 : sent.weaponTime;
+                }
+                if (step == 3) {
+                    previous = {};
+                    lastActor = {};
+                }
+                if (step == 4) {
+                    sent.saberMove = LS_READY;
+                    sent.torsoTimer = sent.weaponTime = 0;
+                    sent.torsoFlip = qfalse;
+                    sent.torsoAnim = BOTH_STAND1;
+                }
+                actor.saberMove = sent.saberMove;
+                actor.torsoAnim = sent.torsoAnim;
+                actor.torsoFlip = sent.torsoFlip;
+                MSG_Init(&wire, data, sizeof(data));
+                MSG_WriteDeltaPlayerstate(&wire, &previous, &sent);
+                MSG_WriteDeltaEntity(&wire, &lastActor, &actor, qtrue);
+                assert(!wire.overflowed);
+                MSG_BeginReading(&wire);
+                MSG_ReadDeltaPlayerstate(&wire, &previous, &received);
+                MSG_ReadDeltaEntity(&wire, &lastActor, &visible, MSG_ReadBits(&wire, GENTITYNUM_BITS));
+                assert(received.clientNum == sent.clientNum && received.commandTime == sent.commandTime);
+                assert(received.saberMove == sent.saberMove && received.saberBlocked == sent.saberBlocked);
+                assert(received.weaponTime == sent.weaponTime && received.torsoTimer == sent.torsoTimer);
+                assert(received.torsoAnim == sent.torsoAnim && received.torsoFlip == sent.torsoFlip);
+                assert(received.fd.forcePowerLevel[FP_SABER_DEFENSE] == 0);
+                assert(visible.number == actor.number && visible.eType == actor.eType);
+                assert(visible.saberMove == actor.saberMove && visible.torsoAnim == actor.torsoAnim &&
+                       visible.torsoFlip == actor.torsoFlip);
+                ++pairs;
+                // Drop the handoff packet. The next delta must also work
+                // when the last acknowledged frame still has a pending move.
+                if (step != 1) {
+                    previous = received;
+                    lastActor = visible;
+                }
+                if (step == 4) break;
+                sent.commandTime += 16;
+                sent.torsoTimer -= 16;
+                sent.weaponTime -= 16;
+            }
+        }
+    }
+    printf("%d native saber contact snapshot pairs preserved move, timing and animation state.\n", pairs);
+}
+
 static void EntityVisibilityCases() {
 	SVEntityVisibility visibility;
 	byte row[32]{};
@@ -280,6 +355,7 @@ int main(int argc, char **argv){
         return ReadCrowdDemo(argv[2], DemoView::Throw);
     NpcResourceIndices();
     StoppedNpcSnapshotCases();
+    SaberContactSnapshotCases();
     {
         playerState_t base{},holding{},received{};
         holding.stats[STAT_JAR_PHYSGUN_HOLD]=10001;
