@@ -164,6 +164,45 @@ snapshot field or player preference controls a parry.
   clashes. The campaign contact handler never ran during the 98 PvP hits
   in that repeat.
 
+### Repeated saber hits and prediction
+
+Single-player sums blade traces before limiting enemy damage. Its
+normal saber updates are 50 ms apart. The MP campaign now limits the
+sum for each enemy and player over two 25 ms frames at the default
+40 Hz. At 60 Hz, three integer server steps take 48 ms. MP still
+checks contact and defense every frame. Each player's allowance
+starts over on respawn or checkpoint restore.
+
+* At the three ordinary difficulties, single-player bosses, sub-bosses
+  and shadowtroopers can deal 7, 11 or 15 points before additional
+  modifiers. Ordinary enemies use 30, 40 or 50. The party adjustment
+  still applies to the campaign's named bosses. Thrown blades, lock
+  finishers, downward stabs, realistic combat, alternate MP damage
+  rules and player attacks keep their existing damage handling.
+* The MP calculation matched 135,168 guard choices and 49,920
+  nonparallel rebound directions from the local single-player functions.
+  At exact parallel contact MP always uses the upper deflection. SP can
+  choose a side from rounding error on a diagonal axis. With a small
+  real angle between the blades all 7,680 comparisons matched.
+* Two clients placed a portable shield between the attacker and
+  the target. The target took 93 damage when exposed and none behind
+  the shield. Both players saw the shield react to the attack.
+* A development build advertised the same co-op version even though
+  its repeated staff and dual guards were incompatible. In a native
+  replay it disagreed on 11,232 predictions. Updated co-op uses a
+  separate version check. Ordinary MP keeps its original version.
+* The matched build agreed on 1,389,508 movement steps and 76,686
+  duplicate calls. A free-for-all comparison with the previous release
+  produced 118,746,944 identical bytes. This uses the game and client
+  movement code and the network codec on one machine.
+* A modeled unblocked 150 ms sword cut at 40 Hz dealt 184 points
+  before armor and hit location with four players on the prior version.
+  With the revised limit it dealt 27, 42 or 60 as difficulty increased.
+  All 41,400 synthetic cuts agreed with a separate calculation. The
+  31,050 controls outside incoming campaign hits matched the previous
+  development build. Sustained attacks remain dangerous. On easy,
+  9 of 180 strong Reborn cuts still dealt at least 100 damage.
+
 The repeatable tests include `test-campaign-rules.py`,
 `test-campaign-checkpoints.py`, `test-campaign-kit-return.py`,
 `test-campaign-shots.py`, `test-campaign-saber-cover.py` and
