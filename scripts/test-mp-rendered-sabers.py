@@ -139,7 +139,10 @@ def diagnostics(text):
     assert all(math.isfinite(x) and x >= 0 for x in corrections)
     warnings = ('prediction error', 'exceeded PACKET_BACKUP', 'WARNING: dropped event', 'WARNING: double event',
                 'WARNING: changed predicted event', 'PredictionTeleport', 'Double prediction decay', 'not moved')
-    return dict(predictions=len(re.findall(r'\[\d+ : \d+\]', block)),
+    # cg_showMiss prints the command time after prediction. Include
+    # negative values. The former saber seed could overwrite that clock.
+    clocks = [(int(cmd), int(now)) for cmd, now in re.findall(r'\[(-?\d+) : (-?\d+)\]', block)]
+    return dict(predictions=len(clocks), time_outliers=sum(abs(now-cmd) > 2000 for cmd, now in clocks),
                 misses=len(corrections), max_correction=max(corrections, default=0),
                 over_1=sum(x > 1 for x in corrections), over_10=sum(x > 10 for x in corrections),
                 warnings={k: block.count(k) for k in warnings},
@@ -401,6 +404,8 @@ def verify(result):
         assert len({f['fingerprint'] for f in frames if f['visible']}) >= 2, (name, 'No visible movement')
         log = info['console']
         assert log['predictions'] > 20, (name, 'Prediction was not active')
+        if campaign:
+            assert not log['time_outliers'], (name, 'Campaign command clock jumped', log['time_outliers'])
         assert log['blocks'] or log['flares'], (name, 'No rendered saber clash')
         if name == 'Guest' or not campaign:
             assert 0 < info['firing'] < info['snapshots'], (name, 'Missing attack or release')
