@@ -32,8 +32,8 @@ before registering a replacement.
 
 The host chooses settings for a new game or a confirmed mission restart.
 The server owns gameplay rolls and records the applied flags, seed, mode
-and next shot in each randomized checkpoint. Version 1 metadata is still used for ordinary saves. Version 2
-carries the randomized fields, including the mission entry companion.
+and next shot in each randomized checkpoint. Ordinary saves still use
+version 1 metadata. Version 2 carries the randomized fields, including the mission entry companion.
 A manual load takes its rules from the selected journal. Automatic retry
 requires matching rules as well as matching story progress. The host's
 slot list uses the validated journal even if its text summary is stale.
@@ -86,6 +86,65 @@ enabled in MP. Authored deaths and failures still run. The four eligible
 movement layouts require their stock checksums. Both camera control and
 vehicle use suspend the player movement roll. Leaving a remote gun
 restores the same roll without scaling the previous values again.
+
+### Multiplayer regression checks on December 26, 2026
+
+The development builds used two local network clients, temporary parties
+and retail campaign maps. Some scenarios placed characters at an encounter
+or supplied an entry save. These checks establish specific behaviors. They
+do not measure a full unassisted playthrough, a physical LAN or human
+judgment of combat feel.
+
+| Scenario | What the test established |
+| --- | --- |
+| Host and guest | A guest could join and observe the seed. The server rejected guest changes and a stale equipment response after loading the same menu again. The host changed an existing mission and returned it to Off. An earlier manual slot stayed byte-identical. |
+| Restart | Fast and full map restarts kept seed 16777217 after a launch preference changed to 999. A third participant saw the active rules. Loading a slot restored seed 2147483647 without rounding. |
+| Checkpoint | Two clients saved and reloaded on all 34 maps with all 19 options selected at seed 73 in Per event mode. Their item tables agreed across the reload. Two wipes could not select another seed's checkpoint. |
+| Movement | Both players retained the same rolled speed and gravity across a save. The Byss lift, turret and hangar fight and the six Ord Mantell charges progressed with the movement options enabled. |
+| Mission safety | A guest joined the Korriban door scene within 48 units of the leader and reloaded at the same distance. A revived prisoner kept the recovered rifle. On the train, a guest's first shock cost four points with or without a teammate on another live rail. |
+
+The save fault tests separately cover short writes, full storage, transient
+reads, locked files and delayed returns. A marker records which party,
+slot and generation own the body. An uncertain write must preserve the
+last confirmed body and marker even if another write fails. Holding one
+file aside during the retry previously lost the confirmed save in 8 of 24
+injected cases. All 24 now recover it. A displaced, indexed body without a
+usable marker is left alone until its ownership can be established.
+
+### Saber contact and AI
+
+The reference paths are the local single-player Jedi evasion and recovery
+logic, saber tracing and animation handling. MP uses its own collision and
+player movement code. The server selects a contact and guard. Clients use
+the replicated move and weapon timer to play the response. No new input,
+snapshot field or player preference controls a parry.
+
+* A sweep follows each measured blade through a turning cut. A near miss
+  through the saber volume requires a second trace against the same actor
+  before dealing body damage. Each incoming cut is checked even if a parry
+  is queued. When guards overlap, the closer blade determines the rebound.
+* In a synthetic stress test of deliberately grazing tips, 40,582 of
+  696,960 crossings fell between the earlier samples. The revised trace
+  caught all crossings and rejected 174,240 adjacent misses. The frequency
+  of these edge cases in ordinary play remains unmeasured.
+* The timing test replayed two attacks against Tavion's committed slam.
+  Before the fix the parry replaced the warning before impact in all 48
+  cases. Afterward the pose remained through impact in all 48. A physical
+  blade can still deflect a cut. This used scripted geometry and the
+  retail animation timings.
+* A Jedi kept the visible opponent in all 5,145 sight tests and returned
+  to the previous opponent once the first moved beyond sight range.
+  In separate two-client encounters a Jedi guarded against the guest while
+  pursuing the leader, and troopers split and rejoined their squads.
+* At 20, 30, 40 and 60 server frames per second the guest link dropped
+  267 snapshots and 147 commands across eight runs. Both seats observed
+  63 campaign clashes and 45 free-for-all clashes. All 92 PvP hits used
+  ordinary MP combat. The campaign contact handler never ran in PvP.
+
+The repeatable tests include `test-campaign-rules.py`,
+`test-campaign-checkpoints.py`, `test-campaign-kit-return.py`,
+`test-campaign-shots.py` and `test-mp-saber-contact.py --guest-link` under
+`scripts/`. Keep results and test profiles separate from installed saves.
 
 ## Multiplayer Korriban FFA
 
