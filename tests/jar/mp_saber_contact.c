@@ -511,6 +511,50 @@ static void UncoveredBody(gentity_t *a, gentity_t *d)
 	CHECK(tr.fraction == .775f && bodyTraces == 4 && modelTraces == 2);
 }
 
+static void SharedLock(void)
+{
+	gentity_t *first = &g_entities[0], *other = &g_entities[1], *jedi = &g_entities[MAX_CLIENTS];
+	gentity_t *actors[] = { first, other, jedi };
+	memset(clients, 0, sizeof(clients));
+	memset(&npc, 0, sizeof(npc));
+	for (int i = 0; i < ARRAY_LEN(actors); ++i)
+	{
+		gentity_t *actor = actors[i];
+		memset(actor, 0, sizeof(*actor));
+		actor->s.number = actor == jedi ? MAX_CLIENTS : i;
+		actor->s.eType = actor == jedi ? ET_NPC : ET_PLAYER;
+		actor->inuse = qtrue;
+		actor->client = &clients[i];
+	}
+	jedi->NPC = &npc;
+	playerState_t *a = &first->client->ps, *d = &jedi->client->ps;
+	CHECK(!JAR_CampaignLockContact(first, jedi));
+	a->saberLockEnemy = jedi->s.number;
+	d->saberLockEnemy = first->s.number;
+	a->saberLockTime = d->saberLockTime = level.time + 10000;
+	// The next trace can be from either side, from the same swing, or
+	// from a second human cutting across their teammate's blade.
+	CHECK(JAR_CampaignLockContact(other, jedi));
+	CHECK(JAR_CampaignLockContact(jedi, other));
+	CHECK(JAR_CampaignLockContact(first, jedi));
+	CHECK(JAR_CampaignLockContact(other, first));
+	campaign = qfalse;
+	CHECK(!JAR_CampaignLockContact(other, jedi) && !JAR_CampaignLockContact(other, first));
+	campaign = qtrue;
+	possessed = qtrue;
+	CHECK(!JAR_CampaignLockContact(other, jedi) && !JAR_CampaignLockContact(other, first));
+	possessed = qfalse;
+	a->saberLockTime = d->saberLockTime = level.time;
+	CHECK(!JAR_CampaignLockContact(first, jedi));
+	// A friendly duel uses the original human-versus-human rules.
+	a->saberLockTime = other->client->ps.saberLockTime = level.time + 10000;
+	a->saberLockEnemy = other->s.number;
+	other->client->ps.saberLockEnemy = first->s.number;
+	CHECK(!JAR_CampaignLockContact(first, other));
+	a->duelInProgress = other->client->ps.duelInProgress = qtrue;
+	CHECK(!JAR_CampaignLockContact(first, other));
+}
+
 static void CommittedCasts(void)
 {
 	static gameImport_t imports;
@@ -915,6 +959,7 @@ int main(void)
 	JediRecovery();
 	SimultaneousCuts();
 	CommittedCasts();
+	SharedLock();
 #else
 	cgs.gametype = GT_FFA;
 #endif

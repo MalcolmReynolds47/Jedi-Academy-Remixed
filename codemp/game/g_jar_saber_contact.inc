@@ -17,6 +17,26 @@ typedef struct {
 	qboolean passedGuard;
 } jarBladeContact_t;
 
+// SP checks both lock timers before starting any new blade reaction.
+// A third cut can come from a teammate. Check the existing pair so a
+// player fighting an NPC keeps that lock when another human hits it.
+static qboolean JAR_CampaignLockHeld(const gentity_t *actor)
+{
+	const playerState_t *ps = &actor->client->ps;
+	if (ps->saberLockTime <= level.time || ps->duelInProgress || !JAR_CampaignActive())
+		return qfalse;
+	if (actor->s.eType == ET_NPC)
+		return JAR_MP_AutonomousNPC(actor);
+	const int partner = ps->saberLockEnemy;
+	return partner >= MAX_CLIENTS && partner < ENTITYNUM_WORLD &&
+		JAR_MP_AutonomousNPC(&g_entities[partner]);
+}
+
+static qboolean JAR_CampaignLockContact(const gentity_t *first, const gentity_t *second)
+{
+	return JAR_CampaignLockHeld(first) || JAR_CampaignLockHeld(second);
+}
+
 static qboolean JAR_SaberFighter(const gentity_t *actor)
 {
 	playerState_t *ps = &actor->client->ps;

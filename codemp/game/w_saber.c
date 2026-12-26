@@ -4695,6 +4695,7 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 		if ( !d_saberSPStyleDamage.integer//let's trying making blocks have to be blocked by a saber
 			&& g_entities[tr.entityNum].client
 			&& !unblockable
+			&& !JAR_CampaignLockContact(self, &g_entities[tr.entityNum])
 			&& WP_SaberCanBlock(&g_entities[tr.entityNum], tr.endpos, 0, MOD_SABER, qfalse, attackStr))
 		{//hit a client who blocked the attack (fake: didn't actually hit their saber)
 			if (dmg <= SABER_NONATTACK_DAMAGE)
@@ -4920,7 +4921,8 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 			return qfalse;
 		}
 
-		if ( g_debugSaberLocks.integer && !castContact )
+		const qboolean locked = JAR_CampaignLockContact(self, otherOwner);
+		if ( g_debugSaberLocks.integer && !castContact && !locked )
 		{
 			WP_SabersCheckLock2( self, otherOwner, LOCK_RANDOM );
 			return qtrue;
@@ -4941,6 +4943,11 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 		sabersClashed = qtrue;
 		saberHitSaber = qtrue;
 		saberHitFraction = campaignContact || castContact ? contact.time : tr.fraction;
+
+		// Keep the impact and any separate body damage. Neither fighter
+		// can start a second lock or queue a parry over the active one.
+		if (locked)
+			return didHit;
 
 		// Heavy and legacy contacts still spark, but must never enter
 		// the ordinary lock, disarm or guard animation paths mid-cast.
