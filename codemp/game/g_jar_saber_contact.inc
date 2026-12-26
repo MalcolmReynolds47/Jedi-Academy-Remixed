@@ -178,6 +178,7 @@ static qboolean JAR_BladeContact(const bladeInfo_t *blade, const gclient_t *defe
 	// trace. A close pass can still protect the target without a clash.
 	const float cover = g_saberRealisticCombat.integer ? 6.0f : 12.0f + 4*skill;
 	qboolean seen = qfalse, clear = qtrue;
+	float initialGap = Q3_INFINITE;
 	hit->passedGuard = qfalse;
 	if (!JAR_BladeSweep(blade, &pair[0])) return qfalse;
 	hit->time = 2;
@@ -205,6 +206,7 @@ static qboolean JAR_BladeContact(const bladeInfo_t *blade, const gclient_t *defe
 				const float gap = JAR_BladeGap(pair, time, NULL);
 				if (gap > reach*reach)
 				{
+					if (hit->time == 0) break;
 					// Even the two fastest points cannot close the gap
 					// before this much of the sweep has elapsed.
 					const float distance = sqrtf(gap);
@@ -225,12 +227,18 @@ static qboolean JAR_BladeContact(const bladeInfo_t *blade, const gclient_t *defe
 						else low = mid;
 					}
 				}
-				if (time < hit->time)
+				// Multiple blades can start inside reach. Prefer the closest
+				// one for the rebound axis and blade-specific cut bonus.
+				if (time < hit->time || (time == 0 && gap < initialGap))
 				{
 					JAR_BladeGap(pair, time, hit);
 					hit->saber = s;
 					hit->blade = b;
-					if (!time) return qtrue;
+					if (time == 0)
+					{
+						if (gap == 0) return qtrue;
+						initialGap = gap;
+					}
 				}
 				break;
 			}

@@ -252,6 +252,42 @@ static void Crossings(void)
 	g_saberRealisticCombat.integer = g_npcspskill.integer = 0;
 }
 
+static void InitialOverlap(void)
+{
+	// The angled blade is already touching the cut. A vertical blade
+	// seven units away is inside the same reach but has a different recoil.
+	gclient_t *defender = &clients[1];
+	bladeInfo_t cut, direct, nearBlade;
+	jarBladeContact_t hit;
+	playerState_t attacker = {0};
+	attacker.saberMove = LS_A_TL2BR;
+	Blade(&cut, 0, -12, 12, 12, 1, 0, 0);
+	Blade(&direct, 32, -24, -24, 0, 0, .70710678f, .70710678f);
+	Blade(&nearBlade, 32, -5, -5, 0, 0, 0, 1);
+	for (int dual = 0; dual < 2; ++dual)
+	{
+		memset(defender, 0, sizeof(*defender));
+		saberInfo_t *hilt = defender->saber;
+		hilt[0].model[0] = 'a';
+		hilt[0].numBlades = dual ? 1 : 2;
+		if (dual) hilt[1] = hilt[0];
+		bladeInfo_t *first = &hilt[0].blade[0];
+		bladeInfo_t *second = dual ? &hilt[1].blade[0] : &hilt[0].blade[1];
+		for (int swap = 0; swap < 2; ++swap)
+		{
+			*first = swap ? direct : nearBlade;
+			*second = swap ? nearBlade : direct;
+			CHECK(JAR_BladeContact(&cut, defender, &hit) && hit.time == 0);
+			CHECK(&hilt[hit.saber].blade[hit.blade] == (swap ? first : second));
+			CHECK(JAR_SaberRebound(&attacker, hit.motion[0], hit.axis[1]) == LS_D1_TR);
+		}
+		*first = *second = nearBlade;
+		CHECK(JAR_BladeContact(&cut, defender, &hit) && hit.saber == 0 && hit.blade == 0);
+		Blade(second, 32, -7, -7, 0, 0, 0, 1);
+		CHECK(JAR_BladeContact(&cut, defender, &hit) && &hilt[hit.saber].blade[hit.blade] == second);
+	}
+}
+
 static void SwingArcs(void)
 {
 	// A horizontal cut rotates through a vertical defender. Solve for
@@ -676,6 +712,7 @@ int main(void)
 	level.maxclients = 4;
 	level.time = 1000;
 	Crossings();
+	InitialOverlap();
 	SwingArcs();
 	Directions();
 	Exchange();
