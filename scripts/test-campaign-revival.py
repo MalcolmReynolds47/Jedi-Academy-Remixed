@@ -117,7 +117,12 @@ def dosuun(p):
     p.hold('look -1778 -4346 50', .22)
     p.hold('move 78 0 0', .6)
     p.hold('gunshot 5 0 -1778 -4346 50', .65)
-    assert frame(guest)[0] == 5 and frame(guest)[1] & blaster
+
+    def gear(client):
+        return (*frame(client)[:2], int(client[2].request('campaignpack').split()[1]))
+
+    acquired = gear(guest)
+    assert acquired[0] == 5 and acquired[1] & blaster and acquired[2] > 0, acquired
 
     # Stay clear of the shared rack. A loose rifle at the body would let
     # someone else collect a second copy of the guest's equipment.
@@ -142,23 +147,32 @@ def dosuun(p):
     p.hold(f'use {target}', 1.7)
     p.pump(3, 'Campaign revived player 1 helper 0')
     p.pump(.4)
-    before = [frame(c)[:2] for c in p.clients]
-    assert int(p.latest[1][4]) == 50 and before[1][0] == 5 and before[1][1] & blaster, before
+    before = [gear(c) for c in p.clients]
+    assert int(p.latest[1][4]) == 50 and before[1] == acquired, before
     assert not before[0][1] & blaster
+    # ClientSpawn clears notarget. Stage the firing position before saving
+    # because an ordinary checkpoint load leaves developer movement disabled.
+    send(guest, 'notarget')
+    p.pump(.2)
+    send(guest, 'setviewpos -222 -1856 672 180')
+    p.pump(.8)
+    position = [float(v) for v in p.latest[1][19].split(',')[:3]]
+    assert math.dist(position, [-288, -1856, 672]) < 128, position
     send(owner, 'campaign jar_campaign_save 2')
     p.pump(10, 'Campaign checkpoint saved 2')
     p.pump(.5)
     send(owner, 'campaign jar_campaign_load 2')
     p.pump(25, 'Campaign checkpoint restored 2, 2 returning, 2 players')
     p.pump(1.2)
-    after = [frame(c)[:2] for c in p.clients]
+    after = [gear(c) for c in p.clients]
     assert before == after and int(p.latest[1][4]) == 50, after
+    restored = [float(v) for v in p.latest[1][19].split(',')[:3]]
+    assert math.dist(position, restored) < 16, (position, restored)
     # Confirm the recovered gun can still activate the authored field switch.
     p.offset += len(p.log())
     p.controller = 1
-    send(guest, 'setviewpos -222 -1856 672 180')
-    p.pump(.6)
     p.hold('gunshot 5 1 -288 -1856 672', 1.85)
+    assert gear(guest)[2] < acquired[2]
     p.pump(4, 'forcefield4_sounds')
     p.offset = 0
     assert 'MOD_TELEFRAG' not in p.log() and 'Campaign failed' not in p.log()
