@@ -1,0 +1,343 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Optional private two-renderer saber trial on the campaign and FFA contact fixture.
+
+Run via the shared playtest lock. The server, both profiles and their maps are
+disposable. Keep screenshots, demos and console evidence in a fresh results path.
+"""
+import argparse
+from contextlib import ExitStack
+from copy import copy
+from functools import partial
+import json
+import math
+import os
+from pathlib import Path
+import re
+import runpy
+import shutil
+import struct
+import subprocess
+import time
+
+import jar_test_desktop as guard
+from mp_campaign_arrival import HARD_ERRORS, catalog, frame, picture_stats, playable, shot_path, state
+from mp_campaign_play import arena, mission
+from mp_listen_context_players import ContextWindow
+from mp_listen_platforms import place
+from mp_local_lab import laboratory, server_status
+from mp_network_smoke import SECTION_MAP
+from mp_scenario_server import scenario
+
+
+HERE = Path(__file__).resolve().parent
+CONTACT = runpy.run_path(str(HERE / 'test-mp-saber-contact.py'))['CONTACT']
+
+
+def rendered_arena(mod, level, campaign):
+    """Keep the wire fixture's entity layout, collision and NPC. Add one vertex-lit room."""
+    actors = [('spawner', '"NPC_type" "RebornMaster" "NPC_targetname" "guard" "spawnflags" "1"', 965, 0)]
+    arena(mod, level, actors if campaign else [])
+    path = mod / 'maps' / (level + '.bsp')
+    data = path.read_bytes()
+    lumps = [data[start:start+size] for start, size in struct.iter_unpack('<ii', data[8:152])]
+    assert data[:8] == b'RBSP\x01\0\0\0' and not lumps[13] and len(lumps[1]) == 72
+    # The model bounds cover -8192..8192 horizontally and -128..4096 vertically.
+    # Coarse grid points all address one constant ambient/directed light sample.
+    assert struct.unpack_from('<6f', lumps[7]) == (-8192, -8192, -128, 8192, 8192, 4096)
+    lumps[0] = lumps[0].replace(b'"worldspawn"', b'"worldspawn" "gridsize" "1024 1024 512"', 1)
+    lumps[1] += struct.pack('<64sii', b'textures/hoth/floorpanel_01', 0, 0)
+    for index, offsets in ((4, (32, 80)), (7, (24,))):  # both leaves and the world model
+        record = bytearray(lumps[index])
+        for offset in offsets:
+            struct.pack_into('<ii', record, offset, 0, 1)
+        lumps[index] = bytes(record)
+    lumps[5] = struct.pack('<i', 0)
+    styles = bytes((0, 255, 255, 255))
+    lumps[15] = bytes((65, 70, 80)) + bytes(9) + bytes((75, 72, 65)) + bytes(9) + styles + bytes((32, 42))
+    lumps[16] = struct.pack('<iiB', 1, 1, 1)
+    lumps[17] = bytes(17*17*9*2)
+
+    # Clockwise faces when viewed from inside, with repeating stock texture.
+    vertices, indices = [], []
+    for axis, low, high in ((2, 0, 1024), (0, -2048, 2048), (1, -2048, 2048)):
+        for value, normal in ((low, 1), (high, -1)):
+            base = len(vertices)
+            for u, v in ((0, 0), (0, 1), (1, 1), (1, 0)):
+                point, direction, uv = [0]*3, [0]*3, []
+                point[axis], direction[axis] = value, normal
+                for i, bit in enumerate((u, v), 1):
+                    j = (axis+i) % 3
+                    point[j] = 1024*bit if j == 2 else 4096*bit-2048
+                    uv.append(point[j]/128)
+                vertices.append(struct.pack('<16f16B', *point, *uv, *([0]*8), *direction,
+                                            128, 133, 145, 255, *([255]*12)))
+            winding = (0, 1, 2, 0, 2, 3) if normal == 1 else (0, 2, 1, 0, 3, 2)
+            indices.extend(base + i for i in winding)
+    lumps[10] = b''.join(vertices)
+    lumps[11] = struct.pack(f'<{len(indices)}i', *indices)
+    lumps[13] = struct.pack('<7i8B14i12f2i', 1, -1, 3, 0, len(vertices), 0, len(indices),
+                            *styles, *styles, -3, -1, -1, -1, *([0]*10), *([0.0]*12), 0, 0)
+    header, body = bytearray(data[:8]), bytearray()
+    for blob in lumps:
+        header.extend(struct.pack('<ii', 152+len(body), len(blob)))
+        body.extend(blob)
+        body.extend(bytes(-len(body) % 4))
+    path.write_bytes(header + body)
+
+
+def check_session(server, level, players, campaign):
+    deadline = time.monotonic() + 25
+    while time.monotonic() < deadline:
+        fields, roster = server_status(server.port)
+        if roster == ['Control', 'Guest'] and fields.get('mapname') == level:
+            assert fields.get('g_gametype') == '0' and fields.get('jar_campaign', '0') == str(int(campaign))
+            assert not fields.get('jar_remix') and fields.get('jar_sandbox', '0') == '0'
+            if not campaign or playable([state(p.text()) for p in players], catalog().index(level)):
+                return
+        time.sleep(.3)
+    raise AssertionError(('Missing playable pair', level, roster))
+
+
+def diagnostics(text):
+    text = re.sub(r'\^[0-9]', '', text)
+    assert not HARD_ERRORS.search(text), 'Client reported engine or mission error'
+    assert set(re.findall(r'SDL audio driver is "([^"]+)"', text)) == {'dummy'}
+    assert 'DUEL_BEGIN' in text and 'DUEL_END' in text
+    block = text.split('DUEL_BEGIN', 1)[1].split('DUEL_END', 1)[0]
+    corrections = [float(x) for x in re.findall(r'Prediction miss: (\S+)', block)]
+    assert all(math.isfinite(x) and x >= 0 for x in corrections)
+    warnings = ('prediction error', 'exceeded PACKET_BACKUP', 'WARNING: dropped event', 'WARNING: double event',
+                'WARNING: changed predicted event', 'PredictionTeleport', 'Double prediction decay', 'not moved')
+    return dict(predictions=len(re.findall(r'\[\d+ : \d+\]', block)),
+                misses=len(corrections), max_correction=max(corrections, default=0),
+                over_1=sum(x > 1 for x in corrections), over_10=sum(x > 10 for x in corrections),
+                warnings={k: block.count(k) for k in warnings},
+                dropped=sum(map(int, re.findall(r'Dropped (\d+) packets', block))),
+                blocks=block.count('EV_SABER_BLOCK'), flares=block.count('EV_SABER_CLASHFLARE'),
+                hits=block.count('EV_SABER_HIT'))
+
+
+def samples(output, seat):
+    # --alert-demo gives player command activity and position independently
+    # of rendered events or keys dispatched on the private desktop.
+    frames = {}
+    for line in output.splitlines():
+        t, slot, hp, armor, firing, blaster, x, y, *actors = line.split()
+        assert int(slot) == seat and int(hp) > 0 and blaster == '0', (t, slot, hp, blaster)
+        frames[int(t)] = (int(firing), int(hp), float(x), float(y))
+    return frames
+
+
+def contacts(log, guest):
+    # Resolve move numbers against this checkout instead of freezing enum offsets.
+    source = (HERE.parent / 'codemp/game/bg_public.h').read_text(encoding='utf8')
+    start = re.search(r'\bLS_NONE\s*=\s*0,', source).start()
+    names = re.findall(r'^\s*(LS_\w+)\s*(?:=\s*0\s*)?,', source[start:source.index('LS_MOVE_MAX', start)], re.M)
+    assert names[4] == 'LS_A_TL2BR' and names[10] == 'LS_A_T2B'
+    rows = CONTACT.findall(log)
+    parries = []
+    for row in rows:
+        assert 0 <= float(row[7]) <= 1
+        if row[3] != '1' or row[13] != '1' or row[10] == row[11]:
+            continue
+        when, move, recovery = int(row[6]), names[int(row[11])], int(row[14])
+        tick = min(guest, key=lambda t: abs(t-when))
+        if move.startswith('LS_PARRY_') and abs(tick-when) <= 100 and not guest[tick][0]:
+            parries.append(dict(time=when, move=move, recovery=recovery, snapshot=tick))
+    return dict(clashes=len(rows), guest_cuts=sum(r[0] == '1' for r in rows), parries=parries)
+
+
+def release(window):
+    window.dispatch_binding(lambda: window.key(ord('K'), False))
+
+
+def exchange(players, windows, images, label, attacking, seconds):
+    # Hold the actual +attack binding through SDL while both client prediction
+    # loops run normally. Only queue screenshot commands, never synthetic hits.
+    with ExitStack() as held:
+        for seat in attacking:
+            window = windows[seat]
+            window.send_binding(ord('K'), hold=True)
+            held.callback(release, window)
+        time.sleep(seconds/2)
+        pending = [p.queue('screenshot_png ' + label) for p in players]
+        for p, done in zip(players, pending):
+            p.wait(done, 15)
+            images[p.name][label] = picture_stats(frame(shot_path(p, label)))
+        time.sleep(seconds/2)
+
+
+def fight(server, players, campaign, loss, seconds):
+    owner, guest = players
+    windows = [ContextWindow(p) for p in players]
+    images = {p.name: {} for p in players}
+    for p in players:
+        p.do('ui_openmenu jarMPPause', 'ui_openmenu jar_probe_empty', 'togglemenu',
+             'bind F8 "execq watch.cfg"', 'bind K "+attack"', 'god', 'weaponclean 3')
+    if campaign:
+        owner.do('notarget')
+        place(owner, 1120, 210, 32, 228)
+    else:
+        place(owner, 965, 0, 32, 180)
+    # A campaign loadout initially holsters the saber. Draw out of reach
+    # of any opponent and leave the warm-up outside both measured demos.
+    for window in windows[int(campaign):]:
+        window.send_binding(ord('K'), hold=True)
+        try:
+            time.sleep(.45)
+        finally:
+            release(window)
+    place(guest, 915, 0, 32, 0)
+    for seat, (p, window) in enumerate(zip(players, windows)):
+        p.record('duel')
+        p.do('cg_noPredict 0', 'cg_debugEvents 1', 'showdrop 1', f'net_dropsim {loss if seat else 0}')
+        window.cvar('g_synchronousClients', 0)
+        window.cvar('cg_noPredict', 0)
+        window.cvar('cg_debugEvents', 1)
+        window.cvar('net_dropsim', loss if seat else 0)
+        p.do('echo DUEL_BEGIN', 'cg_showMiss 2')
+
+    if campaign:
+        server.command('set d_npcfreeze 0')
+    exchange(players, windows, images, 'defend', [] if campaign else [0], seconds)
+    exchange(players, windows, images, 'attack', [1], seconds)
+    if campaign:
+        # A moving NPC can flank or jump past a stationary guest. Regroup once
+        # before the second exchange. Exclude setup teleports from corrections.
+        server.command('set d_npcfreeze 1')
+        guest.do('cg_showMiss 0')
+        position = re.search(r'weapon 3 origin (-?\d+) (-?\d+) ', server.command('jar_squad'))
+        assert position, 'RebornMaster missing after first exchange'
+        place(guest, int(position[1])-47, int(position[2]), 32, 0)
+        guest.do('wait 20', 'cg_showMiss 2')
+        server.command('set d_npcfreeze 0')
+        exchange(players, windows, images, 'counter', [1], seconds)
+        exchange(players, windows, images, 'guard', [], seconds)
+    else:
+        exchange(players, windows, images, 'clash', [0, 1], seconds)
+    for p in players:
+        p.do('wait 15', 'cg_showMiss 0', 'echo DUEL_END', 'net_dropsim 0', 'stoprecord')
+    return images
+
+
+def review(server, clients, players, images, campaign, loss):
+    tracks, reports = [], {}
+    reader = clients.build.resolve() / 'jar_mp_snapshot_tests.exe'
+    for seat, p in enumerate(players):
+        assert p.process.poll() == 0, (p.name, p.process.poll())
+        output = (clients.results / f'{p.name}-stdout.log').read_text(encoding='utf8', errors='replace')
+        assert 'SDL audio device shut down.' in output, p.name
+        text = (clients.results / f'{p.name}-console.log').read_text(encoding='utf8', errors='replace')
+        demo, = clients.results.glob(f'{p.name}-duel.dm_*')
+        rows = subprocess.check_output([str(reader), '--alert-demo', str(demo)], text=True, timeout=30)
+        track = samples(rows, seat)
+        tracks.append(track)
+        assert len(track) > 20, (p.name, len(track))
+        reports[p.name] = dict(renderer=p.renderer, frames=images[p.name], console=diagnostics(text),
+                               snapshots=len(track), firing=sum(t[0] for t in track.values()),
+                               min_health=min(t[1] for t in track.values()))
+    common = tracks[0].keys() & tracks[1].keys()
+    log = (server.results / 'qconsole.log').read_text(encoding='utf8', errors='replace')
+    assert not HARD_ERRORS.search(log), 'Server reported engine or mission error'
+    result = dict(campaign=campaign, guest_loss_percent=loss, clients=reports, shared_ticks=len(common),
+                  close_ticks=sum(math.dist(tracks[0][t][2:], tracks[1][t][2:]) <= 80 for t in common),
+                  server=contacts(log, tracks[1]))
+    (clients.results.parent / 'result.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf8')
+    return result
+
+
+def verify(result):
+    campaign, server = result['campaign'], result['server']
+    assert result['shared_ticks'] > 20, 'No sustained shared snapshots'
+    for name, info in result['clients'].items():
+        frames = info['frames'].values()
+        assert len({f['fingerprint'] for f in frames if f['visible']}) >= 2, (name, 'No visible movement')
+        log = info['console']
+        assert log['predictions'] > 20, (name, 'Prediction was not active')
+        assert log['blocks'] or log['flares'], (name, 'No rendered saber clash')
+        if name == 'Guest' or not campaign:
+            assert 0 < info['firing'] < info['snapshots'], (name, 'Missing attack or release')
+        else:
+            assert not info['firing'], 'Observer attacked'
+    if result['guest_loss_percent']:
+        assert result['clients']['Guest']['console']['dropped'], 'Guest loss was not observed'
+    if campaign:
+        assert server['parries'], 'No guard change for an idle guest matched a server parry'
+        assert all(0 < row['recovery'] <= 500 for row in server['parries']), 'Invalid parry recovery'
+        assert server['guest_cuts'], 'No guest-initiated clash'
+    else:
+        assert not server['clashes'], 'Campaign resolver ran in FFA'
+        assert result['close_ticks'] > 10, 'No sustained PvP combat range'
+
+
+def run(args, mode, rate):
+    trial = copy(args)
+    trial.results = args.results / f'{mode}-{rate}'
+    campaign = mode == 'campaign'
+    level = 'hoth3' if campaign else SECTION_MAP
+    prepare = partial(rendered_arena, level=level, campaign=campaign)
+    if campaign:
+        match = mission(trial, level, fixture=prepare, d_npcfreeze=1, g_npcspskill=2, sv_fps=rate)
+    else:
+        match = scenario(trial.game_data, trial.build, trial.results / level, level, prepare=prepare,
+                         jar_sandbox=0, jar_campaign=0, developer=1, sv_fps=rate)
+    clients = copy(trial)
+    clients.results = trial.results / 'clients'
+    with match as server, laboratory(clients) as lab:
+        server.command('set d_saberSPStyleDamage 1')
+        server.command('set d_JediAI 1')
+        if campaign:
+            server.command('set g_saberLocking 0')
+            server.command('set g_saberDamageScale .025')
+        (lab.mod / 'maps').mkdir()
+        bsp = server.mod / 'maps' / (level + '.bsp')
+        shutil.copyfile(bsp, lab.mod / 'maps' / bsp.name)
+        endpoint = f'connect 127.0.0.1:{server.port}'
+        settings = ('set developer 1', 'set con_notifytime 0', 'set cg_thirdPerson 1',
+                    'set cl_allowDownload 0', 'set sv_master3 ""', 'set sv_master4 ""',
+                    'set sv_master5 ""', f'set snaps {rate}')
+        control = lab.client('Control', endpoint, settings=settings)
+        lab.suite['Player'] = partial(lab.suite['Player'], renderer='rdjar-mp-rend2')
+        guest = lab.client('Guest', endpoint, settings=settings)
+        players = control, guest
+        for client in players:
+            client.wait('SDL audio driver is "dummy".', 5)
+            client.wait(f'CM_LoadMap( maps/{level}.bsp', 5)
+        check_session(server, level, players, campaign)
+        images = fight(server, players, campaign, args.guest_loss, args.seconds)
+        check_session(server, level, players, campaign)
+    result = review(server, clients, players, images, campaign, args.guest_loss)
+    print(mode, rate, result['server'], {k: v['console'] for k, v in result['clients'].items()}, flush=True)
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('game-data', 'package', 'build', 'results'):
+        parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--modes', nargs='+', choices=('campaign', 'ffa'), default=['campaign', 'ffa'])
+    parser.add_argument('--rates', nargs='+', choices=(20, 30, 40, 60), type=int, default=[40])
+    parser.add_argument('--seconds', type=int, choices=range(3, 16), default=5, help='Seconds per exchange')
+    parser.add_argument('--guest-loss', type=int, choices=(0, 5), default=0, help='Guest net_dropsim percentage')
+    args = parser.parse_args()
+    if not __debug__:
+        raise RuntimeError('Assertions required')
+    guard.ensure_test_desktop()
+    guard.require_private_desktop()
+    assert os.environ.get('JAR_TEST_SILENT') == '1'
+    assert os.environ.get('SDL_AUDIODRIVER') == 'dummy' and os.environ.get('ALSOFT_DRIVERS') == 'null'
+    os.environ.update(SDL_XINPUT_ENABLED='0', SDL_DIRECTINPUT_ENABLED='0', SDL_JOYSTICK_RAWINPUT='0',
+                      SDL_JOYSTICK_HIDAPI='0', SDL_JOYSTICK_WGI='0')
+    args.players = 4
+    args.results.mkdir(parents=True)
+    results = []
+    for mode in dict.fromkeys(args.modes):
+        for rate in dict.fromkeys(args.rates):
+            results.append(run(args, mode, rate))
+    # Preserve both sets of evidence even when an NPC failed to engage.
+    for result in results:
+        verify(result)
+
+
+if __name__ == '__main__':
+    main()
