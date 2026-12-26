@@ -2,6 +2,7 @@
 // Exercise the server's campaign guard decisions without loading the game.
 #include "game/b_local.h"
 #include "game/g_jar_jedi_guard.h"
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -78,6 +79,13 @@ static void recovery(void)
 	client.ps.torsoTimer = 726;
 	CHECK(JAR_JediGuardTime(&actor, EVASION_DODGE, 2) == 726);
 	CHECK(JAR_JediGuardTime(&actor, EVASION_CARTWHEEL, 2) == 726);
+	client.ps.torsoTimer = -1;
+	CHECK(JAR_JediGuardTime(&actor, EVASION_DODGE, 2) == 0);
+	client.ps.torsoTimer = INT_MAX;
+	CHECK(JAR_JediGuardTime(&actor, EVASION_CARTWHEEL, 2) == 2000);
+	CHECK(JAR_JediGuardDuration((int64_t)INT_MIN - level.time) == 0);
+	CHECK(JAR_JediGuardDuration((int64_t)INT_MAX - level.time) == 2000);
+	CHECK(JAR_JediGuardDuration(1600) == 1600);
 	client.NPC_class = CLASS_REBORN;
 	for (int i = 0; i < 32; ++i) {
 		brain.rank = RANK_CREWMAN;

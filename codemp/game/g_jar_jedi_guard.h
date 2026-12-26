@@ -25,12 +25,20 @@ static inline qboolean JAR_JediFastGuard(const gentity_t *self)
 		(self->NPC_type && (!Q_stricmp(self->NPC_type, "alora_dual") || !Q_stricmp(self->NPC_type, "alora")));
 }
 
+// Timers can be expired or held indefinitely. The slowest ordinary guard
+// takes 1600 ms (a civilian jump parry on easy). Leave room for a longer
+// dodge animation without passing a sentinel or huge range to Q_irand.
+static inline int JAR_JediGuardDuration(int64_t milliseconds)
+{
+	return milliseconds <= 0 ? 0 : milliseconds > 2000 ? 2000 : (int)milliseconds;
+}
+
 // Follow the active path in SP Jedi_ReCalcParryTime. Even on hard, moving
 // the body to evade a low cut takes longer than moving the guard alone.
 static inline int JAR_JediGuardTime(const gentity_t *self, evasionType_t evasion, int skill)
 {
 	if (evasion == EVASION_DODGE || evasion == EVASION_CARTWHEEL)
-		return self->client->ps.torsoTimer;
+		return JAR_JediGuardDuration(self->client->ps.torsoTimer);
 	if (self->client->ps.saberInFlight)
 		return 50 * Q_irand(1, 3);
 

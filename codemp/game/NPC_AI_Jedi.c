@@ -3466,7 +3466,8 @@ static qboolean Jedi_SaberBlock(void)
 		// Jedi_SaberBlockGo already rolled the defensive cooldown. Use
 		// the same result for the animation and the next AI decision.
 		if (JAR_JediCampaignGuard(self)) {
-			parryReCalcTime = self->client->ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] - level.time;
+			parryReCalcTime = JAR_JediGuardDuration(
+				(int64_t)self->client->ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] - level.time);
 			if (d_JediAI.integer)
 				trap->Print("Jedi recovery %d target %d evasion %d delay %d skill %d\n",
 					self->s.number, attacker->s.number, evasionType, parryReCalcTime, g_npcspskill.integer);
@@ -3497,11 +3498,9 @@ static qboolean Jedi_SaberBlock(void)
 	}
 	else
 	{
-		int dodgeTime = NPCS.NPC->client->ps.torsoTimer;
-		if ( NPCS.NPCInfo->rank > RANK_LT_COMM && NPCS.NPC->client->NPC_class != CLASS_DESANN )
-		{//higher-level guys can dodge faster
-			dodgeTime -= 200;
-		}
+		const int bonus = self->NPC->rank > RANK_LT_COMM && self->client->NPC_class != CLASS_DESANN ? 200 : 0;
+		const int dodgeTime = JAR_JediCampaignGuard(self) ?
+			JAR_JediGuardDuration((int64_t)self->client->ps.torsoTimer - bonus) : self->client->ps.torsoTimer - bonus;
 		TIMER_Set( NPCS.NPC, "parryReCalcTime", dodgeTime );
 		TIMER_Set( NPCS.NPC, "parryTime", dodgeTime );
 	}
