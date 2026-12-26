@@ -709,3 +709,6 @@ target_include_directories(jar_mp_squad_target_tests PRIVATE ${MPDir} ${SharedDi
     ${CMAKE_BINARY_DIR}/shared ${GSLIncludeDirectory})
 target_compile_definitions(jar_mp_squad_target_tests PRIVATE JAR_MP _GAME FINAL_BUILD)
 add_test(NAME jar_mp_squad_target_tests COMMAND jar_mp_squad_target_tests)
+
+# Exercise the same per-entity clocks and checkpoint framing as the server.
+target_sources(jar_mp_campaign_puzzle_tests PRIVATE ${MPDir}/game/g_timer.c)

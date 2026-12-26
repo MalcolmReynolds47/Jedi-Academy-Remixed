@@ -9,6 +9,7 @@
 #include "jar_campaign_random.h"
 
 qboolean JAR_CampaignMember(int slot);
+int JAR_CampaignRecord(const gentity_t *player);
 qboolean JAR_CampaignConsole(const char *command);
 void JAR_CampaignPrepareShots(void);
 

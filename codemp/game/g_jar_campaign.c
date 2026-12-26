@@ -82,6 +82,12 @@ static int PartySize(void) {
     return count;
 }
 
+// Stable across seat changes and checkpoint restores within this party.
+int JAR_CampaignRecord(const gentity_t *player) {
+    const int n = player ? player->s.number : -1;
+    return story.active && Playing(n) && player == &g_entities[n] ? story.record[n] : -1;
+}
+
 static int Host(void) {
     int host = trap->Cvar_VariableIntegerValue("jar_campaignHost");
     return Playing(host) ? host : -1;

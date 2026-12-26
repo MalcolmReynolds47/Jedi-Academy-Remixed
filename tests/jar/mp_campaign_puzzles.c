@@ -2,6 +2,8 @@
 // Native fixture, game headers and q_math.c. Mocks only the engine boundary
 // and underlying MP spawn functions, no game process or renderer.
 #include "game/g_local.h"
+#include "game/g_jar_campaign.h"
+#include "game/g_jar_campaign_world_private.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -21,6 +23,16 @@ static unsigned epoch;
 static const char *values[32][2];
 static int valueCount;
 static gentity_t *object;
+static int records[MAX_CLIENTS], nameCount;
+static char names[JAR_CS_RECORDS*2][MAX_QPATH];
+char *G_NewString(const char *s) {
+	CHECK(nameCount < ARRAY_LEN(names) && strlen(s)<MAX_QPATH);
+	return strcpy(names[nameCount++],s);
+}
+int JAR_CampaignRecord(const gentity_t *player) {
+	const int n=player->s.number;
+	return n>=0 && n<level.maxclients ? records[n] : -1;
+}
 static void link_ent(sharedEntity_t *e) { e->r.linked = qtrue; }
 static void unlink_ent(sharedEntity_t *e) { e->r.linked = qfalse; }
 static qboolean pvs(const vec3_t x, const vec3_t y) { return visible; }
@@ -133,6 +145,9 @@ void hurt_use(gentity_t *e,gentity_t *o,gentity_t *p) {e->r.linked=!e->r.linked;
 #include "game/g_jar_campaign_puzzles.inc"
 
 static gentity_t *reset(char *name, int spawnflags) {
+	TIMER_Clear();
+	nameCount=0;
+	for(int i=0;i<MAX_CLIENTS;++i) records[i]=i;
 	memset(g_entities,0,sizeof(gentity_t)*(SHOT+8));
 	memset(actors,0,sizeof(actors));
 	level.maxclients=MAX_CLIENTS;
@@ -406,6 +421,7 @@ static void testWiring(void) {
 	CHECK(!JAR_CampaignPuzzleSpawn(e));
 }
 
+#include "mp_campaign_ramps.inc"
 #include "mp_campaign_landings.inc"
 
 int main(void) {
@@ -416,6 +432,7 @@ int main(void) {
 	testModels();
 	testForce();
 	testVolumes();
+	testRamps();
 	testWiring();
 	testLandings();
 	printf("Campaign puzzle checks passed (%u)\n",checks);

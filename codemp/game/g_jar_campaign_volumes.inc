@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // BSP triggers with different single-player and multiplayer spawn flags.
+#include <stdio.h>
 
 extern void hurt_use(gentity_t *self, gentity_t *other, gentity_t *activator);
 
@@ -99,23 +100,55 @@ static void JAR_MapPush(gentity_t *self, gentity_t *other, trace_t *trace) {
 	if (self->wait < 0) self->touch = NULL;
 }
 
+// Each rail tracks its own exposure for each campaign character. Native
+// timers survive a checkpoint as relative times, even if the seat changes.
+// TIMER_Set borrows the names, so keep them alive for the entire level.
+static qboolean JAR_MapExposure(gentity_t *self, const gentity_t *other, int interval, unsigned *age) {
+	static char begin[JAR_CS_RECORDS][20], tick[JAR_CS_RECORDS][20];
+	const int n = JAR_CampaignRecord(other);
+	if (n < 0 || n >= JAR_CS_RECORDS) return qfalse;
+	if (!begin[n][0]) {
+		snprintf(begin[n],sizeof(begin[n]),"jarHurtStart%d",n);
+		snprintf(tick[n],sizeof(tick[n]),"jarHurtTick%d",n);
+	}
+	const unsigned now = (unsigned)level.time;
+	const qboolean fresh = !TIMER_Exists(self,tick[n]);
+	const unsigned gap = now - (unsigned)TIMER_Get(self,tick[n]);
+	*age = 0;
+	// Older checkpoints only know which seats were served in the current
+	// interval. Honor that cooldown without inheriting another person's ramp.
+	if (fresh && self->timestamp > level.time && ((unsigned)self->genericValue13 & (1u << other->s.number)))
+		return qtrue;
+	if (!fresh && gap < (unsigned)interval) return qtrue;
+	if (fresh || gap > 2u*(unsigned)interval || !TIMER_Exists(self,begin[n]))
+		TIMER_Set(self,begin[n],0);
+	TIMER_Set(self,tick[n],0);
+	// Retain the regular volume cooldown if the level timer pool is full.
+	if (!TIMER_Exists(self,tick[n]) || !TIMER_Exists(self,begin[n])) return qfalse;
+	*age = now - (unsigned)TIMER_Get(self,begin[n]);
+	return qtrue;
+}
+
 static void JAR_MapHurt(gentity_t *self, gentity_t *other, trace_t *trace) {
 	int damage, flags, mod, interval;
+	unsigned age = 0;
 	if (!other || !other->takedamage || (self->flags & FL_INACTIVE)) return;
 	if ((self->spawnflags & 2) && !JAR_CampaignPlayer(other)) return;
 	if (VALIDSTRING(self->NPC_targetname) && (!VALIDSTRING(other->script_targetname) ||
 		Q_stricmp(self->NPC_targetname,other->script_targetname))) return;
 	interval = self->wait > 0 ? (int)self->wait : FRAMETIME;
-	if (!JAR_MapInterval(self,other,interval)) return;
-	damage = self->damage;
-	if (self->delay > 0) {
-		// Authored rail hazards ramp up while occupied and reset on exit.
-		if (!self->attackDebounceTime || level.time - self->attackDebounceTime > 2 * interval)
-			self->painDebounceTime = level.time;
-		self->attackDebounceTime = level.time;
-		if (level.time - self->painDebounceTime < self->delay)
-			damage = (int)((double)damage * (level.time - self->painDebounceTime) / self->delay);
+	if (self->delay <= 0 || !JAR_MapExposure(self,other,interval,&age)) {
+		if (!JAR_MapInterval(self,other,interval)) return;
+		if (self->delay > 0) {
+			if (!self->attackDebounceTime || level.time - self->attackDebounceTime > 2 * interval)
+				self->painDebounceTime = level.time;
+			self->attackDebounceTime = level.time;
+			age = (unsigned)level.time - (unsigned)self->painDebounceTime;
+		}
 	}
+	damage = self->damage;
+	if (self->delay > 0 && age < (unsigned)self->delay)
+		damage = (int)((double)damage * age / self->delay);
 	if (damage <= 0) return;
 	if (self->wait < 0) self->touch = NULL;
 	if ((self->spawnflags & 64) && other->client) other->client->ps.electrifyTime = level.time + 1000;
