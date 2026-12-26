@@ -111,6 +111,7 @@ static int NetworkProbe(){
  int sandboxOwned=-1;
  int switchClicks=0, previousSwitchEvent=0;
  std::vector<PropTarget> latestProps;
+ std::array<int,MAX_CLIENTS> latestTeleports{};
  netadr_t address{};address.type=NA_IP;
  std::string line;
  while(std::getline(std::cin,line)){
@@ -150,6 +151,10 @@ static int NetworkProbe(){
    NET_OutOfBandData(NS_CLIENT,&address,reinterpret_cast<byte*>(&command[0]),static_cast<int>(command.size()));ProbePacket();
   }else if(action=="pending"){
    std::cout<<(clc.reliableSequence-clc.reliableAcknowledge)<<std::endl;
+  }else if(action=="teleportstate"){
+   int slot;
+   if(!(request>>slot)||slot<0||slot>=MAX_CLIENTS||!snapshotTime)return 2;
+   std::cout<<"teleportstate "<<latestTeleports[slot]<<std::endl;
   }else if(action=="playerinfo"){
    int index;
    if(!(request>>index)||index<0||index>=MAX_CLIENTS)return 2;
@@ -563,6 +568,8 @@ static int NetworkProbe(){
      std::string lights,props,sections,speakers,torches,unclassified,bobbers,brushes,furniture,lifts,pickups,scenery,dust,searchlights;
      std::string constructMirror,portablePortals,angularMovers,sandboxActors,gunEndpoints,gelPatches;
      std::vector<PropTarget> propTargets;
+     std::array<int,MAX_CLIENTS> teleports;
+     teleports.fill(-1);
      if(inspectArsenal)arsenalFrame.clear();
      if(inspectSabers)saberFrame.clear();
      if(inspectLines)lineFrame.clear();
@@ -573,6 +580,7 @@ static int NetworkProbe(){
       if(index==ENTITYNUM_NONE)break;
       if(index<=last||index>=ENTITYNUM_WORLD)return 3;
       entityState_t current{};MSG_ReadDeltaEntity(&message,&baselines[index],&current,index);++count;last=index;
+      if(index<MAX_CLIENTS)teleports[index]=(current.eFlags&EF_TELEPORT_BIT)!=0;
       const bool active=serverId&&!(flags&SNAPFLAG_NOT_ACTIVE);
       if(inspectSabers&&active){
        if(current.eType==ET_PLAYER||current.eType==ET_NPC){
@@ -814,6 +822,8 @@ static int NetworkProbe(){
      const bool following=(player.pm_flags&PMF_FOLLOW)!=0;
      if(!(flags&SNAPFLAG_NOT_ACTIVE)&&time>0&&(player.clientNum==clc.clientNum||following)&&(includeDeaths||player.stats[STAT_HEALTH]>0)){
       snapshotTime=time;latestPlayer=player;latestProps=std::move(propTargets);
+      if(player.clientNum>=0&&player.clientNum<MAX_CLIENTS)teleports[player.clientNum]=(player.eFlags&EF_TELEPORT_BIT)!=0;
+      latestTeleports=teleports;
       response="snapshot "+std::to_string(time)+" "+std::to_string(player.clientNum)+" "+std::to_string(count)+" "+std::to_string(player.stats[STAT_HEALTH])+" "+(lights.empty()?"-":lights)+" "+std::to_string(player.viewangles[PITCH])+" "+std::to_string(following)+" "+std::to_string(player.viewangles[YAW])+" "+ProbeValue(music)+" "+std::to_string(selectedEntity)+" "+std::to_string(selectedIdentity)+" "+std::to_string(selectedCatalog)+" "+(props.empty()?"-":props);
       response+=' '+ProbeBspSlots(bspModels)+' '+(sections.empty()?"-":sections)+' '+(speakers.empty()?"-":speakers);
       response+=' '+(torches.empty()?"-":torches)+' '+(unclassified.empty()?"-":unclassified);
