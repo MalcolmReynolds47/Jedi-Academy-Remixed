@@ -419,6 +419,9 @@ static void TestCampaignFront(menuDef_t *pause) {
     CampaignTestRun("jarCampaignHost","");
     CampaignTestRun("jarCampaignToggle","");
     assert(campaign.enabled && campaign.rules.flags == JAR_CR_DEFAULT);
+    assert(!strcmp(Menu_FindItemByName(focused,"activeGroups")->text,
+        "Active groups   /   World (5)   /   Changes begin after training"));
+    CampaignTestLayout();
     CampaignTestRun("jarCampaignOptions","");
     assert(!strcmp(focused->window.name,"jarMPCampaignRemix"));
     CampaignTestRun("jarCampaignRule","mode");

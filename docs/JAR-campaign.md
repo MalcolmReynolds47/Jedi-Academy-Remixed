@@ -40,18 +40,20 @@ setup without replacing your group's automatic checkpoint, choose
 
 1. Open **Campaign → Host co-op**. Click **Randomizer** once to enable the
    starting preset. It changes eligible weapon, ammo and shield pickups,
-   enemy squads and the bonus arsenal. The initial seed is 1.
-   Turning it off and back on restores the selection while this setup
-   screen is open.
+   enemy squads and the bonus arsenal. The starting preset takes effect
+   after training. The pause menu shows the seed from the beginning.
+   The initial seed is 1. Turning the randomizer off and back on restores
+   your selection while this setup screen is open.
 2. For a custom game, open **Randomizer settings**. Starting from Off gives
    you an empty selection. Choose options under **World**, **Sound**,
    **View** and **Movement**. Each tab shows its own count. The all-on and
    all-off buttons affect the current tab.
 3. Enter a seed from 0 to 2147483647. With **Fixed**, a given source keeps
    the same choice within its eligible pool. With **Per event**, different
-   placements can change independently. Eligible shots advance a shared
-   sequence in the order the server fires them. Sounds always use a fixed
-   mapping so the order in which players hear events does not matter.
+   placements can change independently. In this mode eligible shots advance
+   a shared sequence in the order the server fires them. Both modes choose
+   view and movement settings once per eligible map. Sounds always use a
+   fixed mapping so the order in which players hear events does not matter.
 4. Choose **Enable and return**, review the groups and seed, then choose
    **New campaign**. Back discards edits. Guests join as usual. Check the
    pause menu to see the party's seed and mode. During a randomized
@@ -62,7 +64,9 @@ setup without replacing your group's automatic checkpoint, choose
 see a randomized slot's seed and mode before loading. Rejoin with the same
 profile to keep your character if your seat changes. A checkpoint resumes
 the shot sequence. Use the same updated build on every computer, including
-the host.
+the host. If you play alone, use **Host co-op** to keep movement changes
+and edit the settings. A private solo game keeps the saved choices but
+suspends movement changes and editing.
 
 ### Change the rules in an existing party
 

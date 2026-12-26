@@ -841,6 +841,8 @@ static void CampaignRefresh(menuDef_t *m) {
                     if (count) Q_strcat(campaign.groups,sizeof(campaign.groups),
                                        va("   /   %s (%d)",campaignRuleTabs[i].label,count));
                 }
+                if (campaign.rules.flags == JAR_CR_DEFAULT)
+                    Q_strcat(campaign.groups,sizeof(campaign.groups),"   /   Changes begin after training");
                 CampaignLabel(m,"activeGroups",campaign.groups,.64f);
             }
         }
