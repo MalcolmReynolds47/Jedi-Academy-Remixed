@@ -47,8 +47,8 @@ void StartCampaign() {
     if (!Available()) return;
     const int port = Number(Cmd_Argv(2), 65535);
     const int players = Number(Cmd_Argv(3), 4);
-    if ((Cmd_Argc() != 6 && Cmd_Argc() != 7) || !port || !players ||
-            !Digit(Cmd_Argv(5), 1) || (Cmd_Argc() == 7 && !Digit(Cmd_Argv(6), 9))) {
+    if (Cmd_Argc() < 6 || Cmd_Argc() > 8 || !port || !players ||
+            !Digit(Cmd_Argv(5), 1) || (Cmd_Argc() >= 7 && !Digit(Cmd_Argv(6), 9))) {
         Status("Use a valid UDP port, 1-4 players, New or Load and slot 0-9.");
         return;
     }
@@ -74,7 +74,12 @@ void StartCampaign() {
         Status("Start a new campaign on Yavin 4 or load an existing party.");
         return;
     }
-    settings.slot = Cmd_Argc() == 7 ? *Cmd_Argv(6) - '0' : 0;
+    settings.slot = Cmd_Argc() >= 7 ? *Cmd_Argv(6) - '0' : 0;
+    if (Cmd_Argc() == 8 && (!JAR_CR_Decode(Cmd_Argv(7),&settings.random) ||
+            !settings.random.flags || !CampaignRules(settings))) {
+        Status("Choose valid randomizer settings for a new hosted campaign.");
+        return;
+    }
     Q_strncpyz(settings.hostname, "JA:R Co-op Campaign", sizeof(settings.hostname));
     if (settings.load) {
         SaveIndex index = {};

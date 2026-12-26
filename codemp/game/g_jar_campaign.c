@@ -279,6 +279,10 @@ void JAR_CampaignBegin(const char *map) {
     story.active = trap->Cvar_VariableIntegerValue("jar_campaign") && story.current >= 0 &&
         level.gametype == GT_FFA && level.maxclients <= JAR_CS_PLAYERS;
     JAR_LoadoutInit(story.active ? story.current : JAR_CP_INVALID);
+    // Public immutable summary for initial gamestates and late joins. The
+    // input is a separate worker setting, never userinfo or a client command.
+    trap->Cvar_Register(NULL,"jar_remix","",CVAR_SERVERINFO | CVAR_ROM);
+    trap->Cvar_Set("jar_remix","");
     if (!story.active) return;
     // A directly launched server lacks the managed worker's serverinfo
     // registration. Clients need the campaign flag during their first load
@@ -303,6 +307,19 @@ void JAR_CampaignBegin(const char *map) {
     } else if (story.current != JAR_CP_YAVIN1) {
         trap->Error(ERR_DROP, "Start a new campaign on Yavin 4 or load an existing party.");
         return;
+    } else if (level.maxclients > 1) {
+        char start[64];
+        trap->Cvar_VariableStringBuffer("jar_campaignRandom",start,sizeof(start));
+        if (*start && strcmp(start,"0") && !JAR_CR_Decode(start,&story.save.random)) {
+            trap->Error(ERR_DROP,"Invalid campaign randomizer settings. Expected flags:seed:mode.");
+            return;
+        }
+    }
+    const jarCampaignRandom_t *r = JAR_CampaignRandom();
+    if (r) {
+        trap->Cvar_Set("jar_remix",va("%d:%d:%d",r->flags,r->seed,r->mode));
+        trap->Print("Campaign randomizer flags %d seed %d mode %d next shot %u\n",
+            r->flags,r->seed,r->mode,story.save.nextShot);
     }
     JAR_LoadoutProgress(&story.save.progress);
     trap->Print("Campaign ready %s, %d places, %d complete\n", map, level.maxclients, JAR_CP_Count(&story.save.progress));

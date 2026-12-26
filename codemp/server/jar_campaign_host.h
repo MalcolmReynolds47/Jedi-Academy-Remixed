@@ -9,6 +9,12 @@ namespace jar { namespace host {
 
 constexpr int PartyBytes = 17;
 
+// Only a new hosted party can supply a seed. A load always uses its journal.
+inline bool CampaignRules(const Settings& settings) {
+    return JAR_CR_Valid(&settings.random) && (!settings.random.flags ||
+        (settings.campaign && !settings.load && settings.capacity > 1 && !settings.slot));
+}
+
 enum class CampaignSeat { Open, Departing, Full };
 
 // A disconnect removes the player from the roster immediately. Their

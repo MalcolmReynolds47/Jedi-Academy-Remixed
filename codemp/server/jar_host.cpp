@@ -279,7 +279,7 @@ bool Bootstrap(int& argc, char** argv, int& exitCode) {
                     world.map[MapBytes-1] || !mapPicker::SafeName(world.map)) return true;
             settings = state->settings;
             if (settings.campaign && (workerSlot || !Mission(world.map) || settings.capacity < 1 ||
-                    settings.capacity > 4 || !PartyGate(settings, false))) return true;
+                    settings.capacity > 4 || !CampaignRules(settings) || !PartyGate(settings, false))) return true;
             if (world.saveSettings) {
                 Q_strncpyz(settings.suffix, world.suffix, sizeof(settings.suffix));
                 settings.restore = world.restore;
@@ -338,6 +338,10 @@ void Init() {
     Cvar_Set("jar_worldResumeStatus", "0");
     Cvar_Set("jar_worldHibernateStatus", "0");
     Cvar_SetValue("jar_worldIdleSeconds", settings.idleSeconds);
+    // Seeds may be larger than 2^24. Never pass them through Cvar_SetValue.
+    const auto& rules = settings.random;
+    Cvar_Set("jar_campaignRandom", settings.campaign && rules.flags ?
+        va("%i:%i:%i",rules.flags,rules.seed,rules.mode) : "");
     if (settings.campaign) {
         ServerInfo("jar_campaign", "1");
         Cvar_Set("jar_campaignParty", settings.party);
@@ -629,7 +633,7 @@ void Init() {
     Cvar_Get("ui_jarManagerPort", "0", CVAR_TEMP);
     for (int i = 0; i <= 9; ++i) Cvar_Get(va("ui_jarCampaignSlot%i", i), "", CVAR_TEMP);
     Cmd_AddCommand("jar_campaign_index", CampaignIndex, "Read this party's ten campaign summaries");
-    Cmd_AddCommand("jar_manager_campaign", StartCampaign, "Start a campaign: map port players party load [slot]");
+    Cmd_AddCommand("jar_manager_campaign", StartCampaign, "Start a campaign: map port players party load [slot [flags:seed:mode]]");
     Cmd_AddCommand("jar_manager_start", StartHost, "Start a separate JA:R server: map port");
     Cmd_AddCommand("jar_manager_attach", AttachHost, "Return to a local JA:R server by port");
     Cmd_AddCommand("jar_manager_stop", StopHost, "Stop your managed server and save its worlds");

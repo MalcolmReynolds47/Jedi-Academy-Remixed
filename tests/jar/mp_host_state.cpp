@@ -18,6 +18,23 @@ int main() {
         CHECK(!Same({11, 22}, {11, 23}));
         CHECK(!Same({11, 22}, {10, 22}));
         CHECK(!Same({}, {}));
+        Settings rules = {};
+        CHECK(CampaignRules(rules));
+        CHECK(JAR_CR_Decode("31:2147483647:0",&rules.random));
+        CHECK(!CampaignRules(rules));
+        rules.campaign = true;
+        rules.capacity = 1;
+        CHECK(!CampaignRules(rules));
+        rules.capacity = 4;
+        CHECK(CampaignRules(rules));
+        rules.load = true;
+        CHECK(!CampaignRules(rules));
+        rules.load = false;
+        rules.slot = 1;
+        CHECK(!CampaignRules(rules));
+        rules.slot = 0;
+        rules.random.flags = -1;
+        CHECK(!CampaignRules(rules));
         for (int capacity = 1; capacity <= 4; ++capacity) {
             Worker party = {};
             party.capacity = capacity;

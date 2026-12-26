@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include "../game/jar_campaign_random.h"
 
 namespace jar { namespace host {
 
@@ -17,7 +18,7 @@ constexpr int SessionBytes = 33;
 constexpr int Names = 40;
 constexpr int ChatSlots = 128;
 constexpr int ChatBytes = 150;
-constexpr unsigned Schema = 6;
+constexpr unsigned Schema = 7;
 constexpr Tick SaveTimeout = 15000;
 constexpr Tick ReturnWindow = 75000;
 constexpr Tick BootTimeout = 120000;
@@ -37,6 +38,7 @@ struct Settings {
     bool campaign, load;
     int slot;
     char party[17];
+    jarCampaignRandom_t random;
 };
 
 struct Transfer {
