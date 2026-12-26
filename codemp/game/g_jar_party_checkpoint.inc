@@ -314,7 +314,7 @@ static void RestartChapter(int n) {
 // A missing or locked file must not turn a wipe into a server drop.
 // Only use the autosave as a fallback within the same campaign branch.
 static qboolean RetryMatches(const jarCampaignSave_t *last) {
-    return SameChapter(&last->progress) &&
+    return SameChapter(&last->progress) && JAR_CR_Same(&last->random,&story.save.random) &&
         (!last->worldBytes || JAR_CS_PartySupported(last->worldVersion));
 }
 

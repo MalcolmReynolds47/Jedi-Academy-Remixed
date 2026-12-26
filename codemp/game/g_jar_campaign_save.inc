@@ -8,14 +8,14 @@
 #include <string.h>
 
 enum {
-    JAR_CS_FORMAT = 1, JAR_CS_META_MAX = 12 * 1024,
+    JAR_CS_CLASSIC = 1, JAR_CS_FORMAT = 2, JAR_CS_META_MAX = 12 * 1024,
     JAR_CS_SEAL_BYTES = 64, JAR_CS_BLOCK = 16 * 1024,
     JAR_CS_PATH = 48
 };
 
 typedef struct {
     uint64_t generation;
-    int metaBytes, worldVersion, worldBytes;
+    int format, metaBytes, worldVersion, worldBytes;
     uint32_t metaCRC, worldCRC;
 } jarCsSeal_t;
 
@@ -115,7 +115,8 @@ static int JAR_CS_Valid(const jarCampaignSave_t *s) {
     int i;
     if (!s || !JAR_CP_Validate(&s->progress) || s->players < 1 || s->players > JAR_CS_PLAYERS ||
         s->records < s->players || s->records > JAR_CS_RECORDS ||
-        !JAR_CS_WorldValid(s->worldVersion, s->worldBytes)) return 0;
+        !JAR_CS_WorldValid(s->worldVersion, s->worldBytes) || !JAR_CR_Valid(&s->random) ||
+        (s->nextShot && (!(s->random.flags & JAR_CR_SHOTS) || !s->random.mode))) return 0;
     for (i = 0; i < s->records; ++i) {
         const jarCampaignCharacter_t *c = &s->character[i];
         if (!JAR_CS_CharacterValid(c) || JAR_CS_Find(s, c->guid) != i) return 0;
@@ -223,6 +224,13 @@ static int JAR_CS_Metadata(jarCampaignSave_t *s, unsigned char *bytes, int size,
             !JAR_CS_Int(&io, c->ammo, JAR_CS_AMMO) || !JAR_CS_Int(&io, &c->weapon, 1) ||
             !JAR_CS_U32(&io, &c->weapons) || !JAR_CS_U32(&io, &c->holdables)) return 0;
     }
+    // Keep ordinary saves byte-compatible, including the entry companion.
+    // A different seal version protects randomized slots from older writers.
+    if (writing ? s->random.flags != 0 : io.used != size) {
+        if (!JAR_CS_Int(&io,&s->random.flags,1) || !s->random.flags ||
+            !JAR_CS_Int(&io,&s->random.seed,1) || !JAR_CS_Int(&io,&s->random.mode,1) ||
+            !JAR_CS_U32(&io,&s->nextShot)) return 0;
+    }
     return io.used;
 }
 
@@ -292,7 +300,7 @@ static int JAR_CS_Matches(const char *path, const void *first, int firstSize, co
 static void JAR_CS_EncodeSeal(unsigned char *bytes, const char *key, int slot, int bank, const jarCsSeal_t *seal) {
     memset(bytes, 0, JAR_CS_SEAL_BYTES);
     memcpy(bytes, "JACS", 4);
-    JAR_CS_Put(bytes+4, JAR_CS_FORMAT);
+    JAR_CS_Put(bytes+4, seal->format);
     bytes[8] = (unsigned char)slot;
     bytes[9] = (unsigned char)bank;
     JAR_CS_Put(bytes+12, (uint32_t)seal->generation);
@@ -324,8 +332,10 @@ static int JAR_CS_Probe(const char *key, int slot, int bank, jarCsSeal_t *seal) 
     ok = size == JAR_CS_SEAL_BYTES && trap->FS_Read(bytes, size, file) == size;
     trap->FS_Close(file);
     if (!ok || JAR_CS_Get(bytes+60) != JAR_CS_CRC(0, bytes, 60)) return JAR_CS_DAMAGED;
-    if (memcmp(bytes, "JACS", 4) || JAR_CS_Get(bytes+4) != JAR_CS_FORMAT || bytes[8] != slot ||
+    if (memcmp(bytes, "JACS", 4) ||
+        (JAR_CS_Get(bytes+4) != JAR_CS_CLASSIC && JAR_CS_Get(bytes+4) != JAR_CS_FORMAT) || bytes[8] != slot ||
         bytes[9] != bank || memcmp(bytes+40, key, 17)) return JAR_CS_FOREIGN;
+    seal->format = (int)JAR_CS_Get(bytes+4);
     if (JAR_CS_Get(bytes+20) > JAR_CS_META_MAX || !JAR_CS_Get(bytes+20) ||
         JAR_CS_Get(bytes+28) > INT_MAX || JAR_CS_Get(bytes+32) > JAR_CS_WORLD_MAX) return JAR_CS_DAMAGED;
     seal->generation = JAR_CS_Get(bytes+12) | ((uint64_t)JAR_CS_Get(bytes+16) << 32);
@@ -355,6 +365,7 @@ static int JAR_CS_LoadBank(int slot, int bank, const jarCsSeal_t *seal, jarCampa
          trap->FS_Read(meta, seal->metaBytes, file) == seal->metaBytes &&
          JAR_CS_CRC(0, meta, seal->metaBytes) == seal->metaCRC &&
          JAR_CS_Metadata(s, meta, seal->metaBytes, 0) == seal->metaBytes &&
+         seal->format == (s->random.flags ? JAR_CS_FORMAT : JAR_CS_CLASSIC) &&
          JAR_CS_Valid(s);
     while (ok && done < seal->worldBytes) {
         const int left = seal->worldBytes - done;
@@ -452,6 +463,7 @@ int JAR_CS_Write(const char *party, int slot, jarCampaignSave_t *s, const void *
     int bank;
     if (!JAR_CS_Key(party, slot, key) || !JAR_CS_Valid(s) || (s->worldBytes && !world)) return 0;
     if (!JAR_CS_Select(key, slot, &previous, 0, 0, &bank, &seal.generation)) return 0;
+    seal.format = s->random.flags ? JAR_CS_FORMAT : JAR_CS_CLASSIC;
     seal.metaBytes = JAR_CS_Metadata(s, meta, JAR_CS_META_MAX, 1);
     if (!seal.metaBytes) return 0;
     seal.metaCRC = JAR_CS_CRC(0, meta, seal.metaBytes);
@@ -490,7 +502,8 @@ static int JAR_CS_Arrival(const char *party, int slot, const jarCampaignSave_t *
     JAR_CS_EncodeSeal(header,key,slot,bank,&seal);
     snprintf(path,sizeof(path),"campaign/slot-%d-%c-entry.dat",slot,bank?'b':'a');
     if (writing) {
-        if (entry->worldBytes || !JAR_CS_Valid(entry)) return 0;
+        if (entry->worldBytes || !JAR_CS_Valid(entry) ||
+            !JAR_CR_Same(&entry->random,&owner->random)) return 0;
         size = JAR_CS_Metadata(entry,meta,sizeof(meta),1);
         if (!size) return 0;
         JAR_CS_Put(header+JAR_CS_SEAL_BYTES,JAR_CS_CRC(0,meta,size));
@@ -510,7 +523,8 @@ static int JAR_CS_Arrival(const char *party, int slot, const jarCampaignSave_t *
     trap->FS_Close(file);
     if (!ok) return 0;
     memset(entry,0,sizeof(*entry));
-    return JAR_CS_Metadata(entry,meta,size,0)==size && JAR_CS_Valid(entry);
+    return JAR_CS_Metadata(entry,meta,size,0)==size && JAR_CS_Valid(entry) &&
+           JAR_CR_Same(&entry->random,&owner->random);
 }
 
 // For a repeated, immediate wipe, pick the previous committed generation.

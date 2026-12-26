@@ -65,6 +65,7 @@ struct MemoryFS {
 } memory;
 static MemoryFS *trap = &memory;
 #include "../../codemp/game/g_jar_campaign_save.inc"
+#include "../../code/qcommon/jar_randomizer.h"
 #include "../../codemp/qcommon/jar_capacity.h"
 enum { ENTITYNUM_WORLD = JAR_MP_ENTITY_SLOTS-2 };
 #include "../../codemp/game/g_jar_offline_party.h"
@@ -185,6 +186,72 @@ void ValidateFields() {
     s.character[0].model[63] = 'X';
     s.character[1].weapon = 18;
     CHECK(Metadata(s) == clean);
+}
+
+void RandomSettings() {
+    jarCampaignRandom_t r = {};
+    for (const char *bad : {"", "-1", " 73", "1e3", "123 ", "2147483648", "99999999999", "7;quit"}) {
+        CHECK(!JAR_CR_Parse(&r,"1",bad,"0"));
+        CHECK(!r.flags);
+    }
+    CHECK(JAR_CR_Decode("31:2147483647:1",&r));
+    CHECK(r.seed == INT_MAX && r.flags == JAR_CR_DEFAULT && r.mode == 1);
+    for (const char *bad : {"", "4", "0:1:0", "256:0:0", "1:1:2", "31:1:00",
+                            "1:1:", "1:1:1:", "1::0", "1:21474836477:1"}) {
+        CHECK(!JAR_CR_Decode(bad,&r) && r.seed == INT_MAX);
+    }
+    for (int seed : {0,1,73,74,16777217,INT_MAX}) {
+        r.seed = seed;
+        for (const char *domain : {"weapons","ammo","supplies","wide-pickups-v1","arsenal-v1","npc-types-v1"}) {
+            for (const char *source : {"weapon_blaster","A\\B","player/slot-2",""}) {
+                r.mode = 0;
+                const auto expected = jar::FixedDecision(seed,domain,source);
+                CHECK(JAR_CR_Decision(&r,"kor2",1,domain,source) == expected);
+                CHECK(JAR_CR_Decision(&r,"t1_rail",999,domain,source) == expected);
+                CHECK(JAR_CR_Score(expected,"Test\\Rifle") == jar::FixedMix(jar::CanonicalHash(expected,"test/rifle")));
+                r.mode = 1;
+                CHECK(JAR_CR_Decision(&r,"t1_rail",999,domain,source) ==
+                      jar::PickupDecision(seed,"t1_rail",999,domain,source));
+            }
+        }
+    }
+    Save classic = Fixture(), entry = classic, out = {};
+    CHECK(JAR_CS_Write(party,0,&classic,nullptr));
+    CHECK(JAR_CS_Get(memory.disk.at(firstCommit).data()+4)==1);
+    entry.random = {JAR_CR_MASK, INT_MAX, 1};
+    const auto size = Metadata(classic).size();
+    CHECK(Metadata(entry).size() == size+16);
+    CHECK(JAR_CS_Write(party,0,&entry,nullptr));
+    CHECK(JAR_CS_Get(memory.disk.at(secondCommit).data()+4)==2);
+    CHECK(JAR_CS_Read(party,0,&out,nullptr,0) && JAR_CR_Same(&out.random,&entry.random));
+    CHECK(JAR_CS_Previous(party,0,&out,nullptr,0) && !out.random.flags);
+    const unsigned char world[] = {7,3,9};
+    unsigned char restored[sizeof(world)] = {};
+    Save live = entry;
+    live.worldBytes = sizeof(world);
+    live.worldVersion = JAR_CS_PARTY_FORMAT;
+    live.nextShot = 0xf1234567u;
+    for (int i=0; i<3; ++i) {
+        CHECK(JAR_CS_Write(party,1,&live,world));
+        CHECK(!JAR_CS_Arrival(party,1,&live,&classic,1));
+        CHECK(JAR_CS_Arrival(party,1,&live,&entry,1));
+        live = {};
+        CHECK(JAR_CS_Read(party,1,&live,restored,sizeof(restored)));
+        CHECK(!std::memcmp(world,restored,sizeof(world)) && live.nextShot==0xf1234567u);
+        CHECK(live.generation == unsigned(i+1) && JAR_CR_Same(&entry.random,&live.random));
+        CHECK(JAR_CS_Arrival(party,1,&live,&out,0) && !out.nextShot && JAR_CR_Same(&live.random,&out.random));
+    }
+    live.random.mode = 0;
+    CHECK(!JAR_CS_Write(party,1,&live,world));
+    live.nextShot = 0;
+    live.random.flags = JAR_CR_MASK+1;
+    CHECK(!JAR_CS_Write(party,1,&live,world));
+    // A current seal with a valid CRC cannot silently downgrade a normal body.
+    auto &seal = memory.disk.at(secondCommit);
+    JAR_CS_Put(seal.data()+4,1);
+    JAR_CS_Put(seal.data()+60,JAR_CS_CRC(0,seal.data(),60));
+    CHECK(JAR_CS_Read(party,0,&out,nullptr,0) && !out.random.flags && out.recovered);
+    memory.disk.clear();
 }
 
 void Slots() {
@@ -485,8 +552,9 @@ void PayloadLimit() {
 // Only this test binary constructs profiles. No live server command can
 // select an unearned mission or read the owner's campaign folder.
 int Briefing(int records, int target = JAR_CP_T1_INTER, bool menu = false, bool newerWorld = false,
-             int side = JAR_CP_LIGHT, const char *profile = "test") {
+             int side = JAR_CP_LIGHT, const char *profile = "test", const char *options = nullptr) {
     Save s = {};
+    if (options) CHECK(JAR_CR_Decode(options,&s.random));
     auto &p = s.progress;
     CHECK(JAR_CP_Map(target) && JAR_CP_New(&p));
     for (int i = 0; p.current != target; ++i) {
@@ -559,6 +627,8 @@ int main(int argc, char **argv) {
             if ((argc == 3 || argc == 4) && !std::strcmp(argv[1],"--mission"))
                 return Briefing(1,JAR_CP_MapId(argv[2]),false,false,JAR_CP_LIGHT,
                                 argc == 4 ? argv[3] : "test");
+            if (argc == 5 && !std::strcmp(argv[1],"--remix"))
+                return Briefing(1,JAR_CP_MapId(argv[2]),false,false,JAR_CP_LIGHT,argv[3],argv[4]);
             if (argc == 3 && !std::strcmp(argv[1],"--mission-dark"))
                 return Briefing(1,JAR_CP_MapId(argv[2]),false,false,JAR_CP_DARK);
             if (argc != 2) return 1;
@@ -576,6 +646,7 @@ int main(int argc, char **argv) {
         CHECK(JAR_CS_PartySupported(1) && JAR_CS_PartySupported(2));
         CHECK(!JAR_CS_PartySupported(0) && !JAR_CS_PartySupported(3));
         ValidateFields();
+        RandomSettings();
         Slots();
         Failures();
         Route();

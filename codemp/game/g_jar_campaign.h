@@ -6,6 +6,7 @@
 #include "g_jar_campaign_entities.h"
 #include "g_jar_scenes.h"
 #include "g_jar_campaign_loadout.h"
+#include "jar_campaign_random.h"
 
 qboolean JAR_CampaignMember(int slot);
 qboolean JAR_CampaignConsole(const char *command);
@@ -13,6 +14,9 @@ qboolean JAR_CampaignConsole(const char *command);
 void JAR_CampaignBegin(const char *map);
 void JAR_CampaignReleaseCheckpoint(void);
 qboolean JAR_CampaignActive(void);
+const jarCampaignRandom_t *JAR_CampaignRandom(void);
+const char *JAR_CampaignMapName(void);
+uint32_t JAR_CampaignNextShot(void);
 qboolean JAR_CampaignWaiting(void);
 qboolean JAR_CampaignRestoring(void);
 qboolean JAR_CampaignHoldFrame(void);

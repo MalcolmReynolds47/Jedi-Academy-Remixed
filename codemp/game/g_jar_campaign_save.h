@@ -3,6 +3,7 @@
 #define G_JAR_CAMPAIGN_SAVE_H
 
 #include "jar_campaign_progression.h"
+#include "jar_campaign_random.h"
 
 enum {
     JAR_CS_PARTY_MAGIC = 0x4a434f50,
@@ -37,6 +38,8 @@ typedef struct jarCampaignCharacter_s {
 
 typedef struct jarCampaignSave_s {
     jarCampaignProgress_t progress;
+    jarCampaignRandom_t random;
+    uint32_t nextShot;        // Per-event mode only. Reset at mission entry.
     int players;              // 1..4 for public slot summary
     int records;              // players..16, includes offline profiles
     jarCampaignCharacter_t character[JAR_CS_RECORDS];

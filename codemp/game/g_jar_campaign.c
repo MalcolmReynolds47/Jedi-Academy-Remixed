@@ -51,6 +51,19 @@ qboolean JAR_CampaignRestoring(void) { return story.active && story.restoring; }
 static const char organizer[] = "00000000000000000000000000000001";
 
 qboolean JAR_CampaignActive(void) { return story.active; }
+const jarCampaignRandom_t *JAR_CampaignRandom(void) {
+    return story.active && story.save.random.flags ? &story.save.random : NULL;
+}
+
+const char *JAR_CampaignMapName(void) {
+    return story.active ? JAR_CP_MapName(story.current) : "";
+}
+
+uint32_t JAR_CampaignNextShot(void) {
+    const jarCampaignRandom_t *r = JAR_CampaignRandom();
+    return r && (r->flags & JAR_CR_SHOTS) && r->mode ? story.save.nextShot++ : 0;
+}
+
 qboolean JAR_CampaignWaiting(void) {
     return story.active && (!story.started || story.changing);
 }
@@ -512,6 +525,7 @@ static qboolean SaveProgress(int destination) {
         captured[r] = qtrue;
     }
     if (destination >= 0) {
+        next.nextShot = 0;
         if (next.progress.selecting) {
             if (!JAR_CP_Choose(&next.progress, destination)) return qfalse;
         } else if (!JAR_CP_Complete(&next.progress) || next.progress.current != destination) return qfalse;
