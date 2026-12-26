@@ -521,8 +521,9 @@ def choose_remix(c):
     c.click('world-all',513,376)
     c.click('per-event',479,144)
     c.w.click(187,143)
-    tap(c.w,0x23)  # End of the initial "1".
-    for ch in '6777217':
+    # A clicked edit field starts at column zero. Type the full value as
+    # the player would, without depending on an extended End key event.
+    for ch in '16777217':
         c.w.post(WM_CHAR,ord(ch),1)
     c.w.cvar('ui_jarRemixSeed','16777217')
     tap(c.w,0x0d)
