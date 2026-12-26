@@ -61,7 +61,7 @@ static int NetworkProbe(){
  bool inspectGaze = false;
  bool inspectMounts = false;
  bool inspectArsenal = false, includeDeaths = false;
- std::string music,pakNames,pakSums;
+ std::string music,pakNames,pakSums,campaignRules,registeredItems;
  std::array<std::string,MAX_SUB_BSP> bspModels;
  std::array<std::string,MAX_SOUNDS> sounds;
  std::array<std::string,MAX_FX> effects;
@@ -70,6 +70,8 @@ static int NetworkProbe(){
  std::array<std::string,3> constructLight;
  constexpr int constructStyle=CS_LIGHT_STYLES+32*3;
  const auto config=[&](int index,const char*value){
+  if(index==CS_SERVERINFO)campaignRules=Info_ValueForKey(value,"jar_remix");
+  if(index==CS_ITEMS)registeredItems=value;
   if(index==CS_MUSIC)music=value;
   if(index>=CS_BSP_MODELS&&index<CS_BSP_MODELS+MAX_SUB_BSP)bspModels[index-CS_BSP_MODELS]=value;
   if(index>=CS_SOUNDS&&index<CS_SOUNDS+MAX_SOUNDS)sounds[index-CS_SOUNDS]=value;
@@ -157,6 +159,9 @@ static int NetworkProbe(){
    std::cout<<"loadoutmode "<<loadoutIdentity<<' '<<loadoutWeapon<<' '<<loadoutMode<<std::endl;
   }else if(action=="loadout"){
    std::cout<<"loadout "<<loadoutIdentity<<' '<<loadoutWeapon<<std::endl;
+  }else if(action=="campaignrules"){
+   std::cout<<"campaignrules "<<(campaignRules.empty()?"-":campaignRules)<<' '
+            <<(registeredItems.empty()?"-":registeredItems)<<std::endl;
   }else if(action=="campaignpack"){
    std::cout<<"campaignpack "<<latestPlayer.ammo[AMMO_BLASTER]<<' '<<latestPlayer.ammo[AMMO_POWERCELL]<<' '
             <<latestPlayer.ammo[AMMO_THERMAL]<<' '<<latestPlayer.stats[STAT_HEALTH]<<' '<<latestPlayer.stats[STAT_ARMOR]<<' '
@@ -425,7 +430,7 @@ static int NetworkProbe(){
       if(!strncmp(text,"disconnect ",11))dropReason=text;
       if(!strncmp(text,"cs ",3)){
        std::istringstream fields(text+3);int index;
-       if(fields>>index&&(index==CS_MUSIC||(index>=CS_SOUNDS&&index<CS_SOUNDS+MAX_SOUNDS)
+       if(fields>>index&&(index==CS_SERVERINFO||index==CS_ITEMS||index==CS_MUSIC||(index>=CS_SOUNDS&&index<CS_SOUNDS+MAX_SOUNDS)
                          ||(index>=CS_EFFECTS&&index<CS_EFFECTS+MAX_FX)
                          ||(index>=CS_PLAYERS&&index<CS_PLAYERS+MAX_CLIENTS)
                          ||(index>=CS_MODELS&&index<CS_MODELS+MAX_MODELS)
@@ -484,6 +489,7 @@ static int NetworkProbe(){
      loadoutMode = loadoutManual = -1;
      forwardCrossings = reverseCrossings = searchlightNotices = 0;
      sandboxOwned = -1;
+     campaignRules.clear();registeredItems.clear();
      std::string map;int protocol=0,count=0;music.clear();bspModels.fill({});sounds.fill({});effects.fill({});models.fill({});playerInfo.fill({});
      constructLight.fill({});switchClicks=previousSwitchEvent=0;
      for(;;){
