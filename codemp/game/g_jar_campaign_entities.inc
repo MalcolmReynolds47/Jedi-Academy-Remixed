@@ -82,10 +82,12 @@ static qboolean JAR_DeviceTarget(gentity_t *ent, vec3_t point) {
 #include "g_jar_campaign_hazards.inc"
 #include "g_jar_campaign_guns.inc"
 #include "g_jar_campaign_camera.inc"
+#include "g_jar_campaign_movement.inc"
 
 void JAR_CampaignEntitiesReset(void) {
 	memset(&jarRail, 0, sizeof(jarRail));
 	memset(jarMonitors, 0, sizeof(jarMonitors));
+	JAR_CampaignPrepareMovement();
 	jarDeviceAnchors = NULL;
 	jarApproaches = NULL;
 	jarEWebNativeDeath = NULL;

@@ -3,6 +3,7 @@
 #define G_JAR_CAMPAIGN_ENTITIES_H
 
 void JAR_CampaignEntitiesReset(void);
+void JAR_CampaignPlayerMovement(gentity_t *player);
 qboolean JAR_CampaignAnchor(const char *name, vec3_t point);
 qboolean JAR_CampaignApproach(const vec3_t goal, vec3_t point);
 void JAR_CampaignBindTags(void);

@@ -2631,6 +2631,8 @@ void ClientThink_real( gentity_t *ent ) {
 				else
 				{
 					JAR_MP_ApplyMovementGravity(ent);
+					if (!ent->NPC && ent->s.number < level.maxclients)
+						JAR_CampaignPlayerMovement(ent);
 				}
 			}
 		}

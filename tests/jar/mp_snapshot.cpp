@@ -8,6 +8,45 @@
 
 int RetailVisibilityCase(const char* bsp, const char* map);
 
+// Movement modifiers already have native prediction fields. Verify both
+// seats get complete values on entry, an unacknowledged change, a late join
+// and a return to unmodified movement. A transient speed is not a new base.
+static void CampaignMovementSnapshotCases() {
+    byte data[4096]{};
+    msg_t wire{};
+    int cases = 0;
+    for (int seat : {0, 1}) {
+        for (int gravity : {600, 606, 690, 800}) {
+            for (int speed : {250, 286, 306, 313}) {
+                playerState_t ack{}, sent{}, received{};
+                sent.clientNum = seat;
+                sent.pm_type = PM_NORMAL;
+                sent.commandTime = 20000;
+                for (int step = 0; step < 6; ++step) {
+                    if (step == 4) ack = {};
+                    const bool native = step == 0 || step == 5;
+                    sent.gravity = native ? 800 : gravity;
+                    sent.basespeed = native ? 250 : speed;
+                    sent.speed = sent.basespeed * (step == 2 ? .75f : 1.0f);
+                    sent.velocity[2] = native ? 0 : 270.0f - sent.gravity * (step * .0625f);
+                    MSG_Init(&wire, data, sizeof(data));
+                    MSG_WriteDeltaPlayerstate(&wire, &ack, &sent);
+                    assert(!wire.overflowed);
+                    MSG_BeginReading(&wire);
+                    MSG_ReadDeltaPlayerstate(&wire, &ack, &received);
+                    assert(received.clientNum == seat && received.commandTime == sent.commandTime);
+                    assert(received.gravity == sent.gravity && received.basespeed == sent.basespeed);
+                    assert(received.speed == sent.speed && received.velocity[2] == sent.velocity[2]);
+                    if (step != 1) ack = received;
+                    sent.commandTime += 25;
+                    ++cases;
+                }
+            }
+        }
+    }
+    printf("%d campaign movement snapshots preserved gravity, speed, base speed and jump velocity.\n", cases);
+}
+
 // Contact selection runs on the server. Prediction receives a move and a
 // remaining hold, while observers see the same direction via entityState.
 static void SaberContactSnapshotCases() {
@@ -356,6 +395,7 @@ int main(int argc, char **argv){
     NpcResourceIndices();
     StoppedNpcSnapshotCases();
     SaberContactSnapshotCases();
+    CampaignMovementSnapshotCases();
     {
         playerState_t base{},holding{},received{};
         holding.stats[STAT_JAR_PHYSGUN_HOLD]=10001;
