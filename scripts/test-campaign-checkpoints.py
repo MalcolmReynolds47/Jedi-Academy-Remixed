@@ -33,7 +33,8 @@ def exercise(args, name, size):
         # Use a fresh journal created with the production progression and
         # save writer. The actual server still enforces its Yavin start.
         source = args.build / 'jar_mp_campaign_save_tests.exe'
-        records = subprocess.check_output([str(source.resolve()), '--mission', name], text=True)
+        command = (['--remix', name, 'test', args.remix] if args.remix else ['--mission', name])
+        records = subprocess.check_output([str(source.resolve()), *command], text=True)
         expected = {'campaign/slot-0-a-commit.dat', 'campaign/slot-0-a.dat', 'campaign/slot-0.txt'}
         (mod / 'campaign').mkdir()
         for line in records.splitlines():
@@ -42,10 +43,15 @@ def exercise(args, name, size):
             (mod / item).write_bytes(bytes.fromhex(data))
         assert not expected
 
+    # A restored mission must keep its own rules even if an administrator
+    # has selected another seed for the next new party.
+    settings = {}
+    if args.remix:
+        settings['jar_campaignRandom'] = args.remix if name == 'yavin1' else '1:17:0'
     with scenario(args.game_data, args.build, result, name, prepare=prepare,
                   sv_maxclients=size, jar_sandbox=0, jar_campaign=1, jar_campaignHost=0,
                   jar_campaignParty='test', jar_campaignLoad=int(name != 'yavin1'),
-                  jar_campaignSlot=0, developer=1) as server:
+                  jar_campaignSlot=0, developer=1, **settings) as server:
         path = server.mod / 'qconsole.log'
         clients, frames, live = {}, {}, {}
         transitions = []
@@ -58,6 +64,14 @@ def exercise(args, name, size):
 
         def log():
             return path.read_text(encoding='utf8', errors='replace')
+
+        def rules():
+            views = [client[2].request('campaignrules').split() for client in clients.values()]
+            assert all(row == views[0] for row in views), (name, views)
+            tag, applied, items = views[0]
+            assert tag == 'campaignrules' and applied == (args.remix or '-'), (name, applied)
+            assert '1' in items and set(items) <= {'0', '1'}, (name, items)
+            return items
 
         def pump(seconds, match=None):
             deadline = clock() + seconds
@@ -109,6 +123,7 @@ def exercise(args, name, size):
         host = next(iter(clients.values()))
         pump(2.2)
         assert all(live.values()), live
+        initial_items = rules()
         if args.test_retry:
             # Only the test profile is touched. Make the inactive journal
             # file read-only, leaving the valid automatic save in place.
@@ -149,7 +164,8 @@ def exercise(args, name, size):
             before = live.copy()
             pump(2.5)
             assert set(transitions) == set(live) and all(live[p] >= before[p] + 5 for p in live)
-            return dict(map=name, players=size, frames=frames, live=live,
+            rules()
+            return dict(map=name, players=size, frames=frames, live=live, remix=args.remix,
                         restored='Travel held once and retried', reloads=transitions)
         if size > 1:
             send(client, 'campaign jar_campaign_save 8')
@@ -170,8 +186,10 @@ def exercise(args, name, size):
         before = live.copy()
         pump(1.4)
         assert all(live[p] >= before[p] + 5 for p in live), (live, before)
+        assert rules() == initial_items, (name, 'Item precache changed after restore')
         assert not re.search('MOD_TELEFRAG|Campaign failed|Campaign could not|Campaign checkpoint saved 8', log())
-        return dict(map=name, players=size, frames=frames, live=live,
+        return dict(map=name, players=size, frames=frames, live=live, remix=args.remix,
+                    items=initial_items.count('1'),
                     archiveBytes=int(saved[1]), restored=restored[0], reloads=transitions)
 
 
@@ -183,11 +201,14 @@ def main():
     parser.add_argument('--results', type=Path, required=True)
     parser.add_argument('--players', type=int, nargs='+', default=[1, 2, 3, 4], choices=range(1, 5))
     parser.add_argument('--maps', nargs='+')
+    parser.add_argument('--remix', help='Use a saved host ruleset FLAGS:SEED:MODE for the selected maps')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--test-arrival', action='store_true',
                       help='Withhold a synthetic save after verification until the party is in game')
     mode.add_argument('--test-retry', action='store_true', help='Retry a failed write at the Yavin exit')
     args = parser.parse_args()
+    if args.remix is not None and not re.fullmatch(r'[1-9][0-9]{0,9}:(0|[1-9][0-9]{0,9}):[01]', args.remix):
+        parser.error('Expected a canonical FLAGS:SEED:MODE value')
     if args.test_retry:
         args.maps, args.players = ['yavin1'], [2]
     with (ROOT / 'docs/JAR-campaign-audit.csv').open(encoding='utf-8-sig', newline='') as source:
