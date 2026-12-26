@@ -1,6 +1,7 @@
 """Verify campaign equipment, promotions and returning players on a local server."""
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import select
@@ -229,7 +230,43 @@ def academy(p, name, play):
     return dict(result, equipped=gear, sense=True)
 
 
-def change_rules(p, owner, guest, initial, kits, appearance, original):
+def blocked_restart(p, owner, attempt, automatic):
+    # The fixture has two sealed banks. Deny access only to files in its
+    # disposable server profile, never to the installation or user saves.
+    import ctypes as c
+    from ctypes import wintypes as w
+    root = p.server.mod / 'campaign'
+    markers = {name: int.from_bytes(data[12:20], 'little') for name, data in automatic.items()
+               if name.endswith('-commit.dat') and data[:4] == b'JACS'}
+    assert len(markers) == 2 and len(set(markers.values())) == 2, markers
+    older, active = sorted(markers, key=markers.get)
+    kernel = c.WinDLL('kernel32', use_last_error=True)
+    create = kernel.CreateFileW
+    create.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, c.c_void_p, w.DWORD, w.DWORD, w.HANDLE]
+    create.restype = w.HANDLE
+    close = kernel.CloseHandle
+    close.argtypes = [w.HANDLE]
+    close.restype = w.BOOL
+    for name in (active, active.replace('-commit', ''), older.replace('-commit', '')):
+        path = root / name
+        assert path.is_file() and path.resolve().parent == root.resolve() and path.stat().st_nlink == 1
+        handle = create(str(path), 0x80000000, 0, None, 3, 0, None)  # Read only, no sharing.
+        if handle == c.c_void_p(-1).value:
+            raise c.WinError(c.get_last_error())
+        try:
+            offset = len(p.log())
+            send(owner, 'campaign '+attempt+' 31:74:0')
+            p.wait(lambda: 'Campaign restart held.' in p.log()[offset:], 6)
+            p.advance(.25)
+            assert 'Campaign restarting' not in p.log()[offset:]
+        finally:
+            if not close(handle):
+                raise c.WinError(c.get_last_error())
+        assert {f.name: f.read_bytes() for f in root.glob('slot-0*')} == automatic
+        print('Blocked restart preserved both banks with', name, 'unavailable', flush=True)
+
+
+def change_rules(p, owner, guest, initial, kits, appearance, original, block):
     saves = p.server.mod / 'campaign'
     def slot(index):
         return {f.name: f.read_bytes() for f in saves.glob(f'slot-{index}*')}
@@ -263,6 +300,9 @@ def change_rules(p, owner, guest, initial, kits, appearance, original):
         p.advance(.2)
         assert 'Campaign restarting' not in p.log()
         assert inventories(p, initial) == original
+    if block:
+        blocked_restart(p, owner, attempt, automatic)
+        assert inventories(p, initial) == original and available(0) == serial
     assert slot(3) == manual and slot(0) == automatic
     summary = []
     for rules in ('31:74:0', None, '31:73:0', '31:73:0'):
@@ -410,7 +450,7 @@ def run(args, case):
         p.wait(lambda: views(owner, guest) == [appearance, appearance], 6)
         p.advance(.3)
         assert inventories(p, args.remix) == weapons
-        restarts = change_rules(p, owner, guest, args.remix, kits, appearance, weapons) if (
+        restarts = change_rules(p, owner, guest, args.remix, kits, appearance, weapons, args.lock_save) if (
             args.restart_rules and early) else []
         return dict(case=case, kits=kits, appearance=appearance, saved=True, restored=True, restarts=restarts,
                     weapons=weapons, bonus=bonus)
@@ -425,7 +465,10 @@ def main():
     parser.add_argument('--remix', type=remix_setting, help='Saved host rules FLAGS:SEED:MODE')
     parser.add_argument('--play', action='store_true', help='Exercise the promoted kits in their next missions')
     parser.add_argument('--restart-rules', action='store_true', help='Change the roll at mission restart after rejoining')
+    parser.add_argument('--lock-save', action='store_true', help='Verify locked Windows journal files before changing the roll')
     args = parser.parse_args()
+    if args.lock_save and (not args.restart_rules or os.name != 'nt'):
+        parser.error('--lock-save requires Windows and --restart-rules')
     if args.restart_rules and args.case and 'rejoin' not in args.case:
         parser.error('--restart-rules requires the rejoin case')
     args.results.mkdir(parents=True)

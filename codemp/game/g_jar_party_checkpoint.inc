@@ -314,6 +314,7 @@ static void RestartChapter(int n, const jarCampaignRandom_t *rules) {
     const jarCampaignWriteResult_t result = WritePartySave(0,&next,NULL);
     if (result == JAR_CS_WRITE_UNCERTAIN) return;
     if (result != JAR_CS_WRITE_VERIFIED) {
+        trap->Print("Campaign restart held. Could not commit the mission start.\n");
         trap->SendServerCommand(n,"print \"Could not write the mission start. The previous save is intact.\n\"");
         return;
     }
