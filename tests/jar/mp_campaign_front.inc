@@ -49,6 +49,47 @@ static void CampaignTestReply(void) {
     CampaignTestLayout();
 }
 
+static void CampaignTestCustomRules(void) {
+    static const struct { const char *tab, *rule, *label; int flag; } choices[] = {
+        {"worldRules","objects","World",JAR_CR_OBJECTS},
+        {"soundRules","sfx","Sound",JAR_CR_EFFECTS},
+        {"viewRules","fov","View",JAR_CR_FOV},
+        {"moveRules","speed","Movement",JAR_CR_SPEED}
+    };
+    for (int i=0; i<ARRAY_LEN(choices); ++i) {
+        CampaignTestRun("jarCampaign","");
+        CampaignTestRun("jarCampaignHost","");
+        assert(!campaign.enabled && !MissionTestVisible("activeGroups"));
+        CampaignTestRun("jarCampaignOptions","");
+        assert(!campaign.draft.flags);
+        CampaignTestRun("jarCampaignTab",choices[i].tab);
+        assert(strstr(Menu_FindItemByName(focused,"allRules")->text,choices[i].label));
+        assert(strstr(Menu_FindItemByName(focused,"clearRules")->text,choices[i].label));
+        CampaignTestRun("jarCampaignRule",choices[i].rule);
+        assert(!strcmp(Menu_FindItemByName(focused,choices[i].tab)->text,va("%s (1)",choices[i].label)));
+        CampaignTestRun("jarCampaignApply","");
+        assert(campaign.enabled && campaign.rules.flags == choices[i].flag && MissionTestVisible("activeGroups"));
+        assert(!strcmp(Menu_FindItemByName(focused,"activeGroups")->text,va("Active groups   /   %s (1)",choices[i].label)));
+        // Cancelling a new draft keeps both the disabled state and the
+        // previous selection for the host's one-click toggle.
+        CampaignTestRun("jarCampaignToggle","");
+        CampaignTestRun("jarCampaignOptions","");
+        assert(!campaign.draft.flags);
+        CampaignTestRun("jarCampaignPreset","on");
+        CampaignTestRun("jarCampaignBack","");
+        assert(!campaign.enabled && !MissionTestVisible("activeGroups"));
+        CampaignTestRun("jarCampaignToggle","");
+        CampaignTestRun("jarCampaignNew","");
+        CampaignTestRun("jarCampaignNew","");
+        assert(!strcmp(command,va("jar_manager_campaign yavin1 31234 4 default 0 0 %d:1:0\n",choices[i].flag)));
+    }
+    CampaignTestRun("jarCampaign","");
+    CampaignTestRun("jarCampaignHost","");
+    CampaignTestRun("jarCampaignToggle","");
+    CampaignTestRun("jarCampaignContinue","");
+    assert(!strcmp(command,"jar_manager_campaign academy1 31234 4 default 1 0\n"));
+}
+
 static void TestCampaignFront(menuDef_t *pause) {
     const uiImport_t original = imports;
     const int previousClock = clockMs, previousCatcher = catcher;
@@ -130,6 +171,7 @@ static void TestCampaignFront(menuDef_t *pause) {
     assert(commands==before && campaign.confirm==1);
     CampaignTestRun("jarCampaignNew","");
     assert(!strcmp(command,"jar_manager_campaign yavin1 31234 4 default 0 0\n"));
+    CampaignTestCustomRules();
     CampaignTestRun("jarCampaign","");
     CampaignTestRun("jarCampaignHost","");
     CampaignTestRun("jarCampaignToggle","");
@@ -187,6 +229,12 @@ static void TestCampaignFront(menuDef_t *pause) {
     CampaignTestRun("jarCampaignApply","");
     assert(!strcmp(focused->window.name,"jarMPCampaignHost") && campaign.enabled);
     assert(strstr(Menu_FindItemByName(focused,"dropIn")->text,"2147483647"));
+    assert(!strcmp(Menu_FindItemByName(focused,"activeGroups")->text,
+        "Active groups   /   World (8)   /   Sound (5)   /   View (4)   /   Movement (2)"));
+    const rectDef_t groups = Menu_FindItemByName(focused,"activeGroups")->window.rect;
+    const rectDef_t summary = Menu_FindItemByName(focused,"dropIn")->window.rect;
+    assert(summary.y+summary.h <= groups.y &&
+           groups.y+groups.h <= Menu_FindItemByName(focused,"checkpoint")->window.rect.y);
     CampaignTestRun("jarCampaignNew","");
     assert(campaign.confirm==1 && commands==before);
     CampaignTestRun("jarCampaignToggle","");

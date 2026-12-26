@@ -21,7 +21,7 @@ static struct {
     qboolean enabled;
     jarCampaignRandom_t rules, draft;
     int rulesPage;
-    char remix[112], labels[8][52];
+    char remix[112], groups[96], labels[8][52];
     char party[17], recent[CAMP_RECENT][17];
     char heading[112], autosave[128], title[108], detail[96], status[160], confirmKey[224];
 } campaign;
@@ -280,6 +280,9 @@ static const struct {
 static void CampaignEditRules(void) {
     CampaignCancel();
     campaign.draft = campaign.rules;
+    // The host toggle can restore a preset. Starting a custom selection
+    // while off must not silently include options from another tab.
+    if (!campaign.enabled) campaign.draft.flags = 0;
     campaign.rulesPage = 0;
     trap->Cvar_Set("ui_jarRemixSeed",va("%d",campaign.draft.seed));
     menuDef_t *m = Page("jarMPCampaignRemix","RANDOMIZER","");
@@ -300,23 +303,39 @@ static void CampaignEditRules(void) {
         Rect(Menu_FindItemByName(m,"seed"),32,125,272,36);
         CampaignButton(m,"mode","",336,125,272,"uiScript jarCampaignRule mode ;");
         Scale(Add(m,"ruleHint","",32,166,576,22,NULL),.64f);
-        Scale(Add(m,"clearRules","All off",32,363,184,30,"uiScript jarCampaignPreset off ;"),.69f);
-        Scale(Add(m,"pickupRules","Pickups only",228,363,184,30,"uiScript jarCampaignPreset pickups ;"),.69f);
-        Scale(Add(m,"allRules","All on",424,363,184,30,"uiScript jarCampaignPreset on ;"),.69f);
+        Scale(Add(m,"clearRules","",32,363,184,30,"uiScript jarCampaignPreset off ;"),.69f);
+        Scale(Add(m,"pickupRules","World pickups only",228,363,184,30,"uiScript jarCampaignPreset pickups ;"),.69f);
+        Scale(Add(m,"allRules","",424,363,184,30,"uiScript jarCampaignPreset on ;"),.69f);
         Scale(Add(m,"apply","Enable and return",384,440,224,32,"uiScript jarCampaignApply ;"),.72f);
         CampaignFooter(m,"uiScript jarCampaignBack ;");
     }
     Open("jarMPCampaignRemix");
 }
 
+static int CampaignGroupCount(int flags, int mask) {
+    int count = 0;
+    for (int i=0; i<ARRAY_LEN(campaignRules); ++i)
+        if (campaignRules[i].flag & flags & mask) ++count;
+    return count;
+}
+
 static void CampaignRuleLabels(menuDef_t *m) {
+    static char tabs[ARRAY_LEN(campaignRuleTabs)][32], off[32], on[32];
     const int mask = campaignRuleTabs[campaign.rulesPage].mask;
+    const char *group = campaignRuleTabs[campaign.rulesPage].label;
     for (int i=0; i<ARRAY_LEN(campaignRuleTabs); ++i) {
         itemDef_t *tab = Menu_FindItemByName(m,campaignRuleTabs[i].id);
         if (!tab) continue;
+        Com_sprintf(tabs[i],sizeof(tabs[i]),"%s (%d)",campaignRuleTabs[i].label,
+                    CampaignGroupCount(campaign.draft.flags,campaignRuleTabs[i].mask));
+        CampaignLabel(m,campaignRuleTabs[i].id,tabs[i],.68f);
         Color(i == campaign.rulesPage ? jarAccent : jarEdge,tab->window.borderColor);
         Color(i == campaign.rulesPage ? jarEdge : jarPanel,tab->window.backColor);
     }
+    Com_sprintf(off,sizeof(off),"%s   /   All off",group);
+    Com_sprintf(on,sizeof(on),"%s   /   All on",group);
+    CampaignLabel(m,"clearRules",off,.69f);
+    CampaignLabel(m,"allRules",on,.69f);
     VisibleControl(m,"pickupRules",mask == JAR_CR_ENTITIES);
     CampaignLabel(m,"mode",campaign.draft.mode ? "Mode   /   Per event" : "Mode   /   Fixed",.73f);
     CampaignLabel(m,"ruleHint",mask == JAR_CR_SOUND ? "Music uses supported map cues. Barks stay with the same character." :
@@ -345,6 +364,7 @@ static void CampaignHost(void) {
     CampaignButton(m,"remix","",32,169,272,"uiScript jarCampaignToggle ;");
     CampaignButton(m,"options","Randomizer settings",336,169,272,"uiScript jarCampaignOptions ;");
     Scale(Add(m,"dropIn","",32,213,576,22,NULL),.65f);
+    Scale(Add(m,"activeGroups","",32,235,576,20,NULL),.64f);
     Scale(Add(m,"checkpoint","",32,257,576,22,NULL),.67f);
     CampaignButton(m,"new","New campaign",32,292,184,"uiScript jarCampaignNew ;");
     CampaignButton(m,"continue","Continue",228,292,184,"uiScript jarCampaignContinue ;");
@@ -663,6 +683,16 @@ static void CampaignRefresh(menuDef_t *m) {
                         campaign.rules.seed,campaign.rules.mode?"Per event":"Fixed");
             CampaignLabel(m,"dropIn",campaign.enabled ? campaign.remix :
                 "Friends can join mid-mission. Saved campaigns keep their settings.",.64f);
+            VisibleControl(m,"activeGroups",campaign.enabled);
+            if (campaign.enabled) {
+                Q_strncpyz(campaign.groups,"Active groups",sizeof(campaign.groups));
+                for (int i=0; i<ARRAY_LEN(campaignRuleTabs); ++i) {
+                    const int count = CampaignGroupCount(campaign.rules.flags,campaignRuleTabs[i].mask);
+                    if (count) Q_strcat(campaign.groups,sizeof(campaign.groups),
+                                       va("   /   %s (%d)",campaignRuleTabs[i].label,count));
+                }
+                CampaignLabel(m,"activeGroups",campaign.groups,.64f);
+            }
         }
         Com_sprintf(campaign.heading,sizeof(campaign.heading),"Party   /   %s   /   %s",campaign.party,
                     host ? "Independent server" : "Solo and co-op");
