@@ -1,5 +1,76 @@
 # JA:R validation record
 
+## Multiplayer campaign randomizer and combat review
+
+### What survived from single-player
+
+The original settings appeared in stages. Version 0.4.0 introduced pickup
+categories. The subsequent 0.5–0.7 work expanded the catalogs and split
+entity, audio and live settings. Version 0.8.0 added an experimental
+controller for missing allies. Version 0.9.0 extended sound coverage.
+Version 0.10.0 introduced fixed source mappings, and 0.11.0 made disabling
+projectiles affect the next shot immediately. The
+[single-player reference](JAR-randomizer.md) records the original contracts.
+
+The source import at `def4fb3` includes that implementation under `code/`.
+The unified multiplayer campaign at `3fd0f6a` used its own MP spawn,
+inventory, server, save and menu paths. The MP campaign at `35fb9fc` still
+lacked a path from a host's selection to those systems. Changing an SP
+preference could never synchronize all the participants in an MP mission.
+
+Two older regressions informed the MP tests. Registering a new item after
+a restore had once dropped replacement precache bits. A truncated
+configstring could also retain stale ones. A separate projectile bug
+appeared when a player loaded, saved again before shooting, and reloaded.
+The MP checks compare both players' item tables, item models and inventories,
+then verify the next shot after an immediate resave and a mission restart.
+A fixed replacement can also remove every direct source of a resource.
+The MP policy preserves authored medpacks and validates the destination
+before registering a replacement.
+
+### Co-op rules and compatibility
+
+The host chooses settings for a new game. The server owns gameplay rolls
+and records the applied flags, seed, mode and next shot in each randomized
+checkpoint. Version 1 metadata is still used for ordinary saves. Version 2
+carries the randomized fields, including the mission entry companion.
+A manual load takes its rules from the selected journal. Automatic retry
+requires matching rules as well as matching story progress. The host's
+slot list uses the validated journal even if its text summary is stale.
+The ordinary slot response remains unchanged.
+
+The server publishes `jar_remix` for client display and presentation.
+The three decimal fields are `flags:seed:mode`. Mode 0 fixes the choice by
+source. Mode 1 uses stable map placement ordinals and a mission shot
+counter. Audio uses fixed keys to avoid dependency on local playback
+order. View and movement use one bounded roll per applicable map in mode 1.
+A seed reproduces the choices for the same inputs and eligible assets.
+It does not fix player actions, encounter AI or frame timing.
+
+| Group | Flags |
+| --- | --- |
+| World | Weapon 1, ammo 2, shield 4, squads 8, arsenal 16, mixed pool 32, shots 64, props 128 |
+| Sound | Effects 256, interface 512, loops 1024, map music 2048, barks 4096 |
+| View | Brightness 8192, field of view 16384, sky 32768, light spill 65536 |
+| Movement | Gravity 131072, speed 262144 |
+
+For example, `31:73:0` selects the starting preset at seed 73. A newly
+hosted campaign accepts this optional final argument after the slot in
+`jar_manager_campaign`. Direct test servers can set `jar_campaignRandom`
+before starting a new multiplayer campaign on `yavin1`. The input cannot
+replace the rules of a loaded journal or change the live party. Empty
+input or `0` keeps an ordinary game. The display field confers no authority.
+
+MP reuses native projectiles, actors, item IDs and local media. It limits
+enemy changes to supported ordinary waves with matching roles and physical
+bounds. Render-only props require a verified model and a fit. Scripted
+dialogue, embedded movie audio, unsupported tracks, and mission-critical
+weapons stay on their original paths. Only resident effects can be
+substituted, and the OpenAL effect path retains the original sounds.
+The experimental SP replacement of a missing ally's controller is not
+enabled in MP. Authored deaths and failures still run. The two protected
+movement layouts require their stock checksums.
+
 ## Multiplayer Korriban FFA
 
 The MP server admits the exact retail BSP and shared stock child records.

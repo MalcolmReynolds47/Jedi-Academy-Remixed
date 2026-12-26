@@ -32,6 +32,57 @@ keeps you in Server options. Ask a guest to leave and choose **Rejoin server**
 again. The game waits for the departing connection to close. You can also
 stop the server from this menu while the party is full.
 
+## Optional co-op randomizer
+
+Leave **Randomizer** off for an ordinary campaign. To try a different
+setup without replacing your group's automatic checkpoint, choose
+**Switch party** and enter a new party name first.
+
+1. Open **Campaign → Host co-op**. Click **Randomizer** once to enable the
+   starting preset. It changes eligible weapon, ammo and shield pickups,
+   enemy squads and the bonus arsenal. The initial seed is 1.
+   Turning it off and back on restores the selection while this setup
+   screen is open.
+2. For a custom game, open **Randomizer settings**. Starting from Off gives
+   you an empty selection. Choose options under **World**, **Sound**,
+   **View** and **Movement**. Each tab shows its own count. The all-on and
+   all-off buttons affect the current tab.
+3. Enter a seed from 0 to 2147483647. With **Fixed**, a given source keeps
+   the same choice within its eligible pool. With **Per event**, different
+   placements can change independently. Eligible shots advance a shared
+   sequence in the order the server fires them. Sounds always use a fixed
+   mapping so the order in which players hear events does not matter.
+4. Choose **Enable and return**, review the groups and seed, then choose
+   **New campaign**. Back discards edits. Guests join as usual. Check the
+   pause menu to see the party's seed and mode.
+
+**Continue** and **Load save** use the settings in that checkpoint. You can
+see a randomized slot's seed and mode before loading. Rejoin with the same
+profile to keep your character if your seat changes. A checkpoint resumes
+the shot sequence. Restarting the mission returns to the entry loadout and sequence.
+For different rules, start a new campaign. Use the same updated build on
+every computer, including the host.
+
+### What can change
+
+- **World** can mix eligible pickups within a category or across the wider
+  pool. The mixed pool needs at least one pickup category. Direct health
+  pickups, keys, named items and scripted actors keep their mission roles.
+  Bonus arsenal adds up to three distinct gun choices where the mission
+  allows guns. Some may already be in your kit. The prison starts unarmed.
+- **Bolts and beams** changes eligible shots while keeping the weapon in
+  your hands and its usual ammo cost. Explosives, placed charges, alternate
+  ion pulses, vehicles and emplaced guns keep their normal functions.
+- **Sound** covers supported effects, interface sounds, loops, map music
+  and combat barks. Barks stay with the original speaker. Scripted dialogue
+  and movies keep their timing. An unavailable replacement leaves the
+  original sound in use.
+- **View** can vary brightness, field of view, decorative sky and light
+  spill during ordinary play. Your saved video settings stay intact.
+- **Movement** can lower player gravity or raise run speed on the stock
+  Bakura and Tatooine Mercenary Activity maps. Other maps, replacement
+  layouts, cutscenes and vehicles keep their usual movement.
+
 ## Play together
 
 - **Current mission** on the pause menu shows the mission and objectives.
