@@ -25,7 +25,7 @@ static struct {
     int rulesPage;
     char remix[112], groups[96], labels[8][52];
     char party[17], recent[CAMP_RECENT][17];
-    char heading[112], autosave[128], title[108], detail[96], status[160], confirmKey[224];
+    char heading[112], autosave[128], hostSave[144], title[108], detail[96], status[160], confirmKey[224];
 } campaign;
 
 static void CampaignLabel(menuDef_t *m, const char *id, const char *text, float scale) {
@@ -157,6 +157,9 @@ static void CampaignSummaries(void) {
                                 JAR_CP_Title(s->id),s->completed,s->completed==1?"":"s");
     else Q_strncpyz(campaign.autosave,*s->raw ? "Automatic checkpoint unavailable" :
                     "No automatic checkpoint for this party",sizeof(campaign.autosave));
+    // The host page also shows a separate seed for New campaign.
+    Com_sprintf(campaign.hostSave,sizeof(campaign.hostSave),"%s%s",
+                s->id >= 0 ? "Autosave   /   " : "",campaign.autosave);
 }
 
 static void CampaignIndex(void) {
@@ -832,7 +835,7 @@ static void CampaignRefresh(menuDef_t *m) {
             Com_sprintf(campaign.remix,sizeof(campaign.remix),"New campaign   /   Seed %d   /   %s. Saves keep their settings.",
                         campaign.rules.seed,campaign.rules.mode?"Per event":"Fixed");
             CampaignLabel(m,"dropIn",campaign.enabled ? campaign.remix :
-                "Friends can join mid-mission. Saved campaigns keep their settings.",.64f);
+                "Only New campaign uses this toggle. Saves keep their settings.",.64f);
             VisibleControl(m,"activeGroups",campaign.enabled);
             if (campaign.enabled) {
                 Q_strncpyz(campaign.groups,"Active groups",sizeof(campaign.groups));
@@ -849,7 +852,7 @@ static void CampaignRefresh(menuDef_t *m) {
         Com_sprintf(campaign.heading,sizeof(campaign.heading),"Party   /   %s   /   %s",campaign.party,
                     host ? "Independent server" : "Solo and co-op");
         CampaignLabel(m,"jarSubtitle",campaign.heading,.73f);
-        CampaignLabel(m,"checkpoint",campaign.autosave,.7f);
+        CampaignLabel(m,"checkpoint",host ? campaign.hostSave : campaign.autosave,.7f);
         CampaignLabel(m,"new",campaign.confirm==1?"Confirm new game":"New campaign",.74f);
         // Keep the same three actions in place for a new or unavailable party.
         itemDef_t *resume = Menu_FindItemByName(m,"continue");

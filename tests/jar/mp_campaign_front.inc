@@ -398,7 +398,21 @@ static void TestCampaignFront(menuDef_t *pause) {
     Q_strncpyz(campaignTestAuto,"academy1 2 2 524287:2147483647:1",sizeof(campaignTestAuto));
     CampaignTestRun("jarCampaign","");
     CampaignTestRun("jarCampaignHost","");
-    assert(!campaign.enabled && strstr(campaign.autosave,"Seed 2147483647") && strstr(campaign.autosave,"Per event"));
+    assert(!campaign.enabled && strstr(Menu_FindItemByName(focused,"dropIn")->text,"Only New campaign"));
+    const itemDef_t *checkpoint = Menu_FindItemByName(focused,"checkpoint");
+    assert(!strcmp(checkpoint->text,"Autosave   /   Welcome to the Academy   /   Seed 2147483647   /   Per event"));
+    // The pending New campaign and saved seeds can differ. Keep the two
+    // captions distinct and fit every mission title at the longest seed.
+    CampaignTestRun("jarCampaignToggle","");
+    for (int id=0; id<JAR_CP_COUNT; ++id) {
+        Set("ui_jarCampaignSlot0",va("%s 2 2 524287:2147483647:1",JAR_CP_MapName(id)));
+        CampaignSummaries();
+        UI_JAR_Refresh();
+        CampaignTestLayout();
+        assert(strstr(Menu_FindItemByName(focused,"dropIn")->text,"New campaign   /   Seed 1   /   Fixed"));
+        assert(!strcmp(checkpoint->text,va("Autosave   /   %s   /   Seed 2147483647   /   Per event",JAR_CP_Title(id))));
+    }
+    CampaignTestRun("jarCampaignToggle","");
     CampaignTestRun("jarCampaignSlots","");
     CampaignTestRun("jarCampaignSlot","0");
     assert(campaign.slots[0].random.flags==JAR_CR_MASK);
@@ -484,7 +498,8 @@ static void TestCampaignFront(menuDef_t *pause) {
     const rectDef_t groups = Menu_FindItemByName(focused,"activeGroups")->window.rect;
     const rectDef_t summary = Menu_FindItemByName(focused,"dropIn")->window.rect;
     assert(summary.y+summary.h <= groups.y &&
-           groups.y+groups.h <= Menu_FindItemByName(focused,"checkpoint")->window.rect.y);
+           groups.y+groups.h <= checkpoint->window.rect.y &&
+           checkpoint->window.rect.y+checkpoint->window.rect.h <= Menu_FindItemByName(focused,"new")->window.rect.y);
     CampaignTestRun("jarCampaignNew","");
     assert(campaign.confirm==1 && commands==before);
     CampaignTestRun("jarCampaignToggle","");
