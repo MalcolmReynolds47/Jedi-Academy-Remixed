@@ -137,27 +137,28 @@ static qboolean CaptureParty(jarCampaignSave_t *save, partyBookmark_t *b) {
     return qtrue;
 }
 
-static qboolean SaveCheckpoint(int slot) {
+static jarCampaignWriteResult_t SaveCheckpoint(int slot) {
     jarCampaignSave_t next = story.save;
     partyBookmark_t bookmark = {0};
     jarCheckpointStream_t s;
-    qboolean ok = qfalse;
-    if (!CaptureParty(&next,&bookmark)) return qfalse;
+    jarCampaignWriteResult_t result = JAR_CS_WRITE_FAILED;
+    if (!CaptureParty(&next,&bookmark)) return JAR_CS_WRITE_FAILED;
     const int bytes = JAR_CW_Save(NULL,0);
-    if (bytes<=0) return qfalse;
+    if (bytes<=0) return JAR_CS_WRITE_FAILED;
     next.worldVersion = JAR_PO_Mask(bookmark.offline) ? JAR_CS_PARTY_FORMAT : JAR_CS_PARTY_BODIES;
     JAR_CKBegin(&s,NULL,0);
     PartyEnvelope(&s,&bookmark,next.records,next.players,next.worldVersion);
-    if (!s.ok || bytes > JAR_CS_WORLD_MAX-s.pos) return qfalse;
+    if (!s.ok || bytes > JAR_CS_WORLD_MAX-s.pos) return JAR_CS_WRITE_FAILED;
     next.worldBytes = s.pos+bytes;
     unsigned char *buf = malloc(next.worldBytes);
-    if (!buf) return qfalse;
+    if (!buf) return JAR_CS_WRITE_FAILED;
     JAR_CKBegin(&s,buf,next.worldBytes);
     PartyEnvelope(&s,&bookmark,next.records,next.players,next.worldVersion);
     if (s.ok && next.worldBytes-s.pos == bytes && JAR_CW_Save(buf+s.pos,bytes)==bytes) {
         s.pos += bytes;
-        if (JAR_CKFinish(&s,JAR_CS_PARTY_MAGIC,next.worldVersion)==next.worldBytes &&
-            JAR_CS_Write(story.party,slot,&next,buf)) {
+        if (JAR_CKFinish(&s,JAR_CS_PARTY_MAGIC,next.worldVersion)==next.worldBytes)
+            result = WritePartySave(slot,&next,buf);
+        if (result == JAR_CS_WRITE_VERIFIED) {
             if (next.indexPending) JAR_CS_RefreshIndex(story.party,slot);
             if (story.arrivalValid && !JAR_CS_Arrival(story.party,slot,&next,&story.arrival,1))
                 trap->Print("Campaign could not attach the mission start to slot %i.\n",slot);
@@ -166,11 +167,11 @@ static qboolean SaveCheckpoint(int slot) {
             story.recovery = RECOVERY_NONE;
             story.earlyUntil = 0;
             trap->Print("Campaign checkpoint saved %i, %i bytes, %i players\n",slot,next.worldBytes,next.players);
-            ok = qtrue;
+            story.retryUncertain = qfalse;
         }
     }
     free(buf);
-    return ok;
+    return result;
 }
 
 #include "g_jar_party_grapple.inc"
@@ -310,12 +311,15 @@ static void RestartChapter(int n, const jarCampaignRandom_t *rules) {
         next.nextShot = 0;
     }
     next.players = PartySize();
-    if (!JAR_CS_Write(story.party,0,&next,NULL)) {
+    const jarCampaignWriteResult_t result = WritePartySave(0,&next,NULL);
+    if (result == JAR_CS_WRITE_UNCERTAIN) return;
+    if (result != JAR_CS_WRITE_VERIFIED) {
         trap->SendServerCommand(n,"print \"Could not write the mission start. The previous save is intact.\n\"");
         return;
     }
     if (next.indexPending) JAR_CS_RefreshIndex(story.party,0);
     trap->Print("Campaign restarting %s from mission entry.\n",JAR_CP_MapName(story.current));
+    trap->Cvar_Set("jar_campaignRestartStamp",RestartStamp(&next));
     trap->Cvar_Set("jar_campaignRecovery",va("%i",RECOVERY_START));
     QueueMap(story.current,0);
 }
@@ -329,6 +333,21 @@ static qboolean RetryMatches(const jarCampaignSave_t *last) {
 
 static int RetryCheckpointSlot(void) {
     jarCampaignSave_t last;
+    if (story.retryUncertain) {
+        // Only resume the known generation. An unconfirmed newer marker
+        // may describe a different world, even at an identical seed.
+        if (JAR_CS_Read(story.party,story.retrySlot,&last,NULL,0) &&
+            last.generation == story.save.generation && RetryMatches(&last)) {
+            story.recovery = RECOVERY_RETRY;
+            return story.retrySlot;
+        }
+        if (JAR_CS_Previous(story.party,story.retrySlot,&last,NULL,0) &&
+            last.generation == story.save.generation && RetryMatches(&last)) {
+            story.recovery = RECOVERY_EARLIER;
+            return story.retrySlot;
+        }
+        return -1;
+    }
     const int ok = story.recovery == RECOVERY_EARLIER ?
         JAR_CS_Previous(story.party,story.retrySlot,&last,NULL,0) :
         JAR_CS_Read(story.party,story.retrySlot,&last,NULL,0);
@@ -527,8 +546,10 @@ static void CheckpointFrame(void) {
     const int slot = story.saveSlot >= 0 ? story.saveSlot : 0;
     story.saveSlot = -1;
     if (slot && Host() < 0) return;
-    const qboolean saved = SaveCheckpoint(slot);
-    if (saved) {
+    const jarCampaignWriteResult_t saved = SaveCheckpoint(slot);
+    if (saved == JAR_CS_WRITE_UNCERTAIN) {
+        if (!slot) story.checkpointPending = qfalse;
+    } else if (saved == JAR_CS_WRITE_VERIFIED) {
         if (!slot) story.checkpointPending = qfalse;
         trap->SendServerCommand(-1,slot ? "cp \"Party saved.\"" : "cp \"Checkpoint saved.\"");
     } else if (!slot && ++story.autoAttempts < 8) {
