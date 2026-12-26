@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // cvar.c -- dynamic variable tracking
 
 #include "qcommon/qcommon.h"
+#include "qcommon/jar_campaign_serverinfo.h"
 
 cvar_t		*cvar_vars = NULL;
 cvar_t		*cvar_cheats;
@@ -1437,6 +1438,11 @@ Cvar_InfoString
 char	*Cvar_InfoString( int bit ) {
 	static char	info[MAX_INFO_STRING];
 	cvar_t	*var;
+
+	if (bit == CVAR_SERVERINFO && *Cvar_VariableString("jar_remix") &&
+		JAR_PackCampaignServerInfo(info, cvar_vars)) {
+		return info;
+	}
 
 	info[0] = 0;
 
