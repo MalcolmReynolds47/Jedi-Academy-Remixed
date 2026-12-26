@@ -73,6 +73,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define JAR_TRACE_SPAWN_OVERLAP	0x00000020 // Sandbox placement permits overlap with props and NPCs.
 #define JAR_TRACE_STATIC_WORLD	0x00000080 // BSP only for persistent navigation, without transient obstacles.
 #define JAR_TRACE_SINGLE_BRUSH	0x00000040 // Trace only the BSP entity supplied in passEntityNum.
+#define JAR_TRACE_SABER_BARRIERS	0x00000100 // Include solid and shot-blocking boxes without tracing actors.
 
 //===============================================================
 

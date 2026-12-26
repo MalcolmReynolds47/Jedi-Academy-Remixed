@@ -566,6 +566,100 @@ static void Directions(void)
 	}
 }
 
+// A vertical plane between the two actors. Only a confirmed impact
+// should ask whether the point can be reached from each side.
+static int barrierQueries, barrierEntity;
+static float barrierX, barrierHeight[2];
+static void BarrierTrace(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3_t maxs,
+	const vec3_t end, int pass, int mask, int capsule, int flags, int lod)
+{
+	CHECK(!mins && !maxs && !capsule && !lod && flags == JAR_TRACE_SABER_BARRIERS);
+	CHECK(mask == (MASK_SOLID | CONTENTS_SHOTCLIP));
+	CHECK(pass == MAX_CLIENTS || pass == 1);
+	CHECK(start[0] == (pass == 1 ? 48 : 0));
+	barrierHeight[pass == 1] = start[2];
+	++barrierQueries;
+	memset(tr, 0, sizeof(*tr));
+	tr->fraction = 1;
+	tr->entityNum = ENTITYNUM_NONE;
+	if (start[0] == barrierX)
+		tr->startsolid = qtrue;
+	else if ((start[0] - barrierX) * (end[0] - barrierX) < 0)
+	{
+		tr->fraction = (barrierX - start[0]) / (end[0] - start[0]);
+		tr->entityNum = barrierEntity;
+	}
+}
+
+static void BladeBarriers(void)
+{
+	gameImport_t imports = {0}, *saved = trap;
+	trap = &imports;
+	trap->Trace = BarrierTrace;
+	gentity_t a = {0}, d = {0};
+	memset(clients, 0, sizeof(clients));
+	a.client = &clients[0];
+	a.s.number = MAX_CLIENTS;
+	d.client = &clients[1];
+	d.s.number = 1;
+	VectorSet(a.client->ps.origin, 0, 0, 24);
+	VectorSet(d.client->ps.origin, 48, 0, 24);
+	a.client->ps.viewheight = 12;
+	d.client->ps.viewheight = 26;
+	trace_t hit = {0};
+	hit.entityNum = d.s.number;
+	VectorSet(hit.endpos, 32, 0, 44);
+	barrierQueries = 0;
+	barrierEntity = ENTITYNUM_WORLD;
+	barrierX = 12;
+	campaign = qfalse;
+	CHECK(!JAR_SaberObstructed(&a, 0, &hit, NULL));
+	campaign = qtrue;
+	a.client->ps.saberInFlight = 1;
+	CHECK(!JAR_SaberObstructed(&a, 0, &hit, NULL) && !barrierQueries);
+	CHECK(JAR_SaberObstructed(&a, 1, &hit, NULL) && barrierQueries == 1);
+	a.client->ps.saberInFlight = 0;
+	// A shield or door can take the cut. It still protects the body
+	// behind it, even when the hand animation crossed the surface.
+	a.client->saber[0].blade[0].muzzlePoint[0] = 16;
+	barrierEntity = 95;
+	CHECK(JAR_SaberObstructed(&a, 0, &hit, NULL) && barrierHeight[0] == 36);
+	hit.entityNum = barrierEntity;
+	CHECK(!JAR_SaberObstructed(&a, 0, &hit, NULL));
+	hit.entityNum = d.s.number;
+	hit.endpos[0] = 8;
+	CHECK(!JAR_SaberObstructed(&a, 0, &hit, NULL));
+	hit.entityNum = a.s.number;
+	CHECK(JAR_SaberObstructed(&d, 0, &hit, NULL) && barrierHeight[1] == 44);
+	barrierX = 0;
+	hit.entityNum = d.s.number;
+	CHECK(JAR_SaberObstructed(&a, 0, &hit, NULL));
+
+	// The attacking cut reaches this parry but the defending blade
+	// projects through a wall. Both stances must reach the meeting point.
+	barrierX = 40;
+	barrierEntity = ENTITYNUM_WORLD;
+	hit.entityNum = 91;
+	bladeInfo_t cut;
+	jarBladeContact_t contact;
+	d.client->saber[0].model[0] = 'a';
+	d.client->saber[0].numBlades = 1;
+	Blade(&cut, 0, -24, 24, 32, 1, 0, 0);
+	Blade(&d.client->saber[0].blade[0], 24, 0, 0, 0, 0, 0, 1);
+	CHECK(JAR_BladeContact(&cut, d.client, &contact));
+	VectorCopy(contact.position, hit.endpos);
+	CHECK(JAR_SaberObstructed(&a, 0, &hit, &d));
+	CHECK(barrierHeight[0] == 32 && barrierHeight[1] == 32);
+	d.client->ps.saberInFlight = 1;
+	CHECK(!JAR_SaberObstructed(&a, 0, &hit, &d));
+	d.client->ps.saberInFlight = 0;
+	barrierX = 50;
+	hit.endpos[2] = 10;
+	CHECK(!JAR_SaberObstructed(&a, 0, &hit, &d));
+	CHECK(barrierHeight[0] == 24 && barrierHeight[1] == 24);
+	trap = saved;
+}
+
 static void UncoveredBody(gentity_t *a, gentity_t *d)
 {
 	static gameImport_t imports;
@@ -1065,6 +1159,7 @@ int main(void)
 	SwingArcs();
 	GrazingCuts();
 	Directions();
+	BladeBarriers();
 	Exchange();
 	JediRecovery();
 	SimultaneousCuts();

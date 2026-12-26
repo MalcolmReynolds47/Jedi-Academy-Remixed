@@ -4682,6 +4682,8 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 		{//stabdowns only damage people who are actually on the ground...
 			return qfalse;
 		}
+		if (JAR_SaberObstructed(self, rSaberNum, &tr, NULL))
+			return qfalse;
 		self->client->ps.saberIdleWound = level.time + g_saberDmgDelay_Idle.integer;
 
 		didHit = qtrue;
@@ -4915,6 +4917,8 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 			return qfalse;
 		}
 
+		if (JAR_SaberObstructed(self, rSaberNum, &tr, otherOwner))
+			return qfalse;
 		const qboolean locked = JAR_CampaignLockContact(self, otherOwner);
 		if ( g_debugSaberLocks.integer && !castContact && !locked )
 		{

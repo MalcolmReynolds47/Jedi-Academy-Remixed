@@ -645,7 +645,12 @@ static void SV_ClipMoveToEntities( moveclip_t *clip ) {
 			angles = vec3_origin;	// boxes don't rotate
 		}
 
-		const int boxMask = ammoRack ? clip->contentmask | CONTENTS_BODY : clip->contentmask;
+		// CM_TempBoxModel represents every non-BSP box with a BODY brush.
+		// Only add that bit after filtering the entity's actual contents, so
+		// a saber can find a deployed shield without hitting nearby actors.
+		const bool useBoxContents = ammoRack ||
+			(!touch->r.bmodel && (clip->traceFlags & JAR_TRACE_SABER_BARRIERS));
+		const int boxMask = useBoxContents ? clip->contentmask | CONTENTS_BODY : clip->contentmask;
 		if (clip->placement && touch->r.bmodel) {
 			if (!CM_ModelPlacement(*clip->placement,clip->start,clipHandle,origin,angles,boxMask,clip->contactTolerance))
 				continue;
@@ -658,7 +663,7 @@ static void SV_ClipMoveToEntities( moveclip_t *clip ) {
 			CM_TransformedBoxTrace ( &trace, (float *)clip->start, (float *)clip->end,
 				(float *)clip->mins, (float *)clip->maxs, clipHandle, boxMask,
 				origin, angles, clip->capsule);
-		if ( ammoRack && (trace.fraction < 1 || trace.startsolid) ) {
+		if ( useBoxContents && (trace.fraction < 1 || trace.startsolid) ) {
 			trace.contents = touch->r.contents;
 		}
 		if (physgun && touch->ghoul2 && !touch->r.bmodel &&
