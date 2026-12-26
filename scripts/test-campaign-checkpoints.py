@@ -1,6 +1,8 @@
 """Exercise native campaign joins and mid-scene saves with retail maps and real snapshots."""
 import argparse
+from copy import copy
 import csv
+import hashlib
 import json
 import re
 import select
@@ -10,6 +12,7 @@ import time
 from pathlib import Path
 
 from jar_test_desktop import ensure_test_desktop
+from mp_campaign_play import Party, mission
 from mp_campaign_rules import party_items, remix_setting
 from mp_network_smoke import OOB, send
 from mp_scenario_server import scenario
@@ -17,7 +20,38 @@ from mp_scenario_server import scenario
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def profile(index):
+    # Same display name on every seat. Only profile continuity can restore
+    # the original leader when everyone reconnects in the opposite order.
+    return 'kyle/default', 'single_1', '4', str(index + 1)
+
+
+def previous_party(args, name, size):
+    previous = copy(args)
+    previous.build = args.previous_build
+    previous.players = size
+    previous.results = args.results / f'{size}p-previous'
+    with mission(previous, name) as server:
+        # The old executable and module are already running. Use today's
+        # wire decoder to compare both servers' item registration tables.
+        server.build = args.build.resolve()
+        p = Party(server, size, appearances={i: profile(i) for i in range(size)})
+        assert all(c[2].request('gameversion') == 'gameversion basejka-1' for c in p.clients)
+        items = party_items(p.clients, None)
+        send(p.lead, 'campaign jar_campaign_save 4')
+        p.pump(12, rf'Campaign checkpoint saved 4, (\d+) bytes, {size} players')
+        saved = {f.name: f.read_bytes() for f in (server.mod / 'campaign').glob('slot-4*')}
+        assert set(saved) == {'slot-4.txt', 'slot-4-a.dat', 'slot-4-a-commit.dat', 'slot-4-a-entry.dat'}
+        ready = re.search(rf'Campaign ready {name}, {size} places, (\d+) complete', p.log())
+        assert ready and min(p.frames) > 0
+        return saved, dict(items=items, frames=p.frames, complete=int(ready[1]),
+                           manual={k: hashlib.sha256(v).hexdigest() for k, v in saved.items()})
+
+
 def exercise(args, name, size):
+    previous = None
+    if args.previous_build:
+        manual, previous = previous_party(args, name, size)
     result = args.results / f'{size}p-{name}'
 
     def prepare(mod):
@@ -29,6 +63,11 @@ def exercise(args, name, size):
                 import shutil
                 shutil.copyfile(source, target)
 
+        if previous:
+            (mod / 'campaign').mkdir()
+            for filename, data in manual.items():
+                (mod / 'campaign' / filename).write_bytes(data)
+            return
         if name == 'yavin1':
             return
         # Use a fresh journal created with the production progression and
@@ -47,12 +86,14 @@ def exercise(args, name, size):
     # A restored mission must keep its own rules even if an administrator
     # has selected another seed for the next new party.
     settings = {}
-    if args.remix:
+    if previous:
+        settings['jar_campaignRandom'] = '524287:73:1'
+    elif args.remix:
         settings['jar_campaignRandom'] = args.remix if name == 'yavin1' else '1:17:0'
     with scenario(args.game_data, args.build, result, name, prepare=prepare,
                   sv_maxclients=size, jar_sandbox=0, jar_campaign=1, jar_campaignHost=0,
-                  jar_campaignParty='test', jar_campaignLoad=int(name != 'yavin1'),
-                  jar_campaignSlot=0, developer=1, **settings) as server:
+                  jar_campaignParty='test', jar_campaignLoad=int(bool(previous) or name != 'yavin1'),
+                  jar_campaignSlot=4 if previous else 0, developer=1, **settings) as server:
         path = server.mod / 'qconsole.log'
         clients, frames, live = {}, {}, {}
         transitions = []
@@ -109,14 +150,24 @@ def exercise(args, name, size):
                 raise AssertionError((name, size, match, log()[-600:]))
 
         for index in range(size):
-            client = server.join(f'Crew{index}')
+            client = server.join(f'Crew{index}', profile(size - index - 1) if previous else None)
             clients[client[1]] = client
             frames[client[0]] = live[client[0]] = 0
             pump(.25)
         host = next(iter(clients.values()))
         pump(2.2)
         assert all(live.values()), live
+        leader = host[3]['slot']
+        if previous:
+            leader = client[3]['slot']
+            pump(24, rf'Campaign checkpoint restored 4, {size} returning, {size} players, leader {leader}\b')
+            pump(.75)
+            assert f"Campaign ready {name}, {size} places, {previous['complete']} complete" in log()
+            assert all(c[2].request('gameversion') == 'gameversion JA:R-coop-1.484' for c in clients.values())
+            assert 'Campaign randomizer flags' not in log()
         initial_items = party_items(clients.values(), args.remix)
+        if previous:
+            assert initial_items == previous['items'], name
         if args.test_retry:
             # Only the test profile is touched. Make the inactive journal
             # file read-only, leaving the valid automatic save in place.
@@ -171,7 +222,7 @@ def exercise(args, name, size):
         pump(1.4)
         send(host, 'campaign jar_campaign_load 1')
         restored = pump(22, rf'Campaign checkpoint restored 1, {size} returning, {size} players, leader (\d+)')
-        assert int(restored[1]) == host[3]['slot'], restored[0]
+        assert int(restored[1]) == leader, restored[0]
         if args.test_arrival:
             assert deferred.is_file() and not body.exists()
             deferred.rename(body)
@@ -181,7 +232,11 @@ def exercise(args, name, size):
         assert all(live[p] >= before[p] + 5 for p in live), (live, before)
         assert party_items(clients.values(), args.remix) == initial_items, (name, 'Item precache changed after restore')
         assert not re.search('MOD_TELEFRAG|Campaign failed|Campaign could not|Campaign checkpoint saved 8', log())
+        if previous:
+            disk = {f.name: f.read_bytes() for f in (server.mod / 'campaign').glob('slot-4*')}
+            assert disk == manual, (name, 'Old manual slot changed')
         return dict(map=name, players=size, frames=frames, live=live, remix=args.remix,
+                    **({'previous': previous} if previous else {}),
                     items=initial_items.count('1'),
                     archiveBytes=int(saved[1]), restored=restored[0], reloads=transitions)
 
@@ -199,7 +254,11 @@ def main():
     mode.add_argument('--test-arrival', action='store_true',
                       help='Withhold a synthetic save after verification until the party is in game')
     mode.add_argument('--test-retry', action='store_true', help='Retry a failed write at the Yavin exit')
+    mode.add_argument('--previous-build', type=Path,
+                      help='Load a manual save from an unmodified 1.483.1 server in reversed seat order')
     args = parser.parse_args()
+    if args.previous_build and (args.remix or not __debug__):
+        parser.error('Upgrades need an ordinary campaign and Python assertions')
     if args.test_retry:
         args.maps, args.players = ['yavin1'], [2]
     with (ROOT / 'docs/JAR-campaign-audit.csv').open(encoding='utf-8-sig', newline='') as source:
