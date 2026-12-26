@@ -21,8 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def profile(index):
-    # Same display name on every seat. Only profile continuity can restore
-    # the original leader when everyone reconnects in the opposite order.
+    # All seats use the same display name. Every guest must reconnect
+    # with the original profile, even when the seat order is reversed.
     return 'kyle/default', 'single_1', '4', str(index + 1)
 
 
@@ -90,8 +90,11 @@ def exercise(args, name, size):
         settings['jar_campaignRandom'] = '524287:73:1'
     elif args.remix:
         settings['jar_campaignRandom'] = args.remix if name == 'yavin1' else '1:17:0'
+    # A direct server identifies the organizer by configured seat, while
+    # guests use their own profiles. Move both the host and the host setting.
+    owner = size - 1 if previous else 0
     with scenario(args.game_data, args.build, result, name, prepare=prepare,
-                  sv_maxclients=size, jar_sandbox=0, jar_campaign=1, jar_campaignHost=0,
+                  sv_maxclients=size, jar_sandbox=0, jar_campaign=1, jar_campaignHost=owner,
                   jar_campaignParty='test', jar_campaignLoad=int(bool(previous) or name != 'yavin1'),
                   jar_campaignSlot=4 if previous else 0, developer=1, **settings) as server:
         path = server.mod / 'qconsole.log'
@@ -154,12 +157,11 @@ def exercise(args, name, size):
             clients[client[1]] = client
             frames[client[0]] = live[client[0]] = 0
             pump(.25)
-        host = next(iter(clients.values()))
+        host = next(c for c in clients.values() if c[3]['slot'] == owner)
         pump(2.2)
         assert all(live.values()), live
         leader = host[3]['slot']
         if previous:
-            leader = client[3]['slot']
             pump(24, rf'Campaign checkpoint restored 4, {size} returning, {size} players, leader {leader}\b')
             pump(.75)
             assert f"Campaign ready {name}, {size} places, {previous['complete']} complete" in log()
@@ -212,7 +214,8 @@ def exercise(args, name, size):
             return dict(map=name, players=size, frames=frames, live=live, remix=args.remix,
                         restored='Travel held once and retried', reloads=transitions)
         if size > 1:
-            send(client, 'campaign jar_campaign_save 8')
+            guest = next(c for c in clients.values() if c is not host)
+            send(guest, 'campaign jar_campaign_save 8')
             pump(.30)
             assert not (server.mod / 'campaign/slot-8.txt').exists()
         send(host, 'campaign jar_campaign_save 1')
