@@ -39,6 +39,32 @@ def late_join(server, expected, campaign=True):
     return p
 
 
+def private_duel(party, campaign):
+    # Challenge and answer via the same aimed generic command as a player.
+    def states():
+        return [tuple(map(int, c[2].request('duelstate').split()[1:])) for c in party.clients]
+
+    initial = states()
+    assert all(not active and not timer and not notices for active, _, timer, notices in initial), initial
+    for seat in range(2):
+        peer = party.clients[1-seat]
+        x, y, z = map(float, peer[2].request('seat').split()[-3:])
+        before = states()
+        party.controller = seat
+        party.hold(f'duel {x} {y} {z+20}', .22)
+        current = states()
+        _, opponent, timer, notices = current[seat]
+        if campaign:
+            assert notices > before[seat][3] and current[1-seat][3] == before[1-seat][3], current
+            assert [row[:3] for row in current] == [row[:3] for row in initial], current
+        else:
+            assert timer and opponent == peer[3]['slot'] and not notices, current
+            # Both seats enter the duel only after the guest accepts.
+            assert [row[0] for row in current] == ([0, 0] if seat == 0 else [1, 1]), current
+    party.controller = 0
+    return 'refused' if campaign else 'accepted'
+
+
 def restart_map(party, rules):
     # An operator can change the next launch preference without reloading
     # this party. Exercise both restart paths, then a genuinely new game.
@@ -75,6 +101,9 @@ def start(args, campaign, rules):
                 (mod / source.name).hardlink_to(source.resolve())
             except OSError:
                 shutil.copyfile(source, mod / source.name)
+        if not campaign:
+            # Follow the stock map check with two spawns in mutual duel range.
+            arena(mod, 'jar_wire_duel', [])
 
     with scenario(args.game_data, args.build, args.results, name, prepare=prepare, cheats=False,
                   sv_maxclients=2, jar_sandbox=0, jar_campaign=int(campaign), jar_campaignHost=0,
@@ -83,7 +112,14 @@ def start(args, campaign, rules):
         p = late_join(server, rules if campaign else None, campaign)
         if campaign:
             restart_map(p, rules)
-        return dict(rules=rules if campaign else None, snapshots=p.frames)
+            return dict(rules=rules, snapshots=p.frames)
+        before = p.frames.copy()
+        server.command('map jar_wire_duel')
+        server.wait_map('jar_wire_duel')
+        p.pump(3)
+        assert all(a > b for a, b in zip(p.frames, before)), (before, p.frames)
+        inspect(p, None, False)
+        return dict(rules=None, snapshots=p.frames, privateDuel=private_duel(p, False))
 
 
 def replay(args, rules):
@@ -94,6 +130,7 @@ def replay(args, rules):
                  jar_campaignRandom='7:97:0') as server:
         p = late_join(server, rules)
         items = inspect(p, rules)
+        duel = private_duel(p, True)
         campaign = server.mod / 'campaign'
         for command in ('random 7 54 1', 'save 2', 'restart', 'load 0'):
             send(p.clients[1], 'campaign jar_campaign_' + command)
@@ -121,7 +158,7 @@ def replay(args, rules):
         assert all(a > b for a, b in zip(p.frames, previous))
         assert inspect(p, rules) == items
         assert all(f.read_bytes() == data for f, data in manual.items())
-        return dict(rules=rules, snapshots=p.frames, saves=2, loads=2, manualFiles=len(manual))
+        return dict(rules=rules, snapshots=p.frames, saves=2, loads=2, manualFiles=len(manual), privateDuel=duel)
 
 
 def main():

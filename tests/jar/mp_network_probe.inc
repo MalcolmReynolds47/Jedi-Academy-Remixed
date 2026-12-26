@@ -109,6 +109,7 @@ static int NetworkProbe(){
  int activeTool=-1;
  int forwardCrossings=0,reverseCrossings=0;
  int searchlightNotices=0;
+ int duelRefusals=0;
  int sandboxOwned=-1;
  int switchClicks=0, previousSwitchEvent=0;
  std::vector<PropTarget> latestProps;
@@ -117,7 +118,7 @@ static int NetworkProbe(){
  std::string line;
  while(std::getline(std::cin,line)){
   std::istringstream request(line);std::string action;request>>action;
-  const bool aimedCommand=action=="forcepull"||action=="forcepush"||action=="forcespeed"||action=="forcesight"||action=="holster"||action=="stance";
+  const bool aimedCommand=action=="forcepull"||action=="forcepush"||action=="forcespeed"||action=="forcesight"||action=="holster"||action=="stance"||action=="duel";
   if(action=="connect"){
    int protocol,challenge,port;std::string name;
    if(!(request>>protocol>>challenge>>port>>name)||port<1||port>65535||name.size()>24||name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")!=std::string::npos)return 2;
@@ -181,6 +182,9 @@ static int NetworkProbe(){
    std::cout<<"loadout "<<loadoutIdentity<<' '<<loadoutWeapon<<std::endl;
   }else if(action=="gameversion"){
    std::cout<<"gameversion "<<gameVersion<<std::endl;
+  }else if(action=="duelstate"){
+   std::cout<<"duelstate "<<int(latestPlayer.duelInProgress)<<' '<<latestPlayer.duelIndex<<' '
+            <<latestPlayer.duelTime<<' '<<duelRefusals<<std::endl;
   }else if(action=="campaignrules"){
    std::cout<<"campaignrules "<<(campaignRules.empty()?"-":campaignRules)<<' '
             <<(registeredItems.empty()?"-":registeredItems)<<std::endl;
@@ -293,6 +297,7 @@ static int NetworkProbe(){
      if(action=="forcesight") idle.generic_cmd=GENCMD_FORCE_SEEING;
      if(action=="holster") idle.generic_cmd=GENCMD_SABERSWITCH;
      if(action=="stance") idle.generic_cmd=GENCMD_SABERATTACKCYCLE;
+     if(action=="duel") idle.generic_cmd=GENCMD_ENGAGE_DUEL;
      for(int a=0;a<3;++a)idle.angles[a]=ANGLE2SHORT(angles[a])-latestPlayer.delta_angles[a];
     }
     // A real usercmd can move and aim or attack on the same frame.
@@ -463,6 +468,7 @@ static int NetworkProbe(){
       if(!strcmp(text,"cp \"Forward crossing\""))++forwardCrossings;
       if(!strcmp(text,"cp \"Reverse crossing\""))++reverseCrossings;
       if(!strcmp(text,"cp \"Searchlight detected you\""))++searchlightNotices;
+      if(strstr(text,"print \"Private duels are unavailable during the campaign.")==text)++duelRefusals;
       if(!strncmp(text,"jarstats ",9))sandboxOwned=atoi(text+9);
       if(!strncmp(text,"jarequip ",9))equippedWeapon=atoi(text+9);
       if(!strncmp(text,"jartool ",8))activeTool=atoi(text+8);
@@ -528,7 +534,7 @@ static int NetworkProbe(){
      orderDistance = 0;
      loadoutWeapon = loadoutAmmo = 0;
      loadoutMode = loadoutManual = -1;
-     forwardCrossings = reverseCrossings = searchlightNotices = 0;
+     forwardCrossings = reverseCrossings = searchlightNotices = duelRefusals = 0;
      sandboxOwned = -1;
      campaignRules.clear();registeredItems.clear();gameVersion.clear();
      std::string map;int protocol=0,count=0;music.clear();bspModels.fill({});sounds.fill({});effects.fill({});models.fill({});playerInfo.fill({});

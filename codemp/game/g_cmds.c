@@ -3000,6 +3000,15 @@ void Cmd_EngageDuel_f(gentity_t *ent)
 	trace_t tr;
 	vec3_t forward, fwdOrg;
 
+	// Party protection prevents either duelist from winning, while private
+	// duel rules isolate both players from campaign enemies.
+	if (JAR_CampaignActive())
+	{
+		trap->SendServerCommand(ent->s.number,
+			"print \"Private duels are unavailable during the campaign. Try Free For All with private duels enabled.\n\"");
+		return;
+	}
+
 	if (!g_privateDuel.integer)
 	{
 		return;
