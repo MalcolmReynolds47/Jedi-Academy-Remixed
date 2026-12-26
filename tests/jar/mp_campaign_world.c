@@ -389,6 +389,14 @@ static void baseMap(int time, int extra)
 	spawner->NPC_type = "test_enemy";
 	wall = mapEntity("func_breakable", "*2");
 	pickup = mapEntity("item_shield", NULL);
+	// The second and fourth BSP entries keep their identities with unrelated
+	// helpers allocated first, including when rebuilding a saved world.
+	CHECK(JAR_CW_MapOrdinal(spawner) == 2 && JAR_CW_MapOrdinal(pickup) == 4);
+	CHECK(!JAR_CW_MapOrdinal(NULL) && !JAR_CW_MapOrdinal(&g_entities[0]));
+	if (extra) CHECK(!JAR_CW_MapOrdinal(&g_entities[MAX_CLIENTS]));
+	level.mBSPInstanceDepth = 1;
+	CHECK(!JAR_CW_MapOrdinal(pickup));
+	level.mBSPInstanceDepth = 0;
 	pickup->item = &bg_itemlist[1];
 	pickup->s.eType = ET_ITEM;
 	pickup->s.modelindex = 1;
@@ -405,6 +413,7 @@ static void baseMap(int time, int extra)
 	jarRail.movers[0].track = &jarRail.tracks[0];
 	jarRail.ready = qtrue;
 	level.spawning = qfalse;
+	CHECK(!JAR_CW_MapOrdinal(spawner));
 }
 
 static gentity_t *findEntity(const char *className, const char *actorType)
@@ -507,6 +516,9 @@ static void changeWorld(void)
 	G_FreeEntity(spawner);
 	item = G_TrySpawn();
 	CHECK(item == spawner);
+	level.spawning = qtrue;
+	CHECK(!JAR_CW_MapOrdinal(item));
+	level.spawning = qfalse;
 	item->classname = bg_itemlist[1].classname;
 	item->s.eType = ET_ITEM;
 	item->s.modelindex = 1;

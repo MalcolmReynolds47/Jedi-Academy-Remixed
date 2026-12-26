@@ -7,6 +7,8 @@
 
 void JAR_CW_Init(void);
 void JAR_CW_MapSpawn(gentity_t *entity, qboolean worldScript);
+// Stable campaign placement during map initialization, or zero for runtime entities.
+int JAR_CW_MapOrdinal(const gentity_t *entity);
 void JAR_CW_Forget(gentity_t *entity);
 void JAR_CW_Portal(gentity_t *entity, qboolean open);
 void JAR_CW_ActorSpawn(gentity_t *spawner, gentity_t *actor);

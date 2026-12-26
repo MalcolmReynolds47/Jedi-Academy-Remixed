@@ -133,6 +133,18 @@ void JAR_CW_MapSpawn(gentity_t *entity, qboolean worldScript)
 	}
 }
 
+int JAR_CW_MapOrdinal(const gentity_t *entity)
+{
+	int n;
+	if (!jarCWEnabled || !level.spawning || level.mBSPInstanceDepth || jarCWConstructing ||
+		!entity || !entity->inuse)
+		return 0;
+	n = entity->s.number;
+	if (n < MAX_CLIENTS || n >= ENTITYNUM_WORLD || entity != &g_entities[n])
+		return 0;
+	return jarCWIdentity[n].ordinal;
+}
+
 void JAR_CW_ActorSpawn(gentity_t *spawner, gentity_t *actor)
 {
 	int source;
