@@ -72,6 +72,18 @@ static void eligibility(void)
 	client.ps.saberBlocked = BLOCKED_NONE;
 	campaign = qtrue;
 	CHECK(!JAR_JediPendingContact(&actor));
+	client.ps.torsoAnim = BOTH_TAVION_SCEPTERGROUND;
+	client.ps.torsoTimer = 800;
+	CHECK(JAR_JediLockedPose(&client.ps));
+	client.ps.torsoAnim = BOTH_KYLE_PA_3;
+	CHECK(JAR_JediLockedPose(&client.ps));
+	client.ps.torsoAnim = BOTH_HANG_ATTACK;
+	CHECK(JAR_JediLockedPose(&client.ps));
+	client.ps.torsoTimer = 0;
+	CHECK(!JAR_JediLockedPose(&client.ps));
+	client.ps.torsoAnim = BOTH_STAND1;
+	client.ps.torsoTimer = 800;
+	CHECK(!JAR_JediLockedPose(&client.ps));
 }
 
 static void direction(void)

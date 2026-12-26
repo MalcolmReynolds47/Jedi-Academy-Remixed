@@ -2600,9 +2600,6 @@ int Jedi_ReCalcParryTime( gentity_t *self, evasionType_t evasionType )
 
 qboolean Jedi_QuickReactions( gentity_t *self )
 {
-	if (JAR_JediCampaignGuard(self) && JAR_JediFastGuard(self))
-		return qtrue;
-
 	if ( ( self->client->NPC_class == CLASS_JEDI && NPCS.NPCInfo->rank == RANK_COMMANDER ) ||
 		self->client->NPC_class == CLASS_TAVION ||
 		(self->client->ps.fd.forcePowerLevel[FP_SABER_DEFENSE]>FORCE_LEVEL_1&&g_npcspskill.integer>1) ||
@@ -2715,7 +2712,9 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 	if (Jedi_InNoAIAnim(self))
 		return EVASION_NONE;
 	const qboolean campaign = JAR_JediCampaignGuard(self);
-	if (campaign && (JAR_JediPendingContact(self) || self->client->ps.saberLockTime > level.time))
+	if (campaign && (JAR_JediPendingContact(self) || self->client->ps.saberLockTime > level.time ||
+		JAR_JediLockedPose(&self->client->ps) || (BG_InSpecialJump(self->client->ps.legsAnim) &&
+		BG_SaberInSpecialAttack(self->client->ps.torsoAnim))))
 		return EVASION_NONE;
 	//FIXME: if we don't have our saber in hand, pick the force throw option or a jump or strafe!
 	//FIXME: reborn don't block enough anymore
@@ -2728,13 +2727,11 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 		{//DOH!  do non-saber evasion!
 			saberBusy = qtrue;
 		}
-		else if ( Jedi_QuickReactions( self ) )
-		{//jedi trainer and tavion are must faster at parrying and can do it whenever they like
-			//Also, on medium, all level 3 people can parry any time and on hard, all level 2 or 3 people can parry any time
-		}
-		else
+		else if (campaign || !Jedi_QuickReactions(self))
 		{
-			saberBusy = Jedi_SaberBusy( self );
+			// SP makes even experts commit to a heavy swing.
+			// Rank still affects recovery time.
+			saberBusy = Jedi_SaberBusy(self);
 		}
 	}
 	else
