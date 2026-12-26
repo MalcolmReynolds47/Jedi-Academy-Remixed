@@ -118,7 +118,8 @@ static int NetworkProbe(){
  std::string line;
  while(std::getline(std::cin,line)){
   std::istringstream request(line);std::string action;request>>action;
-  const bool aimedCommand=action=="forcepull"||action=="forcepush"||action=="forcespeed"||action=="forcesight"||action=="holster"||action=="stance"||action=="duel";
+  const bool aimedCommand=action=="forcepull"||action=="forcepush"||action=="forcespeed"||action=="forcesight"||
+                          action=="holster"||action=="stance"||action=="duel"||action=="shield";
   if(action=="connect"){
    int protocol,challenge,port;std::string name;
    if(!(request>>protocol>>challenge>>port>>name)||port<1||port>65535||name.size()>24||name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")!=std::string::npos)return 2;
@@ -298,6 +299,7 @@ static int NetworkProbe(){
      if(action=="holster") idle.generic_cmd=GENCMD_SABERSWITCH;
      if(action=="stance") idle.generic_cmd=GENCMD_SABERATTACKCYCLE;
      if(action=="duel") idle.generic_cmd=GENCMD_ENGAGE_DUEL;
+     if(action=="shield") idle.generic_cmd=GENCMD_USE_FIELD;
      for(int a=0;a<3;++a)idle.angles[a]=ANGLE2SHORT(angles[a])-latestPlayer.delta_angles[a];
     }
     // A real usercmd can move and aim or attack on the same frame.
@@ -627,14 +629,20 @@ static int NetworkProbe(){
        const bool panel=current.eType==ET_INVISIBLE && current.time2==JAR_CAMPAIGN_VIEW_TAG && (current.frame&JAR_VIEW_TURRET);
        const bool tie=current.modelindex>0 && current.modelindex<MAX_MODELS &&
         models[current.modelindex]=="models/map_objects/ships/tie_fighter.md3" && !(current.eFlags&EF_NODRAW);
-       const char *kind = panel?"panel":tie?"tie":current.eType==ET_PLAYER?"player":current.eType==ET_NPC?"npc":current.eType==ET_MISSILE?"missile":
+       const bool shield=current.eType==ET_SPECIAL && current.modelindex==HI_SHIELD;
+       const char *kind = shield?"shield":panel?"panel":tie?"tie":current.eType==ET_PLAYER?"player":current.eType==ET_NPC?"npc":current.eType==ET_MISSILE?"missile":
         current.eType==ET_ITEM?"item":current.eType==ET_EVENTS+EV_DISRUPTOR_MAIN_SHOT?"beam":
         current.eType==ET_EVENTS+EV_DISRUPTOR_SNIPER_SHOT?"sniper":NULL;
        if(kind) {
         if(!arsenalFrame.empty())arsenalFrame+=';';
         arsenalFrame+=std::string(kind)+','+std::to_string(index)+','+std::to_string(current.weapon)+','+std::to_string(current.pos.trType)+','+std::to_string(current.modelindex);
         for(float coord:current.pos.trBase)arsenalFrame+=','+std::to_string(coord);
-        if(panel) {
+        if(shield) {
+         // CreateShield packs the facing, height and spans into time2.
+         // ShieldPain sets trickedentindex while the field flickers.
+         arsenalFrame+=','+std::to_string(current.owner)+','+std::to_string(current.time2)+','+std::to_string(current.solid);
+         arsenalFrame+=','+std::to_string((current.eFlags&EF_NODRAW)!=0)+','+std::to_string(current.trickedentindex);
+        }else if(panel) {
          // Match the operator's actual view, independent of player body angles.
          for(float coord:current.origin2)arsenalFrame+=','+std::to_string(coord);
          for(float angle:current.apos.trBase)arsenalFrame+=','+std::to_string(angle);

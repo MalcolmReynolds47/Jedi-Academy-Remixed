@@ -3,6 +3,7 @@
 
 Run through the shared playtest lock. The server saves per-tick evidence and
 health measurements for every case before testing the obstruction rules.
+Use --cases shield with an updated transport probe for the portable field.
 """
 import argparse
 from copy import copy
@@ -23,7 +24,8 @@ from mp_network_smoke import player_origin, send
 LEVEL = 'vjun1'
 SOLID, PLAYERCLIP, SHOTCLIP = 1, 0x10, 0x80
 CASES = dict(open=0, playerclip=PLAYERCLIP, shotclip=PLAYERCLIP | SHOTCLIP, solid=SOLID, door=SOLID)
-LANES = {case: 512*i for i, case in enumerate(CASES)}
+LANES = {case: 512*i for i, case in enumerate((*CASES, 'shield'))}
+HI_SHIELD = 2
 HULL = 15
 TARGET = 965
 GAP = 50
@@ -45,7 +47,10 @@ def setup(mod, cases):
                TARGET, LANES[case]) for case in cases]
     # A named door has no proximity trigger and requires explicit activation.
     door = '{ "classname" "func_door" "model" "*1" "angle" "-1" "targetname" "gate" }'
-    arena(mod, LEVEL, actors, extra_entities=[door] if 'door' in cases else [])
+    extra = [door] if 'door' in cases else []
+    if 'shield' in cases:
+        extra.append('{ "classname" "item_shield" "origin" "876 %d 24" "wait" "-1" }' % LANES['shield'])
+    arena(mod, LEVEL, actors, extra_entities=extra)
     path = mod / 'maps' / (LEVEL + '.bsp')
     data = path.read_bytes()
     lumps = [bytearray(data[a:a+n]) for a, n in struct.iter_unpack('<II', data[8:152])]
@@ -75,7 +80,11 @@ def setup(mod, cases):
         # lies between a blade and its target, even in the open control.
         brush((895, y-32, 0, 900, y+32, 128), PLAYERCLIP)
         brush((1030, y-32, 0, 1035, y+32, 128), PLAYERCLIP)
-        if case not in ('open', 'door'):
+        if case == 'shield':
+            # Align the host 64 units behind the desired deployment plane.
+            # MASK_SHOT ignores movement clips during stock placement.
+            brush((856, y-32, 0, 861, y+32, 128), PLAYERCLIP)
+        elif case not in ('open', 'door'):
             brush((LEFT, y-192, 0, RIGHT, y+192, 160), CASES[case])
     # The two leaves and world model include only static brushes. The gate
     # is a separate native mover, with no duplicate wall in world collision.
@@ -103,7 +112,48 @@ def vitals(party, y):
     return dict(actor=actor, hp=hp, z=z, tick=int(party.latest[1][1]))
 
 
-def capture(party, seat, actor):
+def deployed(rows):
+    fields = [row for row in rows if row[0] == 'shield']
+    assert len(fields) == 1, ('Expected one deployed shield', fields)
+    field = fields[0]
+    x, y, z = map(float, field[5:8])
+    owner, size, solid, hidden, pain = map(int, field[8:])
+    assert int(field[4]) == HI_SHIELD and owner == 0 and not hidden, field
+    # The stock field is four units thick on each side. Check its facing,
+    # usable height, spans at both probe lines, and actual solid state.
+    assert size >> 24 == 0 and size >> 16 >= 100 and (size >> 8 & 255) > 140 and (size & 255) > 20, field
+    assert (solid & 255) == 4 and abs(x-940) <= 1 and abs(y-LANES['shield']) <= 1 and abs(z) < 1, field
+    assert pain in (0, 1), field
+    return dict(id=int(field[1]), x=x, size=size, solid=solid, pain=pain)
+
+
+def deploy(p):
+    host, guest = p.clients
+    y = LANES['shield']
+
+    def inventory():
+        return int(host[2].request('campaignpack').split()[-1]) & (1 << HI_SHIELD)
+
+    assert not inventory()
+    send(guest, f'setviewpos 450 {y-120} 25 180')
+    send(host, f'setviewpos 878 {y} 25 180')
+    p.pump(.7)
+    x, _, z, height = map(float, p.latest[0][19].split(','))
+    assert abs(x-876) <= 1 and inventory(), (x, inventory())
+    aim = f'940 {y} {z+height}'
+    p.controller = 0
+    p.hold('look '+aim, .3)
+    p.hold('shield '+aim, .2)
+    p.controller = 1
+    p.pump(.8)
+    assert not inventory()
+    a, b = (deployed(frame(c)[2]) for c in p.clients)
+    assert a == b and not a['pain'], (a, b)
+    send(host, f'setviewpos 450 {y+120} 25 180')
+    return a
+
+
+def capture(party, seat, actor, shield=None):
     client = party.clients[seat]
     stamp = int(party.latest[seat][1])
     weapon, _, rows = frame(client)
@@ -123,10 +173,14 @@ def capture(party, seat, actor):
         player = tuple(map(float, remote[5:8]))
         move, kind = next(row[2:4] for row in entries if row[:2] == ['actor', '1'])
     hits = [','.join(r) for r in entries if r[0] == 'hit' and r[2] == '1' and int(r[3]) == actor]
-    return dict(player=player, target=tuple(map(float, npc[5:8])), move=int(move), cut=kind == 'cut', hits=hits)
+    row = dict(player=player, target=tuple(map(float, npc[5:8])), move=int(move), cut=kind == 'cut', hits=hits)
+    if shield:
+        row['shield'] = deployed(rows)
+        assert dict(row['shield'], pain=0) == shield, (seat, stamp, row['shield'], shield)
+    return row
 
 
-def measure(p, case, same_side, duration):
+def measure(p, case, same_side, duration, shield=None):
     y = LANES[case]
     # Start the guest about four units from the stop. Rotate only after
     # settling. This gives both controls identical separation and pitch.
@@ -148,7 +202,7 @@ def measure(p, case, same_side, duration):
         for seat, track in enumerate(tracks):
             tick = int(p.latest[seat][1])
             if tick not in track:
-                track[tick] = capture(p, seat, before['actor'])
+                track[tick] = capture(p, seat, before['actor'], shield)
     else:
         raise AssertionError(('Snapshot timeout', case))
     p.command = 'move 0 0 0'
@@ -159,12 +213,15 @@ def measure(p, case, same_side, duration):
     result = summarize(case, same_side, before, after, tracks)
     print(tag, 'HP', before['hp'], after['hp'], 'shared cuts', result['cuts'],
           'shared hit events', result['hits'], 'reach', result['reach'], flush=True)
+    if shield:
+        print(tag, 'shared shield pain ticks', result['shield_pain_ticks'], flush=True)
     return result
 
 
 def summarize(case, same_side, before, after, tracks):
     common = tracks[0].keys() & tracks[1].keys()
     cuts = 0
+    flicker = 0
     reach, hits = [], [set(), set()]
     y = LANES[case]
     for seat, track in enumerate(tracks):
@@ -174,24 +231,34 @@ def summarize(case, same_side, before, after, tracks):
             assert abs(py-y) <= 1 and abs(ny-y) <= 1 and abs(nx-TARGET) <= 1, (case, tick, row)
             assert abs(pz-nz) <= 3, (case, tick, row)
             # Require air on both sides of the barrier for the full cut.
-            assert nx-HULL > RIGHT and (x-HULL > RIGHT if same_side else x+HULL < LEFT), (case, tick, row)
+            left, right = LEFT, RIGHT
+            if case == 'shield':
+                center = row['shield']['x']
+                left, right = center-4, center+4
+            assert nx-HULL > right and (x-HULL > right if same_side else x+HULL < left), (case, tick, row)
             reach.append(round(math.dist(row['player'], row['target']), 2))
             hits[seat].update(row['hits'])
     for tick in common:
         a, b = (t[tick] for t in tracks)
         assert math.dist(a['player'], b['player']) <= 2 and math.dist(a['target'], b['target']) <= 2
+        if case == 'shield':
+            assert a['shield'] == b['shield'], (tick, a, b)
+            flicker += bool(a['shield']['pain'])
         if a['cut'] and b['cut'] and a['move'] == b['move']:
             cuts += 1
     return dict(before=before, after=after, samples=list(map(len, tracks)), shared=len(common), cuts=cuts,
                 reach=[min(reach), max(reach)], hits=len(hits[0] & hits[1]), seen=list(map(len, hits)),
-                damage=before['hp']-after['hp'])
+                damage=before['hp']-after['hp'], shield_pain_ticks=flicker)
 
 
 def verify(results):
     failures = []
     for case, report in results.items():
-        if (report['stop'] <= RIGHT if case == 'open' else abs(report['stop']-(LEFT-HULL)) > 1):
+        left = report['shield']['x']-4 if case == 'shield' else LEFT
+        if (report['stop'] <= RIGHT if case == 'open' else abs(report['stop']-(left-HULL)) > 1):
             failures.append((case, 'unexpected body stop', report['stop']))
+        if case == 'shield' and not report['across']['shield_pain_ticks']:
+            failures.append((case, 'no shared shield impact'))
         for lane in ('across', 'same_side'):
             r = report[lane]
             if r['shared'] < 15 or r['cuts'] < 3 or not all(abs(d-GAP) <= 2 for d in r['reach']):
@@ -213,7 +280,7 @@ def run(args, rate):
                  g_knockback=0, sv_fps=rate) as server:
         p = Party(server, 2)
         p.controller = 1
-        host, guest = p.clients
+        guest = p.clients[1]
         for client in p.clients:
             client[2].request('saberstate')
         p.hold('gunshot 3 1 965 0 44', .4)
@@ -225,11 +292,20 @@ def run(args, rate):
         for case in cases:
             # Probe movement 120 units off the blade line, outside the
             # backstops. This also checks the door is closed in the game.
-            send(host, f'setviewpos 900 {LANES[case]+120} 25 0')
+            # A field lets its owner through, so only use the guest for
+            # that movement control. Complete the same-side cut before
+            # damaging a destructible shield with a single short attack.
+            shield = deploy(p) if case == 'shield' else None
+            seat = 1 if shield else 0
+            send(p.clients[seat], f'setviewpos 900 {LANES[case]+120} 25 0')
             p.pump(.7)
-            stop = player_origin(p.latest[0])[0]
-            reports[case] = dict(stop=stop, across=measure(p, case, False, args.seconds),
-                                 same_side=measure(p, case, True, args.seconds))
+            stop = player_origin(p.latest[seat])[0]
+            if shield:
+                reports[case] = dict(stop=stop, shield=shield, same_side=measure(p, case, True, args.seconds, shield),
+                                     across=measure(p, case, False, .35, shield))
+            else:
+                reports[case] = dict(stop=stop, across=measure(p, case, False, args.seconds),
+                                     same_side=measure(p, case, True, args.seconds))
             (server.results / 'cover.json').write_text(json.dumps(reports, indent=2) + '\n', encoding='utf8')
         assert not p.entering and 'MOD_TELEFRAG' not in p.log()
     return reports
@@ -239,7 +315,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('game-data', 'package', 'build', 'results'):
         parser.add_argument('--' + key, type=Path, required=True)
-    parser.add_argument('--cases', nargs='+', choices=CASES, default=list(CASES))
+    parser.add_argument('--cases', nargs='+', choices=LANES, default=list(CASES))
     parser.add_argument('--rates', nargs='+', type=int, choices=(20, 30, 40, 60), default=[40])
     parser.add_argument('--seconds', type=int, choices=range(2, 11), default=3)
     options = parser.parse_args()
