@@ -20,16 +20,20 @@ from mp_network_smoke import send
 STYLES = {1: 'fast', 2: 'medium', 3: 'strong'}
 
 
-def stair_approach(seat, origin, target):
-    """Return a walking target when the altar's side ledge blocks a straight charge."""
+def stair_approach(seat, origin, target=None):
+    """Walk around the altar's side ledge on the way in or out."""
     x, y, z = origin
-    tx, ty, tz = target
     offset = x - 14112
     side = -1 if offset < 0 else 1
     # There is a 112-unit rise from the floor. A target already down
     # on the floor, or a player on the stairs, needs no intervention.
-    if (ty > -1290 or abs(tx-14112) > 196 or tz < -3220 or
-            z > -3234 or tz-z < 44 or abs(offset) < 150):
+    if z > -3234 or abs(offset) < 150:
+        return None
+    if target is not None:
+        tx, ty, tz = target
+        if ty > -1290 or abs(tx-14112) > 196 or tz < -3220 or tz-z < 44:
+            return None
+    elif y >= -1195:
         return None
     # Clear the altar's projecting corners, then pass between the side
     # pillars and the steps. Separate lanes prevent teammates blocking
@@ -119,7 +123,11 @@ class Duel(Party):
                     # with party members spaced a quarter circle apart.
                     angle = n * math.pi / 2 + (t-ward) / 1150
                     a, b = 14112 + 227*math.cos(angle), -790 + 335*math.sin(angle)
-                    self.moves[n] = f'gunshot 3 0 {a} {b} {z+34} 127 0 0'
+                    # Running straight towards the circle can pin both
+                    # players against a ledge for the entire ward.
+                    origin = list(map(float, self.latest[n][19].split(',')[:3]))
+                    a, b = stair_approach(n, origin) or (a, b)
+                    self.moves[n] = f'gunshot 3 0 {a} {b} {origin[2]+28} 127 0 0'
                     continue
                 if altar:
                     origin = list(map(float, self.latest[n][19].split(',')[:3]))
