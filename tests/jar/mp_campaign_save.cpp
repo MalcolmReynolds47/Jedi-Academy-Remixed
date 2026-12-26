@@ -42,7 +42,8 @@ struct MemoryFS {
         return static_cast<int>(disk[open].size());
     }
     int FS_GetFileList(const char *dir, const char *extension, char *names, int size) {
-        CHECK(open.empty() && !std::strcmp(dir,"campaign") && !std::strcmp(extension,".dat"));
+        CHECK(open.empty() && !std::strcmp(dir,"campaign"));
+        CHECK(!std::strcmp(extension,".dat") || !std::strcmp(extension,".txt"));
         int count = 0;
         for (const auto &file : disk) {
             const std::string name = file.first.substr(std::strlen("campaign/"));
@@ -678,6 +679,42 @@ void ManualRetryFallback() {
     memory.disk.clear();
 }
 
+void OrphanedBody() {
+    for (int swap=0; swap<2; ++swap) {
+        Save entry = Fixture(), next = entry, out = {};
+        if (swap) CHECK(JAR_CS_Write(party,0,&entry,nullptr));
+        CHECK(JAR_CS_Write(party,0,&entry,nullptr));
+        if (swap) {
+            memory.disk.erase(first);
+            memory.disk.erase(firstCommit);
+        }
+        const char *body = swap ? second : first;
+        const char *marker = swap ? secondCommit : firstCommit;
+        const Disk original = memory.disk;
+        memory.disk.erase(marker);
+        const Disk held = memory.disk;
+        next.random = {JAR_CR_MASK,73,1};
+        // Until the marker returns neither the party nor even the slot
+        // of this indexed body can be established.
+        CHECK(!JAR_CS_Write("another-party",0,&next,nullptr));
+        memory.Fail(indexFile,MemoryFS::Unavailable);
+        CHECK(!JAR_CS_Write(party,0,&next,nullptr));
+        memory.fault = MemoryFS::None;
+        CHECK(memory.disk==held);
+        memory.disk[marker] = original.at(marker);
+        CHECK(JAR_CS_Read(party,0,&out,nullptr,0) && out.sealCRC==entry.sealCRC);
+
+        // With no index or marker this could be an interrupted first
+        // write. Recover using the empty bank before reusing any body.
+        memory.disk = held;
+        memory.disk.erase(indexFile);
+        CHECK(JAR_CS_Write(party,0,&next,nullptr));
+        CHECK(memory.disk.at(body)==original.at(body) && !memory.disk.count(marker));
+        CHECK(JAR_CS_Read(party,0,&out,nullptr,0) && out.random.seed==73);
+        memory.disk.clear();
+    }
+}
+
 void KeepConfirmedAuto() {
     for (int swap=0; swap<2; ++swap) {
         Save entry = Fixture(), next = entry, out = {};
@@ -1029,6 +1066,7 @@ int main(int argc, char **argv) {
         QueuedGeneration();
         RetryAcrossMapLoad();
         ManualRetryFallback();
+        OrphanedBody();
         KeepConfirmedAuto();
         Route();
         EarlierCheckpoint();

@@ -370,18 +370,23 @@ static int JAR_CS_Probe(const char *key, int slot, int bank, jarCsSeal_t *seal) 
 // The game file API reports the same failed open for an absent file and
 // a locked file. Before recycling a bank, check for that name separately.
 // The host's read-only index has no directory or write access.
-static int JAR_CS_Listed(int slot, int bank, int marker) {
+static int JAR_CS_FileListed(const char *path, const char *extension) {
 #ifdef _GAME
-    char body[JAR_CS_PATH], commit[JAR_CS_PATH], names[JAR_CS_SLOTS * 6 * JAR_CS_PATH];
-    JAR_CS_Paths(slot, bank, body, commit);
-    const char *name = strrchr(marker ? commit : body, '/') + 1;
-    const int count = trap->FS_GetFileList("campaign", ".dat", names, sizeof(names));
+    char names[JAR_CS_SLOTS * 6 * JAR_CS_PATH];
+    const char *name = strrchr(path, '/') + 1;
+    const int count = trap->FS_GetFileList("campaign", extension, names, sizeof(names));
     const char *item = names;
     for (int i = 0; i < count; ++i, item += strlen(item) + 1) {
         if (JAR_CP_Same(item, name)) return 1;
     }
 #endif
     return 0;
+}
+
+static int JAR_CS_Listed(int slot, int bank, int marker) {
+    char body[JAR_CS_PATH], commit[JAR_CS_PATH];
+    JAR_CS_Paths(slot, bank, body, commit);
+    return JAR_CS_FileListed(marker ? commit : body,".dat");
 }
 
 static int JAR_CS_TryBank(int slot, int bank, const jarCsSeal_t *seal, jarCampaignSave_t *s, void *world) {
@@ -518,8 +523,21 @@ static int JAR_CS_Select(const char *key, int slot, jarCampaignSave_t *out, void
     // First save, or an interrupted first attempt. Preserve any damaged
     // generation and write into an empty or never-committed bank only.
     if (nextBank) {
-        for (i = 0; i < 2; ++i) {
-            if (state[i] == JAR_CS_EMPTY || state[i] == JAR_CS_UNSEALED) {
+        if (state[0] == JAR_CS_UNSEALED || state[1] == JAR_CS_UNSEALED) {
+            // A slot summary means a save has been published here. If
+            // neither marker is usable, no body can prove its ownership.
+            char path[JAR_CS_PATH];
+            fileHandle_t file = 0;
+            snprintf(path,sizeof(path),"campaign/slot-%d.txt",slot);
+            trap->FS_Open(path,&file,FS_READ);
+            if (file) trap->FS_Close(file);
+            if (file || JAR_CS_FileListed(path,".txt")) return 0;
+        }
+        // Prefer a genuinely empty bank over reusing an orphaned body.
+        for (int pass = 0; pass < 2; ++pass) {
+            for (i = 0; i < 2; ++i) {
+                if (state[i] != (pass ? JAR_CS_UNSEALED : JAR_CS_EMPTY)) continue;
+                if (!pass && JAR_CS_Listed(slot,i,0)) continue;
                 // A failed body read may have populated partial metadata.
                 // There is no verified predecessor on this path.
                 memset(out,0,sizeof(*out));
