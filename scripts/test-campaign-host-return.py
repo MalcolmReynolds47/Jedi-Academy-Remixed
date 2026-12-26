@@ -119,7 +119,10 @@ def run(args):
             print('Verified acting leader, replacement, returning host and stale confirmation', flush=True)
             offsets = {p: len(p.text()) for p in peers}
             active = '524287:16777217:1'
-            current.do(f'cmd jar_campaign_restart {returning} {active}')
+            # Send a stale and a current confirmation in the same client
+            # frame. Both must reach the bounded campaign menu handler.
+            current.do(f'cmd jar_campaign_restart {first} 31:73:0',
+                       f'cmd jar_campaign_restart {returning} {active}')
             until(lambda: 'Campaign restarting ' + LEVEL in server_log(), 'Returning host could not restart')
             for peer, offset in offsets.items():
                 until(lambda: f'CM_LoadMap( maps/{LEVEL}.bsp' in peer.text()[offset:], peer.name+' did not reload', 45)

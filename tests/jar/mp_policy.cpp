@@ -7,6 +7,8 @@ int main(){
  assert(!JAR_MP_IsCommand("jar_spawn_extra")&&!JAR_MP_IsCommand("quit")&&!JAR_MP_IsCommand("jar_spawn;quit"));
  assert(JAR_MP_CampaignMenu("jar_loadout")&&JAR_MP_CampaignMenu("jar_campaign_choose"));
  assert(JAR_MP_CampaignMenu("jar_campaign_slots")&&JAR_MP_CampaignMenu("jar_campaign_save"));
+ assert(JAR_MP_CampaignMenu("jar_campaign_restart")&&!JAR_MP_CampaignMenu("jar_campaign_restart_all"));
+ assert(!JAR_MP_IsCommand("jar_campaign_restart"));
  assert(!JAR_MP_CampaignMenu("jar_campaign")&&!JAR_MP_CampaignMenu("jar_campaign_x"));
  assert(!JAR_MP_CampaignMenu("say")&&!JAR_MP_CampaignMenu("jar_setting"));
  unsigned start=0,count=0;
