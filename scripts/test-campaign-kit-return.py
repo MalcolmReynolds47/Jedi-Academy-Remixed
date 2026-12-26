@@ -340,8 +340,42 @@ def change_rules(p, owner, guest, initial, kits, appearance, original, block):
     return summary
 
 
+def reload_offers(p, owner, guest, menu, earlier):
+    # A player can be choosing equipment while the host reloads the
+    # mission selector. An answer to the earlier offer must stay stale.
+    def mark(client):
+        return len(Path(client[2].log.name).read_text(encoding='utf8', errors='replace'))
+
+    offset = mark(owner)
+    send(owner, 'campaign jar_campaign_load 0')
+    p.wait(lambda: p.log().count('Campaign ready t1_inter') == 2)
+    current = p.row(owner, 'jar_mission', lambda x: x[7] and x[8], offset)
+    assert current[0] != menu[0], (menu, current)
+    clients = (owner, guest)
+    offsets = [mark(c) for c in clients]
+    send(owner, f'campaign jar_campaign_choose {current[0]} 10')
+    offers = [p.row(c, 'jar_loadout', lambda x: x[0] and not x[5], pos)
+              for c, pos in zip(clients, offsets)]
+    assert all(row[1:3] == [10, 3] for row in offers), offers
+    old = earlier[1]
+    send(guest, f'campaign jar_loadout {old[0]} 7 9 14 3 {old[11]} 1')
+    p.advance(.5)
+    observed = []
+    for c in clients:
+        offset = mark(c)
+        send(c, 'campaign jar_loadout show')
+        observed.append(p.row(c, 'jar_loadout', lambda x: x[0], offset))
+    assert observed == offers, (earlier, offers, observed)
+    assert {row[0] for row in earlier}.isdisjoint(row[0] for row in offers), (earlier, offers)
+    send(guest, f'campaign jar_loadout {offers[1][0]} 7 9 14 3 {offers[1][11]} 1')
+    ready = p.row(guest, 'jar_loadout', lambda x: x[5])
+    assert ready[0] == offers[1][0] and ready[7:11] == [7, 9, 14, 3], ready
+    return dict(case='reload', before=[r[0] for r in earlier], after=[r[0] for r in offers],
+                staleAccepted=False, newAccepted=True)
+
+
 def run(args, case):
-    name = {'handoff': 't2_trip', 'rejoin': 't1_inter', 'late': 't1_inter'}.get(case, case)
+    name = {'handoff': 't2_trip', 'rejoin': 't1_inter', 'late': 't1_inter', 'reload': 't1_inter'}.get(case, case)
     early = case == 'rejoin'
     def prepare(mod):
         for src in args.package.glob('*.pk3'):
@@ -410,6 +444,8 @@ def run(args, case):
         b = p.row(guest, 'jar_loadout', lambda x: x[0] and not x[5])
         party_items(p.members.values(), args.remix)
         assert a[1:3] == b[1:3] == [10, 3]
+        if case == 'reload':
+            return reload_offers(p, owner, guest, menu, (a, b))
         send(owner, f'campaign jar_loadout {a[0]} 7 9 14 3 {a[11]} 1')
         ready = p.row(owner, 'jar_loadout', lambda x: x[5])
         assert ready[7:11] == [7, 9, 14, 3]
@@ -460,7 +496,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('game-data', 'package', 'build', 'results'):
         parser.add_argument('--' + name, type=Path, required=True)
-    cases = ('rejoin', 'late', 'handoff', 'academy3', 'academy5')
+    cases = ('rejoin', 'late', 'handoff', 'academy3', 'academy5', 'reload')
     parser.add_argument('--case', choices=cases, nargs='+')
     parser.add_argument('--remix', type=remix_setting, help='Saved host rules FLAGS:SEED:MODE')
     parser.add_argument('--play', action='store_true', help='Exercise the promoted kits in their next missions')
