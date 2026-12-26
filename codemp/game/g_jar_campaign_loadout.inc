@@ -4,6 +4,7 @@
 #include "g_jar_campaign_loadout.h"
 #include "w_saber.h"
 #include "jar_campaign_loadout.h"
+#include "jar_mp_emplaced.h"
 #include "jar_saber_rgb.h"
 
 extern qboolean JAR_CampaignActive(void);
@@ -283,10 +284,28 @@ static void JAR_LO_Begin(int slot)
 	}
 }
 
+static int JAR_LO_CarriedWeapon(const gentity_t *player)
+{
+	const playerState_t *ps = &player->client->ps;
+	const int seat = player->r.ownerNum;
+	// A disconnect or death can be captured before the native dismount.
+	// Pmove can already have cleared emplacedIndex at this point.
+	if (ps->weapon != WP_EMPLACED_GUN || seat < MAX_CLIENTS || seat >= ENTITYNUM_WORLD ||
+		(ps->emplacedIndex && ps->emplacedIndex != seat) || ps->clientNum != player->s.number)
+		return ps->weapon;
+	const gentity_t *gun = &g_entities[seat];
+	if (!gun->inuse || gun->s.number != seat || gun->activator != player ||
+		gun->s.emplacedOwner != player->s.number || gun->s.activeForcePass != NUM_FORCE_POWERS+1)
+		return ps->weapon;
+	// Mirror the chair and E-Web detach paths. Normalization still requires
+	// an owned weapon and strips the temporary emplacement from the mask.
+	return JAR_MP_EWebState(&gun->s) ? gun->genericValue11 : gun->s.weapon;
+}
+
 static void JAR_LO_Inventory(int slot, jarCampaignCharacter_t *out)
 {
 	const playerState_t *ps = &g_entities[slot].client->ps;
-	out->weapon = ps->weapon;
+	out->weapon = JAR_LO_CarriedWeapon(&g_entities[slot]);
 	out->weapons = (uint32_t)ps->stats[STAT_WEAPONS];
 	out->holdables = (uint32_t)ps->stats[STAT_HOLDABLE_ITEMS];
 	for (int i=0; i<AMMO_MAX; ++i)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Headless campaign inventory fixture. Compile as _GAME alongside bg_weapons.c.
 #include "game/g_local.h"
+#include "game/jar_mp_emplaced.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -492,6 +493,73 @@ static void DownedInventory(void)
 	REQUIRE(!JAR_LoadoutKeepsWeapon(&g_entities[0]));
 }
 
+static void MountedInventory(void)
+{
+	for (int eweb=0; eweb<2; ++eweb) for (int remix=0; remix<2; ++remix) {
+		const int slot = eweb ^ remix;
+		const int weapon = remix ? WP_ROCKET_LAUNCHER : WP_DISRUPTOR;
+		const int ammo = weaponData[weapon].ammoIndex;
+		bonus = remix ? (1u<<WP_CONCUSSION)|(1u<<WP_DEMP2)|(1u<<WP_ROCKET_LAUNCHER) : 0;
+		Init(eweb ? JAR_CP_HOTH2 : JAR_CP_VJUN1,2);
+		Join(0);
+		Join(1);
+		gentity_t *rider = &g_entities[slot], *gun = &g_entities[MAX_CLIENTS+1];
+		playerState_t *ps = &rider->client->ps;
+		ps->clientNum = slot;
+		ps->weapon = weapon;
+		ps->ammo[ammo] = 2;
+		jarCampaignCharacter_t before = {0}, saved = {0};
+		REQUIRE(JAR_LoadoutExport(slot,&before) && before.weapon == weapon);
+
+		// The authored chair swaps s.weapon. A tagged E-Web keeps the
+		// rider's previous weapon privately and leaves its own weapon unset.
+		memset(gun,0,sizeof(*gun));
+		gun->inuse = qtrue;
+		gun->s.number = rider->r.ownerNum = ps->emplacedIndex = MAX_CLIENTS+1;
+		gun->s.activeForcePass = NUM_FORCE_POWERS+1;
+		gun->activator = rider;
+		gun->s.emplacedOwner = rider->s.number;
+		if (eweb) {
+			gun->s.generic1 = 250;
+			gun->s.bolt2 = JAR_MP_EWEB_TAG;
+			gun->genericValue11 = weapon;
+		} else {
+			gun->s.weapon = weapon;
+		}
+		ps->weapon = WP_EMPLACED_GUN;
+		ps->stats[STAT_WEAPONS] |= 1<<WP_EMPLACED_GUN;
+		REQUIRE(JAR_LoadoutExport(slot,&saved) && saved.weapon == weapon);
+		REQUIRE(saved.weapons == before.weapons && saved.ammo[ammo] == 2);
+		REQUIRE(ps->weapon == WP_EMPLACED_GUN && ps->emplacedIndex == gun->s.number);
+		// A stale seat cannot equip another player's gun or give one back.
+		gun->activator = &g_entities[1-slot];
+		REQUIRE(JAR_LoadoutExport(slot,&saved) && saved.weapon == WP_SABER);
+		gun->activator = rider;
+		gun->s.emplacedOwner = 1-slot;
+		REQUIRE(JAR_LoadoutExport(slot,&saved) && saved.weapon == WP_SABER);
+		gun->s.emplacedOwner = slot;
+		ps->emplacedIndex = MAX_CLIENTS+2;
+		REQUIRE(JAR_LoadoutExport(slot,&saved) && saved.weapon == WP_SABER);
+		ps->emplacedIndex = gun->s.number;
+		ps->stats[STAT_WEAPONS] &= ~(1<<weapon);
+		REQUIRE(JAR_LoadoutExport(slot,&saved) && saved.weapon == WP_SABER);
+		REQUIRE(!(saved.weapons & (1u<<weapon)) && saved.ammo[ammo] == 2);
+		ps->stats[STAT_WEAPONS] |= 1<<weapon;
+		// Pmove may clear the index before the native detach. Death and
+		// disconnect both capture the inventory before detach runs.
+		ps->emplacedIndex = 0;
+		rider->health = 0;
+		JAR_LoadoutDowned(rider);
+		REQUIRE(JAR_LoadoutExport(slot,&saved));
+		JAR_LoadoutDisconnect(slot);
+		REQUIRE(JAR_LoadoutImport(2,&saved));
+		Join(2);
+		REQUIRE(localClients[2].ps.weapon == weapon && localClients[2].ps.ammo[ammo] == 2);
+		REQUIRE(localClients[2].ps.stats[STAT_WEAPONS] == before.weapons);
+	}
+	bonus = 0;
+}
+
 static void LeaveOffer(int slot, int record, jarCampaignSave_t *party)
 {
 	REQUIRE(JAR_LoadoutExport(slot,&party->character[record]));
@@ -905,6 +973,7 @@ int main(void)
 	ReloadOffers();
 	Party();
 	DownedInventory();
+	MountedInventory();
 	ReturningChoices();
 	StylesAndAppearance();
 	CurrentStance();
