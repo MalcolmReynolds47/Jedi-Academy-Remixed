@@ -25,6 +25,7 @@ static struct {
 	jarCampaignCharacter_t outgoing;
 } jarWaitingChoices[JAR_CS_RECORDS];
 static int jarLoadoutMap = JAR_CP_INVALID, jarLoadoutTarget = JAR_CP_INVALID;
+enum { JAR_LO_MAX_SERIAL = 999999999 }; // Nine decimal digits in JAR_LO_Read.
 static int jarLoadoutSequence, jarLoadoutEarned, jarLoadoutTraining, jarLoadoutReward[NUM_FORCE_POWERS];
 static const char *const jarTintKeys[] = {"char_color_red","char_color_green","char_color_blue"};
 
@@ -62,8 +63,14 @@ void JAR_LoadoutInit(int mapId)
 	jarLoadoutTarget = JAR_CP_INVALID;
 	jarLoadoutTraining = 0;
 	jarLoadoutEarned = 0;
-	// Bind each offer to this map as well as to this server session.
-	jarLoadoutSequence = (jarLoadoutMap+1)*1000000 + (level.startTime & 0x7ffff);
+	// Loading the same selection checkpoint can reset level.startTime
+	// to zero. Space adjacent server generations apart so the previous
+	// party's invites cannot ready new seats on the next map load.
+	jarLoadoutSequence = 0;
+	if (jarLoadoutMap != JAR_CP_INVALID) {
+		const uint32_t generation = (uint32_t)trap->Cvar_VariableIntegerValue("sv_serverid");
+		jarLoadoutSequence = (int)(((uint64_t)generation * 1024u) % JAR_LO_MAX_SERIAL);
+	}
 }
 
 void JAR_LoadoutProgress(const jarCampaignProgress_t *progress)

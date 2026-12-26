@@ -305,6 +305,43 @@ static void RuleMatrix(void)
 	REQUIRE(jobs==15 && offers==18 && unarmed==2 && retained==5);
 }
 
+static int offerServerId;
+
+static int OfferServerId(const char *name)
+{
+	REQUIRE(!strcmp(name,"sv_serverid"));
+	return offerServerId;
+}
+
+static void ReloadOffers(void)
+{
+	// A full map reload can reuse the same startTime and the same two
+	// seats. Both clients may still have the first invitation open.
+	const int generations[] = { 370, 371, 99001, 999999998, 2147483647, (-2147483647-1), -1, 0 };
+	jarMissionOffer_t old[2] = {0};
+	for (int n=0; n<ARRAY_LEN(generations); ++n) {
+		offerServerId = generations[n];
+		Init(JAR_CP_T1_INTER,2);
+		Join(0);
+		Join(1);
+		REQUIRE(JAR_LoadoutOffer(JAR_CP_T1_DANGER));
+		jarMissionOffer_t now[2] = { ReadReply(0), ReadReply(1) };
+		REQUIRE(now[0].serial && now[1].serial && now[0].serial!=now[1].serial);
+		for (int i=0; i<2; ++i) {
+			if (n) {
+				Select(i,&old[i]);
+				REQUIRE(!JAR_LoadoutReady(i));
+				Select(i,&old[1-i]);
+				REQUIRE(!JAR_LoadoutReady(i));
+			}
+			Select(i,&now[i]);
+			REQUIRE(JAR_LoadoutReady(i));
+		}
+		memcpy(old,now,sizeof(old));
+	}
+	offerServerId = 0;
+}
+
 static void Party(void)
 {
 	Init(JAR_CP_YAVIN2,2);
@@ -852,6 +889,7 @@ static void RestartArsenal(void)
 
 int main(void)
 {
+	api.Cvar_VariableIntegerValue=OfferServerId;
 	api.GetUserinfo=GetUserinfo;
 	api.SendServerCommand=Send;
 	api.Argv=Argv;
@@ -864,6 +902,7 @@ int main(void)
 	RuleMatrix();
 	BonusGear();
 	RestartArsenal();
+	ReloadOffers();
 	Party();
 	DownedInventory();
 	ReturningChoices();

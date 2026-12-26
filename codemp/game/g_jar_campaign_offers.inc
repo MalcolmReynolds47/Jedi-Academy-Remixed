@@ -4,7 +4,7 @@
 
 static int JAR_LO_NextSerial(void)
 {
-	if (++jarLoadoutSequence > 999999999)
+	if (++jarLoadoutSequence > JAR_LO_MAX_SERIAL)
 		jarLoadoutSequence = 1;
 	return jarLoadoutSequence;
 }
