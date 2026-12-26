@@ -90,6 +90,168 @@ static void CampaignTestCustomRules(void) {
     assert(!strcmp(command,"jar_manager_campaign academy1 31234 4 default 1 0\n"));
 }
 
+static void CampaignTestReview(void) {
+    const int before = commands;
+    CampaignTestRun("jarCampaignApply","");
+    assert(commands == before && campaign.confirm == CAMP_CONFIRM_RULES);
+    assert(MissionTestVisible("confirmRules") && !MissionTestVisible("disableRules"));
+    const char *warning = Menu_FindItemByName(focused,"ruleHint")->text;
+    assert(strstr(warning,"mission for everyone") && strstr(warning,"replace the automatic save"));
+    assert(strstr(campaign.status,"Manual slots stay intact"));
+}
+
+static void CampaignTestRestartRules(menuDef_t *pause, jarCampaignMenu_t *row) {
+    assert(focused == pause && row->host && row->serial == 73);
+    const jarCampaignRandom_t original = campaign.rules;
+    const qboolean enabled = campaign.enabled;
+    int before = commands;
+    Set("ui_jarRemixActive","");
+    CampaignTestRun("jarCampaignControl","");
+    menuDef_t *control = focused;
+    const char *blocked[] = {"","8","16","23","28","31","32","024","24a"};
+    for (int i=0; i<ARRAY_LEN(blocked); ++i) {
+        Set("ui_jarCampaignActions",blocked[i]);
+        CampaignTestRun("jarCampaignOptions","");
+        assert(focused == control && !MissionTestVisible("options") && commands == before);
+    }
+    Set("ui_jarCampaignActions","24");
+    Set("ui_jarRemixActive","31:bogus:0");
+    CampaignTestRun("jarCampaignOptions","");
+    assert(focused == control && !MissionTestVisible("options"));
+    Set("ui_jarRemixActive","");
+    Set("ui_jarCampaignActions","27");
+    UI_JAR_Refresh();
+    CampaignTestLayout();
+    assert(MissionTestVisible("options") && MissionTestVisible("mission") &&
+           MissionTestVisible("skip") && MissionTestVisible("defaults"));
+    CampaignTestRun("jarCampaignMission","");
+    assert(campaign.confirm == 5);
+    CampaignTestRun("jarCampaignOptions","");
+    menuDef_t *editor = focused;
+    assert(!strcmp(editor->window.name,"jarMPCampaignRemix") && !campaign.confirm);
+    assert(!campaign.draft.flags && !strcmp(V("ui_jarRemixSeed"),"1"));
+    CampaignTestRun("jarCampaignConfirmRules","");
+    assert(!campaign.confirm && commands == before);
+    // A malformed seed or unsupported mixed pool must never disable the rules.
+    const char *bad[] = {"","-1","1;quit","2147483648","10000000000"};
+    for (int i=0; i<ARRAY_LEN(bad); ++i) {
+        Set("ui_jarRemixSeed",bad[i]);
+        CampaignTestRun("jarCampaignApply","");
+        CampaignTestRun("jarCampaignConfirmRules","");
+        assert(*campaign.status && !campaign.confirm && commands == before);
+    }
+    Set("ui_jarRemixSeed","16777217");
+    CampaignTestRun("jarCampaignRule","wide");
+    CampaignTestRun("jarCampaignApply","");
+    assert(strstr(campaign.status,"pickup") && !campaign.confirm);
+    CampaignTestRun("jarCampaignDisable","");
+    CampaignTestRun("jarCampaignTab","soundRules");
+    CampaignTestRun("jarCampaignRule","sfx");
+    CampaignTestReview();
+    CampaignTestRun("jarCampaignApply",""); // Double-clicking Review cannot confirm.
+    assert(!campaign.confirm && commands == before);
+    CampaignTestReview();
+    Set("ui_jarRemixSeed","73");
+    CampaignTestRun("jarCampaignConfirmRules",""); // Before the next paint.
+    assert(!campaign.confirm && commands == before);
+    CampaignTestReview();
+    Set("ui_jarRemixSeed","74");
+    UI_JAR_Refresh();
+    assert(!campaign.confirm && !MissionTestVisible("confirmRules"));
+    CampaignTestReview();
+    CampaignTestRun("jarCampaignRule","mode");
+    assert(!campaign.confirm);
+    CampaignTestReview();
+    CampaignTestRun("jarCampaignRule","barks");
+    CampaignTestRun("jarCampaignConfirmRules","");
+    assert(!campaign.confirm && commands == before);
+    CampaignTestReview();
+    clockMs += 6001;
+    CampaignTestRun("jarCampaignConfirmRules","");
+    assert(!campaign.confirm && commands == before);
+    CampaignTestReview();
+    CampaignTestRun("jarCampaignConfirmRules","");
+    ++before;
+    assert(commands == before && focused == pause);
+    assert(!strcmp(command,"cmd jar_campaign_restart 73 4352:74:1\n") && !*V("ui_jarRemixActive"));
+
+    Set("ui_jarCampaignActions","24");
+    Set("ui_jarRemixActive","524287:2147483647:1");
+    CampaignTestRun("jarCampaignControl","");
+    assert(strstr(Menu_FindItemByName(focused,"notice")->text,"2147483647"));
+    CampaignTestRun("jarCampaignOptions","");
+    assert(campaign.draft.flags == JAR_CR_MASK && campaign.draft.mode && !strcmp(V("ui_jarRemixSeed"),"2147483647"));
+    CampaignTestRun("jarCampaignDisable","");
+    assert(!campaign.draft.flags && strstr(Menu_FindItemByName(focused,"jarTitle")->text,"OFF"));
+    CampaignTestReview();
+    CampaignTestRun("jarCampaignBack","");
+    assert(focused == control && !campaign.confirm && commands == before);
+    CampaignTestRun("jarCampaignOptions","");
+    assert(campaign.draft.flags == JAR_CR_MASK);
+    CampaignTestReview();
+    CampaignTestRun("jarCampaignConfirmRules","");
+    ++before;
+    assert(commands == before && focused == pause);
+    assert(!strcmp(command,"cmd jar_campaign_restart 73 524287:2147483647:1\n"));
+    CampaignTestRun("jarCampaignControl","");
+    CampaignTestRun("jarCampaignOptions","");
+    CampaignTestRun("jarCampaignDisable","");
+    Set("ui_jarRemixSeed","2147483648");
+    CampaignTestRun("jarCampaignApply","");
+    assert(!campaign.confirm && commands == before && *campaign.status);
+    Set("ui_jarRemixSeed","73");
+    CampaignTestReview();
+    CampaignTestRun("jarCampaignConfirmRules","");
+    ++before;
+    assert(commands == before && focused == pause && !strcmp(command,"cmd jar_campaign_restart 73 0:0:0\n"));
+
+    // Substitute, lost capabilities, changed server rules or a new row all
+    // invalidate the old confirmation, even before a frame is rendered.
+    const char *revoked[] = {"28","8","16"};
+    for (int i=0; i<6; ++i) {
+        Set("ui_jarCampaignActions","24");
+        Set("ui_jarRemixActive","31:73:0");
+        CampaignTestRun("jarCampaignControl","");
+        CampaignTestRun("jarCampaignOptions","");
+        CampaignTestReview();
+        if (i<3) Set("ui_jarCampaignActions",revoked[i]);
+        else if (i==3) Set("ui_jarRemixActive","31:74:0");
+        else {
+            jarCampaignMenu_t changed = *row;
+            if (i==4) ++changed.serial;
+            else changed.host = 0;
+            char wire[JAR_CM_ROW_BYTES];
+            assert(JAR_CM_Format(wire,sizeof(wire),&changed));
+            Set("ui_jarMission",wire);
+        }
+        if (i%2) UI_JAR_Refresh();
+        CampaignTestRun("jarCampaignConfirmRules","");
+        assert(focused == pause && !campaign.confirm && commands == before);
+        MissionTestRow(row);
+    }
+    assert(campaign.enabled == enabled && JAR_CR_Same(&original,&campaign.rules));
+    // Disconnect with a pending review, then reuse the same page for a
+    // new campaign. It must require a category and have no restart actions.
+    CampaignTestRun("jarCampaignControl","");
+    CampaignTestRun("jarCampaignOptions","");
+    CampaignTestReview();
+    connection = CA_DISCONNECTED;
+    CampaignTestRun("jarCampaignConfirmRules","");
+    assert(commands == before && !campaign.confirm);
+    CampaignTestRun("jarCampaign","");
+    CampaignTestRun("jarCampaignHost","");
+    CampaignTestRun("jarCampaignOptions","");
+    assert(focused == editor && !campaign.draft.flags);
+    assert(!MissionTestVisible("confirmRules") && !MissionTestVisible("disableRules"));
+    assert(!strcmp(Menu_FindItemByName(focused,"apply")->text,"Enable and return"));
+    CampaignTestRun("jarCampaignApply","");
+    assert(commands == before && !campaign.confirm && strstr(campaign.status,"category"));
+    connection = CA_ACTIVE;
+    focused = pause;
+    Set("ui_jarRemixActive","");
+    MissionTestRow(row);
+}
+
 static void TestCampaignFront(menuDef_t *pause) {
     const uiImport_t original = imports;
     const int previousClock = clockMs, previousCatcher = catcher;
@@ -457,6 +619,7 @@ static void TestCampaignFront(menuDef_t *pause) {
     assert(campaign.confirm==5 && commands==before);
     CampaignTestRun("jarCampaignMission","");
     assert(focused==pause && commands==before+1 && !strcmp(command,"cmd jar_campaign_restart\n"));
+    CampaignTestRestartRules(pause,&row);
     Set("ui_jarCampaignActions","1");
     CampaignTestRun("jarCampaignControl","");
     assert(MissionTestVisible("skip") && !MissionTestVisible("defaults"));

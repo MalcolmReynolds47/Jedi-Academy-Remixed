@@ -5,7 +5,8 @@
 #include "game/jar_campaign_menu.h"
 #include "game/jar_campaign_random.h"
 
-enum { CAMP_SOLO, CAMP_HOST, CAMP_SAVE, CAMP_LOAD };
+enum { CAMP_SOLO, CAMP_HOST, CAMP_SAVE, CAMP_LOAD, CAMP_RESTART };
+enum { CAMP_CONFIRM_RULES = 6 };
 enum { CAMP_SLOTS = 10, CAMP_RECENT = 5 };
 
 typedef struct {
@@ -20,7 +21,7 @@ static struct {
     unsigned confirmTime, launchTime, slotTime;
     qboolean launching, ready;
     qboolean enabled;
-    jarCampaignRandom_t rules, draft;
+    jarCampaignRandom_t rules, draft, current;
     int rulesPage;
     char remix[112], groups[96], labels[8][52];
     char party[17], recent[CAMP_RECENT][17];
@@ -177,8 +178,36 @@ static qboolean CampaignAuthority(jarCampaignMenu_t *row) {
 static int CampaignAllowed(void) {
     char flags[8];
     Value("ui_jarCampaignActions",flags,sizeof(flags));
-    if (flags[0]=='1' && flags[1]>='0' && flags[1]<='5' && !flags[2]) return 10+flags[1]-'0';
+    if (flags[0]>='1' && flags[0]<='3' && flags[1]>='0' && flags[1]<='9' && !flags[2]) {
+        const int mask = 10*(flags[0]-'0') + flags[1]-'0';
+        return mask <= 31 ? mask : 0;
+    }
     return flags[0]>='0' && flags[0]<='9' && !flags[1] ? flags[0]-'0' : 0;
+}
+
+// The decision maker can be a substitute (4). Only an actual host with
+// permission both to restart (8) and to change the rules (16) can edit.
+static qboolean CampaignCurrentRules(jarCampaignRandom_t *current) {
+    char text[40];
+    if ((CampaignAllowed() & (4|8|16)) != (8|16)) return qfalse;
+    Value("ui_jarRemixActive",text,sizeof(text));
+    if (*text) return JAR_CR_Decode(text,current);
+    *current = (jarCampaignRandom_t){0,0,0};
+    return qtrue;
+}
+
+static qboolean CampaignRestartCurrent(void) {
+    jarCampaignMenu_t row;
+    jarCampaignRandom_t current;
+    return CampaignAuthority(&row) && row.serial == campaign.serial &&
+           CampaignCurrentRules(&current) && JAR_CR_Same(&current,&campaign.current);
+}
+
+// Include the raw edit field, even when the chosen command will be Off.
+static const char *CampaignDraftKey(void) {
+    char seed[64];
+    Value("ui_jarRemixSeed",seed,sizeof(seed));
+    return va("%d %d %d %s",campaign.serial,campaign.draft.flags,campaign.draft.mode,seed);
 }
 
 static const char campaignRevive[] = "Revive downed players or wait for them to regroup before saving.";
@@ -258,8 +287,7 @@ static void CampaignParties(void) {
     CampaignFooter(m,"uiScript jarCampaignBack ;");
 }
 
-// All options are local drafts until the host confirms a new campaign.
-// A loaded slot keeps its own settings, even in a private session.
+// Only a new campaign or a confirmed mission restart can apply a draft.
 static const struct {
     const char *id, *label;
     int flag;
@@ -286,12 +314,19 @@ static const struct {
     {"moveRules","Movement","All other missions keep their original movement.",JAR_CR_MOVEMENT}
 };
 
-static void CampaignEditRules(void) {
+static void CampaignEditRules(const jarCampaignRandom_t *current) {
     CampaignCancel();
-    campaign.draft = campaign.rules;
-    // The host toggle can restore a preset. Starting a custom selection
-    // while off must not silently include options from another tab.
-    if (!campaign.enabled) campaign.draft.flags = 0;
+    if (current) {
+        campaign.mode = CAMP_RESTART;
+        campaign.current = campaign.draft = *current;
+        if (!current->flags) campaign.draft.seed = 1;
+        // A rejoining host may never have opened the new campaign page.
+        trap->Cvar_Register(NULL,"ui_jarRemixSeed","1",CVAR_TEMP);
+    } else {
+        campaign.draft = campaign.rules;
+        // The host toggle can restore a preset. Custom selection starts empty.
+        if (!campaign.enabled) campaign.draft.flags = 0;
+    }
     campaign.rulesPage = 0;
     trap->Cvar_Set("ui_jarRemixSeed",va("%d",campaign.draft.seed));
     menuDef_t *m = Page("jarMPCampaignRemix","RANDOMIZER","");
@@ -317,6 +352,8 @@ static void CampaignEditRules(void) {
         Scale(Add(m,"clearRules","",32,363,184,30,"uiScript jarCampaignPreset off ;"),.69f);
         Scale(Add(m,"pickupRules","World pickups only",228,363,184,30,"uiScript jarCampaignPreset pickups ;"),.69f);
         Scale(Add(m,"allRules","",424,363,184,30,"uiScript jarCampaignPreset on ;"),.69f);
+        Scale(Add(m,"disableRules","Disable all groups",174,440,198,32,"uiScript jarCampaignDisable ;"),.72f);
+        Scale(Add(m,"confirmRules","Confirm restart",174,440,198,32,"uiScript jarCampaignConfirmRules ;"),.72f);
         Scale(Add(m,"apply","Enable and return",384,440,224,32,"uiScript jarCampaignApply ;"),.72f);
         CampaignFooter(m,"uiScript jarCampaignBack ;");
     }
@@ -332,6 +369,13 @@ static int CampaignGroupCount(int flags, int mask) {
 
 static void CampaignRuleLabels(menuDef_t *m) {
     static char tabs[ARRAY_LEN(campaignRuleTabs)][32], off[32], on[32];
+    const qboolean restart = campaign.mode == CAMP_RESTART;
+    const qboolean review = restart && campaign.confirm == CAMP_CONFIRM_RULES;
+    CampaignLabel(m,"jarTitle",!restart ? "RANDOMIZER" : campaign.draft.flags ?
+        "RESTART MISSION   /   RANDOMIZER ON" : "RESTART MISSION   /   RANDOMIZER OFF",restart ? 1.2f : 1.5f);
+    VisibleControl(m,"disableRules",restart && !review && campaign.draft.flags);
+    VisibleControl(m,"confirmRules",review);
+    CampaignLabel(m,"apply",!restart ? "Enable and return" : review ? "Cancel review" : "Review restart",.72f);
     const int mask = campaignRuleTabs[campaign.rulesPage].mask;
     const char *group = campaignRuleTabs[campaign.rulesPage].label;
     for (int i=0; i<ARRAY_LEN(campaignRuleTabs); ++i) {
@@ -349,7 +393,8 @@ static void CampaignRuleLabels(menuDef_t *m) {
     CampaignLabel(m,"allRules",on,.69f);
     VisibleControl(m,"pickupRules",mask == JAR_CR_ENTITIES);
     CampaignLabel(m,"mode",campaign.draft.mode ? "Mode   /   Per event" : "Mode   /   Fixed",.73f);
-    CampaignLabel(m,"ruleHint",mask == JAR_CR_SOUND ? "Music uses supported map cues. Barks stay with the same character." :
+    CampaignLabel(m,"ruleHint",review ? "Restart this mission for everyone and replace the automatic save?" :
+        mask == JAR_CR_SOUND ? "Music uses supported map cues. Barks stay with the same character." :
         mask == JAR_CR_MOVEMENT ? "Applies to players on stock Bakura and Tatooine Mercenary Activity." :
         mask == JAR_CR_VIEW ? "Randomize the normal gameplay view on supported maps." : campaign.draft.mode ?
         "Each placement or shot can vary. Replays start the same sequence." :
@@ -428,6 +473,7 @@ static void CampaignHostPanel(void) {
     CampaignButton(m,"defaults","Accept remaining defaults",336,307,272,"uiScript jarCampaignDefaults ;");
     Scale(Add(m,"empty","Scene and equipment controls appear when needed.",32,316,576,23,NULL),.65f);
     Scale(Add(m,"notice","Changes apply to everyone in this party.",32,359,576,22,NULL),.65f);
+    Scale(Add(m,"options","Randomizer settings",336,440,272,32,"uiScript jarCampaignOptions ;"),.72f);
     CampaignFooter(m,"uiScript jarCampaignBack ;");
 }
 
@@ -637,7 +683,16 @@ static void CampaignRefresh(menuDef_t *m) {
     if (Q_stricmpn(page,"jarMPCampaign",13)) return;
     const qboolean slots = !Q_stricmp(page,"jarMPCampaignSlots");
     const qboolean control = !Q_stricmp(page,"jarMPCampaignControl");
-    if (control || (slots && (campaign.mode == CAMP_SAVE || campaign.mode == CAMP_LOAD))) {
+    const qboolean restartRules = !Q_stricmp(page,"jarMPCampaignRemix") && campaign.mode == CAMP_RESTART;
+    if (restartRules) {
+        if (!CampaignRestartCurrent()) {
+            CampaignCancel();
+            Open(Active() ? "jarMPPause" : "main");
+            return;
+        }
+        if (campaign.confirm == CAMP_CONFIRM_RULES && strcmp(CampaignDraftKey(),campaign.confirmKey))
+            CampaignCancel();
+    } else if (control || (slots && (campaign.mode == CAMP_SAVE || campaign.mode == CAMP_LOAD))) {
         if (!CampaignAuthority(&row) || row.serial != campaign.serial) {
             CampaignCancel();
             Open(Active() ? "jarMPPause" : "main");
@@ -669,6 +724,16 @@ static void CampaignRefresh(menuDef_t *m) {
         const qboolean restart = (actions & 8) && !(actions & 4);
         if (!restart && campaign.confirm==5) CampaignCancel();
         VisibleControl(m,"mission",restart);
+        jarCampaignRandom_t current;
+        const qboolean options = CampaignCurrentRules(&current);
+        VisibleControl(m,"options",options);
+        const char *notice = "Changes apply to everyone in this party.";
+        if (options && current.flags) {
+            Com_sprintf(campaign.remix,sizeof(campaign.remix),"Randomizer   /   Seed %d   /   %s. Changes restart the mission.",
+                        current.seed,current.mode?"Per event":"Fixed");
+            notice = campaign.remix;
+        } else if (options) notice = "Randomizer off. Changes restart the mission.";
+        CampaignLabel(m,"notice",notice,.65f);
         CampaignLabel(m,"checkpoints",actions & 4 ? "Only the host manages saves." :
                       CampaignPlayerDown() ? campaignRevive : "PARTY CHECKPOINTS",.66f);
         CampaignLabel(m,"restart",campaign.confirm==4?"Confirm checkpoint":"Restart checkpoint",.75f);
@@ -730,6 +795,8 @@ static void CampaignRefresh(menuDef_t *m) {
         VisibleControl(m,"manager",qtrue);
     }
     const char *note = blocked && campaign.ready ? campaignRevive : campaign.status;
+    if (!*note && restartRules && !campaign.draft.flags)
+        note = "No categories selected. A confirmed restart turns the randomizer off.";
     if (!*note && !Q_stricmp(page,"jarMPCampaignRemix")) note = campaignRuleTabs[campaign.rulesPage].hint;
     CampaignLabel(m,"campNote",note,.66f);
 }
@@ -742,7 +809,15 @@ static qboolean CampaignActions(const char *name, char **args) {
     const qboolean control = !Q_stricmp(page,"jarMPCampaignControl");
     const qboolean host = !Q_stricmp(page,"jarMPCampaignHost");
     const qboolean home = !Q_stricmp(page,"jarMPCampaign");
+    const qboolean remix = !Q_stricmp(page,"jarMPCampaignRemix");
+    const qboolean restartRules = remix && campaign.mode == CAMP_RESTART;
     const char *arg;
+    // A role, serial or server setting can change between paint and click.
+    if (restartRules && !CampaignRestartCurrent()) {
+        CampaignCancel();
+        Open(Active() ? "jarMPPause" : "main");
+        return qtrue;
+    }
     if (!Q_stricmp(name,"jarCampaign")) {
         CampaignHome();
         return qtrue;
@@ -751,10 +826,10 @@ static qboolean CampaignActions(const char *name, char **args) {
         CampaignCancel();
         campaign.browser = 0;
         if (Active()) {
-            if (slots) Open("jarMPCampaignControl");
+            if (slots || restartRules) Open("jarMPCampaignControl");
             else Open("jarMPPause");
         } else if (home) Open("main");
-        else if ((slots && campaign.mode==CAMP_HOST) || !Q_stricmp(page,"jarMPCampaignRemix")) Open("jarMPCampaignHost");
+        else if ((slots && campaign.mode==CAMP_HOST) || remix) Open("jarMPCampaignHost");
         else CampaignHome();
         return qtrue;
     }
@@ -763,17 +838,21 @@ static qboolean CampaignActions(const char *name, char **args) {
         if (!CampaignAuthority(&row)) return qtrue;
         if (!Q_stricmp(name,"jarCampaignControl") && !Q_stricmp(page,"jarMPPause")) {
             CampaignCancel();
+            campaign.launching = qfalse;
             campaign.serial = row.serial;
             CampaignHostPanel();
             Open("jarMPCampaignControl");
             return qtrue;
         }
-        if (row.serial != campaign.serial || (!control && !slots)) return qtrue;
+        if (row.serial != campaign.serial || (!control && !slots && !restartRules)) return qtrue;
         if (control) {
             if ((CampaignAllowed() & 4) && Q_stricmp(name,"jarCampaignSkip") && Q_stricmp(name,"jarCampaignDefaults")) return qtrue;
             if (!Q_stricmp(name,"jarCampaignSave")) CampaignBrowse(CAMP_SAVE);
             else if (!Q_stricmp(name,"jarCampaignLoad")) CampaignBrowse(CAMP_LOAD);
-            else if (!Q_stricmp(name,"jarCampaignRestart")) {
+            else if (!Q_stricmp(name,"jarCampaignOptions")) {
+                jarCampaignRandom_t current;
+                if (CampaignCurrentRules(&current)) CampaignEditRules(&current);
+            } else if (!Q_stricmp(name,"jarCampaignRestart")) {
                 if (CampaignConfirm(4,va("%d",row.serial),"Click again to restart the automatic checkpoint for everyone.")) {
                     trap->Cmd_ExecuteText(EXEC_INSERT,"cmd jar_campaign_load 0\n");
                     Open("jarMPPause");
@@ -805,11 +884,27 @@ static qboolean CampaignActions(const char *name, char **args) {
         } else if (!Q_stricmp(name,"jarCampaignAccept")) CampaignSlotAction();
         return qtrue;
     }
-    if (Active()) return qtrue;
-    if (!Q_stricmp(page,"jarMPCampaignRemix") && campaign.mode == CAMP_HOST) {
+    if (Active() && !restartRules) return qtrue;
+    if (remix && (campaign.mode == CAMP_HOST || restartRules)) {
+        if (restartRules && !Q_stricmp(name,"jarCampaignConfirmRules")) {
+            if (campaign.confirm != CAMP_CONFIRM_RULES) return qtrue;
+            if (!CampaignConfirm(CAMP_CONFIRM_RULES,CampaignDraftKey(),"")) {
+                CampaignCancel();
+                return qtrue;
+            }
+            const jarCampaignRandom_t *r = &campaign.draft;
+            trap->Cmd_ExecuteText(EXEC_INSERT,va("cmd jar_campaign_restart %d %d:%d:%d\n",
+                campaign.serial,r->flags,r->flags ? r->seed : 0,r->flags ? r->mode : 0));
+            Open("jarMPPause");
+            return qtrue;
+        }
+        const qboolean cancelReview = campaign.confirm == CAMP_CONFIRM_RULES && !Q_stricmp(name,"jarCampaignApply");
         CampaignCancel();
+        if (cancelReview) return qtrue;
         const int mask = campaignRuleTabs[campaign.rulesPage].mask;
-        if (!Q_stricmp(name,"jarCampaignTab") && String_Parse(args,&arg)) {
+        if (restartRules && !Q_stricmp(name,"jarCampaignDisable")) {
+            campaign.draft.flags = 0;
+        } else if (!Q_stricmp(name,"jarCampaignTab") && String_Parse(args,&arg)) {
             for (int i=0; i<ARRAY_LEN(campaignRuleTabs); ++i)
                 if (!strcmp(arg,campaignRuleTabs[i].id)) campaign.rulesPage = i;
         } else if (!Q_stricmp(name,"jarCampaignPreset") && String_Parse(args,&arg)) {
@@ -827,10 +922,13 @@ static qboolean CampaignActions(const char *name, char **args) {
             Value("ui_jarRemixSeed",seed,sizeof(seed));
             if (strlen(seed)>10 || !JAR_CR_Number(seed,&campaign.draft.seed))
                 CampaignNote("Enter a seed from 0 to 2147483647.");
-            else if (!(campaign.draft.flags & ~JAR_CR_WIDE))
+            else if (!restartRules && !(campaign.draft.flags & ~JAR_CR_WIDE))
                 CampaignNote("Select at least one category.");
             else if ((campaign.draft.flags & JAR_CR_WIDE) && !(campaign.draft.flags & JAR_CR_PICKUPS))
                 CampaignNote("Choose at least one pickup category for the mixed pool.");
+            else if (restartRules)
+                CampaignConfirm(CAMP_CONFIRM_RULES,CampaignDraftKey(),
+                    "Manual slots stay intact. Carried gear stays on continuation maps.");
             else {
                 campaign.rules = campaign.draft;
                 campaign.enabled = qtrue;
@@ -843,7 +941,7 @@ static qboolean CampaignActions(const char *name, char **args) {
         if (host && !Q_stricmp(name,"jarCampaignToggle")) {
             CampaignCancel();
             campaign.enabled = !campaign.enabled;
-        } else if (host && !Q_stricmp(name,"jarCampaignOptions")) CampaignEditRules();
+        } else if (host && !Q_stricmp(name,"jarCampaignOptions")) CampaignEditRules(NULL);
         else if (!Q_stricmp(name,"jarCampaignNew")) CampaignLaunch(-1);
         else if (!Q_stricmp(name,"jarCampaignContinue")) CampaignLaunch(0);
         else if (!Q_stricmp(name,"jarCampaignSlots")) CampaignBrowse(host ? CAMP_HOST : CAMP_SOLO);
