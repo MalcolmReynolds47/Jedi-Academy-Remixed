@@ -34,6 +34,17 @@ static std::string ProbeValue(const std::string&value){
  return value.empty()?"-":ProbeHex(reinterpret_cast<const byte*>(value.data()),value.size());
 }
 
+static std::string ProbeBladeMove(int move){
+ static const char *directions[]={"BR","R","TR","T","TL","L","BL","B"};
+ static const char *guards[]={"T","UR","UL","LR","LL"};
+ if(move>=LS_A_TL2BR&&move<=LS_A_T2B)return "cut";
+ if(move>=LS_B1_BR&&move<=LS_B1_BL)return std::string("bounce-")+directions[move-LS_B1_BR];
+ if(move>=LS_D1_BR&&move<=LS_D1_B_)return std::string("deflect-")+directions[move-LS_D1_BR];
+ if(move>=LS_V1_BR&&move<=LS_V1_B_)return std::string("reflect-")+directions[move-LS_V1_BR];
+ if(move>=LS_PARRY_UP&&move<=LS_PARRY_LL)return std::string("parry-")+guards[move-LS_PARRY_UP];
+ return "other";
+}
+
 static std::string ProbeBspSlots(const std::array<std::string,MAX_SUB_BSP>& models){
  std::string slots;
  for(int slot=1;slot<MAX_SUB_BSP;++slot){
@@ -58,6 +69,8 @@ static int NetworkProbe(){
  int snapshotTime=0;
  playerState_t latestPlayer{};
  std::string arsenalFrame, mountFrame, gazeFrame;
+ std::string saberFrame;
+ bool inspectSabers = false;
  bool inspectGaze = false;
  bool inspectMounts = false;
  bool inspectArsenal = false, includeDeaths = false;
@@ -188,6 +201,12 @@ static int NetworkProbe(){
   }else if(action=="arsenal"){
    inspectArsenal = true;
    std::cout << "arsenal " << latestPlayer.weapon << ' ' << latestPlayer.stats[STAT_WEAPONS] << ' ' << (arsenalFrame.empty()?"-":arsenalFrame) << std::endl;
+  }else if(action=="saberstate"){
+   inspectSabers = true;
+   std::cout<<"saberstate "<<snapshotTime<<' '<<latestPlayer.commandTime<<' '<<latestPlayer.clientNum<<' '
+            <<latestPlayer.saberMove<<' '<<ProbeBladeMove(latestPlayer.saberMove)<<' '<<latestPlayer.saberBlocked<<' '
+            <<latestPlayer.weaponTime<<' '<<latestPlayer.torsoAnim<<' '<<latestPlayer.torsoTimer<<' '
+            <<(saberFrame.empty()?"-":saberFrame)<<std::endl;
   }else if(action=="blockchecksum"){
    std::string hex;request>>hex;
    if(hex.empty()||hex.size()%8||hex.size()>MAX_MSGLEN*2||hex.find_first_not_of("0123456789abcdef")!=std::string::npos)return 2;
@@ -475,6 +494,7 @@ static int NetworkProbe(){
      latestPlayer = {};
      latestProps.clear();
      arsenalFrame.clear();
+     saberFrame.clear();
      gazeFrame.clear();
      mountFrame.clear();
      std::fill(baselines.begin(), baselines.end(), entityState_t{});
@@ -532,6 +552,7 @@ static int NetworkProbe(){
      std::string constructMirror,portablePortals,angularMovers,sandboxActors,gunEndpoints,gelPatches;
      std::vector<PropTarget> propTargets;
      if(inspectArsenal)arsenalFrame.clear();
+     if(inspectSabers)saberFrame.clear();
      if(inspectGaze)gazeFrame.clear();
      if(inspectMounts)mountFrame.clear();
      for(;;){
@@ -540,6 +561,19 @@ static int NetworkProbe(){
       if(index<=last||index>=ENTITYNUM_WORLD)return 3;
       entityState_t current{};MSG_ReadDeltaEntity(&message,&baselines[index],&current,index);++count;last=index;
       const bool active=serverId&&!(flags&SNAPFLAG_NOT_ACTIVE);
+      if(inspectSabers&&active){
+       if(current.eType==ET_PLAYER||current.eType==ET_NPC){
+        if(!saberFrame.empty())saberFrame+=';';
+        saberFrame+="actor,"+std::to_string(index)+','+std::to_string(current.saberMove)+','+
+                    ProbeBladeMove(current.saberMove)+','+std::to_string(current.torsoAnim);
+       }else if(current.eType==ET_EVENTS+EV_SABER_BLOCK||current.eType==ET_EVENTS+EV_SABER_HIT){
+        if(!saberFrame.empty())saberFrame+=';';
+        saberFrame+=current.eType==ET_EVENTS+EV_SABER_BLOCK?"clash,":"hit,";
+        saberFrame+=std::to_string(index)+','+std::to_string(current.otherEntityNum2)+','+
+                    std::to_string(current.otherEntityNum)+','+std::to_string(current.weapon)+','+std::to_string(current.legsAnim);
+        for(float coord:current.pos.trBase)saberFrame+=','+std::to_string(coord);
+       }
+      }
       if(inspectMounts && active && current.eType==ET_NPC && current.m_iVehicleNum) {
        if(!mountFrame.empty())mountFrame+=';';
        mountFrame+=std::to_string(index)+','+std::to_string(current.m_iVehicleNum)+','+std::to_string(current.owner);
