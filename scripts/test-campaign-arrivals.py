@@ -294,7 +294,77 @@ def manual_save(control, guest, profile, report, args):
     report['overwrite_generation'] = 2
 
 
-def gameplay(players, level, map_id, report, args):
+def restart_rules(lab, players, profile, report, args):
+    """Exercise both directions through the actual co-op pause menu."""
+    from mp_listen_context_players import ContextWindow, VK_ESCAPE, WM_CHAR
+    from mp_listen_pause import tap
+    guard.require_private_desktop()
+    host, guest = players
+    level, map_id = report['map'], report['map_id']
+    trials = report['restart_rules'] = []
+    server_log = profile/'qconsole.log'
+
+    def restarts():
+        return server_log.read_text(encoding='utf8', errors='replace').count(
+            f'Campaign restarting {level} from mission entry.')
+
+    def generations():
+        return {p.name: sha256(p.read_bytes()).hexdigest()
+                for p in (profile/'campaign').glob('slot-0-*-commit.dat')}
+
+    def active_rules():
+        info, names = server_status(lab.port)
+        assert info.get('mapname') == level and names == list(ROLE)
+        return info.get('jar_remix', '')
+
+    for action, old, new in [('enable', '', '255:73:1'), ('disable', '255:73:1', '')]:
+        before = states(players)
+        assert playable(before, map_id) and before[0]['actions'] & 16 and not before[1]['actions'] & 16
+        serial = before[0]['serial']
+        count, seals = restarts(), generations()
+        assert seals and active_rules() == old
+        # Try the same command from the guest before the host opens any menu.
+        offset = len(guest.text())
+        guest.do(f'cmd jar_campaign_restart {serial} 31:123:0')
+        until(lambda: 'Only the campaign host can do that.' in guest.text()[offset:],
+              'The guest was not denied a rules change')
+        window = ContextWindow(host, sync_mouse=True)
+        tap(window, VK_ESCAPE)
+        window.click(504, 351)
+        host.screenshot(action+'-control')
+        window.click(472, 456)
+        host.screenshot(action+'-draft')
+        if new:
+            window.click(516, 378)
+            window.click(472, 143)
+            window.click(168, 143)
+            for ch in '73':
+                window.post(WM_CHAR, ord(ch), 1)
+            window.cvar('ui_jarRemixSeed', '73')
+            tap(window, 0x0d)
+        else:
+            window.cvar('ui_jarRemixSeed', '73')
+            window.click(273, 456)
+        window.click(496, 456)
+        host.screenshot(action+'-review')
+        assert generations() == seals and restarts() == count and active_rules() == old
+        offsets = [len(p.text()) for p in players]
+        window.click(273, 456)
+        until(lambda: restarts() == count+1, 'Host confirmation did not restart exactly once')
+        for p, offset in zip(players, offsets):
+            until(lambda: f'CM_LoadMap( maps/{level}.bsp' in p.text()[offset:], p.name+' did not reload', 45)
+        until(lambda: party_ready(states(players), map_id) and states(players)[0]['serial'] != serial,
+              'The new mission did not reach both clients', 30)
+        for p in players:
+            ContextWindow(p, sync_mouse=True).cvar('ui_jarRemixActive', new)
+        assert active_rules() == new and generations() != seals and restarts() == count+1
+        trial = dict(previous=old, current=new, previous_serial=serial, frames={})
+        trials.append(trial)
+        gameplay(players, level, map_id, trial, args, prefix=action+'-')
+        assert trial['after'][0]['actions'] & 16 and not trial['after'][1]['actions'] & 16
+
+
+def gameplay(players, level, map_id, report, args, prefix=''):
     deadline = time.monotonic() + args.timeout
     last_skip = 0
     skips = report['skips'] = []
@@ -317,19 +387,19 @@ def gameplay(players, level, map_id, report, args):
         time.sleep(.2)
     else:
         report['blocked'] = states(players)
-        capture(players, report['frames'], 'blocked')
+        capture(players, report['frames'], prefix+'blocked')
         raise AssertionError('Did not reach unlocked gameplay with the HUD enabled')
 
     report['play'] = pair
     shots = report['frames']
-    before = capture(players, shots, 'play')
-    hidden = capture(players, shots, 'hidden', False)
-    restored = capture(players, shots, 'restored')
+    before = capture(players, shots, prefix+'play')
+    hidden = capture(players, shots, prefix+'hidden', False)
+    restored = capture(players, shots, prefix+'restored')
     report['hud'] = {p.name: hud_pixels(before[p.name], hidden[p.name], restored[p.name]) for p in players}
     report['turns'] = positions(players, level)
     report['after'] = states(players)
     assert playable(report['after'], map_id), 'Scene changed during the HUD check'
-    assert all(item['visible'] for item in shots['play'].values()), 'Blank gameplay frame'
+    assert all(item['visible'] for item in shots[prefix+'play'].values()), 'Blank gameplay frame'
     for name, hud in report['hud'].items():
         assert min(hud.values()) >= 120, ('HUD region did not respond', name, hud)
         angles = report['turns'][name]
@@ -385,6 +455,8 @@ def worker(args):
                     gameplay(players, level, map_id, report, args)
                     if args.save:
                         manual_save(control, guest, profile, report, args)
+                    if args.restart_rules:
+                        restart_rules(lab, players, profile, report, args)
                 else:
                     first = report['arrival'][0]
                     assert first['locked'] or first['choosing'], 'Briefing has no scene or decision'
@@ -447,6 +519,8 @@ def supervise(args, level):
             command.append('--overwrite')
         if args.regroup:
             command.append('--regroup')
+        if args.restart_rules:
+            command.append('--restart-rules')
         result = guard.isolated_run(command)
     finally:
         stop.set()
@@ -484,6 +558,7 @@ def main():
     parser.add_argument('--save', action='store_true', help='Select empty slot 3 in the host UI on playable maps')
     parser.add_argument('--overwrite', action='store_true', help='Also confirm a second generation in slot 3')
     parser.add_argument('--regroup', action='store_true', help='Down the guest during overwrite confirmation and retry after regrouping')
+    parser.add_argument('--restart-rules', action='store_true', help='Enable and disable the randomizer in the host pause menu')
     parser.add_argument('--no-skip', action='store_true', help='Let playable introductions run to completion')
     parser.add_argument('--timeout', type=int, default=60, help='Seconds to wait for control after the arrival')
     parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
@@ -491,6 +566,8 @@ def main():
     args.overwrite = args.overwrite or args.regroup
     args.save = args.save or args.overwrite
     args.maps = catalog() if args.all else args.maps
+    if args.restart_rules and (args.save or any(level in BRIEFINGS for level in args.maps)):
+        parser.error('Choose playable maps without a save action for the restart check')
     if len(args.maps) != len(set(args.maps)) or args.timeout < 1:
         parser.error('Choose distinct levels and a positive timeout')
     args.package = args.package.resolve()
@@ -513,7 +590,9 @@ def main():
     binaries = [args.fixture] + [(args.build or args.package)/name for name in (
         'jar_mp.x86_64.exe', 'jar_server.x86_64.exe', 'jampgamex86_64.dll', 'cgamex86_64.dll', 'uix86_64.dll')]
     guard.verify_graphical_target([binaries[1]])
-    binaries += [args.package/(r+'_x86_64.dll') for r in ENGINES]
+    for renderer in ENGINES:
+        name = renderer+'_x86_64.dll'
+        binaries.append((args.build if args.build and (args.build/name).is_file() else args.package)/name)
     summary = dict(sha256={p.name: sha256(p.read_bytes()).hexdigest() for p in binaries}, results=[])
     args.results.mkdir(parents=True)
     for level in args.maps:
