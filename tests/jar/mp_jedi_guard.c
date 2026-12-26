@@ -172,12 +172,28 @@ static void party(void)
 // Synthetic defender at x=0 with 15 units of half-width. Use the same
 // four-unit blade hull as the server and allow an intervening obstruction.
 enum { DEFENDER = MAX_CLIENTS + 1, GUEST = 1 };
-static int contact = DEFENDER;
+static int contact = DEFENDER, coverX, expectThrow, coverChecks;
+static gentity_t guest;
+static gclient_t guestClient;
 static void trace(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3_t maxs,
 	const vec3_t end, int pass, int mask, int capsule, int flags, int lod)
 {
 	memset(tr, 0, sizeof(*tr));
-	CHECK(pass == GUEST && mask == MASK_SHOT);
+	if (flags == JAR_TRACE_SABER_BARRIERS) {
+		CHECK(!mins && !maxs && mask == (MASK_SOLID | CONTENTS_SHOTCLIP));
+		CHECK(pass == GUEST || pass == DEFENDER);
+		CHECK(start[0] == (pass == GUEST ? 48 : 0));
+		++coverChecks;
+		tr->fraction = 1;
+		tr->entityNum = ENTITYNUM_NONE;
+		if (coverX && (start[0]-coverX)*(end[0]-coverX) < 0) {
+			tr->fraction = (coverX-start[0])/(end[0]-start[0]);
+			tr->entityNum = ENTITYNUM_WORLD;
+		}
+		return;
+	}
+	CHECK(!flags && pass == GUEST);
+	CHECK(mask == (expectThrow ? MASK_SHOT : MASK_SHOT | CONTENTS_SHOTCLIP));
 	CHECK(mins[0] == -4 && maxs[0] == 4);
 	CHECK(Distance(start, end) <= start[0] + 4.001f);
 	tr->entityNum = contact;
@@ -197,7 +213,7 @@ static void trace(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3
 static qboolean predict(bladeInfo_t *blade, const vec3_t edge, jarJediImpact_t *best)
 {
 	const vec3_t axis = {0, 0, 24};
-	return JAR_JediBladeImpact(DEFENDER, GUEST, blade, edge, axis, edge[0], best);
+	return JAR_JediBladeImpact(&actor, &guest, 0, blade, edge, axis, edge[0], best);
 }
 
 static void projection(void)
@@ -206,6 +222,11 @@ static void projection(void)
 	jarJediImpact_t best = {0};
 	const vec3_t edge = {30, 0, 24};
 	imports.Trace = trace;
+	actor.s.number = DEFENDER;
+	guest.s.number = GUEST;
+	guest.client = &guestClient;
+	VectorSet(client.ps.origin, 0, 0, 24);
+	VectorSet(guestClient.ps.origin, 48, 0, 24);
 	level.previousTime = level.time - 25;
 	blade.storageTime = level.time;
 	blade.lengthMax = 40;
@@ -221,6 +242,22 @@ static void projection(void)
 	contact = 0;
 	CHECK(!predict(&blade, edge, &best)); // Other player.
 	contact = DEFENDER;
+	// The projecting tip already crossed a wall before this sample.
+	// A second barrier on the defender's side blocks the same approach.
+	CHECK(!coverChecks);
+	coverX = 34;
+	CHECK(!predict(&blade, edge, &best) && coverChecks == 1 && !best.valid);
+	coverX = 17;
+	CHECK(!predict(&blade, edge, &best) && coverChecks == 3 && !best.valid);
+	coverX = 34;
+	guestClient.ps.saberInFlight = expectThrow = 1;
+	CHECK(predict(&blade, edge, &best) && coverChecks == 3); // Throw still independent.
+	best.valid = qfalse;
+	expectThrow = 0;
+	CHECK(!JAR_JediBladeImpact(&actor, &guest, 1, &blade, edge,
+		(vec3_t){0,0,24}, edge[0], &best)); // Offhand is still held.
+	guestClient.ps.saberInFlight = 0;
+	coverX = 0;
 	CHECK(predict(&blade, edge, &best)); // Fixed hilt, approaching tip.
 	CHECK(best.valid && best.dir[0] < -.98f && fabsf(best.hit[0] - 19) < .01f);
 	CHECK(fabsf(best.leadMs - 25 * 11 / 11.2f) < .01f);
@@ -261,6 +298,10 @@ static void projection(void)
 	}
 	VectorSet(blade.muzzlePoint, 14, 0, 24);
 	VectorSet(blade.muzzlePointOld, 18, 0, 24);
+	coverX = 36;
+	best.valid = qfalse;
+	CHECK(!predict(&blade, blade.muzzlePoint, &best)); // Already inside, behind cover.
+	coverX = 0;
 	CHECK(predict(&blade, blade.muzzlePoint, &best));
 	CHECK(best.leadMs == 0 && best.hit[0] == 14);
 }

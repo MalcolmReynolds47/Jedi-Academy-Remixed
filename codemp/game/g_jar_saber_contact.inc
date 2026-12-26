@@ -426,22 +426,6 @@ static qboolean JAR_SaberBodyTrace(gentity_t *attacker, gentity_t *owner, trace_
 	return tr->entityNum == owner->s.number;
 }
 
-// The radial traces can straddle a thin wall or continue past a mover.
-// Only confirm actual hits. Start inside the stance at the contact height
-// because the animated hand itself can reach through a closed door.
-static qboolean JAR_SaberBarrier(const gentity_t *actor, const trace_t *hit)
-{
-	const playerState_t *ps = &actor->client->ps;
-	vec3_t start;
-	VectorCopy(ps->origin, start);
-	start[2] += fmaxf(0, fminf(ps->viewheight, hit->endpos[2] - start[2]));
-	trace_t path;
-	trap->Trace(&path, start, NULL, NULL, hit->endpos, actor->s.number,
-		MASK_SOLID | CONTENTS_SHOTCLIP, qfalse, JAR_TRACE_SABER_BARRIERS, 0);
-	// A first impact on a shield or a breakable still damages that surface.
-	return path.entityNum != hit->entityNum && (path.fraction < 1 || path.startsolid || path.allsolid);
-}
-
 static qboolean JAR_SaberObstructed(const gentity_t *attacker, int saber,
 	const trace_t *hit, const gentity_t *guard)
 {

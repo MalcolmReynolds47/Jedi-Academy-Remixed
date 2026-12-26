@@ -169,6 +169,22 @@ static inline int JAR_JediHighGuard(float side, float height, const vec3_t dir, 
 	return BLOCKED_TOP;
 }
 
+// An animated hand or blade can already project through a wall.
+// For both an anticipated guard and a real hit, check the route from
+// inside each stance to the contact. A strike can still hit the wall.
+static inline qboolean JAR_SaberBarrier(const gentity_t *actor, const trace_t *hit)
+{
+	const playerState_t *ps = &actor->client->ps;
+	vec3_t start;
+	VectorCopy(ps->origin, start);
+	start[2] += fmaxf(0, fminf(ps->viewheight, hit->endpos[2] - start[2]));
+	trace_t path;
+	trap->Trace(&path, start, NULL, NULL, hit->endpos, actor->s.number,
+		MASK_SOLID | CONTENTS_SHOTCLIP, qfalse, JAR_TRACE_SABER_BARRIERS, 0);
+	// A first impact on a shield or a breakable still damages that surface.
+	return path.entityNum != hit->entityNum && (path.fraction < 1 || path.startsolid || path.allsolid);
+}
+
 typedef struct {
 	vec3_t hit, dir;
 	float leadMs, gap;
@@ -178,7 +194,8 @@ typedef struct {
 // Each blade bolt is updated once per server frame. Predict the same
 // point along the blade in both samples. A rotating tip can be dangerous
 // even when its hilt is stationary, and vice versa.
-static inline qboolean JAR_JediBladeImpact(int defender, int attacker, const bladeInfo_t *blade,
+static inline qboolean JAR_JediBladeImpact(const gentity_t *defender, const gentity_t *attacker,
+	int saber, const bladeInfo_t *blade,
 	const vec3_t edge, const vec3_t axis, float gap, jarJediImpact_t *best)
 {
 	if (level.previousTime <= 0 || level.time <= level.previousTime ||
@@ -204,9 +221,11 @@ static inline qboolean JAR_JediBladeImpact(int defender, int attacker, const bla
 	const vec3_t mins = {-4,-4,-4}, maxs = {4,4,4};
 	trace_t tr;
 	VectorMA(edge, reach, dir, end);
-	trap->Trace(&tr, edge, mins, maxs, end, attacker, MASK_SHOT, qfalse, 0, 0);
+	const qboolean held = saber || !attacker->client->ps.saberInFlight;
+	trap->Trace(&tr, edge, mins, maxs, end, attacker->s.number,
+		held ? MASK_SHOT | CONTENTS_SHOTCLIP : MASK_SHOT, qfalse, 0, 0);
 	const qboolean touching = tr.startsolid || tr.allsolid;
-	if (tr.entityNum != defender || (!touching && tr.fraction >= 1.0f))
+	if (tr.entityNum != defender->s.number || (!touching && tr.fraction >= 1.0f))
 		return qfalse;
 
 	// A receding or obstructed blade must not hide an incoming second
@@ -214,9 +233,11 @@ static inline qboolean JAR_JediBladeImpact(int defender, int attacker, const bla
 	const float lead = touching ? 0 : tr.fraction * reach / speed;
 	if (best->valid && (lead > best->leadMs || (lead == best->leadMs && gap >= best->gap)))
 		return qfalse;
+	if (touching) VectorCopy(edge, tr.endpos);
+	if (held && (JAR_SaberBarrier(attacker, &tr) || JAR_SaberBarrier(defender, &tr)))
+		return qfalse;
 	VectorCopy(dir, best->dir);
-	if (touching) VectorCopy(edge, best->hit);
-	else VectorCopy(tr.endpos, best->hit);
+	VectorCopy(tr.endpos, best->hit);
 	best->leadMs = lead;
 	best->gap = gap;
 	best->valid = qtrue;

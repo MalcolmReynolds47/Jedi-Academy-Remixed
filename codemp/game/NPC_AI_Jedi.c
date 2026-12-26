@@ -3385,7 +3385,7 @@ static qboolean Jedi_SaberBlock(gentity_t *attacker)
 			const float gap = ShortestLineSegBewteen2LineSegs(blade->muzzlePoint, tip,
 				bottom, top, edge, axis);
 			if (campaign) {
-				if (gap > range || !JAR_JediBladeImpact(self->s.number, attacker->s.number,
+				if (gap > range || !JAR_JediBladeImpact(self, attacker, s,
 					blade, edge, axis, gap, &impact))
 					continue;
 			} else if (gap > dist) continue;
