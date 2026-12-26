@@ -520,8 +520,12 @@ void JAR_CampaignLeave(int n) {
         }
         AssignLead(next);
         if (next>=0) UpdateMenu();
-        else if (story.started && !story.changing && !story.opened &&
-                 !story.save.progress.selecting && !story.save.progress.ending) {
+        else if (!story.started) {
+            // Server time keeps advancing while the map is empty. Start the
+            // setup and checkpoint return windows with the next actual party.
+            story.enterAt = 0;
+        } else if (!story.changing && !story.opened &&
+                   !story.save.progress.selecting && !story.save.progress.ending) {
             // Preserve a completed chapter's decision when the party leaves.
             // During play, resume from a known-good world
             // when the party returns instead of orphaning its script queue.
