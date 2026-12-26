@@ -10,6 +10,7 @@
 
 qboolean JAR_CampaignMember(int slot);
 qboolean JAR_CampaignConsole(const char *command);
+void JAR_CampaignPrepareShots(void);
 
 void JAR_CampaignBegin(const char *map);
 void JAR_CampaignReleaseCheckpoint(void);

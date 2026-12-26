@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // perform the server side effects of a weapon firing
 
 #include "g_local.h"
-#include "g_jar_campaign_actors.h"
+#include "g_jar_campaign.h"
 #include "g_jar_sandbox.h"
 #include "jar_galak.h"
 #include "botlib/be_aas.h"
@@ -316,13 +316,13 @@ static void InitBryarMissile(gentity_t *missile, int damage, int charge)
 	missile->bounceCount = 8;
 }
 
-static void WP_FireBryarPistol(gentity_t *ent, qboolean altFire)
+static void WP_FireBryarPistol(gentity_t *ent, qboolean altFire, int tier)
 {
 	gentity_t *missile = CreateMissile(muzzle, forward, BRYAR_PISTOL_VEL, 10000, ent, altFire);
 	int damage = BRYAR_PISTOL_DAMAGE, charge = 0;
 	if (altFire)
 	{
-		charge = Com_Clampi(1, 5, (int)((level.time - ent->client->ps.weaponChargeTime) / BRYAR_CHARGE_UNIT));
+		charge = tier ? tier : Com_Clampi(1, 5, (int)((level.time - ent->client->ps.weaponChargeTime) / BRYAR_CHARGE_UNIT));
 		damage *= charge > 1 ? charge * 1.7 : charge * 1.5;
 	}
 	InitBryarMissile(missile, damage, charge);
@@ -723,7 +723,7 @@ qboolean G_CanDisruptify(gentity_t *ent)
 }
 
 //---------------------------------------------------------
-void WP_DisruptorAltFire( gentity_t *ent )
+static void WP_DisruptorAltFire( gentity_t *ent, int tier )
 //---------------------------------------------------------
 {
 	int			damage = 0, skip;
@@ -747,7 +747,7 @@ void WP_DisruptorAltFire( gentity_t *ent )
 		VectorCopy( ent->client->ps.origin, start );
 		start[2] += ent->client->ps.viewheight;//By eyes
 
-		count = ( level.time - ent->client->ps.weaponChargeTime ) / DISRUPTOR_CHARGE_UNIT;
+		count = tier ? tier : ( level.time - ent->client->ps.weaponChargeTime ) / DISRUPTOR_CHARGE_UNIT;
 		if ( level.gametype == GT_SIEGE )
 		{//maybe a full alt-charge should be a *bit* more dangerous in Siege mode?
 			//maxCount = ceil((200.0f-(float)damage)/2.0f);//cap at 200 damage total
@@ -984,9 +984,19 @@ void WP_DisruptorAltFire( gentity_t *ent )
 
 
 //---------------------------------------------------------
-static void WP_FireDisruptor( gentity_t *ent, qboolean altFire )
+static void WP_FireDisruptor( gentity_t *ent, qboolean altFire, int tier )
 //---------------------------------------------------------
 {
+	if (tier)
+	{
+		// A campaign beam has its own charge. Leave the held gun's zoom
+		// and the origin used for AI alerts alone, even on a direct hit.
+		vec3_t start;
+		VectorCopy(muzzle, start);
+		WP_DisruptorAltFire(ent, tier);
+		VectorCopy(start, muzzle);
+		return;
+	}
 	if (!ent || !ent->client || ent->client->ps.zoomMode != 1)
 	{ //do not ever let it do the alt fire when not zoomed
 		altFire = qfalse;
@@ -994,13 +1004,13 @@ static void WP_FireDisruptor( gentity_t *ent, qboolean altFire )
 
 	if (ent && ent->s.eType == ET_NPC && !ent->client)
 	{ //special case for animents
-		WP_DisruptorAltFire( ent );
+		WP_DisruptorAltFire( ent, 0 );
 		return;
 	}
 
 	if ( altFire )
 	{
-		WP_DisruptorAltFire( ent );
+		WP_DisruptorAltFire( ent, 0 );
 	}
 	else
 	{
@@ -1039,7 +1049,7 @@ static void WP_BowcasterAltFire( gentity_t *ent )
 }
 
 //---------------------------------------------------------
-static void WP_BowcasterMainFire( gentity_t *ent )
+static void WP_BowcasterMainFire( gentity_t *ent, int tier )
 //---------------------------------------------------------
 {
 	int			damage	= BOWCASTER_DAMAGE, count;
@@ -1054,7 +1064,7 @@ static void WP_BowcasterMainFire( gentity_t *ent )
 	}
 	else
 	{
-		count = ( level.time - ent->client->ps.weaponChargeTime ) / BOWCASTER_CHARGE_UNIT;
+		count = tier ? tier : ( level.time - ent->client->ps.weaponChargeTime ) / BOWCASTER_CHARGE_UNIT;
 	}
 
 	if ( count < 1 )
@@ -1126,7 +1136,7 @@ static void WP_BowcasterMainFire( gentity_t *ent )
 }
 
 //---------------------------------------------------------
-static void WP_FireBowcaster( gentity_t *ent, qboolean altFire )
+static void WP_FireBowcaster( gentity_t *ent, qboolean altFire, int tier )
 //---------------------------------------------------------
 {
 	if ( altFire )
@@ -1135,7 +1145,7 @@ static void WP_FireBowcaster( gentity_t *ent, qboolean altFire )
 	}
 	else
 	{
-		WP_BowcasterMainFire( ent );
+		WP_BowcasterMainFire( ent, tier );
 	}
 }
 
@@ -4562,6 +4572,7 @@ int BG_EmplacedView(vec3_t baseAngles, vec3_t angles, float *newYaw, float const
 
 #include "jar_mp_arsenal.h"
 #include "g_jar_arsenal.inc"
+#include "g_jar_campaign_shots.inc"
 
 static void ScriptShotFrame(const gentity_t *actor, void *rig, qboolean upper)
 {
@@ -4644,10 +4655,17 @@ static qboolean ScriptMuzzle(gentity_t *actor)
 // advances several weapon frames before ClientEvents runs.
 void G_FirePmoveWeapon( gentity_t *ent, qboolean altFire ) {
 	if(ent->client && (ent->client->ps.weapon==WP_PHYSGUN || ent->client->ps.weapon==WP_TOOLGUN)){JAR_MP_Fire(ent,altFire);return;}
+	// Pmove already paid for the held gun. Only the emitted payload changes.
+	// Do not write temporary weapons, charge or lock values to playerState.
+	const jarCampaignShot_t *shot = CampaignShot(ent, altFire);
+	const int emitter = shot ? shot->weapon : ent->s.weapon;
+	const int tier = shot ? shot->tier : 0;
 	// track shots taken for accuracy tracking. melee weapons are not tracked.
 	if( ent->s.weapon != WP_SABER && ent->s.weapon != WP_STUN_BATON && ent->s.weapon != WP_MELEE )
 	{
-		if( ent->s.weapon == WP_FLECHETTE ) {
+		if (shot && emitter == WP_BOWCASTER && tier) {
+			ent->client->accuracy_shots += tier;
+		} else if (emitter == WP_FLECHETTE) {
 			ent->client->accuracy_shots += FLECHETTE_SHOTS;
 		} else {
 			ent->client->accuracy_shots++;
@@ -4735,7 +4753,8 @@ void G_FirePmoveWeapon( gentity_t *ent, qboolean altFire ) {
 		}
 
 		// fire the specific weapon
-		switch( ent->s.weapon ) {
+		if (shot) altFire = shot->alternate;
+		switch( emitter ) {
 		case WP_PRISM_CARBINE:
 		case WP_BANKSHOT_PISTOL:
 		case WP_BLOOM_LAUNCHER:
@@ -4758,7 +4777,7 @@ void G_FirePmoveWeapon( gentity_t *ent, qboolean altFire ) {
 			break;
 
 		case WP_BRYAR_PISTOL:
-			WP_FireBryarPistol( ent, altFire );
+			WP_FireBryarPistol( ent, altFire, tier );
 			break;
 
 		case WP_CONCUSSION:
@@ -4769,7 +4788,7 @@ void G_FirePmoveWeapon( gentity_t *ent, qboolean altFire ) {
 			break;
 
 		case WP_BRYAR_OLD:
-			WP_FireBryarPistol( ent, altFire );
+			WP_FireBryarPistol( ent, altFire, tier );
 			break;
 
 		case WP_BLASTER:
@@ -4777,11 +4796,11 @@ void G_FirePmoveWeapon( gentity_t *ent, qboolean altFire ) {
 			break;
 
 		case WP_DISRUPTOR:
-			WP_FireDisruptor( ent, altFire );
+			WP_FireDisruptor( ent, altFire, tier );
 			break;
 
 		case WP_BOWCASTER:
-			WP_FireBowcaster( ent, altFire );
+			WP_FireBowcaster( ent, altFire, tier );
 			break;
 
 		case WP_REPEATER:

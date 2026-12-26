@@ -37,7 +37,7 @@ target_compile_features(jar_mp_campaign_scripts_tests PRIVATE cxx_std_14)
 set_property(TARGET jar_mp_campaign_scripts_tests PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 add_test(NAME jar_mp_campaign_scripts_tests COMMAND jar_mp_campaign_scripts_tests)
 
-foreach(component scene view)
+foreach(component scene view shots)
     set(target jar_mp_campaign_${component}_tests)
     add_executable(${target} mp_campaign_${component}.c
         ${SharedDir}/qcommon/q_math.c ${SharedDir}/qcommon/q_string.c)

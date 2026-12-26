@@ -332,6 +332,7 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 
 	// parse the key/value pairs and spawn gentities
 	JAR_CampaignBegin(mapname.string);
+	JAR_CampaignPrepareShots();
 	BG_CampaignClips(JAR_CampaignActive() ? mapname.string : NULL);
 	JAR_CampaignActorsReset();
 	JAR_CampaignEntitiesReset();
