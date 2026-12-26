@@ -299,7 +299,9 @@ static void CampaignEditRules(void) {
                 ++n;
             }
         }
-        Field(m,"seed","Seed   ","ui_jarRemixSeed",128,10,qtrue);
+        // The edit field drops excess digits, including on paste. Keep one
+        // extra so Apply rejects an overlong seed instead of using its prefix.
+        Field(m,"seed","Seed   ","ui_jarRemixSeed",128,11,qtrue);
         Rect(Menu_FindItemByName(m,"seed"),32,125,272,36);
         CampaignButton(m,"mode","",336,125,272,"uiScript jarCampaignRule mode ;");
         Scale(Add(m,"ruleHint","",32,166,576,22,NULL),.64f);

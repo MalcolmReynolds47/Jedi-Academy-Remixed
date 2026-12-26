@@ -220,10 +220,14 @@ static void TestCampaignFront(menuDef_t *pause) {
     assert(campaign.draft.flags == JAR_CR_MASK);
     CampaignTestRun("jarCampaignRule","mode");
     before = commands;
-    for (int i=0; i<3; ++i) {
-        Set("ui_jarRemixSeed",i==0 ? "2147483648" : i==1 ? "1;quit" : "");
+    const itemDef_t *seed = Menu_FindItemByName(focused,"seed");
+    assert(seed->type == ITEM_TYPE_NUMERICFIELD && seed->typeData.edit->maxChars == 11);
+    const char *badSeeds[] = {"2147483648","1;quit","","10000000000","00000000001"};
+    for (int i=0; i<ARRAY_LEN(badSeeds); ++i) {
+        Set("ui_jarRemixSeed",badSeeds[i]);
         CampaignTestRun("jarCampaignApply","");
-        assert(!strcmp(focused->window.name,"jarMPCampaignRemix") && *campaign.status && commands==before);
+        assert(!strcmp(focused->window.name,"jarMPCampaignRemix") && *campaign.status &&
+               commands==before && campaign.rules.seed==1);
     }
     Set("ui_jarRemixSeed","2147483647");
     CampaignTestRun("jarCampaignApply","");
