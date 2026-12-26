@@ -537,6 +537,34 @@ def choose_remix(c):
     return '524287:16777217:1'
 
 
+def view_randomizer(peer,previous,rules):
+    from PIL import Image
+    # All 19 selections in this fixture are on. Each should paint an
+    # accent-colored value in the same place for owner and guest.
+    shot=peer.click('party-randomizer',89,129)
+    with Image.open(shot) as image:
+        assert image.size==(800,600)
+        rgb=image.convert('RGB')
+        values=[]
+        for x,y,rows in ((176,154,8),(376,154,5),(576,154,4),(576,298,2)):
+            for row in range(rows):
+                top=round((y+26*row)*1.25)
+                left=round(x*1.25)
+                cell=rgb.crop((left-1,top,left+39,top+27))
+                pixels=cell.get_flattened_data() if hasattr(cell,'get_flattened_data') else cell.getdata()
+                count=sum(blue>145 and green>red+38 for red,green,blue in pixels)
+                assert count>=6, (peer.name,x,y,row,count)
+                values.append(count)
+    assert len(values)==19
+    peer.check(ui_jarRemixActive=rules)
+    if peer.name=='Guest':
+        peer.esc('back-from-randomizer')
+    else:
+        peer.click('back-from-randomizer',86,455)
+    peer.verify_titles({previous:['back-from-randomizer']})
+    return values
+
+
 def remix(lab,report):
     coop(lab,report,custom=True)
 
@@ -563,6 +591,9 @@ def coop(lab,report,*,resume=False,custom=False):
         report['remix']=rules
     c.esc('host-controls')
     guest.esc('guest-controls')
+    if custom:
+        report['summary']={p.name:view_randomizer(p,previous,rules) for p,previous in
+                           ((c,'host-controls'),(guest,'guest-controls'))}
     c.click('campaign-panel',504,351)
     # Simulate interrupted saves in this disposable party. A leftover
     # generation or summary must never look like a free manual slot.
