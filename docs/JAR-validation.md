@@ -120,6 +120,19 @@ file aside during the retry previously lost the confirmed save in 8 of 24
 injected cases. All 24 now recover it. A displaced, indexed body without a
 usable marker is left alone until its ownership can be established.
 
+### Seeded choices on the server and both clients
+
+The following checks ran on development builds with disposable profiles
+and retail assets on one machine.
+
+| Choice | What changed and what stayed the same |
+| --- | --- |
+| Pickups | At seed 73, the fixed blaster pickup gave the guest a concussion rifle. Only the guest kept that rifle after a two-player reload. With seed 74 the blaster became a bowcaster. With the rifle disabled the server chose a repeater instead. |
+| Enemies | Three rolls covered 23 eligible placements each. Fixed seeds 42 and 43 replaced 19 and 12 of them. Per event with seed 42 replaced 18. Joining players agreed on the visible actor models, weapons and teams. The fixed roll survived a save, load and mission restart. |
+| Projectiles | Each run started with one player. Both clients then received matching missile or beam records for all 29 shots taken together. At seed 73, Per event used all 20 variants. It repeated shot 3 after a load, immediate resave and second load, wrapped at 20 and returned to shot 0 on a mission restart. |
+| Presentation | The classic and Rend2 clients matched on all 49 eligible Bakura props in each mode. At seed 73 the field of view rolled to 83 or 87 degrees. The ordinary control used the original sounds. A separate train mission selected the same replacement music cue for both players. |
+| Movement | Each client ran the same route before and after loading. On Byss and Ord Mantell the largest tested roll gave both players base speed 313 and gravity 600. Ordinary controls retained 250 and 800. The unsupported speeder mission retained its original values. |
+
 ### Saber contact and AI
 
 The reference paths are the local single-player Jedi evasion and recovery
