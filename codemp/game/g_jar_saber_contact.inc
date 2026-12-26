@@ -45,6 +45,12 @@ static qboolean JAR_SaberExchange(gentity_t *attacker, gentity_t *defender, int 
 	if (BG_SaberInAttackPure(guard->saberMove))
 		return SaberAttacking(defender);
 
+	// Another cut can arrive before Pmove plays the first parry. Test
+	// its own sweep against the blade, with the same limits as ready.
+	if (guard->saberBlocked == BLOCKED_BOUNCE_MOVE)
+		return PM_SaberInParry(guard->saberMove) && power < FORCE_LEVEL_3 &&
+			guard->fd.forcePowerLevel[FP_SABER_DEFENSE] >= power;
+
 	// SP normal deflections use animation power. MP's attack rating already
 	// doubles even a fast attack and adds one, making every cut "strong".
 	// Leave heavy attacks and vulnerable guards to the break/disarm rules.
@@ -428,8 +434,11 @@ static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power
 	{
 		const int guard = JAR_SaberGuard(d, hit->position);
 		const int rank = d->fd.forcePowerLevel[FP_SABER_DEFENSE];
+		// SP preserves an NPC's pending guard but clears each parried
+		// cut's damage. Keep that handoff for both campaign roles.
+		const qboolean queued = d->saberBlocked == BLOCKED_BOUNCE_MOVE;
 		const qboolean covering = defense == guard && d->weaponTime > 0;
-		const qboolean counter = covering && rank >= FORCE_LEVEL_3;
+		const qboolean counter = !queued && covering && rank >= FORCE_LEVEL_3;
 		JAR_SaberRecoil(a, hit, 0, counter);
 		d->saberEventFlags |= SEF_PARRIED;
 		if (counter)
@@ -437,7 +446,7 @@ static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power
 			d->saberMove = G_KnockawayForParry(guard);
 			d->saberBlocked = BLOCKED_BOUNCE_MOVE;
 		}
-		else if (!covering)
+		else if (!queued && !covering)
 		{
 			if (defender->s.eType == ET_NPC)
 				JAR_JediContactRecovery(defender);

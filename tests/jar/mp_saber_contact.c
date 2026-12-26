@@ -111,7 +111,7 @@ static void Predictions(void)
 }
 
 #ifdef _GAME
-static gclient_t clients[2];
+static gclient_t clients[3];
 static gNPC_t npc;
 static qboolean scene, possessed;
 static qboolean authored = qtrue, scripted;
@@ -492,6 +492,94 @@ static void Exchange(void)
 	}
 }
 
+// Two opponents reach the same stationary blade before the defender's
+// next Pmove. Each sweep has already put a body hit in its own queue.
+static void SimultaneousCuts(void)
+{
+	static gameImport_t imports;
+	trap = &imports;
+	trap->ICARUS_IsRunning = ScriptRunning;
+	trap->ICARUS_TaskIDPending = TaskPending;
+	memset(&npc, 0, sizeof(npc));
+	saberMoveData[LS_A_TL2BR].startQuad = Q_TL;
+	g_npcspskill.integer = 0;
+	for (int jedi = 0; jedi < 2; ++jedi)
+	for (int rank = 1; rank <= 3; ++rank)
+	for (int opposite = 0; opposite < 2; ++opposite)
+	{
+		const int target = jedi ? MAX_CLIENTS : 1;
+		gentity_t *d = &g_entities[target];
+		memset(clients, 0, sizeof(clients));
+		memset(d, 0, sizeof(*d));
+		d->s.number = target;
+		d->s.eType = jedi ? ET_NPC : ET_PLAYER;
+		d->NPC = jedi ? &npc : NULL;
+		d->client = &clients[1];
+		d->client->NPC_class = CLASS_JEDI;
+		d->health = 100;
+		d->client->saber[0].model[0] = 'a';
+		d->client->saber[0].numBlades = 1;
+		Blade(&d->client->saber[0].blade[0], 32, 0, 0, 0, 0, 0, 1);
+		playerState_t *guard = &d->client->ps;
+		guard->clientNum = target;
+		guard->weapon = WP_SABER;
+		guard->saberEntityNum = 91;
+		guard->saberMove = LS_READY;
+		guard->fd.forcePowerLevel[FP_SABER_DEFENSE] = rank;
+		guard->viewheight = 26;
+		guard->origin[0] = 16;
+		int deadline = 0;
+		for (int n = 0; n < 2; ++n)
+		{
+			const int id = jedi ? n : MAX_CLIENTS + n;
+			gentity_t *a = &g_entities[id];
+			memset(a, 0, sizeof(*a));
+			a->s.number = id;
+			a->s.eType = jedi ? ET_PLAYER : ET_NPC;
+			a->NPC = jedi ? NULL : &npc;
+			a->client = &clients[n*2];
+			a->health = 100;
+			playerState_t *cut = &a->client->ps;
+			cut->clientNum = id;
+			cut->weapon = WP_SABER;
+			cut->saberEntityNum = 90 + n*2;
+			cut->weaponstate = WEAPON_FIRING;
+			cut->saberMove = LS_A_TL2BR;
+			bladeInfo_t *blade = &a->client->saber[0].blade[0];
+			const int side = n && opposite ? -1 : 1;
+			Blade(blade, 0, -12*side, 12*side, 12, 1, 0, 0);
+			jarBladeContact_t hit;
+			CHECK(JAR_BladeContact(blade, d->client, &hit));
+			CHECK(JAR_SaberGuard(guard, hit.position) == (side > 0 ? LS_PARRY_UR : LS_PARRY_UL));
+			CHECK(JAR_SaberExchange(a, d, 1));
+			CHECK(JAR_SaberExchange(a, d, 2) == (rank >= 2));
+			CHECK(!JAR_SaberExchange(a, d, 3));
+			if (n)
+			{
+				guard->saberBlocked = BLOCKED_PARRY_BROKEN;
+				CHECK(!JAR_SaberExchange(a, d, 1));
+				guard->saberBlocked = BLOCKED_BOUNCE_MOVE;
+				guard->saberMove = LS_K1_T_;
+				CHECK(!JAR_SaberExchange(a, d, 1));
+				guard->saberMove = LS_PARRY_UR;
+			}
+			numVictims = 0;
+			JAR_BeginSaberBlade(a);
+			numVictims = 1;
+			victimEntityNum[0] = target;
+			victimHitEffectDone[0] = qfalse;
+			totalDmg[0] = 3;
+			JAR_SaberResolve(a, d, 1, 0, 0, &hit);
+			CHECK(victimEntityNum[0] == ENTITYNUM_NONE);
+			CHECK(cut->saberMove == LS_B1_TL && cut->saberBlocked == BLOCKED_BOUNCE_MOVE);
+			CHECK(guard->saberMove == LS_PARRY_UR && guard->saberBlocked == BLOCKED_BOUNCE_MOVE);
+			CHECK(guard->weaponTime == (jedi ? 0 : bg_parryDebounce[rank]));
+			if (!n) deadline = guard->fd.forcePowerDebounce[FP_SABER_DEFENSE];
+			CHECK((deadline > level.time) == jedi && guard->fd.forcePowerDebounce[FP_SABER_DEFENSE] == deadline);
+		}
+	}
+}
+
 static void JediRecovery(void)
 {
 	static gameImport_t imports;
@@ -592,6 +680,7 @@ int main(void)
 	Directions();
 	Exchange();
 	JediRecovery();
+	SimultaneousCuts();
 #else
 	cgs.gametype = GT_FFA;
 #endif
