@@ -65,6 +65,7 @@ static void Check(int slot, int gravity, int speed)
 int main(void)
 {
 	const char *fatal = "1064867863", *sour = "-1948688952";
+	const char *byss = "-255305515", *bounty = "-993458320";
 	imports.Cvar_VariableIntegerValue = Cvar;
 	imports.Cvar_VariableStringBuffer = Read;
 	level.gametype = GT_FFA;
@@ -88,6 +89,21 @@ int main(void)
 	Check(0, 606, 294);
 	Prepare("t1_fatal", fatal, JAR_CR_MOVEMENT, 73, 1);
 	Check(1, 686, 306);
+	Prepare("t3_byss", byss, JAR_CR_MOVEMENT, 73, 1);
+	Check(0, 644, 303); Check(1, 644, 303);
+	// Entering a turret suspends the roll for its operator only.
+	jarMonitors[0].camera = &players[0];
+	Check(0, 800, 250); Check(1, 644, 303);
+	jarMonitors[0].camera = NULL;
+	Check(0, 644, 303);
+	Prepare("t3_bounty", bounty, JAR_CR_MOVEMENT, 73, 1);
+	Check(1, 780, 274); Check(0, 780, 274);
+	Prepare("t3_byss", byss, JAR_CR_MOVEMENT, 6923, 1);
+	Check(0, 600, 313); Check(1, 600, 313);
+	Prepare("t3_bounty", bounty, JAR_CR_MOVEMENT, 11995, 1);
+	Check(0, 600, 313); Check(1, 600, 313);
+	Prepare("t3_byss", byss, 0, 0, 0); Check(0, 800, 250);
+	Prepare("t3_bounty", bounty, JAR_CR_DEFAULT, 73, 0); Check(1, 800, 250);
 	Prepare("t1_fatal", fatal, JAR_CR_GRAVITY, 73, 0); Check(0, 690, 250);
 	Prepare("t1_fatal", fatal, JAR_CR_SPEED, 73, 0); Check(0, 800, 286);
 	Prepare("t1_fatal", fatal, JAR_CR_MOVEMENT, INT_MAX, 1); Check(0, 608, 290);
@@ -96,10 +112,16 @@ int main(void)
 	Prepare("t1_fatal", fatal, JAR_CR_DEFAULT, 73, 0); Check(0, 800, 250);
 	Prepare("t1_fatal", sour, JAR_CR_MOVEMENT, 73, 0); Check(0, 800, 250);
 	Prepare("t1_sour", "", JAR_CR_MOVEMENT, 73, 0); Check(0, 800, 250);
+	const struct { int id; const char *checksum; } stock[] = {
+		{ JAR_CP_T1_FATAL, fatal }, { JAR_CP_T1_SOUR, sour },
+		{ JAR_CP_T3_BYSS, byss }, { JAR_CP_T3_BOUNTY, bounty }
+	};
 	for (int id=0; id<JAR_CP_COUNT; ++id) {
-		if (id == JAR_CP_T1_FATAL || id == JAR_CP_T1_SOUR) continue;
-		Prepare(JAR_CP_MapName(id), fatal, JAR_CR_MOVEMENT, 73, 0);
-		Check(0, 800, 250);
+		for (size_t i=0; i<ARRAY_LEN(stock); ++i) {
+			Prepare(JAR_CP_MapName(id), stock[i].checksum, JAR_CR_MOVEMENT, 73, 0);
+			if (id == stock[i].id) Check(0, 690, 286);
+			else Check(0, 800, 250);
+		}
 	}
 	level.gametype = GT_DUEL;
 	Prepare("t1_fatal", fatal, JAR_CR_MOVEMENT, 73, 0); Check(0, 800, 250);

@@ -25,12 +25,14 @@ static void JAR_CampaignPrepareMovement(void)
 		return;
 
 	// A same-named replacement can have completely different traversal.
-	// These two retail layouts have no player push paths or vehicle seats.
+	// Keep eligibility tied to the audited retail map and checksum together.
 	char checksum[48];
 	const char *name = JAR_CampaignMapName();
 	trap->Cvar_VariableStringBuffer("sv_mapChecksum", checksum, sizeof(checksum));
 	if ((!strcmp(name, "t1_fatal") && !strcmp(checksum, "1064867863")) ||
-		(!strcmp(name, "t1_sour") && !strcmp(checksum, "-1948688952"))) {
+		(!strcmp(name, "t1_sour") && !strcmp(checksum, "-1948688952")) ||
+		(!strcmp(name, "t3_byss") && !strcmp(checksum, "-255305515")) ||
+		(!strcmp(name, "t3_bounty") && !strcmp(checksum, "-993458320"))) {
 		if (rules->flags & JAR_CR_GRAVITY)
 			campaignMovement.gravity = (int)(DEFAULT_GRAVITY *
 				(0.75f + 0.25f * JAR_CampaignMoveRoll(rules, "g_gravity")) + 0.5f);
