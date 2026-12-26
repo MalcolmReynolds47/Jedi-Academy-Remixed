@@ -2,8 +2,8 @@
 
 Load an isolated campaign slot, use devmap placement and god mode to reach and
 survive the encounter, then operate each station or fight through usercmds.
-This is a multiplayer progression regression, not a test of map traversal or
-difficulty. No direct NPC placement, script commands or damage injection.
+The optional movement cases also ride the Byss gunroom lift and check remote
+gun controls. No direct NPC placement, script commands or damage injection.
 """
 import argparse
 import json
@@ -20,10 +20,13 @@ IDLE = 'move 0 0 0'
 SHOWN = 'Campaign event SET_OBJECTIVE_SHOW '
 DONE = 'Campaign event SET_OBJECTIVE_SUCCEEDED '
 RETURN = 'Campaign exit +ingameMissionSelect'
+# Same maximum-effect seeds as the two-client jump and checkpoint cases.
+MOVEMENT = {'t3_byss': '393216:6923:1', 't3_bounty': '393216:11995:1'}
 
 
 class Crew(Party):
-    def __init__(self, server, size):
+    def __init__(self, server, size, movement=None):
+        self.movement = movement
         self.inputs = {}
         self.cover_ship = False
         self.trace = []
@@ -63,6 +66,18 @@ class Crew(Party):
 
     def locate(self, n=0):
         return tuple(map(float, self.latest[n][19].split(',')))
+
+    def check_movement(self, stage, *, camera=False):
+        if not self.movement:
+            return
+        gravity, speed = (800, 250) if camera else (600, 313)
+        for n, client in enumerate(self.clients):
+            assert client[2].request('campaignrules').split()[1] == self.movement
+            row = client[2].request('campaignmove').split()
+            assert len(row) == 15 and row[0] == 'campaignmove', (stage, row)
+            assert tuple(map(int, row[3:6])) == (n, gravity, speed), (stage, row)
+            assert camera or row[8] == '0', (stage, row)
+        self.note(stage, gravity=gravity, speed=speed, players=len(self.clients))
 
     def place(self, n, x, y, z, yaw):
         send(self.clients[n], f'setviewpos {round(x)} {round(y)} {round(z)} {yaw}')
@@ -173,6 +188,7 @@ def hevil(p):
 
 def bounty(p):
     p.start('Campaign scene idle')
+    p.check_movement('on deck')
     assert SHOWN + 'T3_BOUNTY_OBJ3' in p.log()
     coords = [(512, 1900, 336), (1448, 620, 1), (-504, -3232, 112),
               (-9736, -1552, 0), (-7872, -468, -288), (-7764, 1576, 0)]
@@ -250,6 +266,7 @@ def bounty(p):
     p.pump(32, f'Campaign checkpoint restored 1, {size} returning, {size} players, leader 0')
     p.pump(8, SHOWN + f'T3_BOUNTY_OBJ{3 + crew}')
     p.pump(.7)
+    p.check_movement('restored countdown')
     assert not re.search('MOD_TELEFRAG|Campaign failed', p.log())
     for i in range(2, 2+crew):
         assert len(re.findall(rf'bomb{i}\(\d+\): use\( "bomb{i}_exp"', p.log(), re.I)) == 1, i
@@ -425,6 +442,34 @@ def aim_panel(p, n, panel, targets, history):
     return f'gunshot 3 1 {eye}', target
 
 
+def gunroom_lift(p):
+    # Board the two sides of the unmodified retail platform. The lower
+    # trigger starts the 216-unit ascent after a 2.2 s boarding delay.
+    for n, x in enumerate((482, 542)):
+        p.place(n, x, -212, 2238, 90)
+    p.pump(.8)
+    start = [p.locate(n)[2] for n in (0, 1)]
+    p.note('boarded lift', positions=[p.locate(n) for n in (0, 1)])
+    assert all(abs(z - 2232) < 6 for z in start), start
+    p.check_movement('lift ready')
+    # Observe both riders on the same round trip without replacing a
+    # missed ride with a teleport. The upper stop lasts only one second.
+    at_top = False
+    end = time.monotonic() + 10
+    while time.monotonic() < end:
+        p.pump(.14)
+        rise = [p.locate(n)[2] - start[n] for n in (0, 1)]
+        p.note('tracking', lift=rise)
+        if not at_top and all(abs(d - 216) < 4 for d in rise):
+            at_top = True
+            p.check_movement('lift top')
+        elif at_top and all(abs(d) < 4 for d in rise):
+            p.check_movement('lift return')
+            assert 'Script scripts/t3_byss/gunroom_elevator1_up executed' in p.log()
+            return
+    raise AssertionError(('gunroom lift', at_top, p.trace[-3:]))
+
+
 def turrets(p):
     seats = SEATS[:len(p.clients)]
     for n, (seat, _, yaw) in enumerate(seats):
@@ -435,6 +480,7 @@ def turrets(p):
     p.hold_all({n: 'use ' + eye_target(p.locate(n), 0, yaw)
                 for n, (_, _, yaw) in enumerate(seats)}, .23)
     p.pump(.5)
+    p.check_movement('turret control', camera=True)
     panels, aimed, seen = {}, set(), set()
     histories = [{} for _ in seats]
     end = time.monotonic() + 68
@@ -466,11 +512,15 @@ def turrets(p):
     p.hold_all({n: 'move -127 0 0' for n in range(len(seats))}, .18)
     p.pump(.45)
     assert all(not any(s[0] == 'panel' for s in p.rows(n)) for n in range(len(seats)))
+    p.check_movement('left turrets')
     return sorted(aimed)
 
 
 def byss(p):
     p.start(SHOWN + 'T3_BYSS_OBJ1')
+    if p.movement:
+        p.pump(60, 'Campaign scene idle')
+        gunroom_lift(p)
     p.place(0, 673, 3256, 314, 0)
     p.pump(.08)
     p.hold('use 747 3256 300', .3)
@@ -626,19 +676,26 @@ def main():
     for name in ('game-data', 'build', 'package', 'results'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--players', type=int, choices=range(1, 5), default=2)
-    parser.add_argument('--maps', nargs='+', choices=tuple(MAPS), default=list(MAPS))
+    parser.add_argument('--maps', nargs='+', choices=tuple(MAPS))
+    parser.add_argument('--movement', action='store_true',
+                        help='Use maximum seeded movement on retail Byss and Ord Mantell')
     parser.add_argument('--retry-trap', action='store_true', help='Miss and reset the conveyor trap first')
     parser.add_argument('--lower-deck', action='store_true',
                         help='Resume the four-player bounty defense with a defender below the ship')
     args = parser.parse_args()
+    if not args.maps:
+        args.maps = list(MOVEMENT if args.movement else MAPS)
+    if args.movement and (args.players < 2 or not set(args.maps) <= MOVEMENT.keys()):
+        parser.error('--movement requires two to four players on t3_byss or t3_bounty')
     if args.lower_deck and (args.players != 4 or 't3_bounty' not in args.maps):
         parser.error('--lower-deck requires four players and t3_bounty')
     args.results.mkdir(parents=True, exist_ok=True)
     summary = {}
     for name in args.maps:
         print('Mission', name, flush=True)
-        with mission(args, name) as server:
-            party = Crew(server, args.players)
+        movement = MOVEMENT[name] if args.movement else None
+        with mission(args, name, remix=movement) as server:
+            party = Crew(server, args.players, movement)
             party.retry_trap = args.retry_trap
             party.lower_deck = args.lower_deck
             try:
