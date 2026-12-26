@@ -19,6 +19,8 @@ LANES = {
     't1_fatal': (-1682, -4530, 4574),
     't1_sour': (8694, -4130, 30),
     't2_rogue': (1726, -2194, -546),
+    't3_byss': (544, 16, 30),
+    't3_bounty': (-8064, -820, -258),
 }
 CASES = {
     # Map, advertised row, gravity and base speed expected in both playerStates.
@@ -28,6 +30,11 @@ CASES = {
     'excluded': ('t2_rogue', '393216:73:0', 800, 250),
     'gravity': ('t1_fatal', '131072:73:0', 690, 250),
     'speed': ('t1_fatal', '262144:73:0', 800, 286),
+    # Both map-specific seeds select the lightest gravity and fastest run.
+    'byss': ('t3_byss', '393216:6923:1', 600, 313),
+    'bounty': ('t3_bounty', '393216:11995:1', 600, 313),
+    'stock-byss': ('t3_byss', None, 800, 250),
+    'stock-bounty': ('t3_bounty', None, 800, 250),
 }
 IDLE = 'move 0 0 0'
 
@@ -130,9 +137,9 @@ def exercise(args, case):
     with mission(trial, name, remix=remix, **settings) as server:
         p = Movement(server, 2)
         p.pump(8, 'Campaign scene active')
-        if name == 't1_sour':
+        if name in ('t1_sour', 't3_byss', 't3_bounty'):
             p.vote_skip()
-        deadline = time.monotonic() + 95
+        deadline = time.monotonic() + (130 if name == 't3_bounty' else 95)
         while not p.log().rsplit('Campaign scene ', 1)[-1].startswith('idle'):
             assert time.monotonic() < deadline, p.log()[-300:]
             p.pump(.25)
