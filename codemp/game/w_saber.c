@@ -3919,6 +3919,7 @@ static float saberHitFraction = 1.0f;
 //This is a large function. I feel sort of bad inlining it. But it does get called tons of times per frame.
 qboolean BG_SuperBreakWinAnim( int anim );
 #include "g_jar_saber_contact.inc"
+#include "g_jar_jedi_bolts.h"
 
 static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBladeNum, vec3_t saberStart, vec3_t saberEnd, qboolean doInterpolate, int trMask, qboolean extrapolate )
 {
@@ -5604,6 +5605,7 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 void NPC_SetLookTarget( gentity_t *self, int entNum, int clearTime );
 void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *ucmd  )
 {
+	jarJediBolt_t bolt = {0};
 	float		dist;
 	gentity_t	*ent, *incoming = NULL;
 	int			entityList[MAX_GENTITIES];
@@ -5893,6 +5895,9 @@ void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *ucmd  )
 		if ( (dot2 = DotProduct( dir, missile_dir )) > 0 )
 			continue;
 
+		if (dist < radius && JAR_JediTrackBolt(self, ent, dist, radius, &bolt))
+			continue;
+
 		//FIXME: must have a clear trace to me, too...
 		if ( dist < closestDist )
 		{
@@ -5924,6 +5929,14 @@ void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *ucmd  )
 			closestDist = dist;
 			incoming = ent;
 		}
+	}
+
+	// Keep the native proximity rule against thrown sabers and other
+	// special threats. Acquire a shooter only after choosing the bolt.
+	if (bolt.shot && bolt.distance < closestDist) {
+		incoming = bolt.shot;
+		gentity_t *shooter = JAR_JediBoltShooter(self, incoming);
+		if (shooter) G_SetEnemy(self, shooter);
 	}
 
 	if (self->s.eType == ET_NPC && self->localAnimIndex <= 1)

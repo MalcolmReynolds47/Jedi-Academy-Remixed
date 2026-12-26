@@ -1,6 +1,6 @@
 // Exercise the multiplayer alert queue and selectors with a controlled map trace.
 #include "game/b_local.h"
-#include "game/g_jar_jedi_guard.h"
+#include "game/g_jar_jedi_bolts.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -94,6 +94,113 @@ gentity_t *NPC_CheckEnemy(qboolean search, qboolean tooFar, qboolean set)
     return search ? picked : NULL;
 }
 
+// Two players shoot at a 30-unit-wide Jedi from opposite sides. Check
+// the actual projectile hull and travel, with an optional blocking wall.
+static void boltTrace(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3_t maxs,
+                      const vec3_t end, int pass, int mask, int capsule, int flags, int lod)
+{
+    assert((pass == 0 || pass == 1) && mask == (MASK_SHOT | CONTENTS_LIGHTSABER));
+    assert(mins[0] == -maxs[0] && end[0] < start[0]);
+    vec3_t travel;
+    VectorSubtract(end, start, travel);
+    *tr = (trace_t){0};
+    tr->fraction = (15 - mins[0] - start[0]) / travel[0];
+    VectorMA(start, tr->fraction, travel, tr->endpos);
+    tr->entityNum = wall ? ENTITYNUM_WORLD : NPCS.NPC->s.number;
+    if (fabsf(tr->endpos[1]) > 15 + maxs[1]) {
+        tr->fraction = 1;
+        tr->entityNum = ENTITYNUM_NONE;
+    }
+}
+
+static void boltTargets(gentity_t *self)
+{
+    static gentity_t bolts[2];
+    imports.Trace = boltTrace;
+    for (int seat = 0; seat < 2; ++seat)
+    for (int reverse = 0; reverse < 2; ++reverse)
+    for (int mode = 0; mode < 7; ++mode)
+    {
+        // Both players hold blasters. The emitted projectile determines
+        // whether a shot is blockable, its speed and its collision bounds.
+        for (int i = 0; i < 2; ++i) {
+            gentity_t *shot = &bolts[i];
+            *shot = (gentity_t){0};
+            shot->s.number = MAX_CLIENTS + 10 + i;
+            shot->s.eType = ET_MISSILE;
+            shot->s.pos.trType = TR_LINEAR;
+            shot->s.pos.trTime = level.time;
+            shot->s.weapon = WP_BLASTER;
+            shot->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
+            shot->r.ownerNum = i ? 1-seat : seat;
+            g_entities[shot->r.ownerNum].client->ps.weapon = WP_BLASTER;
+            VectorSet(shot->r.currentOrigin, i ? 160 : 144, i ? 40 : -36, 20);
+            VectorCopy(shot->r.currentOrigin, shot->s.pos.trBase);
+            VectorSet(shot->s.pos.trDelta, -1, i ? -.25f : .25f, 0);
+            VectorNormalize(shot->s.pos.trDelta);
+            VectorScale(shot->s.pos.trDelta, 2300, shot->s.pos.trDelta);
+        }
+        if (mode == 1) bolts[0].s.pos.trDelta[1] = 0; // Clean miss.
+        if (mode == 2) {
+            bolts[0].s.weapon = WP_DEMP2;
+            bolts[0].clipmask = MASK_SHOT;
+        }
+        if (mode == 3) {
+            bolts[0].s.weapon = WP_BRYAR_PISTOL;
+            VectorScale(bolts[0].s.pos.trDelta, 1600.0f/2300, bolts[0].s.pos.trDelta);
+            VectorSet(bolts[0].r.maxs, 1.5f, 1.5f, 1.5f);
+            VectorScale(bolts[0].r.maxs, -1, bolts[0].r.mins);
+        }
+        if (mode == 4) bolts[1].s.pos.trTime -= 25; // Still awaiting this frame's update.
+        wall = mode == 5;
+        if (mode == 6) {
+            // Simultaneous impacts keep the lower entity number in either scan order.
+            bolts[1].s.pos = bolts[0].s.pos;
+            VectorCopy(bolts[1].s.pos.trBase, bolts[1].r.currentOrigin);
+        }
+        jarJediBolt_t best = {0};
+        self->enemy = NULL;
+        for (int i = 0; i < 2; ++i) {
+            gentity_t *shot = &bolts[i ^ reverse];
+            assert(JAR_JediTrackBolt(self, shot, VectorLength(shot->r.currentOrigin), 256, &best));
+            assert(!self->enemy);
+        }
+        if (wall) {
+            assert(!best.shot);
+            continue;
+        }
+        assert(best.shot == &bolts[mode == 0 || mode == 6 ? 0 : 1]);
+        gentity_t *owner = &g_entities[best.shot->r.ownerNum];
+        assert(JAR_JediBoltShooter(self, best.shot) == owner);
+        self->enemy = &g_entities[1 - owner->s.number];
+        assert(!JAR_JediBoltShooter(self, best.shot));
+        self->enemy->health = 0;
+        assert(JAR_JediBoltShooter(self, best.shot) == owner);
+        self->enemy->health = 100;
+        self->enemy = NULL;
+        owner->health = 0;
+        assert(!JAR_JediBoltShooter(self, best.shot));
+        owner->health = 100;
+        owner->client->sess.sessionTeam = TEAM_SPECTATOR;
+        assert(!JAR_JediBoltShooter(self, best.shot));
+        owner->client->sess.sessionTeam = TEAM_FREE;
+    }
+    wall = qfalse;
+    campaign = qfalse;
+    assert(!JAR_JediTrackBolt(self, bolts, 150, 256, &(jarJediBolt_t){0}));
+    campaign = qtrue;
+    running = qtrue;
+    assert(!JAR_JediTrackBolt(self, bolts, 150, 256, &(jarJediBolt_t){0}));
+    running = qfalse;
+    self->NPC->scriptFlags |= SCF_LOCKED_ENEMY;
+    assert(!JAR_JediTrackBolt(self, bolts, 150, 256, &(jarJediBolt_t){0}));
+    self->NPC->scriptFlags &= ~SCF_LOCKED_ENEMY;
+    assert(!JAR_JediTrackBolt(&g_entities[1], bolts, 150, 256, &(jarJediBolt_t){0}));
+    bolts[0].s.weapon = WP_SABER;
+    assert(!JAR_JediTrackBolt(self, bolts, 150, 256, &(jarJediBolt_t){0}));
+    imports.Trace = mapTrace;
+}
+
 static void reconsider(void)
 {
     static gclient_t clients[4];
@@ -136,6 +243,7 @@ static void reconsider(void)
             player->health = 100;
             VectorSet(player->r.currentOrigin, 120, 0, 0);
         }
+        if (a == 0 && b == 1) boltTargets(self);
         gentity_t *current = self->enemy = &g_entities[a];
         gentity_t *previous = self->lastEnemy = &g_entities[b];
         const int before = traces;

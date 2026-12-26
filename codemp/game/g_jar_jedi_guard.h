@@ -57,6 +57,27 @@ static inline qboolean JAR_JediLockedPose(const playerState_t *ps)
 	}
 }
 
+// Both the Jedi think and the per-frame missile scan can acquire an
+// enemy. Neither should redirect a scripted or otherwise committed actor.
+static inline qboolean JAR_JediFreeToChoose(gentity_t *self)
+{
+	const gNPC_t *info = self->NPC;
+	if (self->client->playerTeam != NPCTEAM_ENEMY || self->client->enemyTeam != NPCTEAM_PLAYER ||
+		self->client->ps.pm_type != PM_NORMAL || (self->client->ps.eFlags2 & EF2_HELD_BY_MONSTER) ||
+		self->client->NPC_class == CLASS_SABER_DROID || info->droidCombat ||
+		info->behaviorState != BS_DEFAULT || info->tempBehavior != BS_DEFAULT || info->defendEnt ||
+		info->confusionTime >= level.time || info->charmedTime > level.time || info->surrenderTime > level.time ||
+		!(info->scriptFlags & SCF_LOOK_FOR_ENEMIES) ||
+		(info->scriptFlags & (SCF_LOCKED_ENEMY | SCF_IGNORE_ALERTS)) || (self->r.svFlags & SVF_ICARUS_FREEZE) ||
+		self->next_roff_time > level.time ||
+		self->client->ps.saberLockTime > level.time || JAR_JediLockedPose(&self->client->ps) ||
+		trap->ICARUS_IsRunning(self->s.number) ||
+		trap->ICARUS_TaskIDPending((sharedEntity_t *)self, TID_MOVE_NAV) ||
+		trap->ICARUS_TaskIDPending((sharedEntity_t *)self, TID_ANGLE_FACE))
+		return qfalse;
+	return qtrue;
+}
+
 // Reassess at the usual Jedi think interval. SP's NPC_PickEnemy skips
 // lastEnemy to avoid switching back and forth. In co-op that can be
 // the only player still in sight after the current opponent goes down.
@@ -83,22 +104,8 @@ static inline gentity_t *JAR_JediRecheckOpponent(void)
 		(previous->flags & FL_DONT_SHOOT) || previous->client->hiddenDist > 0)
 		return NULL;
 
-	if (self->client->playerTeam != NPCTEAM_ENEMY || self->client->enemyTeam != NPCTEAM_PLAYER ||
-		self->client->ps.pm_type != PM_NORMAL || (self->client->ps.eFlags2 & EF2_HELD_BY_MONSTER) ||
-		self->client->NPC_class == CLASS_SABER_DROID || info->droidCombat ||
-		info->behaviorState != BS_DEFAULT || info->tempBehavior != BS_DEFAULT || info->defendEnt ||
-		info->charmedTime > level.time || info->surrenderTime > level.time ||
-		!(info->scriptFlags & SCF_LOOK_FOR_ENEMIES) ||
-		(info->scriptFlags & (SCF_LOCKED_ENEMY | SCF_IGNORE_ALERTS)) || (self->r.svFlags & SVF_ICARUS_FREEZE) ||
-		self->next_roff_time > level.time ||
-		self->client->ps.saberLockTime > level.time || JAR_JediLockedPose(&self->client->ps) ||
-		trap->ICARUS_IsRunning(self->s.number) ||
-		trap->ICARUS_TaskIDPending((sharedEntity_t *)self, TID_MOVE_NAV) ||
-		trap->ICARUS_TaskIDPending((sharedEntity_t *)self, TID_ANGLE_FACE))
-		return NULL;
-
 	// Match the default saber user's native closest-visible-enemy checks.
-	if (!NPC_ValidEnemyFor(self, previous) || !NPC_Noticeable(previous) ||
+	if (!JAR_JediFreeToChoose(self) || !NPC_ValidEnemyFor(self, previous) || !NPC_Noticeable(previous) ||
 		!trap->InPVS(previous->r.currentOrigin, self->r.currentOrigin) ||
 		NPC_CheckVisibility(previous, CHECK_360 | CHECK_VISRANGE | CHECK_FOV) < VIS_FOV)
 		return NULL;
