@@ -165,7 +165,7 @@ def exercise(args, name, size):
             pump(24, rf'Campaign checkpoint restored 4, {size} returning, {size} players, leader {leader}\b')
             pump(.75)
             assert f"Campaign ready {name}, {size} places, {previous['complete']} complete" in log()
-            assert all(c[2].request('gameversion') == 'gameversion JA:R-coop-1.484' for c in clients.values())
+            assert all(c[2].request('gameversion') == 'gameversion JA:R-coop-2' for c in clients.values())
             assert 'Campaign randomizer flags' not in log()
         initial_items = party_items(clients.values(), args.remix)
         if previous:
