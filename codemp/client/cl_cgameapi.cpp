@@ -1122,7 +1122,7 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 		return S_RegisterSound( (const char *)VMA(1) );
 
 	case CG_S_STARTBACKGROUNDTRACK:
-		S_StartBackgroundTrack( (const char *)VMA(1), (const char *)VMA(2), args[3]?qtrue:qfalse );
+		S_JAR_CGameMusic( (const char *)VMA(1), (const char *)VMA(2), args[3]?qtrue:qfalse );
 		return 0;
 
 	case CG_S_UPDATEAMBIENTSET:
@@ -1753,6 +1753,7 @@ void CL_BindCGame( void ) {
 	char				dllName[MAX_OSPATH] = "cgame" ARCH_STRING DLL_EXT;
 
 	memset( &cgi, 0, sizeof( cgi ) );
+	S_JAR_CampaignAudio(cl.gameState.stringData + cl.gameState.stringOffsets[CS_SERVERINFO]);
 
 	cgvm = VM_Create( VM_CGAME );
 	if ( cgvm && !cgvm->isLegacy ) {
@@ -1802,7 +1803,7 @@ void CL_BindCGame( void ) {
 		cgi.S_RegisterSound						= S_RegisterSound;
 		cgi.S_Respatialize						= CL_S_Respatialize;
 		cgi.S_Shutup							= CL_S_Shutup;
-		cgi.S_StartBackgroundTrack				= S_StartBackgroundTrack;
+		cgi.S_StartBackgroundTrack				= S_JAR_CGameMusic;
 		cgi.S_StartLocalSound					= S_StartLocalSound;
 		cgi.S_StartSound						= S_StartSound;
 		cgi.S_StopBackgroundTrack				= S_StopBackgroundTrack;
@@ -1994,6 +1995,7 @@ void CL_BindCGame( void ) {
 }
 
 void CL_UnbindCGame( void ) {
+	S_JAR_CampaignAudio(nullptr);
 	CL_JAR_ResetFaces();
 	CGVM_Shutdown();
 	VM_Free( cgvm );

@@ -1436,6 +1436,8 @@ void S_SpatializeOrigin (const vec3_t origin, float master_vol, int *left_vol, i
 // Start a sound effect
 // =======================================================================
 
+#include "snd_jar_campaign_audio.inc"
+
 /*
 ====================
 S_StartAmbientSound
@@ -1463,6 +1465,7 @@ void S_StartAmbientSound( const vec3_t origin, int entityNum, unsigned char volu
 		S_memoryLoad(sfx);
 	}
 	SND_TouchSFX(sfx);
+	sfx = S_JAR_CampaignSound(sfx, CHAN_AMBIENT, false);
 
 #ifdef USE_OPENAL
 	if (s_UseOpenAL)
@@ -1593,6 +1596,9 @@ static void S_StartSoundAt(const vec3_t origin, int entityNum, int entchannel, s
 		S_memoryLoad(sfx);
 	}
 	SND_TouchSFX(sfx);
+
+	if (titleMs < 0 && !scripted)
+		sfx = S_JAR_CampaignSound(sfx, entchannel, false);
 
 	if (titleMs >= 0) {
 		sceneSamples = int((int64_t(titleMs) * dma.speed) / 1000);
@@ -2026,6 +2032,7 @@ void S_AddLoopingSound( int entityNum, const vec3_t origin, const vec3_t velocit
 		S_memoryLoad(sfx);
 	}
 	SND_TouchSFX(sfx);
+	sfx = S_JAR_CampaignSound(sfx, CHAN_AUTO, true);
 
 	if ( !sfx->iSoundLengthInSamples ) {
 		Com_Error( ERR_DROP, "%s has length 0", sfx->sSoundName );
@@ -2095,6 +2102,8 @@ static void S_QueueAmbientLoop(const vec3_t origin,unsigned char volume,sfxHandl
 		S_memoryLoad(sfx);
 	}
 	SND_TouchSFX(sfx);
+	if (pan == jar::soundscape::Pan::World)
+		sfx = S_JAR_CampaignSound(sfx, CHAN_AMBIENT, true);
 
 	if ( !sfx->iSoundLengthInSamples ) {
 		if (pan != jar::soundscape::Pan::World) return;

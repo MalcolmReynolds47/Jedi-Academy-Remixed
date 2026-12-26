@@ -25,6 +25,12 @@ target_compile_definitions(jar_mp_campaign_clips_tests PRIVATE JAR_MP FINAL_BUIL
 target_compile_features(jar_mp_campaign_clips_tests PRIVATE cxx_std_14)
 add_test(NAME jar_mp_campaign_clips_tests COMMAND jar_mp_campaign_clips_tests)
 
+add_executable(jar_mp_campaign_audio_tests mp_campaign_audio.cpp ${SharedDir}/qcommon/q_string.c)
+target_include_directories(jar_mp_campaign_audio_tests PRIVATE ${MPDir} ${SharedDir} ${CMAKE_BINARY_DIR}/shared ${GSLIncludeDirectory})
+target_compile_definitions(jar_mp_campaign_audio_tests PRIVATE ${SharedDefines} JAR_MP)
+target_compile_features(jar_mp_campaign_audio_tests PRIVATE cxx_std_14)
+add_test(NAME jar_mp_campaign_audio_tests COMMAND jar_mp_campaign_audio_tests)
+
 add_executable(jar_mp_campaign_scripts_tests mp_campaign_scripts.cpp
     ${MPDir}/icarus/Instance.cpp ${MPDir}/icarus/Sequence.cpp
     ${MPDir}/icarus/Sequencer.cpp ${MPDir}/icarus/TaskManager.cpp

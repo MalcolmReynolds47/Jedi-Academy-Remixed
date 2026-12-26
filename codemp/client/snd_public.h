@@ -36,6 +36,8 @@ void S_MuteSound(int entityNum, int entchannel);
 void S_StartSound( const vec3_t origin, int entnum, int entchannel, sfxHandle_t sfx );
 void S_StartLocalSound( sfxHandle_t sfx, int channelNum );
 void S_JAR_TitleScore(int offsetMs);
+void S_JAR_CampaignAudio(const char *serverInfo);
+void S_JAR_CGameMusic(const char *intro, const char *loop, qboolean loading);
 void S_StartLocalLoopingSound( sfxHandle_t sfx);
 
 void S_UnCacheDynamicMusic( void );
