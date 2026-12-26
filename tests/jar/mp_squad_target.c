@@ -29,7 +29,7 @@ static qboolean running(int id) { return scripted; }
 static qboolean task(sharedEntity_t *ent, int id) { return id == pending; }
 qboolean NPC_PlayerInPlay(const gentity_t *p)
 {
-	return p && p->s.number >= 0 && p->s.number < level.maxclients && p->inuse && p->client &&
+	return p && p->s.number >= 0 && p->s.number < level.maxclients && p->inuse && p->client && !p->NPC &&
 		p->health > 0 && p->client->pers.connected == CON_CONNECTED &&
 		p->client->sess.sessionTeam != TEAM_SPECTATOR;
 }
@@ -120,6 +120,63 @@ static void switchPlayers(int first, int second, int separate)
 	CHECK(next->numGroup == separate && next->numState[SQUAD_SCOUT] == 0);
 }
 
+static void down(gentity_t *player)
+{
+	player->health = 0;
+	player->client->ps.pm_type = PM_DEAD;
+}
+
+static gentity_t *fallenNPC(void)
+{
+	gentity_t *actor = spawn(level.num_entities++, 4);
+	actor->NPC = &brains[2];
+	actor->client->playerTeam = NPCTEAM_PLAYER;
+	down(actor);
+	return actor;
+}
+
+enum loss { FELL, SHOT_BY_SQUAD, DISCONNECTED };
+
+static void survivor(int first, int second, enum loss reason)
+{
+	gentity_t *troopers = setup(first, second, 0);
+	gentity_t *lost = &g_entities[first], *survivor = &g_entities[second];
+	AIGroupInfo_t *old = brains[0].group;
+	if (reason == DISCONNECTED)
+	{
+		lost->inuse = qfalse;
+		lost->client->pers.connected = CON_DISCONNECTED;
+		level.numPlayingClients = 1;
+	}
+	else
+	{
+		down(lost);
+		if (reason == SHOT_BY_SQUAD)
+			old->enemy = NULL; // player_die
+	}
+	troopers[1].enemy = survivor;
+	const int start = level.time;
+	for (int ms = 0; ms <= 1500; ms += 25)
+	{
+		level.time = start + ms;
+		if (ms == 1250 && reason != DISCONNECTED)
+		{
+			lost->health = 50;
+			lost->client->ps.pm_type = PM_NORMAL;
+		}
+		AI_UpdateGroups();
+		if (ms % 100) continue;
+		for (int i = 0; i < 2; ++i)
+		{
+			AI_GetGroup(&troopers[i]);
+			CHECK(brains[i].group && brains[i].group->enemy == survivor && troopers[i].enemy == survivor);
+			AI_GroupUpdateEnemyLastSeen(brains[i].group, survivor->r.currentOrigin);
+			AI_GroupUpdateClearShotTime(brains[i].group);
+		}
+		CHECK(brains[0].group == brains[1].group && brains[0].group->numGroup == 2);
+	}
+}
+
 static void exclusions(void)
 {
 	gentity_t *npc;
@@ -154,6 +211,20 @@ static void exclusions(void)
 	KEEP(npc->enemy = npc + 1);
 	KEEP(npc->enemy = NULL);
 	KEEP(level.numPlayingClients = 1);
+	KEEP(npc->client->playerTeam = NPCTEAM_NEUTRAL);
+	KEEP(npc->client->playerTeam = NPCTEAM_PLAYER);
+	KEEP(npc->NPC->group->enemy = NULL);
+	KEEP(npc->NPC->group->enemy = NULL; level.numPlayingClients = 1);
+	KEEP(down(&g_entities[0]); campaign = qfalse);
+	KEEP(down(&g_entities[0]); npc->NPC->scriptFlags |= SCF_LOCKED_ENEMY);
+	KEEP(down(&g_entities[0]); g_entities[0].r.svFlags |= SVF_BOT);
+	KEEP(down(&g_entities[0]); g_entities[0].client->sess.sessionTeam = TEAM_SPECTATOR);
+	KEEP(down(&g_entities[0]); npc->NPC->group->enemy = NULL; npc->NPC->group->lastSeenEnemyTime = 0);
+	KEEP(down(&g_entities[0]); npc->NPC->group->enemy = NULL; npc->NPC->group->lastClearShotTime = 0);
+	KEEP(down(&g_entities[0]); npc->NPC->group->enemy = NULL; g_entities[0].r.svFlags |= SVF_BOT);
+	KEEP(npc->NPC->group->enemy = fallenNPC());
+	KEEP(npc->NPC->group->enemy = fallenNPC(); down(&g_entities[0]));
+	KEEP(npc->NPC->group->enemy = NULL; fallenNPC());
 #undef KEEP
 }
 
@@ -181,6 +252,12 @@ int main(void)
 		switchPlayers(7, 2, separate);
 	}
 	loneTrooper();
+	for (int i = 0; i < 2; ++i)
+	{
+		survivor(i, 1 - i, FELL);
+		survivor(i, 1 - i, SHOT_BY_SQUAD);
+		survivor(i, 1 - i, DISCONNECTED);
+	}
 	exclusions();
 	return 0;
 }
