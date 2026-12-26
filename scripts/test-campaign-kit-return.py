@@ -229,6 +229,77 @@ def academy(p, name, play):
     return dict(result, equipped=gear, sense=True)
 
 
+def change_rules(p, owner, guest, initial, kits, appearance, original):
+    saves = p.server.mod / 'campaign'
+    def slot(index):
+        return {f.name: f.read_bytes() for f in saves.glob(f'slot-{index}*')}
+
+    def menu(client):
+        text = Path(client[2].log.name).read_text(encoding='utf8', errors='replace')
+        matches = re.findall(r'jar_mission "(\d+) 10 [^"]+" (\d+) ', text)
+        return tuple(map(int, matches[-1])) if matches else (0, 0)
+
+    def available(previous):
+        n, actions = menu(owner)
+        if not n or n == previous or actions & 28 != 24:
+            return None
+        m, other = menu(guest)
+        return n if m == n and not other & 16 else None
+
+    manual = slot(3)
+    automatic = slot(0)
+    assert manual and automatic
+    serial = p.wait(lambda: available(0), 10)
+    # Neither a guest nor a stale confirmation, invalid flag combination
+    # or out-of-range seed may overwrite the saved mission entry.
+    attempt = f'jar_campaign_restart {serial}'
+    for who, request in ((guest, attempt+' 16:74:0'),
+                         (owner, 'jar_campaign_restart 0 16:74:0'),
+                         (owner, attempt+' 32:74:0'),
+                         (owner, attempt+' 31:2147483648:0'),
+                         (owner, attempt+' 0:74:0'),
+                         (owner, attempt+' 31:74:1 0')):
+        send(who, 'campaign '+request)
+        p.advance(.2)
+        assert 'Campaign restarting' not in p.log()
+        assert inventories(p, initial) == original
+    assert slot(3) == manual and slot(0) == automatic
+    summary = []
+    for rules in ('31:74:0', None, '31:73:0', '31:73:0'):
+        previous = serial
+        offset = len(p.log())
+        target = rules or '0:0:0'
+        send(owner, f'campaign jar_campaign_restart {previous} {target}')
+        p.wait(lambda: 'Campaign restarting t1_danger from mission entry' in p.log()[offset:], 8)
+        p.wait(lambda: 'Campaign ready t1_danger' in p.log()[offset:])
+        serial = p.wait(lambda: available(previous))
+        p.wait(lambda: views(owner, guest) == [appearance, appearance], 8)
+        p.advance(.4)
+        assert [p.show(owner), p.show(guest)] == kits
+        carried = inventories(p, rules)
+        bonus = check_choices(carried[1], carried[0], rules)
+        if target == '31:74:0':
+            assert bonus == [5, 6, 7], bonus
+        if rules == initial:
+            assert carried == original
+        assert slot(3) == manual
+        summary.append(dict(rules=target, weapons=carried, bonus=bonus))
+        # Replay a real, previously valid request after a full map change.
+        send(owner, f'campaign jar_campaign_restart {previous} 1:101:1')
+        p.advance(.4)
+        assert p.log()[offset:].count('Campaign restarting') == 1
+        assert inventories(p, rules) == carried
+
+    offset = len(p.log())
+    send(owner, 'campaign jar_campaign_load 3')
+    p.wait(lambda: 'Campaign checkpoint restored 3, 2 returning' in p.log()[offset:])
+    p.advance(.6)
+    assert inventories(p, initial) == original
+    assert [p.show(owner), p.show(guest)] == kits
+    assert slot(3) == manual
+    return summary
+
+
 def run(args, case):
     name = {'handoff': 't2_trip', 'rejoin': 't1_inter', 'late': 't1_inter'}.get(case, case)
     early = case == 'rejoin'
@@ -339,7 +410,9 @@ def run(args, case):
         p.wait(lambda: views(owner, guest) == [appearance, appearance], 6)
         p.advance(.3)
         assert inventories(p, args.remix) == weapons
-        return dict(case=case, kits=kits, appearance=appearance, saved=True, restored=True,
+        restarts = change_rules(p, owner, guest, args.remix, kits, appearance, weapons) if (
+            args.restart_rules and early) else []
+        return dict(case=case, kits=kits, appearance=appearance, saved=True, restored=True, restarts=restarts,
                     weapons=weapons, bonus=bonus)
 
 
@@ -351,7 +424,10 @@ def main():
     parser.add_argument('--case', choices=cases, nargs='+')
     parser.add_argument('--remix', type=remix_setting, help='Saved host rules FLAGS:SEED:MODE')
     parser.add_argument('--play', action='store_true', help='Exercise the promoted kits in their next missions')
+    parser.add_argument('--restart-rules', action='store_true', help='Change the roll at mission restart after rejoining')
     args = parser.parse_args()
+    if args.restart_rules and args.case and 'rejoin' not in args.case:
+        parser.error('--restart-rules requires the rejoin case')
     args.results.mkdir(parents=True)
     reports = []
     for case in args.case or cases:

@@ -418,8 +418,9 @@ static int NetworkProbe(){
      std::string command;std::getline(request,command);
      const bool equipment=command==" jar_loadout show"||
       (command.rfind(" jar_loadout ",0)==0&&command.find_first_not_of("0123456789 ",13)==std::string::npos);
+     const bool restart=command.rfind(" jar_campaign_restart ",0)==0;
      if(command.size()>140||(!equipment&&command.rfind(" jar_campaign_",0)!=0)||
-        command.find_first_not_of("abcdefghijklmnopqrstuvwxyz_0123456789 ")!=std::string::npos)return 2;
+        command.find_first_not_of(restart?"abcdefghijklmnopqrstuvwxyz_0123456789 :":"abcdefghijklmnopqrstuvwxyz_0123456789 ")!=std::string::npos)return 2;
      text=command.substr(1);
     }
     if(action=="pure"){
