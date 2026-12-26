@@ -317,6 +317,9 @@ typedef struct
 	int			ffireCount;		//sigh... you'd think I'd be able to find a way to do this without having to use 3 int fields, but...
 	int			ffireDebounce;
 	int			ffireFadeDebounce;
+
+	// Server-only campaign wounds. Reset on spawn and world restore.
+	struct { int start, used; } jarSaberWound[MAX_CLIENTS];
 } gNPC_t;
 
 void G_SquadPathsInit(void);

@@ -418,9 +418,11 @@ static int JAR_CW_Record(jarCWContext_t *c, jarCWIndex_t *r, const jarCWHeader_t
 			(h->vehicle && !JAR_CW_VehicleFields(c, e->m_pVehicle)))
 			return 0;
 		if (c->apply) {
+			playerState_t *ps = &e->client->ps;
+			// Never charge a new party for contacts from an earlier world.
+			memset(e->NPC->jarSaberWound, 0, sizeof(e->NPC->jarSaberWound));
 			// A lock belongs to a live target epoch. Require a fresh
 			// decision after restoring, even if the slot was reused.
-			playerState_t *ps = &e->client->ps;
 			if (e->client->NPC_class == CLASS_ROCKETTROOPER && ps->weapon == WP_ROCKET_LAUNCHER &&
 				ps->weaponstate == WEAPON_CHARGING_ALT)
 			{

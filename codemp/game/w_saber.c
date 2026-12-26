@@ -3604,6 +3604,8 @@ void WP_SaberDamageAdd( int trVictimEntityNum, vec3_t trDmgDir, vec3_t trDmgSpot
 	}
 }
 
+static int JAR_CampaignSaberWound(gentity_t *actor, const gentity_t *victim, int damage);
+
 void WP_SaberApplyDamage( gentity_t *self )
 {
 	int i;
@@ -3615,6 +3617,7 @@ void WP_SaberApplyDamage( gentity_t *self )
 	{
 		gentity_t *victim = NULL;
 		int dflags = 0;
+		int damage;
 
 		if (victimEntityNum[i] == ENTITYNUM_NONE) continue;
 		victim = &g_entities[victimEntityNum[i]];
@@ -3631,7 +3634,16 @@ void WP_SaberApplyDamage( gentity_t *self )
 		}
 		dflags |= saberKnockbackFlags[i];
 
-		G_Damage( victim, self, self, dmgDir[i], dmgSpot[i], totalDmg[i], dflags, MOD_SABER );
+		damage = (int)totalDmg[i];
+		if (damage > 0 && self->s.eType == ET_NPC && victim->s.eType == ET_PLAYER)
+		{
+			damage = JAR_CampaignSaberWound(self, victim, damage);
+			if (g_debugDamage.integer > 1 && JAR_CampaignActive())
+				trap->Print("Campaign saber %i: actor %i victim %i raw %i wound %i\n",
+					level.time, self->s.number, victim->s.number, (int)totalDmg[i], damage);
+			if (!damage) continue; // G_Damage otherwise enforces a minimum hit.
+		}
+		G_Damage( victim, self, self, dmgDir[i], dmgSpot[i], damage, dflags, MOD_SABER );
 	}
 }
 

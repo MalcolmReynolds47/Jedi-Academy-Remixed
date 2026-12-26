@@ -178,7 +178,10 @@ qboolean TIMER_Done(gentity_t *actor, const char *timer)
 }
 static int pendingTask = -1;
 static int otherPower;
-vmCvar_t d_JediAI, g_npcspskill, g_saberRealisticCombat;
+vmCvar_t d_JediAI, g_npcspskill, g_saberRealisticCombat, d_saberSPStyleDamage;
+qboolean BG_StabDownAnim(int anim);
+qboolean BG_SuperBreakWinAnim(int anim);
+qboolean BG_SuperBreakLoseAnim(int anim);
 int bg_parryDebounce[NUM_FORCE_POWER_LEVELS] = { 500, 300, 150, 50 };
 qboolean JAR_MP_AutonomousNPC(const gentity_t *actor) { return actor->NPC && !possessed; }
 qboolean JAR_CampaignActor(const gentity_t *actor) { return campaign && authored && actor->NPC; }
@@ -241,6 +244,120 @@ static void Blade(bladeInfo_t *blade, float x, float y0, float y1, float z,
 	VectorSet(blade->muzzlePoint, x, y1, z);
 	VectorSet(blade->muzzleDir, dx, dy, dz);
 	VectorCopy(blade->muzzleDir, blade->muzzleDirOld);
+}
+
+static void SaberWounds(void)
+{
+	gentity_t *actor = &g_entities[MAX_CLIENTS], *target = &g_entities[1];
+	gNPC_t second = {0};
+	const int bosses[] = {CLASS_DESANN, CLASS_TAVION, CLASS_KYLE, CLASS_LUKE, CLASS_SHADOWTROOPER};
+	char *names[] = {"Tavion_Scepter", "alora_dual", "alora", "rosh_dark"};
+	const int finishers[] = {BOTH_STABDOWN, BOTH_STABDOWN_DUAL, BOTH_STABDOWN_STAFF,
+		BOTH_LK_S_DL_S_SB_1_W};
+	int clock = level.time;
+	actor->s.number = MAX_CLIENTS;
+	actor->s.eType = ET_NPC;
+	actor->NPC = &npc;
+	actor->client = &clients[0];
+	actor->client->playerTeam = NPCTEAM_ENEMY;
+	actor->client->ps.weapon = WP_SABER;
+	target->s.number = 1;
+	target->s.eType = ET_PLAYER;
+	target->client = &clients[1];
+	d_saberSPStyleDamage.integer = 1;
+
+	for (int skill = 0; skill < 4; ++skill)
+	{
+		const int limit = 7 + skill * 4;
+		g_npcspskill.integer = skill;
+		for (int i = 0; i < ARRAY_LEN(bosses) + ARRAY_LEN(names); ++i)
+		{
+			level.time += 100;
+			actor->client->NPC_class = i < ARRAY_LEN(bosses) ? bosses[i] : CLASS_REBORN;
+			actor->NPC_type = i < ARRAY_LEN(bosses) ? NULL : names[i - ARRAY_LEN(bosses)];
+			CHECK(JAR_CampaignSaberWound(actor, target, 2) == 2);
+			level.time += 25;
+			CHECK(JAR_CampaignSaberWound(actor, target, 80) == limit - 2);
+			level.time += 22;
+			CHECK(!JAR_CampaignSaberWound(actor, target, 80));
+			++level.time;
+			CHECK(JAR_CampaignSaberWound(actor, target, 80) == limit);
+		}
+		actor->NPC_type = "RebornFencer";
+		level.time += 50;
+		CHECK(JAR_CampaignSaberWound(actor, target, 80) == (skill < 3 ? 30 + 10 * skill : 80));
+	}
+	g_npcspskill.integer = 0;
+	actor->NPC_type = "tavion_scepter";
+	level.time += 50;
+	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 7);
+	target->s.number = 2;
+	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 7);
+	target->s.number = 1;
+	CHECK(!JAR_CampaignSaberWound(actor, target, 80));
+	actor->NPC = &second;
+	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 7);
+	actor->NPC = &npc;
+	target->client->respawnTime = ++level.time;
+	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 7);
+	target->client->respawnTime = 0;
+
+	// Each control hits the already exhausted slot, with damage intact.
+	for (int i = 0; i < ARRAY_LEN(finishers); ++i)
+	{
+		actor->client->ps.torsoAnim = finishers[i];
+		CHECK(JAR_CampaignSaberWound(actor, target, 80) == 80);
+	}
+	actor->client->ps.torsoAnim = 0;
+	actor->client->ps.saberInFlight = qtrue;
+	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 80);
+	actor->client->ps.saberInFlight = qfalse;
+	g_saberRealisticCombat.integer = 1;
+	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 80);
+	g_saberRealisticCombat.integer = d_saberSPStyleDamage.integer = 0;
+	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 80);
+	d_saberSPStyleDamage.integer = 1;
+	actor->client->playerTeam = NPCTEAM_PLAYER;
+	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 80);
+	actor->client->playerTeam = NPCTEAM_ENEMY;
+	actor->s.eType = ET_PLAYER;
+	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 80);
+	actor->s.eType = ET_NPC;
+	target->s.eType = ET_NPC;
+	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 80);
+	target->s.eType = ET_PLAYER;
+	target->s.number = level.maxclients;
+	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 80);
+	target->s.number = 1;
+	possessed = qtrue;
+	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 80);
+	possessed = qfalse;
+	campaign = qfalse;
+	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 80);
+	campaign = qtrue;
+	authored = qfalse;
+	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 80);
+	authored = qtrue;
+	CHECK(!JAR_CampaignSaberWound(actor, target, 80));
+	// Same 300 ms of continuous contact under the server's integer clocks.
+	for (int fps = 20; fps <= 60; fps += 20)
+	{
+		int sum = 0, start = level.time + 100;
+		for (int frame = 0; frame < fps * 3 / 10; ++frame)
+		{
+			level.time = start + frame * (1000 / fps);
+			sum += JAR_CampaignSaberWound(actor, target, 90);
+		}
+		CHECK(sum == 6 * 7);
+	}
+	// An older world clock must not inherit the later wound.
+	level.time = clock;
+	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 7);
+	memset(actor, 0, sizeof(*actor));
+	memset(target, 0, sizeof(*target));
+	memset(clients, 0, sizeof(clients));
+	memset(&npc, 0, sizeof(npc));
+	d_saberSPStyleDamage.integer = 0;
 }
 
 static void Crossings(void)
@@ -1175,6 +1292,7 @@ int main(void)
 #ifdef _GAME
 	level.maxclients = 4;
 	level.time = 1000;
+	SaberWounds();
 	Crossings();
 	BladeSurfaces();
 	FastSweeps();

@@ -17,6 +17,61 @@ typedef struct {
 	qboolean passedGuard;
 } jarBladeContact_t;
 
+// SP's NPC_spawn boss and sub-boss flags are absent from MP. Some named
+// opponents share the same class as ordinary Reborn.
+static qboolean JAR_SaberBoss(const gentity_t *actor)
+{
+	switch (actor->client->NPC_class)
+	{
+	case CLASS_DESANN: case CLASS_TAVION: case CLASS_LUKE: case CLASS_KYLE:
+	case CLASS_SHADOWTROOPER:
+		return qtrue;
+	default:
+		return actor->NPC_type && (!Q_stricmp(actor->NPC_type, "tavion_scepter") ||
+			!Q_stricmp(actor->NPC_type, "alora_dual") || !Q_stricmp(actor->NPC_type, "alora") ||
+			!Q_stricmp(actor->NPC_type, "rosh_dark"));
+	}
+}
+
+// SP checks a held saber every FRAMETIME/2 (50 ms) and caps the sum of
+// all traces per victim. Keep MP's full-rate contact and parry checks.
+// Each opponent can spend the same limit across several smaller hits
+// before armor and party scaling. Allow 48 ms for three 16 ms frames at
+// 60 Hz or a full 50 ms at 20 and 40 Hz. A strict 50 at 60 waits 64 ms.
+static int JAR_CampaignSaberWound(gentity_t *actor, const gentity_t *victim, int damage)
+{
+	const int seat = victim->s.number;
+	const int skill = Q_max(0, Q_min(3, g_npcspskill.integer));
+	gNPC_t *npc = actor->NPC;
+	int limit;
+	if (damage <= 0 || actor->s.eType != ET_NPC || victim->s.eType != ET_PLAYER ||
+		!victim->client || seat < 0 || seat >= level.maxclients ||
+		!JAR_CampaignActor(actor) || !JAR_MP_AutonomousNPC(actor) || npc->droidCombat ||
+		actor->client->playerTeam != NPCTEAM_ENEMY || actor->client->ps.saberInFlight ||
+		!d_saberSPStyleDamage.integer || g_saberRealisticCombat.integer ||
+		BG_SuperBreakWinAnim(actor->client->ps.torsoAnim) || BG_StabDownAnim(actor->client->ps.torsoAnim))
+		return damage;
+
+	if (JAR_SaberBoss(actor))
+		limit = 7 + 4 * skill;
+	else if (skill < 3)
+		limit = 30 + 10 * skill;
+	else
+		return damage;
+
+	if (!npc->jarSaberWound[seat].used ||
+		npc->jarSaberWound[seat].start < victim->client->respawnTime ||
+		(unsigned)level.time - (unsigned)npc->jarSaberWound[seat].start >= 48u)
+	{
+		npc->jarSaberWound[seat].start = level.time;
+		npc->jarSaberWound[seat].used = 0;
+	}
+	limit = Q_max(0, limit - npc->jarSaberWound[seat].used);
+	damage = Q_min(damage, limit);
+	npc->jarSaberWound[seat].used += damage;
+	return damage;
+}
+
 // SP's held saber uses MASK_SHOT | CONTENTS_LIGHTSABER for both sides.
 // MP's full blade trace also includes player clip, but its MASK_SHOT omits
 // shot clip. Keep movement barriers out of the swing and respect shot-only
