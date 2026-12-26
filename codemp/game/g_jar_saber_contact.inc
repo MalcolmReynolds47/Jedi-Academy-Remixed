@@ -445,8 +445,12 @@ static int JAR_SaberRebound(const playerState_t *ps, const vec3_t motion, const 
 	const float dot = DotProduct(swing, axis);
 	VectorScale(axis, dot, rebound);
 	VectorSubtract(rebound, swing, rebound);
-	if (fabsf(dot) < 0.25f || VectorNormalize(rebound) < 0.001f)
+	if (fabsf(dot) < 0.25f)
 		return PM_SaberBounceForAttack(ps->saberMove);
+	// A cut sliding along the blade is a deflection. With no transverse
+	// motion, use SP's top fallback before roundoff can choose a side.
+	if (VectorNormalize(rebound) < 0.001f)
+		return LS_D1_T_;
 
 	AngleVectors(angles, NULL, right, NULL);
 	const float side = DotProduct(right, rebound), up = rebound[2];

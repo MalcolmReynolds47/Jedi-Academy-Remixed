@@ -536,7 +536,7 @@ static void Directions(void)
 	saberMoveData[LS_A_TL2BR].startQuad = Q_TL;
 	const vec3_t axis = { 1, 0, 0 };
 	const int moves[3][3] = { {LS_D1_BL, LS_D1_B_, LS_D1_BR},
-		{LS_D1__L, LS_B1_TL, LS_D1__R}, {LS_D1_TL, LS_D1_T_, LS_D1_TR} };
+		{LS_D1__L, LS_D1_T_, LS_D1__R}, {LS_D1_TL, LS_D1_T_, LS_D1_TR} };
 	for (int y = -1; y <= 1; ++y)
 	for (int z = -1; z <= 1; ++z)
 	{
@@ -546,6 +546,30 @@ static void Directions(void)
 		ps.viewangles[YAW] = 180;
 		CHECK(JAR_SaberRebound(&ps, motion, axis) == moves[z+1][1-y]);
 	}
+	// A sliding cut has zero projection across the opposing blade. SP
+	// uses the top deflection when neither side has a direction. Rounding
+	// a diagonal unit vector must not introduce a sideways reaction.
+	for (int x = -1; x <= 1; ++x)
+	for (int y = -1; y <= 1; ++y)
+	for (int z = -1; z <= 1; ++z)
+	{
+		vec3_t blade = { x, y, z };
+		if (!VectorNormalize(blade)) continue;
+		for (int forward = -1; forward <= 1; forward += 2)
+		{
+			const vec3_t along = { forward*x, forward*y, forward*z };
+			for (int yaw = 0; yaw < 360; yaw += 45)
+			{
+				ps.viewangles[YAW] = yaw;
+				CHECK(JAR_SaberRebound(&ps, along, blade) == LS_D1_T_);
+			}
+		}
+	}
+	ps.viewangles[YAW] = 0;
+	// Slight but measurable travel across the blade still picks a side.
+	const vec3_t right = {1, .002f, 0}, left = {1, -.002f, 0};
+	CHECK(JAR_SaberRebound(&ps, right, axis) == LS_D1__R);
+	CHECK(JAR_SaberRebound(&ps, left, axis) == LS_D1__L);
 	const vec3_t perpendicular = {0, 1, 0}, still = {0};
 	CHECK(JAR_SaberRebound(&ps, perpendicular, axis) == LS_B1_TL);
 	CHECK(JAR_SaberRebound(&ps, still, axis) == LS_B1_TL);
