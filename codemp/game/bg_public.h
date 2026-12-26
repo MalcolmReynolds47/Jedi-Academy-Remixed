@@ -39,10 +39,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // like a protocol version, but for mods
 #define	GAME_VERSION		"basejka-1"
 // Co-op prediction contract, independent of release and protocol numbers.
-// The first timed-parry builds replayed repeated dual and staff reactions
-// differently. Both sides must now restart those reactions on the same clip.
+// A matching client must replay the same timed parries, combo decisions
+// and movement clocks. Ordinary multiplayer still advertises GAME_VERSION.
 #define JAR_COOP_GAME_PREFIX	"JA:R-coop-"
-#define JAR_COOP_GAME_VERSION	JAR_COOP_GAME_PREFIX "2"
+#define JAR_COOP_GAME_VERSION	JAR_COOP_GAME_PREFIX "3"
 
 #define DEFAULT_SABER			"Kyle"
 #define DEFAULT_SABER_STAFF		"dual_1"
