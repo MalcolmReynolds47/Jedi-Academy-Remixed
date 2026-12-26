@@ -44,20 +44,23 @@ static qboolean JAR_StartSpace(const gentity_t *player, const vec3_t at, qboolea
 		if (fabsf(origin[0]-at[0]) < 32 && fabsf(origin[1]-at[1]) < 32 &&
 		    at[2]-origin[2] > -height && at[2]-origin[2] < above) return qfalse;
 	}
+	// Reject hazardous candidates before scanning the entire cast. A blocked
+	// landing can visit all 288 points in the search rings.
+	if (trap->PointContents(at,player->s.number) & (CONTENTS_LAVA|CONTENTS_SLIME|CONTENTS_SOLID)) return qfalse;
+	if (protect && JAR_HarmfulLanding(player,at)) return qfalse;
 	// Keep a place for actors who enter on a delayed script cue. Their
 	// spawners have no collision yet, but blocking them stalls the mission.
 	if (JAR_CampaignActive()) {
 		for (int i=MAX_CLIENTS; i<level.num_entities; ++i) {
 			const gentity_t *cast = &g_entities[i];
-			if (!cast->inuse || !JAR_CampaignActor(cast) || !cast->NPC_type) continue;
+			if (!cast->inuse || !cast->NPC_type || !JAR_CampaignActor(cast)) continue;
 			if (cast->client && cast->health>0) continue;
 			const float *pt = cast->s.origin;
 			if (fabsf(pt[0]-at[0]) < 40 && fabsf(pt[1]-at[1]) < 40 && fabsf(pt[2]-at[2]) < 64)
 				return qfalse;
 		}
 	}
-	if (trap->PointContents(at,player->s.number) & (CONTENTS_LAVA|CONTENTS_SLIME|CONTENTS_SOLID)) return qfalse;
-	return !protect || !JAR_HarmfulLanding(player,at);
+	return qtrue;
 }
 
 // A swipe can leave the hand over the monster's hull. Look for a clear

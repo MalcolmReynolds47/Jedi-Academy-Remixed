@@ -3,8 +3,13 @@
 static vec3_t playerMins = {-15,-15,DEFAULT_MINS_2}, playerMaxs = {15,15,DEFAULT_MAXS_2};
 static vec3_t hazard;
 static int liquid, wholeFloor, blockedRing, clipWall;
+static gentity_t *reservedCast;
+static int castChecks;
 
-qboolean JAR_CampaignActor(const gentity_t *actor) { return qfalse; }
+qboolean JAR_CampaignActor(const gentity_t *actor) {
+	++castChecks;
+	return actor == reservedCast;
+}
 int TAG_GetOrigin2(const char *owner, const char *name, vec3_t point) { return 0; }
 void JAR_CampaignPlace(gentity_t *player, const vec3_t at, const vec3_t angles) {
 	VectorCopy(at,player->client->ps.origin);
@@ -132,10 +137,25 @@ static void testLandings(void) {
 	liquid = 0;
 	wholeFloor = 1;
 	vec3_t at = {0,0,24};
+	// An unsafe floor should not scan the cast, but the same delayed
+	// spawner must still reserve its mark once the hazard is disabled.
+	reservedCast = g_entities + level.num_entities;
+	reservedCast->s.number = level.num_entities++;
+	reservedCast->inuse = qtrue;
+	reservedCast->NPC_type = "guard";
+	VectorSet(reservedCast->s.origin,-48,0,24);
+	castChecks = 0;
 	CHECK(!JAR_SharedStart(g_entities+1,at,0,qtrue));
-	CHECK(VectorCompare(at,actors[0].ps.origin));
+	CHECK(VectorCompare(at,actors[0].ps.origin) && !castChecks);
 	e->flags |= FL_INACTIVE;
+	CHECK(JAR_SharedStart(g_entities+1,at,0,qtrue));
+	CHECK(castChecks && (fabsf(at[0]+48)>=40 || fabsf(at[1])>=40));
+	reservedCast->NPC_type = NULL;
+	reservedCast = NULL;
+	castChecks = 0;
+	VectorCopy(actors[0].ps.origin,at);
 	CHECK(JAR_SharedStart(g_entities+1,at,0,qtrue) && fabsf(at[0]+48)<.01f);
+	CHECK(!castChecks);
 	e->flags &= ~FL_INACTIVE;
 	VectorCopy(actors[0].ps.origin,at);
 	e->NPC_targetname = "patrol";
