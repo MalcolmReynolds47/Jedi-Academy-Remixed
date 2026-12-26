@@ -419,6 +419,11 @@ static int JAR_CW_Record(jarCWContext_t *c, jarCWIndex_t *r, const jarCWHeader_t
 			return 0;
 		if (c->apply) {
 			playerState_t *ps = &e->client->ps;
+			// Older saber rolls could put a random value in the saved foot
+			// placement deadline. A normal step schedules at most 100 ms.
+			if (ps->slopeRecalcTime > level.time &&
+				(int64_t)ps->slopeRecalcTime > (int64_t)ps->commandTime + 100)
+				ps->slopeRecalcTime = 0;
 			// Never charge a new party for contacts from an earlier world.
 			memset(e->NPC->jarSaberWound, 0, sizeof(e->NPC->jarSaberWound));
 			// A lock belongs to a live target epoch. Require a fresh

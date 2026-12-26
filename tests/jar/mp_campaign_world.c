@@ -491,6 +491,8 @@ static void changeWorld(void)
 	actor->client->ps.ammo[1] = 61;
 	actor->client->ps.velocity[1] = -160;
 	actor->client->ps.torsoTimer = 300;
+	actor->client->ps.commandTime = level.time;
+	actor->client->ps.slopeRecalcTime = 1659244596; // Legacy swing at 24023 ms.
 	actor->client->ps.fd.forcePowerDuration[1] = level.time + 1200;
 	actor->client->ps.fd.forcePowerLevel[1] = 2;
 	actor->client->ps.origin[0] = actor->r.currentOrigin[0] = 124;
@@ -535,6 +537,8 @@ static void changeWorld(void)
 	vehicle->m_pVehicle->m_iShields = 340;
 	vehicle->m_pVehicle->m_iArmor = 99;
 	vehicle->health = 520;
+	vehicle->client->ps.commandTime = level.time;
+	vehicle->client->ps.slopeRecalcTime = level.time + 100;
 	G_FreeEntity(seat);
 	jarRail.tracks[0].busy[0] = level.time + 500;
 	jarRail.tracks[0].next = level.time + 90;
@@ -583,6 +587,7 @@ static void verifyWorld(int restoredTime)
 	CHECK(jarCWIdentity[actor->s.number].fight.fraction == 515789);
 	CHECK(actor->client->ps.stats[STAT_ARMOR] == 27 && actor->client->ps.ammo[1] == 61);
 	CHECK(actor->client->ps.velocity[1] == -160 && actor->client->ps.torsoTimer == 300);
+	CHECK(actor->client->ps.commandTime == restoredTime && !actor->client->ps.slopeRecalcTime);
 	CHECK(actor->client->ps.fd.forcePowerDuration[1] == restoredTime + 1200);
 	CHECK(actor->client->ps.fd.forcePowerLevel[1] == 2);
 	CHECK(actor->client->ps.origin[0] == 124 && actor->client->ps.clientNum == actor->s.number);
@@ -596,6 +601,7 @@ static void verifyWorld(int restoredTime)
 	CHECK(cast.authored && cast.ready && cast.performer && cast.home[0] == 201 && !strcmp(cast.cameraGroup, "shot"));
 	CHECK(vehicle && vehicle->m_pVehicle->m_pPilot == (bgEntity_t *)&g_entities[0]);
 	CHECK(vehicle->m_pVehicle->m_iArmor == 99 && vehicle->m_pVehicle->m_iShields == 340);
+	CHECK(vehicle->client->ps.slopeRecalcTime == restoredTime + 100);
 	CHECK(players[0].ps.m_iVehicleNum == vehicle->s.number);
 	CHECK(key && key->s.modelindex == 55 && key->touch == Touch && key->r.linked);
 	CHECK(!strcmp(key->message, "panelKey"));
