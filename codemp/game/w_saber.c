@@ -4817,8 +4817,9 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 
 			if (self->s.eType == ET_NPC &&
 				g_entities[tr.entityNum].client &&
-				self->client->playerTeam == g_entities[tr.entityNum].client->playerTeam)
-			{ //Oops. Since he's an NPC, we'll be forgiving and cut the damage down.
+				self->client->playerTeam == g_entities[tr.entityNum].client->playerTeam &&
+				!JAR_CampaignSaberTarget(self, &g_entities[tr.entityNum]))
+			{ // Only reduce an allied hit. Turned Jedi use the normal campaign wound limit.
 				dmg *= 0.2f;
 			}
 
@@ -4933,7 +4934,7 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 		}
 
 		if ((self->s.eType == ET_NPC || otherOwner->s.eType == ET_NPC) && //just make sure one of us is an npc
-			self->client->playerTeam == otherOwner->client->playerTeam &&
+			JAR_SaberAllies(self, otherOwner) &&
 			level.gametype != GT_SIEGE)
 		{ //don't hit your teammate's sabers if you are an NPC. It can be rather annoying.
 			return qfalse;

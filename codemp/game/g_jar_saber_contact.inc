@@ -33,12 +33,33 @@ static qboolean JAR_SaberBoss(const gentity_t *actor)
 	}
 }
 
+// Korriban orders otherwise allied Jedi to attack the player. G_SetEnemy
+// changes their enemy team without changing their faction. Use the same
+// hostility check as the AI on either side of a blade trace. Keep the SP
+// restriction on starting a saber lock between members of one faction.
+static qboolean JAR_TurnedJedi(const gentity_t *jedi, const gentity_t *player)
+{
+	return jedi->s.eType == ET_NPC && player->s.eType == ET_PLAYER && !player->NPC &&
+		jedi->client->NPC_class == CLASS_JEDI && jedi->client->playerTeam == NPCTEAM_PLAYER &&
+		jedi->client->enemyTeam == NPCTEAM_PLAYER && player->client->playerTeam == NPCTEAM_PLAYER &&
+		JAR_CampaignActor(jedi) && JAR_MP_AutonomousNPC(jedi) && !JAR_SceneActive() &&
+		!jedi->NPC->droidCombat && jedi->NPC->charmedTime <= level.time &&
+		NPC_ValidEnemyFor(jedi, player);
+}
+
+static qboolean JAR_SaberAllies(const gentity_t *first, const gentity_t *second)
+{
+	if (first->client->playerTeam != second->client->playerTeam)
+		return qfalse;
+	return first->s.eType == ET_NPC ? !JAR_TurnedJedi(first, second) : !JAR_TurnedJedi(second, first);
+}
+
 static qboolean JAR_CampaignSaberTarget(const gentity_t *actor, const gentity_t *victim)
 {
 	return actor->s.eType == ET_NPC && victim->s.eType == ET_PLAYER && victim->client &&
 		victim->s.number >= 0 && victim->s.number < level.maxclients &&
 		JAR_CampaignActor(actor) && JAR_MP_AutonomousNPC(actor) && !actor->NPC->droidCombat &&
-		actor->client->playerTeam == NPCTEAM_ENEMY &&
+		(actor->client->playerTeam == NPCTEAM_ENEMY || JAR_TurnedJedi(actor, victim)) &&
 		d_saberSPStyleDamage.integer && !g_saberRealisticCombat.integer;
 }
 
@@ -490,7 +511,7 @@ static qboolean JAR_SaberBodyTrace(gentity_t *attacker, gentity_t *owner, trace_
 	int mask, vec3_t start, vec3_t end, vec3_t mins, vec3_t maxs)
 {
 	if (!(mask & CONTENTS_BODY) || !owner->takedamage ||
-		attacker->client->playerTeam == owner->client->playerTeam || OnSameTeam(attacker, owner))
+		JAR_SaberAllies(attacker, owner) || OnSameTeam(attacker, owner))
 		return qfalse;
 	trap->Trace(tr, start, mins, maxs, end, attacker->s.number, mask & ~CONTENTS_LIGHTSABER, qfalse, 0, 0);
 	if (tr->entityNum != owner->s.number || (tr->fraction == 1 && !tr->startsolid)) return qfalse;

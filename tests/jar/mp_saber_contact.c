@@ -288,6 +288,10 @@ int bg_parryDebounce[NUM_FORCE_POWER_LEVELS] = { 500, 300, 150, 50 };
 qboolean JAR_MP_AutonomousNPC(const gentity_t *actor) { return actor->NPC && !possessed; }
 qboolean JAR_CampaignActor(const gentity_t *actor) { return campaign && authored && actor->NPC; }
 qboolean JAR_SceneActive(void) { return scene; }
+qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *other)
+{
+	return other->health > 0 && other->client->pers.connected == CON_CONNECTED;
+}
 static qboolean ScriptRunning(int entID) { return scripted; }
 static qboolean TaskPending(sharedEntity_t *ent, int task) { return task == pendingTask; }
 static qboolean SaberAttacking(gentity_t *actor)
@@ -487,6 +491,63 @@ static void SaberWounds(void)
 	memset(clients, 0, sizeof(clients));
 	memset(&npc, 0, sizeof(npc));
 	d_saberSPStyleDamage.integer = 0;
+}
+
+static void TurnedJedi(void)
+{
+	gentity_t *jedi = &g_entities[MAX_CLIENTS];
+	enum { HOSTILE, ALLY, OTHER_CLASS, NONPARTY, CHARMED, RUNTIME, POSSESSED, SCENE, DROID, INELIGIBLE, FFA, NPC_PAIR, CASES };
+	for (int seat = 0; seat < level.maxclients; ++seat)
+	{
+		gentity_t *player = &g_entities[seat];
+		for (int test = HOSTILE; test < CASES; ++test)
+		{
+			memset(jedi, 0, sizeof(*jedi));
+			memset(player, 0, sizeof(*player));
+			memset(clients, 0, sizeof(clients));
+			memset(&npc, 0, sizeof(npc));
+			jedi->s.number = MAX_CLIENTS;
+			jedi->s.eType = ET_NPC;
+			jedi->NPC = &npc;
+			jedi->client = &clients[0];
+			jedi->client->NPC_class = test == OTHER_CLASS ? CLASS_STORMTROOPER : CLASS_JEDI;
+			jedi->client->playerTeam = NPCTEAM_PLAYER;
+			jedi->client->enemyTeam = test == ALLY ? NPCTEAM_ENEMY : NPCTEAM_PLAYER;
+			jedi->client->ps.weapon = WP_SABER;
+			npc.charmedTime = test == CHARMED ? level.time + 10 : 0;
+			npc.droidCombat = test == DROID;
+			player->s.number = seat;
+			player->s.eType = test == NPC_PAIR ? ET_NPC : ET_PLAYER;
+			player->client = &clients[1];
+			player->client->playerTeam = NPCTEAM_PLAYER;
+			player->client->pers.connected = test == NONPARTY ? CON_DISCONNECTED : CON_CONNECTED;
+			player->health = test == INELIGIBLE ? 0 : 100;
+			authored = test != RUNTIME;
+			possessed = test == POSSESSED;
+			scene = test == SCENE;
+			campaign = test != FFA;
+			d_saberSPStyleDamage.integer = 1;
+			g_npcspskill.integer = 1;
+			CHECK(JAR_SaberAllies(jedi, player) == (test != HOSTILE));
+			CHECK(JAR_SaberAllies(player, jedi) == (test != HOSTILE));
+			CHECK(JAR_CampaignSaberWound(jedi, player, 90) == (test == HOSTILE ? 40 : 90));
+			CHECK(JAR_CampaignSaberWound(jedi, player, 2) == (test == HOSTILE ? 0 : 2));
+			CHECK(JAR_CampaignSaberWound(player, jedi, 90) == 90);
+			jedi->client->ps.saberEntityNum = MAX_CLIENTS + 2;
+			jedi->client->ps.saberInFlight = qtrue;
+			g_entities[MAX_CLIENTS + 2].inuse = qtrue;
+			CHECK(JAR_CampaignSafeReturn(jedi, player, 0) == (test == HOSTILE));
+			CHECK(!JAR_CampaignSafeReturn(jedi, player, 1));
+			g_entities[MAX_CLIENTS + 2].inuse = qfalse;
+		}
+		memset(player, 0, sizeof(*player));
+	}
+	memset(jedi, 0, sizeof(*jedi));
+	memset(clients, 0, sizeof(clients));
+	memset(&npc, 0, sizeof(npc));
+	possessed = scene = qfalse;
+	campaign = authored = qtrue;
+	d_saberSPStyleDamage.integer = g_npcspskill.integer = 0;
 }
 
 static void Crossings(void)
@@ -980,6 +1041,19 @@ static void UncoveredBody(gentity_t *a, gentity_t *d)
 	modelMiss = qfalse;
 	CHECK(JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs));
 	CHECK(tr.fraction == .775f && bodyTraces == 4 && modelTraces == 2);
+	// An uncovered hit must still reach a player after a scripted turn.
+	a->client->playerTeam = NPCTEAM_PLAYER;
+	a->client->NPC_class = CLASS_JEDI;
+	d->client->pers.connected = CON_CONNECTED;
+	a->client->enemyTeam = NPCTEAM_ENEMY;
+	CHECK(!JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs));
+	a->client->enemyTeam = NPCTEAM_PLAYER;
+	CHECK(JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs));
+	CHECK(tr.fraction == .775f && bodyTraces == 5 && modelTraces == 3);
+	a->client->playerTeam = NPCTEAM_ENEMY;
+	a->client->enemyTeam = NPCTEAM_FREE;
+	a->client->NPC_class = CLASS_NONE;
+	d->client->pers.connected = CON_DISCONNECTED;
 }
 
 static void SharedLock(void)
@@ -1422,6 +1496,7 @@ int main(void)
 	level.maxclients = 4;
 	level.time = 1000;
 	SaberWounds();
+	TurnedJedi();
 	Crossings();
 	BladeSurfaces();
 	FastSweeps();
