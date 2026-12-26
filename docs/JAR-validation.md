@@ -30,9 +30,9 @@ before registering a replacement.
 
 ### Co-op rules and compatibility
 
-The host chooses settings for a new game. The server owns gameplay rolls
-and records the applied flags, seed, mode and next shot in each randomized
-checkpoint. Version 1 metadata is still used for ordinary saves. Version 2
+The host chooses settings for a new game or a confirmed mission restart.
+The server owns gameplay rolls and records the applied flags, seed, mode
+and next shot in each randomized checkpoint. Version 1 metadata is still used for ordinary saves. Version 2
 carries the randomized fields, including the mission entry companion.
 A manual load takes its rules from the selected journal. Automatic retry
 requires matching rules as well as matching story progress. The host's
@@ -60,6 +60,20 @@ hosted campaign accepts this optional final argument after the slot in
 before starting a new multiplayer campaign on `yavin1`. The input cannot
 replace the rules of a loaded journal or change the live party. Empty
 input or `0` keeps an ordinary game. The display field confers no authority.
+
+A direct map restart reuses the start captured for that map. A fresh map
+can adopt a new launch preference. A change between campaign and ordinary
+MP forces a full load so the client rechecks the game module. Updated
+campaign servers require a matching client to predict timed saber guards.
+The ordinary MP game identifier is unchanged.
+
+During a mission, the host can submit `jar_campaign_restart <serial> <flags:seed:mode>`.
+The menu sends this only after separate review and confirmation. The server
+checks the actual organizer, current menu serial, mission entry and canonical
+settings. A substitute cannot submit it. The all-zero tuple selects Off.
+Only a changed roll resets the entry shot counter and recalculates a verified
+mission kit. Previous manual slots keep their own settings.
+An ordinary `jar_campaign_restart` retains the current setup.
 
 MP reuses native projectiles, actors, item IDs and local media. It limits
 enemy changes to supported ordinary waves with matching roles and physical

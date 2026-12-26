@@ -59,9 +59,28 @@ setup without replacing your group's automatic checkpoint, choose
 **Continue** and **Load save** use the settings in that checkpoint. You can
 see a randomized slot's seed and mode before loading. Rejoin with the same
 profile to keep your character if your seat changes. A checkpoint resumes
-the shot sequence. Restarting the mission returns to the entry loadout and sequence.
-For different rules, start a new campaign. Use the same updated build on
-every computer, including the host.
+the shot sequence. Use the same updated build on every computer, including
+the host.
+
+### Change the rules in an existing party
+
+Once the mission start is available, the host can change the settings
+without starting over on Yavin 4. Save in a manual slot first if you want
+to keep your current position.
+
+1. Pause and open **Campaign**. Choose **Randomizer settings**.
+2. Change the seed or categories. To return to ordinary play, choose
+   **Disable all groups**.
+3. Choose **Review restart**, then **Confirm restart** within six seconds.
+   Back or **Cancel review** leaves the current mission running. A change
+   of host, mission or settings cancels the confirmation.
+
+This restarts the mission for everyone and replaces the automatic save.
+Manual slots keep their original settings and progress. You keep your
+party's completed missions and Force upgrades. A fresh mission kit keeps
+your weapon choices and recalculates any bonus guns. Continuation maps
+keep the gear you brought in. The ordinary **Restart mission** button
+still restores the entry loadout and shot sequence with the same rules.
 
 ### What can change
 
@@ -124,6 +143,16 @@ Each additional player adds 35% of the boss's original maximum health and
 10% of its original attack damage against players. A wounded boss stays at
 the same percentage of health when the party changes. Scripted defeats
 and phase changes still work at the last health point.
+
+A saber parry now depends on where the blades meet and how they move
+through contact. A turning cut can catch the guard between snapshots.
+Heavy attacks can still break a weak defense. Jedi can parry a second
+attacker while pursuing the first. Troopers who turn to fight different
+players split into separate squads and regroup when their targets change.
+
+With friendly fire off, a stray player rocket blast spares eligible allied
+NPCs. A direct hit can still hurt them. Story deaths and mission failures
+still apply.
 
 ## Skip a cutscene
 
