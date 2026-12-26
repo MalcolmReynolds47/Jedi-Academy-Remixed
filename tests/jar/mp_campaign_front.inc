@@ -142,12 +142,40 @@ static void TestCampaignFront(menuDef_t *pause) {
     assert(campaign.rules.seed == 1 && campaign.rules.mode == 0 && campaign.enabled);
     CampaignTestRun("jarCampaignOptions","");
     assert(!strcmp(V("ui_jarRemixSeed"),"1"));
-    for (int i=0; i<ARRAY_LEN(campaignRules); ++i) {
-        const int previous = campaign.draft.flags;
-        CampaignTestRun("jarCampaignRule",campaignRules[i].id);
-        assert((previous^campaign.draft.flags)==campaignRules[i].flag);
-        if (i<5) CampaignTestRun("jarCampaignRule",campaignRules[i].id);
+    CampaignTestRun("jarCampaignPreset","off");
+    assert(!campaign.draft.flags);
+    CampaignTestRun("jarCampaignApply","");
+    assert(*campaign.status && !strcmp(focused->window.name,"jarMPCampaignRemix"));
+    CampaignTestRun("jarCampaignPreset","pickups");
+    assert(campaign.draft.flags == JAR_CR_PICKUPS);
+    CampaignTestRun("jarCampaignPreset","off");
+    CampaignTestRun("jarCampaignRule","wide");
+    CampaignTestRun("jarCampaignApply","");
+    assert(*campaign.status && !strcmp(focused->window.name,"jarMPCampaignRemix"));
+    CampaignTestRun("jarCampaignPreset","off");
+    Set("ui_jarRemixSeed","16777217");
+    for (int page=0; page<ARRAY_LEN(campaignRuleTabs); ++page) {
+        const int mask = campaignRuleTabs[page].mask;
+        const int base = campaign.draft.flags;
+        CampaignTestRun("jarCampaignTab",campaignRuleTabs[page].id);
+        assert(MissionTestVisible("pickupRules")==(!page));
+        assert(!strcmp(V("ui_jarRemixSeed"),"16777217"));
+        int count=0;
+        for (int i=0; i<ARRAY_LEN(campaignRules); ++i) {
+            const int previous = campaign.draft.flags, flag = campaignRules[i].flag;
+            assert(MissionTestVisible(campaignRules[i].id)==!!(flag & mask));
+            if (flag & mask) ++count;
+            CampaignTestRun("jarCampaignRule",campaignRules[i].id);
+            assert((previous^campaign.draft.flags)==(flag & mask));
+        }
+        assert(count > 0 && count <= ARRAY_LEN(campaign.labels));
+        assert(campaign.draft.flags == (base | mask));
+        CampaignTestRun("jarCampaignPreset","off");
+        assert(campaign.draft.flags == base);
+        CampaignTestRun("jarCampaignPreset","on");
+        assert(campaign.draft.flags == (base | mask));
     }
+    assert(campaign.draft.flags == JAR_CR_MASK);
     CampaignTestRun("jarCampaignRule","mode");
     before = commands;
     for (int i=0; i<3; ++i) {
@@ -167,7 +195,7 @@ static void TestCampaignFront(menuDef_t *pause) {
     CampaignTestRun("jarCampaignNew","");
     assert(campaign.confirm==1 && commands==before);
     CampaignTestRun("jarCampaignNew","");
-    assert(!strcmp(command,"jar_manager_campaign yavin1 31234 4 default 0 0 255:2147483647:1\n"));
+    assert(!strcmp(command,"jar_manager_campaign yavin1 31234 4 default 0 0 131071:2147483647:1\n"));
     CampaignTestRun("jarCampaign","");
     CampaignTestRun("jarCampaignHost","");
     assert(!campaign.enabled);

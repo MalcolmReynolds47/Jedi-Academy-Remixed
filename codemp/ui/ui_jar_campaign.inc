@@ -20,6 +20,7 @@ static struct {
     qboolean launching, ready;
     qboolean enabled;
     jarCampaignRandom_t rules, draft;
+    int rulesPage;
     char remix[112], labels[8][52];
     char party[17], recent[CAMP_RECENT][17];
     char heading[112], autosave[128], title[108], detail[96], status[160], confirmKey[224];
@@ -256,25 +257,50 @@ static const struct {
 } campaignRules[] = {
     {"weapons", "Weapon pickups", JAR_CR_WEAPONS}, {"enemies", "Enemy squads", JAR_CR_ENEMIES},
     {"ammo", "Ammo pickups", JAR_CR_AMMO}, {"arsenal", "Bonus arsenal", JAR_CR_ARSENAL},
-    {"supplies", "Health and shields", JAR_CR_SUPPLIES}, {"objects", "Decorative props", JAR_CR_OBJECTS},
-    {"wide", "Mixed pickup pool", JAR_CR_WIDE}, {"shots", "Bolts and beams", JAR_CR_SHOTS}
+    {"supplies", "Shield pickups", JAR_CR_SUPPLIES}, {"objects", "Decorative props", JAR_CR_OBJECTS},
+    {"wide", "Mixed pickup pool", JAR_CR_WIDE}, {"shots", "Bolts and beams", JAR_CR_SHOTS},
+    {"sfx", "Effects", JAR_CR_EFFECTS}, {"uiCues", "Interface sounds", JAR_CR_UI},
+    {"loops", "Looping sounds", JAR_CR_LOOPS}, {"mapMusic", "Map music", JAR_CR_MUSIC},
+    {"barks", "Combat barks", JAR_CR_VOICES},
+    {"brightness", "Brightness", JAR_CR_BRIGHTNESS}, {"fov", "Field of view", JAR_CR_FOV},
+    {"sky", "Decorative sky", JAR_CR_SKY}, {"lights", "Light spill", JAR_CR_LIGHTS}
+};
+
+static const struct {
+    const char *id, *label, *hint;
+    int mask;
+} campaignRuleTabs[] = {
+    {"worldRules","World","Story actors, keys, medpacks and mission gear stay protected.",JAR_CR_ENTITIES},
+    {"soundRules","Sound","Sounds use a fixed mapping. Scripted dialogue stays intact.",JAR_CR_SOUND},
+    {"viewRules","View","Camera and lighting changes leave your saved settings intact.",JAR_CR_VIEW}
 };
 
 static void CampaignEditRules(void) {
     CampaignCancel();
     campaign.draft = campaign.rules;
+    campaign.rulesPage = 0;
     trap->Cvar_Set("ui_jarRemixSeed",va("%d",campaign.draft.seed));
-    menuDef_t *m = Page("jarMPCampaignRemix","RANDOMIZER","HOST CO-OP  /  NEW CAMPAIGN");
+    menuDef_t *m = Page("jarMPCampaignRemix","RANDOMIZER","");
     if (!m) return;
     if (!Menu_FindItemByName(m,"seed")) {
+        for (int tab=0; tab<ARRAY_LEN(campaignRuleTabs); ++tab) {
+            Scale(Add(m,campaignRuleTabs[tab].id,campaignRuleTabs[tab].label,32+196*tab,73,184,29,
+                      va("uiScript jarCampaignTab %s ;",campaignRuleTabs[tab].id)),.68f);
+            int n = 0;
+            for (int i=0; i<ARRAY_LEN(campaignRules); ++i) {
+                if (!(campaignRules[i].flag & campaignRuleTabs[tab].mask)) continue;
+                CampaignButton(m,campaignRules[i].id,"",n%2 ? 336 : 32,191+(n/2)*42,272,
+                               va("uiScript jarCampaignRule %s ;",campaignRules[i].id));
+                ++n;
+            }
+        }
         Field(m,"seed","Seed   ","ui_jarRemixSeed",128,10,qtrue);
         Rect(Menu_FindItemByName(m,"seed"),32,125,272,36);
         CampaignButton(m,"mode","",336,125,272,"uiScript jarCampaignRule mode ;");
         Scale(Add(m,"ruleHint","",32,166,576,22,NULL),.64f);
-        for (int i=0; i<ARRAY_LEN(campaignRules); ++i)
-            CampaignButton(m,campaignRules[i].id,"",i%2 ? 336 : 32,195+(i/2)*43,272,
-                           va("uiScript jarCampaignRule %s ;",campaignRules[i].id));
-        Scale(Add(m,"guard","Story actors, keys and mission equipment stay protected.",32,367,576,22,NULL),.63f);
+        Scale(Add(m,"clearRules","All off",32,363,184,30,"uiScript jarCampaignPreset off ;"),.69f);
+        Scale(Add(m,"pickupRules","Pickups only",228,363,184,30,"uiScript jarCampaignPreset pickups ;"),.69f);
+        Scale(Add(m,"allRules","All on",424,363,184,30,"uiScript jarCampaignPreset on ;"),.69f);
         Scale(Add(m,"apply","Enable and return",384,440,224,32,"uiScript jarCampaignApply ;"),.72f);
         CampaignFooter(m,"uiScript jarCampaignBack ;");
     }
@@ -282,15 +308,27 @@ static void CampaignEditRules(void) {
 }
 
 static void CampaignRuleLabels(menuDef_t *m) {
+    const int mask = campaignRuleTabs[campaign.rulesPage].mask;
+    for (int i=0; i<ARRAY_LEN(campaignRuleTabs); ++i) {
+        itemDef_t *tab = Menu_FindItemByName(m,campaignRuleTabs[i].id);
+        if (!tab) continue;
+        Color(i == campaign.rulesPage ? jarAccent : jarEdge,tab->window.borderColor);
+        Color(i == campaign.rulesPage ? jarEdge : jarPanel,tab->window.backColor);
+    }
+    VisibleControl(m,"pickupRules",mask == JAR_CR_ENTITIES);
     CampaignLabel(m,"mode",campaign.draft.mode ? "Mode   /   Per event" : "Mode   /   Fixed",.73f);
-    CampaignLabel(m,"ruleHint",campaign.draft.mode ?
+    CampaignLabel(m,"ruleHint",mask == JAR_CR_SOUND ? "Music uses supported map cues. Barks stay with the same character." :
+        mask == JAR_CR_VIEW ? "Randomize the normal gameplay view on supported maps." : campaign.draft.mode ?
         "Each placement or shot can vary. Replays start the same sequence." :
         "Each original item, enemy type or shot keeps the same replacement.",.63f);
+    int n = 0;
     for (int i=0; i<ARRAY_LEN(campaignRules); ++i) {
         const int flag = campaignRules[i].flag;
+        VisibleControl(m,campaignRules[i].id,(flag & mask) != 0);
+        if (!(flag & mask) || n >= ARRAY_LEN(campaign.labels)) continue;
         const qboolean on = (campaign.draft.flags & flag) != 0;
-        Com_sprintf(campaign.labels[i],sizeof(campaign.labels[i]),"%s   /   %s",campaignRules[i].label,on?"On":"Off");
-        CampaignLabel(m,campaignRules[i].id,campaign.labels[i],.71f);
+        Com_sprintf(campaign.labels[n],sizeof(campaign.labels[n]),"%s   /   %s",campaignRules[i].label,on?"On":"Off");
+        CampaignLabel(m,campaignRules[i].id,campaign.labels[n++],.71f);
         itemDef_t *item = Menu_FindItemByName(m,campaignRules[i].id);
         if (item) Color(on ? jarAccent : jarEdge,item->window.borderColor);
     }
@@ -640,7 +678,9 @@ static void CampaignRefresh(menuDef_t *m) {
         // A new client can rejoin a party server after the original host window closes.
         VisibleControl(m,"manager",qtrue);
     }
-    CampaignLabel(m,"campNote",blocked && campaign.ready ? campaignRevive : campaign.status,.66f);
+    const char *note = blocked && campaign.ready ? campaignRevive : campaign.status;
+    if (!*note && !Q_stricmp(page,"jarMPCampaignRemix")) note = campaignRuleTabs[campaign.rulesPage].hint;
+    CampaignLabel(m,"campNote",note,.66f);
 }
 
 static qboolean CampaignActions(const char *name, char **args) {
@@ -717,10 +757,20 @@ static qboolean CampaignActions(const char *name, char **args) {
     if (Active()) return qtrue;
     if (!Q_stricmp(page,"jarMPCampaignRemix") && campaign.mode == CAMP_HOST) {
         CampaignCancel();
-        if (!Q_stricmp(name,"jarCampaignRule") && String_Parse(args,&arg)) {
+        const int mask = campaignRuleTabs[campaign.rulesPage].mask;
+        if (!Q_stricmp(name,"jarCampaignTab") && String_Parse(args,&arg)) {
+            for (int i=0; i<ARRAY_LEN(campaignRuleTabs); ++i)
+                if (!strcmp(arg,campaignRuleTabs[i].id)) campaign.rulesPage = i;
+        } else if (!Q_stricmp(name,"jarCampaignPreset") && String_Parse(args,&arg)) {
+            if (!strcmp(arg,"off")) campaign.draft.flags &= ~mask;
+            else if (!strcmp(arg,"on")) campaign.draft.flags |= mask;
+            else if (mask == JAR_CR_ENTITIES && !strcmp(arg,"pickups"))
+                campaign.draft.flags = (campaign.draft.flags & ~mask) | JAR_CR_PICKUPS;
+        } else if (!Q_stricmp(name,"jarCampaignRule") && String_Parse(args,&arg)) {
             if (!strcmp(arg,"mode")) campaign.draft.mode ^= 1;
             for (int i=0; i<ARRAY_LEN(campaignRules); ++i)
-                if (!strcmp(arg,campaignRules[i].id)) campaign.draft.flags ^= campaignRules[i].flag;
+                if ((campaignRules[i].flag & mask) && !strcmp(arg,campaignRules[i].id))
+                    campaign.draft.flags ^= campaignRules[i].flag;
         } else if (!Q_stricmp(name,"jarCampaignApply")) {
             char seed[64];
             Value("ui_jarRemixSeed",seed,sizeof(seed));
