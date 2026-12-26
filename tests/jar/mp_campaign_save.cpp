@@ -527,6 +527,61 @@ void ProtectReadableGeneration() {
     memory.disk.clear();
 }
 
+void QueuedGeneration() {
+    Save a = Fixture(), b = a, out = {};
+    char known[JAR_CS_STAMP], wanted[JAR_CS_STAMP];
+    JAR_CS_Stamp(known,0,0);
+    CHECK(!*known && !JAR_CS_ReadStamped(party,0,known,&out,nullptr,0));
+    CHECK(JAR_CS_Write(party,0,&a,nullptr));
+    JAR_CS_Stamp(known,a.generation,a.sealCRC);
+    const auto original = memory.disk;
+    b.random = {JAR_CR_MASK,73,1};
+    b.nextShot = 21;
+    b.worldVersion = JAR_CS_PARTY_FORMAT;
+    const Bytes world(191,29);
+    b.worldBytes = static_cast<int>(world.size());
+    Bytes restored(world.size());
+    CHECK(JAR_CS_Write(party,0,&b,world.data()));
+    JAR_CS_Stamp(wanted,b.generation,b.sealCRC);
+    const auto both = memory.disk;
+    CHECK(!JAR_CS_ReadStamped("other",0,wanted,&out,nullptr,0));
+    CHECK(!JAR_CS_ReadStamped(party,1,wanted,&out,nullptr,0));
+    CHECK(!JAR_CS_ReadStamped(party,0,wanted,&out,restored.data(),b.worldBytes-1));
+    CHECK(JAR_CS_ReadStamped(party,0,wanted,&out,restored.data(),b.worldBytes));
+    CHECK(restored==world && Metadata(out)==Metadata(b) && out.sealCRC==b.sealCRC);
+
+    for (const char *path : {second,secondCommit}) {
+        memory.disk = both;
+        memory.Fail(path,MemoryFS::Unavailable,2);
+        CHECK(JAR_CS_Read(party,0,&out,nullptr,0) && out.generation==a.generation);
+        CHECK(memory.fault==MemoryFS::None);
+        // The lock is gone by map load. The selected older bank is still
+        // the only authorized retry, even though both files are readable.
+        CHECK(JAR_CS_ReadStamped(party,0,known,&out,nullptr,0) && Metadata(out)==Metadata(a));
+        Save arrival = out;
+        CHECK(JAR_CS_WriteAfter(party,0,&arrival,nullptr,&out)==JAR_CS_WRITE_FAILED);
+        CHECK(memory.disk==both);
+        memory.disk.erase(path);
+        CHECK(JAR_CS_ReadStamped(party,0,known,&out,nullptr,0) && out.sealCRC==a.sealCRC);
+        CHECK(!JAR_CS_ReadStamped(party,0,wanted,&out,nullptr,0));
+    }
+    memory.disk = original;
+    Save replacement = b;
+    Bytes changed = world;
+    changed.back() ^= 1;
+    CHECK(JAR_CS_Write(party,0,&replacement,changed.data()));
+    CHECK(replacement.generation==b.generation && replacement.sealCRC!=b.sealCRC);
+    CHECK(!JAR_CS_ReadStamped(party,0,wanted,&out,nullptr,0));
+    const auto reused = memory.disk;
+    Save refreshed = a;
+    CHECK(JAR_CS_WriteAfter(party,0,&refreshed,nullptr,&b)==JAR_CS_WRITE_FAILED);
+    CHECK(memory.disk==reused);
+    CHECK(JAR_CS_WriteAfter(party,0,&refreshed,nullptr,&replacement)==JAR_CS_WRITE_VERIFIED);
+    CHECK(refreshed.generation==3 && JAR_CS_Previous(party,0,&out,nullptr,0));
+    CHECK(out.sealCRC==replacement.sealCRC && Metadata(out)==Metadata(replacement));
+    memory.disk.clear();
+}
+
 void Route() {
     // Checkpoint every selection, optional early return, the fork and credits.
     for (bool remixed : {false, true}) for (int side : {JAR_CP_LIGHT, JAR_CP_DARK}) {
@@ -807,6 +862,7 @@ int main(int argc, char **argv) {
         Failures();
         CommitReadback();
         ProtectReadableGeneration();
+        QueuedGeneration();
         Route();
         EarlierCheckpoint();
         ArrivalRecovery();

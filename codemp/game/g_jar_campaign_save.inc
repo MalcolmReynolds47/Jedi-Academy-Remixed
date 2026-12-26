@@ -10,13 +10,13 @@
 enum {
     JAR_CS_CLASSIC = 1, JAR_CS_FORMAT = 2, JAR_CS_META_MAX = 12 * 1024,
     JAR_CS_SEAL_BYTES = 64, JAR_CS_BLOCK = 16 * 1024,
-    JAR_CS_PATH = 48
+    JAR_CS_PATH = 48, JAR_CS_STAMP = 26
 };
 
 typedef struct {
     uint64_t generation;
     int format, metaBytes, worldVersion, worldBytes;
-    uint32_t metaCRC, worldCRC;
+    uint32_t metaCRC, worldCRC, sealCRC;
 } jarCsSeal_t;
 
 typedef struct {
@@ -350,6 +350,7 @@ static int JAR_CS_Probe(const char *key, int slot, int bank, jarCsSeal_t *seal) 
     }
     if (state != JAR_CS_READY) return state;
     if (JAR_CS_Get(bytes+60) != JAR_CS_CRC(0, bytes, 60)) return JAR_CS_DAMAGED;
+    seal->sealCRC = JAR_CS_Get(bytes+60);
     if (memcmp(bytes, "JACS", 4) ||
         (JAR_CS_Get(bytes+4) != JAR_CS_CLASSIC && JAR_CS_Get(bytes+4) != JAR_CS_FORMAT) || bytes[8] != slot ||
         bytes[9] != bank || memcmp(bytes+40, key, 17)) return JAR_CS_FOREIGN;
@@ -396,6 +397,7 @@ static int JAR_CS_TryBank(int slot, int bank, const jarCsSeal_t *seal, jarCampai
     s->worldVersion = seal->worldVersion;
     s->worldBytes = seal->worldBytes;
     s->generation = seal->generation;
+    s->sealCRC = seal->sealCRC;
     ok = size == seal->metaBytes + seal->worldBytes;
     shortRead = size < 0 || (ok && trap->FS_Read(meta, seal->metaBytes, file) != seal->metaBytes);
     ok = ok && !shortRead &&
@@ -499,20 +501,53 @@ int JAR_CS_Read(const char *party, int slot, jarCampaignSave_t *out, void *world
     return 1;
 }
 
+// A generation number alone can be reused when a bank disappears. Bind
+// queued loads to its complete seal, including the party, slot, rules and
+// world. Never infer a particular generation from its rank at map load.
+static void JAR_CS_Stamp(char *stamp, uint64_t generation, uint32_t sealCRC) {
+    if (!generation) {
+        *stamp = 0;
+        return;
+    }
+    snprintf(stamp,JAR_CS_STAMP,"%08x%08x:%08x",
+             (unsigned)(generation >> 32),(unsigned)generation,(unsigned)sealCRC);
+}
+
+static int JAR_CS_ReadStamped(const char *party, int slot, const char *stamp,
+                              jarCampaignSave_t *out, void *world, int capacity) {
+    char key[17], found[JAR_CS_STAMP];
+    jarCsSeal_t seal;
+    if (!stamp || !*stamp || !out || capacity < 0 || (!world && capacity) ||
+        !JAR_CS_Key(party,slot,key)) return 0;
+    for (int bank = 0; bank < 2; ++bank) {
+        if (JAR_CS_Probe(key,slot,bank,&seal) != JAR_CS_READY) continue;
+        JAR_CS_Stamp(found,seal.generation,seal.sealCRC);
+        if (strcmp(found,stamp)) continue;
+        if (world && capacity < seal.worldBytes) return 0;
+        return JAR_CS_LoadBank(slot,bank,&seal,out,world) == JAR_CS_READY;
+    }
+    return 0;
+}
+
 int JAR_CS_RefreshIndex(const char *party, int slot) {
     jarCampaignSave_t s;
     if (!JAR_CS_Read(party, slot, &s, 0, 0)) return 0;
     return !s.indexPending || JAR_CS_Index(slot, &s, 1);
 }
 
-jarCampaignWriteResult_t JAR_CS_WriteVerified(const char *party, int slot, jarCampaignSave_t *s, const void *world) {
+static jarCampaignWriteResult_t JAR_CS_WriteAfter(const char *party, int slot, jarCampaignSave_t *s,
+                                                  const void *world, const jarCampaignSave_t *expected) {
     char key[17], body[JAR_CS_PATH], commit[JAR_CS_PATH];
     unsigned char meta[JAR_CS_META_MAX], marker[JAR_CS_SEAL_BYTES];
-    jarCampaignSave_t previous;
+    jarCampaignSave_t previous = {0};
     jarCsSeal_t seal;
     int bank;
     if (!JAR_CS_Key(party, slot, key) || !JAR_CS_Valid(s) || (s->worldBytes && !world)) return JAR_CS_WRITE_FAILED;
     if (!JAR_CS_Select(key, slot, &previous, 0, 0, &bank, &seal.generation)) return JAR_CS_WRITE_FAILED;
+    // An arrival refresh must never recycle the bank it just recovered
+    // because a different generation became readable during the join.
+    if (expected && (!expected->generation || previous.generation != expected->generation ||
+                     previous.sealCRC != expected->sealCRC)) return JAR_CS_WRITE_FAILED;
     seal.format = s->random.flags ? JAR_CS_FORMAT : JAR_CS_CLASSIC;
     seal.metaBytes = JAR_CS_Metadata(s, meta, JAR_CS_META_MAX, 1);
     if (!seal.metaBytes) return JAR_CS_WRITE_FAILED;
@@ -532,9 +567,14 @@ jarCampaignWriteResult_t JAR_CS_WriteVerified(const char *party, int slot, jarCa
     if (state == JAR_CS_EMPTY || state == JAR_CS_UNREADABLE) return JAR_CS_WRITE_UNCERTAIN;
     if (state != JAR_CS_READY || memcmp(marker, stored, sizeof(stored))) return JAR_CS_WRITE_FAILED;
     s->generation = seal.generation;
+    s->sealCRC = JAR_CS_Get(marker+60);
     s->recovered = 0;
     s->indexPending = !JAR_CS_Index(slot, s, 1);
     return JAR_CS_WRITE_VERIFIED;
+}
+
+jarCampaignWriteResult_t JAR_CS_WriteVerified(const char *party, int slot, jarCampaignSave_t *s, const void *world) {
+    return JAR_CS_WriteAfter(party,slot,s,world,NULL);
 }
 
 int JAR_CS_Write(const char *party, int slot, jarCampaignSave_t *s, const void *world) {
@@ -554,7 +594,8 @@ static int JAR_CS_Arrival(const char *party, int slot, const jarCampaignSave_t *
     if (!entry || !owner || !owner->worldBytes || !JAR_CS_Key(party,slot,key)) return 0;
     for (bank = 0; bank < 2; ++bank) {
         if (JAR_CS_Probe(key,slot,bank,&seal) == JAR_CS_READY &&
-            seal.generation == owner->generation && seal.worldBytes == owner->worldBytes &&
+            seal.generation == owner->generation && seal.sealCRC == owner->sealCRC &&
+            seal.worldBytes == owner->worldBytes &&
             seal.worldVersion == owner->worldVersion) break;
     }
     if (bank == 2) return 0;

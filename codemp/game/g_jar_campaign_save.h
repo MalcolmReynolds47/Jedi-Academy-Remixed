@@ -46,6 +46,7 @@ typedef struct jarCampaignSave_s {
     int worldVersion;         // Runtime-owned schema version, 0 if no payload
     int worldBytes;           // 0..JAR_CS_WORLD_MAX
     uint64_t generation;      // Assigned independently per party and slot
+    uint32_t sealCRC;         // Runtime identity of the verified commit, never serialized
     int recovered;            // Damaged or uncommitted sibling detected
     int indexPending;         // Data is intact, refresh the public summary
 } jarCampaignSave_t;
