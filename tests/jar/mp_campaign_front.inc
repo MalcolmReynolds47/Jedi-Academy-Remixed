@@ -195,7 +195,7 @@ static void TestCampaignFront(menuDef_t *pause) {
     CampaignTestRun("jarCampaignNew","");
     assert(campaign.confirm==1 && commands==before);
     CampaignTestRun("jarCampaignNew","");
-    assert(!strcmp(command,"jar_manager_campaign yavin1 31234 4 default 0 0 131071:2147483647:1\n"));
+    assert(!strcmp(command,"jar_manager_campaign yavin1 31234 4 default 0 0 524287:2147483647:1\n"));
     CampaignTestRun("jarCampaign","");
     CampaignTestRun("jarCampaignHost","");
     assert(!campaign.enabled);

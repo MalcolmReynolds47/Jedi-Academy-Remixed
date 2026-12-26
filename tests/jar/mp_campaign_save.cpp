@@ -202,8 +202,13 @@ void RandomSettings() {
     }
     CHECK(JAR_CR_Decode("7936:0:0",&r) && r.flags==JAR_CR_SOUND);
     CHECK(JAR_CR_Decode("122880:0:0",&r) && r.flags==JAR_CR_VIEW);
-    CHECK(JAR_CR_Decode("131071:2147483647:1",&r) && r.flags==JAR_CR_MASK);
-    CHECK(!(JAR_CR_DEFAULT & (JAR_CR_VIEW | JAR_CR_SOUND)));
+    CHECK(JAR_CR_Decode("131071:2147483647:1",&r) && !(r.flags & JAR_CR_MOVEMENT));
+    CHECK(JAR_CR_Decode("131072:0:0",&r) && r.flags==JAR_CR_GRAVITY);
+    CHECK(JAR_CR_Decode("262144:0:1",&r) && r.flags==JAR_CR_SPEED);
+    CHECK(JAR_CR_Decode("393216:73:0",&r) && r.flags==JAR_CR_MOVEMENT);
+    CHECK(JAR_CR_Decode("524287:2147483647:1",&r) && r.flags==JAR_CR_MASK);
+    CHECK(!JAR_CR_Decode("524288:0:0",&r) && !JAR_CR_Decode("655360:0:0",&r));
+    CHECK(!(JAR_CR_DEFAULT & (JAR_CR_VIEW | JAR_CR_SOUND | JAR_CR_MOVEMENT)));
     for (int seed : {0,1,73,74,16777217,INT_MAX}) {
         r.seed = seed;
         for (const char *domain : {"weapons","ammo","supplies","wide-pickups-v1","arsenal-v1","npc-types-v1"}) {
@@ -250,6 +255,25 @@ void RandomSettings() {
     live.nextShot = 0;
     live.random.flags = JAR_CR_MASK+1;
     CHECK(!JAR_CS_Write(party,1,&live,world));
+    // A movement-only choice must travel by itself through both the
+    // mission entry and world journal. No shot sequence or implied options.
+    for (int flags : {JAR_CR_GRAVITY, JAR_CR_SPEED, JAR_CR_MOVEMENT}) {
+        for (int mode : {0,1}) {
+            Save start = Fixture(), resumed = {};
+            start.random = {flags, 73, mode};
+            CHECK(JAR_CS_Write(party,2,&start,nullptr));
+            CHECK(JAR_CS_Read(party,2,&resumed,nullptr,0) && JAR_CR_Same(&resumed.random,&start.random));
+            resumed.worldBytes = sizeof(world);
+            resumed.worldVersion = JAR_CS_PARTY_FORMAT;
+            CHECK(JAR_CS_Write(party,3,&resumed,world));
+            CHECK(JAR_CS_Arrival(party,3,&resumed,&start,1));
+            CHECK(JAR_CS_Read(party,3,&out,restored,sizeof(restored)) && !out.nextShot);
+            CHECK(JAR_CR_Same(&out.random,&start.random) && !std::memcmp(restored,world,sizeof(world)));
+            start.random.flags = flags == JAR_CR_SPEED ? JAR_CR_GRAVITY : JAR_CR_SPEED;
+            CHECK(!JAR_CS_Arrival(party,3,&out,&start,1));
+            CHECK(JAR_CS_Arrival(party,3,&out,&start,0) && JAR_CR_Same(&out.random,&start.random));
+        }
+    }
     // A current seal with a valid CRC cannot silently downgrade a normal body.
     auto &seal = memory.disk.at(secondCommit);
     JAR_CS_Put(seal.data()+4,1);

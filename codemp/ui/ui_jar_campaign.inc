@@ -263,7 +263,8 @@ static const struct {
     {"loops", "Looping sounds", JAR_CR_LOOPS}, {"mapMusic", "Map music", JAR_CR_MUSIC},
     {"barks", "Combat barks", JAR_CR_VOICES},
     {"brightness", "Brightness", JAR_CR_BRIGHTNESS}, {"fov", "Field of view", JAR_CR_FOV},
-    {"sky", "Decorative sky", JAR_CR_SKY}, {"lights", "Light spill", JAR_CR_LIGHTS}
+    {"sky", "Decorative sky", JAR_CR_SKY}, {"lights", "Light spill", JAR_CR_LIGHTS},
+    {"gravity", "Gravity", JAR_CR_GRAVITY}, {"speed", "Run speed", JAR_CR_SPEED}
 };
 
 static const struct {
@@ -272,7 +273,8 @@ static const struct {
 } campaignRuleTabs[] = {
     {"worldRules","World","Story actors, keys, medpacks and mission gear stay protected.",JAR_CR_ENTITIES},
     {"soundRules","Sound","Sounds use a fixed mapping. Scripted dialogue stays intact.",JAR_CR_SOUND},
-    {"viewRules","View","Camera and lighting changes leave your saved settings intact.",JAR_CR_VIEW}
+    {"viewRules","View","Camera and lighting changes leave your saved settings intact.",JAR_CR_VIEW},
+    {"moveRules","Movement","All other missions keep their original movement.",JAR_CR_MOVEMENT}
 };
 
 static void CampaignEditRules(void) {
@@ -284,7 +286,7 @@ static void CampaignEditRules(void) {
     if (!m) return;
     if (!Menu_FindItemByName(m,"seed")) {
         for (int tab=0; tab<ARRAY_LEN(campaignRuleTabs); ++tab) {
-            Scale(Add(m,campaignRuleTabs[tab].id,campaignRuleTabs[tab].label,32+196*tab,73,184,29,
+            Scale(Add(m,campaignRuleTabs[tab].id,campaignRuleTabs[tab].label,32+146*tab,73,138,29,
                       va("uiScript jarCampaignTab %s ;",campaignRuleTabs[tab].id)),.68f);
             int n = 0;
             for (int i=0; i<ARRAY_LEN(campaignRules); ++i) {
@@ -318,6 +320,7 @@ static void CampaignRuleLabels(menuDef_t *m) {
     VisibleControl(m,"pickupRules",mask == JAR_CR_ENTITIES);
     CampaignLabel(m,"mode",campaign.draft.mode ? "Mode   /   Per event" : "Mode   /   Fixed",.73f);
     CampaignLabel(m,"ruleHint",mask == JAR_CR_SOUND ? "Music uses supported map cues. Barks stay with the same character." :
+        mask == JAR_CR_MOVEMENT ? "Applies to players on stock Bakura and Tatooine Mercenary Activity." :
         mask == JAR_CR_VIEW ? "Randomize the normal gameplay view on supported maps." : campaign.draft.mode ?
         "Each placement or shot can vary. Replays start the same sequence." :
         "Each original item, enemy type or shot keeps the same replacement.",.63f);
