@@ -150,13 +150,17 @@ def run(options, mode, rate):
     trial = copy.copy(options)
     trial.players = 4
     trial.results = options.results / f'{mode}-{rate}'
-    settings = dict(sv_fps=rate, d_saberSPStyleDamage=1)
+    settings = dict(sv_fps=rate)
     if campaign:
-        match = mission(trial, name, fixture=setup, d_npcfreeze=1, g_npcspskill=2, g_saberLocking=0, **settings)
+        match = mission(trial, name, fixture=setup, d_npcfreeze=1, g_npcspskill=2, **settings)
     else:
         match = scenario(trial.game_data, trial.build, trial.results, name, prepare=setup,
                          jar_sandbox=0, jar_campaign=0, developer=1, **settings)
     with match as server:
+        # Keep +devmap below the engine's startup command limit.
+        server.command('set d_saberSPStyleDamage 1')
+        if campaign:
+            server.command('set g_saberLocking 0')
         party = Duel(server)
         host, guest = party.clients
         send(host, 'setviewpos 1300 300 25 225' if campaign else 'setviewpos 933 0 25 180')

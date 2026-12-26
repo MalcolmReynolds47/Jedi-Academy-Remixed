@@ -114,6 +114,10 @@ def scenario(game_data, build, results, name, prepare=None, *, cheats=True, **ex
                         sv_pure=0, sv_maxclients=4, sv_fps=40, fraglimit=0, timelimit=0, bot_enable=0,
                         g_gametype=0, g_teamAutoJoin=1, g_forceClientUpdateRate=0, sv_floodProtect=0)
         settings.update(extra)
+        # Com_ParseCommandLine counts the initial line and the final +map.
+        # A truncated launch otherwise looks like a 45-second network timeout.
+        if len(settings) > 30:
+            raise ValueError('Move non-startup settings into server.command() before joining')
         command = [str(build/'jar_server.x86_64.exe')]
         for key, val in settings.items():
             command.extend(['+set', key, str(val)])
