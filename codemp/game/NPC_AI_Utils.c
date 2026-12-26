@@ -27,11 +27,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "b_local.h"
 #include "g_nav.h"
+#include "g_jar_infantry.h"
 
 #define	MAX_RADIUS_ENTS		128
 #define	DEFAULT_RADIUS		45
 
 qboolean AI_ValidateGroupMember( AIGroupInfo_t *group, gentity_t *member );
+void AI_DeleteGroupMember( AIGroupInfo_t *group, int memberNum );
 
 extern void G_TestLine(vec3_t start, vec3_t end, int color, int time);
 
@@ -110,7 +112,17 @@ qboolean AI_FindSelfInPreviousGroup( gentity_t *self )
 			{
 				if ( level.groups[i].member[j].number == self->s.number )
 				{
-					self->NPC->group = &level.groups[i];
+					AIGroupInfo_t *group = &level.groups[i];
+					if (NPC_InfantryChangedPlayer(self, group))
+					{
+						const int state = self->NPC->squadState;
+						if (state >= 0 && state < NUM_SQUAD_STATES && group->numState[state] > 0)
+							--group->numState[state];
+						AI_DeleteGroupMember(group, j);
+						// Fall through to normal group matching or creation.
+						break;
+					}
+					self->NPC->group = group;
 					return qtrue;
 				}
 			}

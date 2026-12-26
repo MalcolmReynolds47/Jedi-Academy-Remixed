@@ -702,3 +702,10 @@ foreach(component IN ITEMS game cgame)
     target_compile_definitions(${contact_test} PRIVATE JAR_MP ${contact_module} FINAL_BUILD)
     add_test(NAME ${contact_test} COMMAND ${contact_test})
 endforeach()
+
+add_executable(jar_mp_squad_target_tests mp_squad_target.c ${MPDir}/game/NPC_AI_Utils.c
+    ${SharedDir}/qcommon/q_math.c ${SharedDir}/qcommon/q_string.c)
+target_include_directories(jar_mp_squad_target_tests PRIVATE ${MPDir} ${SharedDir}
+    ${CMAKE_BINARY_DIR}/shared ${GSLIncludeDirectory})
+target_compile_definitions(jar_mp_squad_target_tests PRIVATE JAR_MP _GAME FINAL_BUILD)
+add_test(NAME jar_mp_squad_target_tests COMMAND jar_mp_squad_target_tests)

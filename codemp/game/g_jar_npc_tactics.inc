@@ -4,7 +4,7 @@ extern void G_UcmdMoveForDir(gentity_t *self, usercmd_t *cmd, vec3_t direction);
 extern qboolean NPC_FindEnemy(qboolean checkAlerts);
 extern qboolean PM_InKnockDown(playerState_t *ps);
 
-#include "jar_mp_npc_loadout.h"
+#include "g_jar_infantry.h"
 #include "g_jar_navigation.h"
 #include "jar_mp_context.h"
 
@@ -222,15 +222,7 @@ static void NPC_Infantry(void)
 	gentity_t *npc = NPCS.NPC;
 	gNPC_t *info = NPCS.NPCInfo;
 	const playerState_t *ps = &npc->client->ps;
-	const qboolean patrol = JAR_MP_AutonomousNPC(npc) && npc->localAnimIndex <= 1 &&
-		JAR_MP_NPCWeaponIndex(ps->weapon) >= 0 && (info->scriptFlags & SCF_LOOK_FOR_ENEMIES) &&
-		!(info->scriptFlags & (SCF_IGNORE_ALERTS | SCF_DONT_FIRE | SCF_FORCED_MARCH | SCF_FIRE_WEAPON |
-			SCF_LOCKED_ENEMY)) && !(ps->eFlags2 & EF2_HELD_BY_MONSTER) &&
-		info->charmedTime <= level.time && info->confusionTime <= level.time &&
-		info->surrenderTime <= level.time && info->controlledTime <= level.time &&
-		!ps->m_iVehicleNum && ps->pm_type == PM_NORMAL && !trap->ICARUS_IsRunning(npc->s.number) &&
-		!trap->ICARUS_TaskIDPending((sharedEntity_t *)npc, TID_MOVE_NAV) &&
-		!trap->ICARUS_TaskIDPending((sharedEntity_t *)npc, TID_ANGLE_FACE);
+	const qboolean patrol = NPC_InfantryPatrol(npc);
 	if (patrol)
 	{
 		NPC_CheckPlayerDistanceIf(NPC_ST_Identifies);
