@@ -82,8 +82,10 @@ dialogue, embedded movie audio, unsupported tracks, and mission-critical
 weapons stay on their original paths. Only resident effects can be
 substituted, and the OpenAL effect path retains the original sounds.
 The experimental SP replacement of a missing ally's controller is not
-enabled in MP. Authored deaths and failures still run. The two protected
-movement layouts require their stock checksums.
+enabled in MP. Authored deaths and failures still run. The four eligible
+movement layouts require their stock checksums. Both camera control and
+vehicle use suspend the player movement roll. Leaving a remote gun
+restores the same roll without scaling the previous values again.
 
 ## Multiplayer Korriban FFA
 

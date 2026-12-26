@@ -65,6 +65,11 @@ static void CampaignTestCustomRules(void) {
         CampaignTestRun("jarCampaignTab",choices[i].tab);
         assert(strstr(Menu_FindItemByName(focused,"allRules")->text,choices[i].label));
         assert(strstr(Menu_FindItemByName(focused,"clearRules")->text,choices[i].label));
+        if (choices[i].flag & JAR_CR_MOVEMENT) {
+            const char *hint = Menu_FindItemByName(focused,"ruleHint")->text;
+            assert(strstr(hint,"Bakura") && strstr(hint,"Tatooine Mercenary Activity"));
+            assert(strstr(hint,"Byss") && strstr(hint,"Ord Mantell"));
+        }
         CampaignTestRun("jarCampaignRule",choices[i].rule);
         assert(!strcmp(Menu_FindItemByName(focused,choices[i].tab)->text,va("%s (1)",choices[i].label)));
         CampaignTestRun("jarCampaignApply","");

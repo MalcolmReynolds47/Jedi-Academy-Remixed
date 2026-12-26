@@ -98,9 +98,10 @@ still restores the entry loadout and shot sequence with the same rules.
   original sound in use.
 - **View** can vary brightness, field of view, decorative sky and light
   spill during ordinary play. Your saved video settings stay intact.
-- **Movement** can lower player gravity or raise run speed on the stock
-  Bakura and Tatooine Mercenary Activity maps. Other maps, replacement
-  layouts, cutscenes and vehicles keep their usual movement.
+- **Movement** can lower player gravity or raise run speed on four stock
+  missions. These are Bakura, Tatooine Mercenary Activity, Byss and Ord
+  Mantell. Other maps, replacement layouts, cutscenes, vehicles and remote
+  turrets keep their usual movement.
 
 ## Play together
 
