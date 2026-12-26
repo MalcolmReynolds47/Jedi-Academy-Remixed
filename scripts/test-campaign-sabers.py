@@ -139,7 +139,7 @@ def taspir(args):
 
 def korriban(args):
     with mission(args, 'kor1') as server:
-        party = Party(server, args.players)
+        party = Party(server, 1 if args.mid_join else args.players)
         party.skip_to('KOR1_OBJ1')
         send(party.lead, 'setviewpos 1230 -64 -3650 0')
         party.pump(.8)
@@ -161,10 +161,41 @@ def korriban(args):
                 assert party.position()[0] < 1416, ('crossed player clip', party.position())
                 party.pump(.4)
         party.pump(7, opened)
+        if args.mid_join:
+            # This short shot opens the door without moving the leader.
+            # A joining guest cannot issue a catch-up during the cinematic.
+            party.pump(6, 'Campaign scene active')
+            guest = server.join('Guest')
+            party.clients.append(guest)
+            party.frames.append(0)
+            guest[2].request('watchlife')
+            guest[2].request('arsenal')
+            assert 'Campaign scene idle' not in party.log(), 'missed door shot'
+            send(party.lead, 'campaign jar_campaign_save 2')
+            party.pump(8, 'Campaign checkpoint saved 2, [0-9]+ bytes, 2 players')
+            assert 'Campaign scene idle' not in party.log(), 'missed mid-scene save'
         party.pump(10, r'exitdoor_door.*move\(')
         party.pump(16, 'Campaign scene idle')
         print('Korriban exit door opened', flush=True)
-        return dict(snapshots=party.frames, door='opened')
+        result = dict(snapshots=party.frames, door='opened')
+        if args.mid_join:
+            def separation(label):
+                party.pump(.85)
+                lead = party.position()
+                guest = list(map(float, party.latest[1][19].split(',')[:3]))
+                distance = round(math.dist(lead, guest), 1)
+                print(label, 'lead', lead, 'guest', guest, 'distance', distance, flush=True)
+                assert lead[0] > 1200 and lead[2] < -3500
+                return distance
+
+            result['afterJoin'] = separation('After door shot')
+            party.offset += len(party.log())
+            send(party.lead, 'campaign jar_campaign_load 2')
+            party.pump(25, 'Campaign checkpoint restored 2, 2 returning, 2 players')
+            party.pump(16, 'Campaign scene idle')
+            result['afterLoad'] = separation('After checkpoint')
+            assert max(result['afterJoin'], result['afterLoad']) < 160, result
+        return result
 
 
 def vjun1(args):
@@ -209,9 +240,12 @@ def main():
     for name in ('game-data', 'build', 'package', 'results'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--players', type=int, choices=range(1, 5), default=2)
+    parser.add_argument('--mid-join', action='store_true', help='Join during the Korriban exit shot and reload it')
     parser.add_argument('--maps', nargs='+', choices=('kor1', 'taspir2', 'vjun1', 'hoth3'), default=['kor1', 'taspir2'])
     parser.add_argument('--sides', nargs='+', choices=('light', 'dark'), default=['light', 'dark'])
     args = parser.parse_args()
+    if args.mid_join and (args.players != 2 or args.maps != ['kor1']):
+        parser.error('--mid-join requires --maps kor1 --players 2')
     args.results.mkdir(parents=True, exist_ok=True)
     summary = {}
     for name in args.maps:
