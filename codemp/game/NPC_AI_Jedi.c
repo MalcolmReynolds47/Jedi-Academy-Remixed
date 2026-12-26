@@ -3341,10 +3341,9 @@ extern int WPDEBUG_SaberColor( saber_colors_t saberColor );
 // The multiplayer server stores the bolt transforms and uses lengthMax
 // for damage traces. The animated length field is only maintained by
 // the client.
-static qboolean Jedi_SaberBlock(void)
+static qboolean Jedi_SaberBlock(gentity_t *attacker)
 {
 	gentity_t *self = NPCS.NPC;
-	gentity_t *attacker = self->enemy;
 	if (!TIMER_Done(self, "parryReCalcTime") ||
 		self->client->ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] > level.time ||
 		!attacker || !attacker->inuse || attacker->health <= 0 || !attacker->client ||
@@ -3511,6 +3510,29 @@ static void Jedi_ExpireGuard(gentity_t *self)
 		self->client->ps.saberBlocked = BLOCKED_NONE;
 }
 
+static qboolean Jedi_GuardOtherAttacks(void)
+{
+	gentity_t *self = NPCS.NPC;
+	if (!JAR_JediCanGuardOthers(self) || !TIMER_Done(self, "parryReCalcTime") ||
+		!TIMER_Done(self, "parryTime") || Jedi_InNoAIAnim(self))
+		return qfalse;
+
+	for (int i = 0; i < level.maxclients; ++i) {
+		gentity_t *other = &g_entities[i];
+		if (!JAR_JediOtherSwing(self, other) || !NPC_ClearLOS4(other))
+			continue;
+		// The incoming blade belongs to another player. Leave enemy,
+		// the navigation goal, and the scripted target untouched.
+		if (Jedi_SaberBlock(other)) {
+			if (d_JediAI.integer)
+				trap->Print("Jedi side guard %d opponent %d attacker %d\n",
+					self->s.number, self->enemy ? self->enemy->s.number : -1, i);
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
 /*
 -------------------------
 Jedi_EvasionSaber
@@ -3557,7 +3579,7 @@ static void Jedi_EvasionSaber( vec3_t enemy_movedir, float enemy_dist, vec3_t en
 
 	if ( NPCS.NPC->enemy->client->ps.weaponTime && NPCS.NPC->enemy->client->ps.weaponstate == WEAPON_FIRING )
 	{
-		if ( !NPCS.NPC->client->ps.saberInFlight && Jedi_SaberBlock() )
+		if ( !NPCS.NPC->client->ps.saberInFlight && Jedi_SaberBlock(NPCS.NPC->enemy) )
 		{
 			return;
 		}
@@ -3712,7 +3734,7 @@ static void Jedi_EvasionSaber( vec3_t enemy_movedir, float enemy_dist, vec3_t en
 			case 12:
 				//try to parry the blow
 				//Com_Printf( "blocking\n" );
-				Jedi_SaberBlock();
+				Jedi_SaberBlock(NPCS.NPC->enemy);
 				break;
 			default:
 				//Evade!
@@ -3762,7 +3784,7 @@ static void Jedi_EvasionSaber( vec3_t enemy_movedir, float enemy_dist, vec3_t en
 						}
 						else if ( enemy_attacking )
 						{
-							Jedi_SaberBlock();
+							Jedi_SaberBlock(NPCS.NPC->enemy);
 						}
 					}
 				}
@@ -5555,18 +5577,16 @@ static void Jedi_Combat( void )
 	NPC_UpdateAngles( qtrue, qtrue );
 
 	Jedi_ExpireGuard(NPCS.NPC);
-	if ( NPCS.NPC->enemy->s.weapon == WP_SABER )
+	const qboolean sideGuard = !enemy_lost && Jedi_GuardOtherAttacks();
+	if (!sideGuard && NPCS.NPC->enemy->s.weapon == WP_SABER)
 	{
 		Jedi_EvasionSaber( enemy_movedir, enemy_dist, enemy_dir );
-	}
-	else
-	{//do we need to do any evasion for other kinds of enemies?
 	}
 
 	//apply strafing/walking timers, etc.
 	Jedi_TimersApply();
 
-	if (!waiting && !NPCS.NPC->client->ps.saberInFlight &&
+	if (!waiting && !sideGuard && !NPCS.NPC->client->ps.saberInFlight &&
 		(!(NPCS.NPC->client->ps.fd.forcePowersActive & (1<<FP_GRIP)) || NPCS.NPC->client->ps.fd.forcePowerLevel[FP_GRIP] < FORCE_LEVEL_2))
 	{//not throwing saber or using force grip
 		//see if we can attack

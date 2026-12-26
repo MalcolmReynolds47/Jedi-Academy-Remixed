@@ -15,10 +15,16 @@ static gclient_t client;
 static qboolean campaign, autonomous, scene;
 static gameImport_t imports;
 gameImport_t *trap = &imports;
+static const gentity_t *inactive, *friendly;
 
 qboolean JAR_CampaignActor(const gentity_t *self) { return campaign && self == &actor; }
 qboolean JAR_MP_AutonomousNPC(const gentity_t *self) { return autonomous && self->client && self->NPC; }
 qboolean JAR_SceneActive(void) { return scene; }
+qboolean NPC_PlayerInPlay(const gentity_t *player) { return player && player != inactive; }
+qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *other)
+{
+	return self == &actor && other != friendly;
+}
 
 static void eligibility(void)
 {
@@ -88,6 +94,67 @@ static void direction(void)
 			CHECK(JAR_JediHighGuard(s, z, fromLeft, right, qfalse, qtrue) == previous);
 			CHECK(JAR_JediHighGuard(s, z, fromRight, right, qfalse, qfalse) == previous);
 		}
+}
+
+static void party(void)
+{
+	static gentity_t players[2];
+	static gclient_t seats[2];
+	for (int i = 0; i < 2; ++i) {
+		players[i].s.number = i;
+		players[i].client = &seats[i];
+		seats[i].ps.weapon = WP_SABER;
+	}
+	for (int i = 0; i < 2; ++i) {
+		gentity_t *primary = &players[i], *other = &players[1-i];
+		playerState_t *foe = &primary->client->ps;
+		playerState_t *swing = &other->client->ps;
+		actor.enemy = primary;
+		foe->weaponTime = 0;
+		level.numPlayingClients = 1;
+		CHECK(!JAR_JediCanGuardOthers(&actor));
+		level.numPlayingClients = 2;
+		CHECK(JAR_JediCanGuardOthers(&actor));
+		brain.scriptFlags = SCF_LOCKED_ENEMY;
+		CHECK(!JAR_JediCanGuardOthers(&actor));
+		brain.scriptFlags = 0;
+		client.ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + 1;
+		CHECK(!JAR_JediCanGuardOthers(&actor));
+		client.ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] = level.time;
+		foe->weaponstate = WEAPON_FIRING;
+		foe->weaponTime = 150;
+		CHECK(!JAR_JediCanGuardOthers(&actor));
+		foe->weaponTime = 0;
+		CHECK(JAR_JediCanGuardOthers(&actor));
+
+		VectorSet(other->r.currentOrigin, 48, 40, 0);
+		swing->weaponstate = WEAPON_FIRING;
+		swing->weaponTime = 0;
+		CHECK(!JAR_JediOtherSwing(&actor, other));
+		swing->weaponTime = 200;
+		CHECK(JAR_JediOtherSwing(&actor, other));
+		CHECK(!JAR_JediOtherSwing(&actor, primary));
+		inactive = other;
+		CHECK(!JAR_JediOtherSwing(&actor, other));
+		inactive = NULL;
+		friendly = other;
+		CHECK(!JAR_JediOtherSwing(&actor, other));
+		friendly = NULL;
+		other->r.svFlags = SVF_BOT;
+		CHECK(!JAR_JediOtherSwing(&actor, other));
+		other->r.svFlags = 0;
+		swing->saberLockTime = level.time + 1;
+		CHECK(!JAR_JediOtherSwing(&actor, other));
+		swing->saberLockTime = 0;
+		VectorSet(other->r.currentOrigin, 129, 0, 0);
+		CHECK(!JAR_JediOtherSwing(&actor, other));
+		VectorSet(other->r.currentOrigin, -48, 0, 0);
+		CHECK(!JAR_JediOtherSwing(&actor, other));
+		client.ps.viewangles[YAW] = 180;
+		CHECK(JAR_JediOtherSwing(&actor, other));
+		client.ps.viewangles[YAW] = 0;
+		CHECK(actor.enemy == primary);
+	}
 }
 
 // Synthetic defender at x=0 with 15 units of half-width. Use the same
@@ -241,6 +308,7 @@ int main(void)
 	eligibility();
 	recovery();
 	direction();
+	party();
 	projection();
 	return 0;
 }

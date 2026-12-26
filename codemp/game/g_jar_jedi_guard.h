@@ -27,6 +27,44 @@ static inline qboolean JAR_JediPendingContact(const gentity_t *self)
 		(block == BLOCKED_BOUNCE_MOVE && JAR_JediCampaignGuard(self));
 }
 
+// Keep attention on the current opponent during a committed attack or
+// scripted duel. This is only an extra defensive check between attacks.
+static inline qboolean JAR_JediCanGuardOthers(const gentity_t *self)
+{
+	if (level.numPlayingClients < 2 || !JAR_JediCampaignGuard(self) ||
+		(self->NPC->scriptFlags & SCF_LOCKED_ENEMY) || self->NPC->charmedTime > level.time ||
+		!NPC_PlayerInPlay(self->enemy) || (self->enemy->r.svFlags & SVF_BOT) ||
+		!NPC_ValidEnemyFor(self, self->enemy))
+		return qfalse;
+	const playerState_t *ps = &self->client->ps;
+	const playerState_t *foe = &self->enemy->client->ps;
+	return !ps->saberInFlight && ps->saberHolstered < 2 && ps->saberBlocked == BLOCKED_NONE &&
+		ps->forceHandExtend == HANDEXTEND_NONE && ps->saberLockTime <= level.time &&
+		ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] <= level.time &&
+		!foe->saberInFlight && foe->saberLockTime <= level.time &&
+		!(foe->weaponTime > 0 && foe->weaponstate == WEAPON_FIRING) &&
+		!(foe->fd.forcePowersActive & ((1 << FP_LIGHTNING) | (1 << FP_GRIP) | (1 << FP_DRAIN)));
+}
+
+static inline qboolean JAR_JediOtherSwing(const gentity_t *self, const gentity_t *other)
+{
+	if (other == self->enemy || !NPC_PlayerInPlay(other) || (other->r.svFlags & SVF_BOT) ||
+		!NPC_ValidEnemyFor(self, other))
+		return qfalse;
+	const playerState_t *foe = &other->client->ps;
+	if (foe->weapon != WP_SABER || foe->weaponTime <= 0 || foe->weaponstate != WEAPON_FIRING ||
+		foe->saberInFlight || foe->saberLockTime > level.time)
+		return qfalse;
+
+	// Within reach and inside a 120 degree field of view. A player
+	// flanking the duelist from behind can still surprise them.
+	vec3_t delta, forward;
+	VectorSubtract(other->r.currentOrigin, self->r.currentOrigin, delta);
+	if (VectorNormalize(delta) > 128.0f) return qfalse;
+	AngleVectors(self->client->ps.viewangles, forward, NULL, NULL);
+	return DotProduct(delta, forward) >= 0.5f;
+}
+
 // Preserve the conventional MP and projectile choices. For horizontal
 // campaign cuts, use the side of impact first, then the direction from
 // which the blade crossed the centre of the guard.
