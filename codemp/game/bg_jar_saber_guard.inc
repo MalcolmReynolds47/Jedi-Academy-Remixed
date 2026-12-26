@@ -26,13 +26,50 @@ static float PM_SaberRandom(void)
 	return Q_random(PM_CampaignSaberRules() ? &pml.saberSeed : &pm->cmd.serverTime);
 }
 
+enum { PM_CAMPAIGN_CHAIN_LIMIT = 15 };
+
 // Delta playerstate sends four bits for this count. Sixteen wrapped to
 // zero just as a long fast combo had to decide between attacking and
 // returning to ready. Keep the original ceiling for other modes and NPCs.
 static void PM_LimitSaberChain(playerState_t *ps)
 {
-	if (ps->saberAttackChainCount > 15)
-		ps->saberAttackChainCount = PM_CampaignSaberPlayer(ps) ? 15 : 16;
+	if (ps->saberAttackChainCount > PM_CAMPAIGN_CHAIN_LIMIT)
+		ps->saberAttackChainCount = PM_CampaignSaberPlayer(ps) ? PM_CAMPAIGN_CHAIN_LIMIT : 16;
+}
+
+// Match SP's ordinary on-foot chain decision in bg_panimate.cpp. Rage
+// recovery takes priority over the power and the primary saber. Angle -1
+// means there is no proposed direction. The prediction clock is shared.
+static qboolean PM_CampaignChainDone(const playerState_t *ps, const saberInfo_t *primary, int angle)
+{
+	const int count = ps->saberAttackChainCount;
+	if (ps->fd.forceRageRecoveryTime > ps->commandTime)
+		return count > 0;
+	if (ps->fd.forcePowersActive & (1 << FP_RAGE))
+		return qfalse;
+	if (primary && primary->maxChain == -1)
+		return qfalse;
+	if (primary && primary->maxChain > 0)
+	{
+		// Never require a count that cannot be sent to a player.
+		const int limit = ps->clientNum < MAX_CLIENTS ? PM_CAMPAIGN_CHAIN_LIMIT : 16;
+		return count >= (primary->maxChain < limit ? primary->maxChain : limit);
+	}
+
+	// SP rolls inclusive bounds. Use the command stream for the same
+	// choice on every replay. Other MP modes keep PM_irand_timesync.
+	if (ps->fd.saberAnimLevel == SS_MEDIUM)
+		return count > 2 + (int)(4 * PM_SaberRandom());
+	if (ps->fd.saberAnimLevel != SS_STRONG)
+		return qfalse;
+	const int draw = (int)(2 * PM_SaberRandom());
+	if (angle == -1)
+		return count > draw;
+	if (count > 2 + draw)
+		return qtrue;
+	if (angle < 135 || angle > 215)
+		return count > 0;
+	return count > (angle == 180 ? 1 : 2);
 }
 
 // The server can queue the same reaction just as the previous one ends.

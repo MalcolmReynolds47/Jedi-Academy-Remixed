@@ -119,6 +119,49 @@ static void LongChains(void)
 	campaign = qtrue;
 }
 
+static void CampaignCombos(void)
+{
+	playerState_t ps = {0};
+	saberInfo_t saber = {0};
+	ps.clientNum = 1;
+	ps.commandTime = 25000;
+	const int angles[] = {0, 45, 90, 135, 180, 215, 270};
+	for (int style = SS_FAST; style <= SS_STAFF; ++style)
+	for (int count = 0; count <= 15; ++count)
+	for (int a = 0; a < ARRAY_LEN(angles); ++a)
+	{
+		const int angle = angles[a];
+		ps.fd.saberAnimLevel = style;
+		ps.saberAttackChainCount = count;
+		ps.fd.forcePowersActive = 1 << FP_RAGE;
+		ps.fd.forceRageRecoveryTime = ps.commandTime + 1;
+		saber.maxChain = 1;
+		CHECK(PM_CampaignChainDone(&ps, &saber, angle) == (count > 0));
+		ps.fd.forceRageRecoveryTime = ps.commandTime;
+		CHECK(!PM_CampaignChainDone(&ps, &saber, angle));
+		ps.fd.forcePowersActive = 0;
+		CHECK(PM_CampaignChainDone(&ps, &saber, angle) == (count >= 1));
+		saber.maxChain = -1;
+		CHECK(!PM_CampaignChainDone(&ps, &saber, angle));
+		saber.maxChain = 17;
+		CHECK(PM_CampaignChainDone(&ps, &saber, angle) == (count == 15));
+		saber.maxChain = 0;
+		const int strongLimit = angle == 180 ? 1 : (angle == 135 || angle == 215 ? 2 : 0);
+		for (int seed = 0; seed < 32; ++seed)
+		{
+			int draw = pml.saberSeed = seed;
+			const int mediumLimit = 2 + (int)(4 * Q_random(&draw));
+			const int limit = style == SS_STRONG ? strongLimit : style == SS_MEDIUM ? mediumLimit : 15;
+			CHECK(PM_CampaignChainDone(&ps, seed & 1 ? &saber : NULL, angle) == (count > limit));
+			if (style == SS_STRONG)
+			{
+				pml.saberSeed = seed;
+				CHECK(PM_CampaignChainDone(&ps, NULL, -1) == (count > (mediumLimit - 2) / 2));
+			}
+		}
+	}
+}
+
 static void Predictions(void)
 {
 	playerState_t ps = {0};
@@ -1398,6 +1441,7 @@ int main(void)
 #endif
 	SaberClocks();
 	LongChains();
+	CampaignCombos();
 	Predictions();
 	RepeatedReactions();
 	printf("%d saber checks passed\n", checks);

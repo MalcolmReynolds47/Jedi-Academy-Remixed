@@ -62,6 +62,7 @@ static void SaberContactSnapshotCases() {
             sent.commandTime = 123450;
             sent.saberMove = move;
             sent.saberAttackChainCount = move % 16;
+            sent.fd.forcePowersActive = 1 << FP_RAGE;
             sent.saberBlocked = BLOCKED_BOUNCE_MOVE;
             sent.torsoAnim = BOTH_A1_TL_BR;
             sent.torsoTimer = 390;
@@ -74,6 +75,8 @@ static void SaberContactSnapshotCases() {
             for (int step = 0; step < 5; ++step) {
                 if (step == 1) {
                     sent.saberBlocked = BLOCKED_NONE;
+                    sent.fd.forcePowersActive = 0;
+                    sent.fd.forceRageRecoveryTime = sent.commandTime + 10000;
                     sent.torsoFlip = qtrue;
                     sent.torsoAnim = BOTH_P1_S1_TR;
                     sent.torsoTimer = sent.weaponTime < 230 ? 230 : sent.weaponTime;
@@ -102,6 +105,8 @@ static void SaberContactSnapshotCases() {
                 assert(received.clientNum == sent.clientNum && received.commandTime == sent.commandTime);
                 assert(received.saberMove == sent.saberMove && received.saberBlocked == sent.saberBlocked);
                 assert(received.saberAttackChainCount == sent.saberAttackChainCount);
+                assert(received.fd.forcePowersActive == sent.fd.forcePowersActive);
+                assert(received.fd.forceRageRecoveryTime == sent.fd.forceRageRecoveryTime);
                 assert(received.weaponTime == sent.weaponTime && received.torsoTimer == sent.torsoTimer);
                 assert(received.torsoAnim == sent.torsoAnim && received.torsoFlip == sent.torsoFlip);
                 assert(received.fd.forcePowerLevel[FP_SABER_DEFENSE] == 0);
