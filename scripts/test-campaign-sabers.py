@@ -12,6 +12,7 @@ from pathlib import Path
 
 from jar_test_desktop import ensure_test_desktop
 from mp_campaign_play import Party, mission
+from mp_campaign_rules import party_items, remix_setting
 from mp_network_smoke import send
 
 
@@ -58,9 +59,10 @@ class HothParty(Party):
 
 
 def hoth(args):
-    with mission(args, 'hoth3') as server:
+    with mission(args, 'hoth3', remix=args.remix) as server:
         party = HothParty(server, args.players)
         party.pump(1)
+        party_items(party.clients, args.remix)
         party.duel()
         party.pump(95, 'Campaign ready academy3,')
         before = party.frames.copy()
@@ -73,20 +75,48 @@ def hoth(args):
         assert not re.search('invalid affect|Campaign failed|MOD_TELEFRAG', log, re.I)
         assert log.count('Campaign exit academy3') == 1
         assert not party.entering and all(b > a for a, b in zip(before, party.frames))
+        party_items(party.clients, args.remix)
         return dict(snapshots=party.frames, dialogue=True, destination='academy3')
 
 
-def decide(party, side):
+def guest_holster(party):
+    # Rosh's script polls the protagonist's saber. A real partner changing
+    # theirs during the decision must leave the choice open for the host.
+    def holster(n):
+        state = party.clients[n][2].request('campaignstats').split()
+        assert state[0] == 'campaignstats' and state[1] == '3', state
+        return int(state[2])
+
+    assert holster(0) == 0
+    party.controller = 1
+    try:
+        for state in (0, 2):
+            for _ in range(4):
+                if holster(1) == state:
+                    break
+                party.hold('holster -7680 -1320 2416', .1)
+                party.pump(.85)
+            assert holster(1) == state
+        party.pump(.5)
+        assert holster(0) == 0 and 'LIGHTSIDE_OBJ' not in party.log()
+    finally:
+        party.controller = 0
+
+
+def decide(party, side, args, items):
     party.offset += len(party.log())
     send(party.lead, 'campaign jar_campaign_load 1')
     size = len(party.clients)
     party.pump(24, f'Campaign checkpoint restored 1, {size} returning, {size} players, leader 0')
     party.pump(.9)
+    assert party_items(party.clients, args.remix) == items
     rosh = [xyz for xyz in party.actors(18) if math.dist(xyz, (-7681, -1320, 2416)) < 96]
     assert rosh, ('Rosh missing at decision', party.position())
     assert 'LIGHTSIDE_OBJ' not in party.log()
     light = 'Campaign event SET_OBJECTIVE_SUCCEEDED_NO_UPDATE LIGHTSIDE_OBJ'
     dark = 'Campaign event SET_OBJECTIVE_FAILED LIGHTSIDE_OBJ'
+    if args.guest_holster:
+        guest_holster(party)
     if side == 'light':
         # A one-packet keypress can share a server tick with idle input.
         # Hold across consecutive frames, release, then check before retrying.
@@ -122,25 +152,27 @@ def decide(party, side):
 
 
 def taspir(args):
-    with mission(args, 'taspir2') as server:
+    with mission(args, 'taspir2', remix=args.remix) as server:
         party = Party(server, args.players)
         party.skip_to('TASPIR2_OBJ1')
         send(party.lead, 'setviewpos -7648 1276 2496 270')
         party.pump(8, 'confrontationRunner')
         party.skip_to('LSDS_CHOICE')
+        items = party_items(party.clients, args.remix)
         assert 'LIGHTSIDE_OBJ' not in party.log()
         send(party.lead, 'campaign jar_campaign_save 1')
         party.pump(12, 'Campaign checkpoint saved 1')
         party.pump(1.2)
         print('Saved active decision', flush=True)
-        fights = {side: decide(party, side) for side in args.sides}
-        return dict(snapshots=party.frames, alora=fights)
+        fights = {side: decide(party, side, args, items) for side in args.sides}
+        return dict(snapshots=party.frames, alora=fights, guest_holster=args.guest_holster)
 
 
 def korriban(args):
-    with mission(args, 'kor1') as server:
+    with mission(args, 'kor1', remix=args.remix) as server:
         party = Party(server, 1 if args.mid_join else args.players)
         party.skip_to('KOR1_OBJ1')
+        items = party_items(party.clients, args.remix)
         send(party.lead, 'setviewpos 1230 -64 -3650 0')
         party.pump(.8)
         assert party.position()[0] < 1416
@@ -181,6 +213,7 @@ def korriban(args):
         if args.mid_join:
             def separation(label):
                 party.pump(.85)
+                assert party_items(party.clients, args.remix) == items
                 lead = party.position()
                 guest = list(map(float, party.latest[1][19].split(',')[:3]))
                 distance = round(math.dist(lead, guest), 1)
@@ -200,7 +233,7 @@ def korriban(args):
 
 def vjun1(args):
     """Restore Kyle exactly once when a player uses the bomber cannon."""
-    with mission(args, 'vjun1') as server:
+    with mission(args, 'vjun1', remix=args.remix) as server:
         party = Party(server, args.players)
         party.skip_to('SET_OBJECTIVE_SHOW VJUN1_OBJ1')
         party.pump(1)
@@ -232,6 +265,7 @@ def vjun1(args):
         assert log.count('vjun1/ongun executed') == 1
         assert log.count('vjun1/kyle_follows executed by npc kyle') == 1
         assert 'bs_follow_leader' in log
+        party_items(party.clients, args.remix)
         return dict(snapshots=party.frames, gunner=party.controller, companion='following')
 
 
@@ -243,13 +277,18 @@ def main():
     parser.add_argument('--mid-join', action='store_true', help='Join during the Korriban exit shot and reload it')
     parser.add_argument('--maps', nargs='+', choices=('kor1', 'taspir2', 'vjun1', 'hoth3'), default=['kor1', 'taspir2'])
     parser.add_argument('--sides', nargs='+', choices=('light', 'dark'), default=['light', 'dark'])
+    parser.add_argument('--remix', type=remix_setting, help='Saved campaign rules FLAGS:SEED:MODE')
+    parser.add_argument('--guest-holster', action='store_true', help='Try a guest saber choice before the host decides')
     args = parser.parse_args()
+    if args.guest_holster and (args.players < 2 or 'taspir2' not in args.maps):
+        parser.error('--guest-holster requires a guest and taspir2')
     if args.mid_join and (args.players != 2 or args.maps != ['kor1']):
         parser.error('--mid-join requires --maps kor1 --players 2')
     args.results.mkdir(parents=True, exist_ok=True)
     summary = {}
     for name in args.maps:
         summary[name] = {'kor1': korriban, 'taspir2': taspir, 'vjun1': vjun1, 'hoth3': hoth}[name](args)
+        summary[name]['remix'] = args.remix
         assert all(n > 0 for n in summary[name]['snapshots'])
     (args.results / 'result.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
     print(summary)
