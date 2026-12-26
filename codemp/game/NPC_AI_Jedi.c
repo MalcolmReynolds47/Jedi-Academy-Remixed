@@ -3268,7 +3268,10 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 		}
 	}
 
-	if ( evasionType == EVASION_NONE )
+	// A high cut can select a shoulder dodge without first setting a
+	// duck or parry. The dodge takes effect when its animation starts
+	// below. Keep the original projectile and ordinary MP decisions.
+	if (evasionType == EVASION_NONE && !(campaign && !incoming && dodgeAnim != -1))
 	{
 		return EVASION_NONE;
 	}
