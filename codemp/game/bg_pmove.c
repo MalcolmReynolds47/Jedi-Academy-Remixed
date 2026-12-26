@@ -10790,6 +10790,7 @@ void PmoveSingle (pmove_t *pmove) {
 
 	// clear all pmove local vars
 	memset (&pml, 0, sizeof(pml));
+	pml.saberSeed = pmove->cmd.serverTime;
 
 	// determine the time
 	pml.msec = pmove->cmd.serverTime - pm->ps->commandTime;

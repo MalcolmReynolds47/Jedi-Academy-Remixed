@@ -16,6 +16,7 @@ static int checks;
 static qboolean campaign = qtrue;
 static pmove_t movement;
 pmove_t *pm = &movement;
+pml_t pml;
 bgEntity_t *pm_entSelf;
 saberMoveData_t saberMoveData[LS_MOVE_MAX];
 static void Error(int code, const char *message, ...) { abort(); }
@@ -59,6 +60,37 @@ void PM_SetSaberMove(short move)
 	pm->ps->torsoTimer = 230;
 }
 #include "game/bg_jar_saber_guard.inc"
+
+static void SaberClocks(void)
+{
+	// Walking off a slope at 24023 with a medium swing used to set the
+	// next leg adjustment to 1659244596. Also cover a negative draw.
+	const int commands[] = {24023, 37570, 37586, 23998, 24023};
+	for (int n = 0; n < ARRAY_LEN(commands); ++n)
+	{
+		int draw = commands[n];
+		campaign = qtrue;
+		pml.saberSeed = pm->cmd.serverTime = draw;
+		for (int i = 0; i < 8; ++i)
+		{
+			CHECK(PM_SaberRandom() == Q_random(&draw));
+			CHECK(pml.saberSeed == draw && pm->cmd.serverTime == commands[n]);
+		}
+		campaign = qfalse;
+		draw = commands[n];
+		CHECK(PM_SaberRandom() == Q_random(&draw));
+		CHECK(pm->cmd.serverTime == draw);
+#ifndef _GAME
+		campaign = olderServer = qtrue;
+		draw = pm->cmd.serverTime = commands[n];
+		CHECK(PM_SaberRandom() == Q_random(&draw));
+		CHECK(pm->cmd.serverTime == draw);
+		olderServer = qfalse;
+#endif
+	}
+	campaign = qtrue;
+	pm->cmd.serverTime = pml.saberSeed = 0;
+}
 
 static void Predictions(void)
 {
@@ -1337,6 +1369,7 @@ int main(void)
 #else
 	cgs.gametype = GT_FFA;
 #endif
+	SaberClocks();
 	Predictions();
 	RepeatedReactions();
 	printf("%d saber checks passed\n", checks);

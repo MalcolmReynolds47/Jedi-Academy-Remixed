@@ -41,6 +41,7 @@ typedef struct
 	float		frametime;
 
 	int			msec;
+	int			saberSeed;
 
 	qboolean	walking;
 	qboolean	groundPlane;

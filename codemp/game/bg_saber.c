@@ -35,11 +35,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 extern qboolean BG_SabersOff( playerState_t *ps );
 saberInfo_t *BG_MySaber( int clientNum, int saberNum );
 
+#include "bg_jar_saber_guard.inc"
+
 int PM_irand_timesync(int val1, int val2)
 {
 	int i;
 
-	i = (val1-1) + (Q_random( &pm->cmd.serverTime )*(val2 - val1)) + 1;
+	i = (val1-1) + (PM_SaberRandom()*(val2 - val1)) + 1;
 	if (i < val1)
 	{
 		i = val1;
@@ -2785,8 +2787,6 @@ int bg_parryDebounce[NUM_FORCE_POWER_LEVELS] =
 	150,
 	50
 };
-
-#include "bg_jar_saber_guard.inc"
 
 qboolean PM_SaberPowerCheck(void)
 {

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Shared by the server and client prediction. A new client can still
 // join an older campaign server that only uses the animation clock.
-static qboolean PM_CampaignSaberPlayer(const playerState_t *ps)
+static qboolean PM_CampaignSaberRules(void)
 {
-	if (ps->clientNum >= MAX_CLIENTS) return qfalse;
 #ifdef _GAME
 	extern qboolean JAR_CampaignActive(void);
 	return JAR_CampaignActive();
@@ -12,6 +11,19 @@ static qboolean PM_CampaignSaberPlayer(const playerState_t *ps)
 #else
 	return qfalse;
 #endif
+}
+
+static qboolean PM_CampaignSaberPlayer(const playerState_t *ps)
+{
+	return ps->clientNum < MAX_CLIENTS && PM_CampaignSaberRules();
+}
+
+// Preserve the sequence across multiple choices within one movement step.
+// PM_Footsteps still needs the actual command time after a saber attack.
+// Seeding through that field could freeze a slope transition for hours.
+static float PM_SaberRandom(void)
+{
+	return Q_random(PM_CampaignSaberRules() ? &pml.saberSeed : &pm->cmd.serverTime);
 }
 
 // The server can queue the same reaction just as the previous one ends.
