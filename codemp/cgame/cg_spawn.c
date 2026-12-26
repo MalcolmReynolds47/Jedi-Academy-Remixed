@@ -167,6 +167,8 @@ char    *vtos( const vec3_t v ) {
 
 	return s;
 }
+#include "cg_jar_campaign_props.inc"
+
 void SP_misc_model_static( void ) {
 	char* model;
 	float angle;
@@ -204,7 +206,7 @@ void SP_misc_model_static( void ) {
 		}
 	}
 
-	modelIndex = trap->R_RegisterModel( model );
+	modelIndex = CG_RegisterCampaignProp( model );
 	if( modelIndex == 0 ) {
 		trap->Error( ERR_DROP, "misc_model_static failed to load model '%s'", model );
 		return;
@@ -455,10 +457,18 @@ void CG_ParseEntitiesFromString( void ) {
 	}
 
 	SP_worldspawn();
+	CG_BeginCampaignProps();
 
 	// parse ents
 	while( CG_ParseSpawnVars() ) {
+		// As in SP, count every BSP entry before any gametype filtering.
+		++propRemix.ordinal;
 		CG_ParseEntityFromSpawnVars();
+	}
+	if ( propRemix.map ) {
+		trap->Print( "Campaign props %s: %d changed, digest %u\n",
+		             propRemix.map, propRemix.changes, propRemix.digest );
+		propRemix.map = NULL;
 	}
 
 	cg.spawning = qfalse; // any future calls to CG_Spawn*() will be errors
