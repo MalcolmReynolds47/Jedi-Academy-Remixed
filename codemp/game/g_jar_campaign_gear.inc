@@ -114,6 +114,25 @@ static void JAR_LO_ClearWeapons(jarCampaignCharacter_t *p)
 	memset(p->ammo,0,sizeof(p->ammo));
 }
 
+static void JAR_LO_BonusGuns(jarCampaignCharacter_t *p, int id)
+{
+	// Late joiners in a continuous mission start with the same roll as the
+	// original party. Returning players keep their actual remaining ammo.
+	switch (id) {
+	case JAR_CP_HOTH3: id = JAR_CP_HOTH2; break;
+	case JAR_CP_VJUN2: case JAR_CP_VJUN3: id = JAR_CP_VJUN1; break;
+	case JAR_CP_TASPIR2: case JAR_CP_KOR1: case JAR_CP_KOR2: id = JAR_CP_TASPIR1; break;
+	}
+	const uint32_t bonus = JAR_CampaignArsenal(id);
+	for (int w=1; bonus && w<WP_EMPLACED_GUN; ++w) {
+		if (!(bonus & (1u<<w))) continue;
+		const int slot = weaponData[w].ammoIndex;
+		if (slot <= AMMO_NONE || slot >= AMMO_MAX) continue;
+		p->weapons |= 1u<<w;
+		p->ammo[slot] = ammoData[slot].max;
+	}
+}
+
 static void JAR_LO_SetupOffer(const jarCampaignCharacter_t *p, int id,
 	int serial, jarMissionOffer_t *o)
 {
@@ -161,6 +180,7 @@ static void JAR_LO_Enter(jarCampaignCharacter_t *p, int id, int fresh)
 	if (weapons || (fresh && (JAR_LO_KeepVitals(id) || id == JAR_CP_KOR1))) {
 		JAR_LO_DefaultGear(p,tier);
 		JAR_LO_Equip(p);
+		if (!JAR_LO_Unarmed(id)) JAR_LO_BonusGuns(p,id);
 	}
 	if (JAR_LO_Unarmed(id)) {
 		// Keep the player's choice for later offers, never supply it in

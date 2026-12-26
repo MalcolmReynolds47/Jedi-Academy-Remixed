@@ -7,6 +7,7 @@
 // identity, mission selection, checkpoint storage and permission to commit.
 enum { JAR_REGROUP_HEALTH = 25 };
 
+uint32_t JAR_CampaignArsenal(int destination);
 void JAR_LoadoutInit(int mapId);
 void JAR_LoadoutProgress(const jarCampaignProgress_t *progress);
 qboolean JAR_LoadoutImport(int slot, const jarCampaignCharacter_t *profile);

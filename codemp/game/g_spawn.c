@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_jar_campaign.h"
 #include "g_jar_campaign_world.h"
 #include "g_jar_campaign_actors.h"
+#include "g_jar_campaign_pickups.inc"
 
 qboolean	G_SpawnString( const char *key, const char *defaultString, char **out ) {
 	int		i;
@@ -954,6 +955,7 @@ void G_SpawnGEntityFromSpawnVars( qboolean inSubBSP ) {
 	VectorCopy( ent->s.origin, ent->r.currentOrigin );
 
 	JAR_CampaignResolveScript(ent);
+	if (!inSubBSP) JAR_PU_Spawn(ent);
 
 	// if we didn't get a classname, don't bother spawning anything
 	if ( !G_CallSpawn( ent ) ) {
@@ -1601,6 +1603,7 @@ void G_SpawnEntitiesFromString( qboolean inSubBSP ) {
 	{
 		SP_worldspawn();
 		NPC_LoadLightGrid();
+		JAR_PU_Prepare();
 	}
 	else
 	{

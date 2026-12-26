@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "game/g_local.h"
+#include "game/g_jar_campaign.h"
+#include "game/g_jar_campaign_world.h"
+#include <assert.h>
+
+level_locals_t level;
+static gameImport_t api;
+gameImport_t *trap = &api;
+static jarCampaignRandom_t settings;
+static int ordinal, blocked;
+static unsigned registered;
+static const char *map;
+
+const jarCampaignRandom_t *JAR_CampaignRandom(void) { return settings.flags ? &settings : NULL; }
+const char *JAR_CampaignMapName(void) { return map; }
+int JAR_CW_MapOrdinal(const gentity_t *ent) { return ordinal; }
+static int Cvar(const char *name) { assert(!strcmp(name,"developer")); return 0; }
+
+#include "game/g_jar_campaign_pickups.inc"
+static gitem_t definitions[ARRAY_LEN(jarPickups)];
+gitem_t *BG_FindItem(const char *name)
+{
+	for (int i=0; i<ARRAY_LEN(definitions); ++i)
+		if (definitions[i].classname && !strcmp(name,definitions[i].classname)) return &definitions[i];
+	return NULL;
+}
+int G_ItemDisabled(gitem_t *item) { return blocked == item-definitions; }
+qboolean JAR_MP_WeaponAllowed(gitem_t *item) { return G_ItemDisabled(item) ? qfalse : qtrue; }
+void RegisterItem(gitem_t *item)
+{
+	assert(item->giType == IT_WEAPON && JAR_MP_WeaponAllowed(item));
+	registered |= 1u<<item->giTag;
+}
+static void Prepare(const char *name, int flags, int seed, int mode)
+{
+	map = name;
+	settings.flags = flags;
+	settings.seed = seed;
+	settings.mode = mode;
+	registered = 0;
+	JAR_PU_Prepare();
+}
+static char *Spawn(char *name, int n, const char *extra, char *value, int flags)
+{
+	gentity_t ent = {0};
+	ordinal = n;
+	ent.classname = name;
+	ent.spawnflags = flags;
+	level.numSpawnVars = extra ? 3 : 2;
+	level.spawnVars[0][0] = "classname";
+	level.spawnVars[0][1] = name;
+	level.spawnVars[1][0] = "origin";
+	level.spawnVars[1][1] = "80 -80 42";
+	level.spawnVars[2][0] = (char *)extra;
+	level.spawnVars[2][1] = value;
+	JAR_PU_Spawn(&ent);
+	return ent.classname;
+}
+static const char *Pick(char *name, int n) { return Spawn(name,n,NULL,NULL,0); }
+static unsigned Bits(unsigned n)
+{
+	unsigned count = 0;
+	for (; n; n &= n-1) ++count;
+	return count;
+}
+int main(void)
+{
+	char *gun = "weapon_blaster", *health = "item_medpak_instant";
+	const char *protectedKeys[] = {"target","script_targetname","model","spawnscript",
+		"count","wait","random","targetname","team","classname","origin","angle_override"};
+	api.Cvar_VariableIntegerValue = Cvar;
+	blocked = -1;
+	for (int i=0; i<ARRAY_LEN(definitions); ++i) {
+		definitions[i].classname = (char *)jarPickups[i].name;
+		definitions[i].giType = jarPickups[i].type;
+		definitions[i].giTag = jarPickups[i].tag;
+		definitions[i].quantity = 1;
+		definitions[i].world_model[0] = "test";
+	}
+	Prepare("t1_rail",JAR_CR_DEFAULT,73,0);
+	assert(Bits(registered) == 9);
+	assert(JAR_CampaignArsenal(JAR_CP_T1_RAIL) ==
+		((1u<<WP_DEMP2)|(1u<<WP_ROCKET_LAUNCHER)|(1u<<WP_CONCUSSION)));
+	assert(!strcmp(Pick(gun,22),"weapon_concussion_rifle"));
+	assert(Pick(gun,0) == gun && Pick(health,1) == health);
+	assert(Spawn(gun,1,"spawnflags","256",256) == gun);
+	for (int i=0; i<ARRAY_LEN(protectedKeys); ++i)
+		assert(Spawn(gun,1,protectedKeys[i],"",0) == gun);
+	for (int i=0; i<JAR_CP_COUNT; ++i) {
+		Prepare(JAR_CP_MapName(i),JAR_CR_DEFAULT,73,0);
+		if (i <= JAR_CP_ACADEMY6 || i >= JAR_CP_YAVIN1 || i == JAR_CP_T2_DPRED || i == JAR_CP_T1_INTER)
+			assert(Pick(gun,23) == gun && !JAR_CampaignArsenal(i));
+		else assert(!strcmp(Pick(gun,23),"weapon_concussion_rifle"));
+	}
+	Prepare("t3_rift",JAR_CR_DEFAULT,74,0);
+	assert(JAR_CampaignArsenal(JAR_CP_T3_RIFT) ==
+		((1u<<WP_DISRUPTOR)|(1u<<WP_BOWCASTER)|(1u<<WP_BLASTER)));
+	Prepare("hoth2",JAR_CR_AMMO,73,0);
+	assert(!registered && Pick(gun,1) == gun && !JAR_CampaignArsenal(JAR_CP_HOTH2));
+	for (int mode=0; mode<2; ++mode) for (int seed=0; seed<2048; ++seed) {
+		Prepare("t1_sour",JAR_CR_DEFAULT | JAR_CR_WIDE,seed,mode);
+		const char *a = Pick(gun,17);
+		assert(strcmp(a,gun) && !strcmp(a,Pick(gun,17)));
+		assert(Pick(health,17) == health && !strcmp(Pick("item_security_key",17),"item_security_key"));
+		assert(Spawn(gun,17,"spawnflags","-1",0) == gun);
+		assert(Spawn(gun,17,"spawnflags","0a",0) == gun);
+		assert(Spawn(gun,17,"spawnflags","1024",0) == gun);
+		assert(!strcmp(Spawn(gun,17,"spawnflags","1024",1024),a));
+		assert(Spawn(gun,17,"spawnflags","1",1) == gun);
+		const unsigned guns = JAR_CampaignArsenal(JAR_CP_T1_SOUR);
+		assert(Bits(guns) == 3 && !(guns & ~registered));
+		Prepare("hoth3",JAR_CR_DEFAULT | JAR_CR_WIDE,seed,mode);
+		assert(guns == JAR_CampaignArsenal(JAR_CP_T1_SOUR));
+		if (!mode) assert(!strcmp(a,Pick(gun,44)));
+	}
+	blocked = 5;
+	Prepare("t1_rail",JAR_CR_DEFAULT,73,0);
+	assert(strcmp(Pick(gun,22),"weapon_concussion_rifle") && !(registered & (1u<<WP_CONCUSSION)));
+	blocked = 1;
+	Prepare("t1_rail",JAR_CR_DEFAULT,73,0);
+	assert(Pick(gun,22) == gun);
+	blocked = -1;
+	definitions[1].giTag = WP_SABER;
+	Prepare("t1_rail",JAR_CR_DEFAULT,73,0);
+	assert(Pick(gun,22) == gun && !(registered & (1u<<WP_SABER)));
+	Prepare("t1_rail",0,0,0);
+	assert(Pick(gun,22) == gun && !registered && !JAR_CampaignArsenal(JAR_CP_T1_RAIL));
+	return 0;
+}

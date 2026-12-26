@@ -25,6 +25,14 @@ qboolean WP_UseFirstValidSaberStyle(saberInfo_t *a,saberInfo_t *b,int holstered,
 
 qboolean JAR_CampaignActive(void) { return campaign ? qtrue : qfalse; }
 
+static int bonusDestination = -1;
+static uint32_t bonus;
+uint32_t JAR_CampaignArsenal(int destination)
+{
+	bonusDestination = destination;
+	return bonus;
+}
+
 gitem_t *BG_FindItemForHoldable(holdable_t h)
 {
 	REQUIRE(h > HI_NONE && h < HI_NUM_HOLDABLE);
@@ -725,6 +733,33 @@ static void BadInputs(void)
 	REQUIRE(!JAR_LoadoutReady(0));
 }
 
+static void BonusGear(void)
+{
+	const int chain[] = {JAR_CP_HOTH3,JAR_CP_VJUN2,JAR_CP_VJUN3,JAR_CP_TASPIR2,JAR_CP_KOR1,JAR_CP_KOR2};
+	const int origins[] = {JAR_CP_HOTH2,JAR_CP_VJUN1,JAR_CP_VJUN1,JAR_CP_TASPIR1,JAR_CP_TASPIR1,JAR_CP_TASPIR1};
+	bonus = (1u<<WP_CONCUSSION) | (1u<<WP_DEMP2) | (1u<<WP_ROCKET_LAUNCHER);
+	for (int i=0; i<ARRAY_LEN(chain); ++i) {
+		jarCampaignCharacter_t p = {0};
+		bonusDestination = -1;
+		JAR_LO_Enter(&p,chain[i],1);
+		REQUIRE(bonusDestination == origins[i] && (p.weapons & bonus) == bonus);
+		REQUIRE(p.weapon == WP_SABER && (p.weapons & (1u<<WP_SABER)));
+		REQUIRE(p.missionGear[0] == WP_BLASTER && p.missionGear[1] == WP_DISRUPTOR);
+		REQUIRE(p.ammo[AMMO_ROCKETS] == ammoData[AMMO_ROCKETS].max);
+		p.ammo[AMMO_ROCKETS] = 1;
+		REQUIRE(JAR_LoadoutTransition(&p,chain[i]) && p.ammo[AMMO_ROCKETS] == 1);
+	}
+	jarCampaignCharacter_t p = {0};
+	REQUIRE(JAR_LoadoutTransition(&p,JAR_CP_T1_RAIL) && bonusDestination == JAR_CP_T1_RAIL);
+	REQUIRE((p.weapons & bonus) == bonus);
+	bonusDestination = -1;
+	JAR_LO_Enter(&p,JAR_CP_T2_DPRED,1);
+	REQUIRE(p.weapons == (1u<<WP_NONE) && p.ammo[AMMO_ROCKETS] == 0 && bonusDestination == -1);
+	JAR_LO_Enter(&p,JAR_CP_YAVIN2,1);
+	REQUIRE(p.weapons == (1u<<WP_SABER) && bonusDestination == -1);
+	bonus = 0;
+}
+
 int main(void)
 {
 	api.GetUserinfo=GetUserinfo;
@@ -737,6 +772,7 @@ int main(void)
 	profile[2]="\\model\\jedi_rm/default\\saber1\\single\\color1\\1";
 	profile[3]="\\model\\jedi_tf/default\\saber1\\single\\color1\\4";
 	RuleMatrix();
+	BonusGear();
 	Party();
 	DownedInventory();
 	ReturningChoices();
