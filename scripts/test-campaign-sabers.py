@@ -103,6 +103,30 @@ def guest_holster(party):
         party.controller = 0
 
 
+def host_fall(party):
+    # The host still owns the choice after gameplay leadership transfers.
+    # Leave the new leader's saber off across the entire rescue countdown.
+    guest_holster(party)
+    party.allow_down = True
+    try:
+        send(party.clients[0], 'kill')
+        party.pump(5, 'Campaign down player 0')
+        party.pump(.35)
+        assert int(party.latest[0][4]) <= 0 and int(party.latest[1][4]) > 0
+        assert 'Campaign protagonist handoff 0 to 1' in party.log()
+        start = int(party.latest[0][1])
+        party.pump(22, 'Campaign regrouped player 0 helper -1')
+        party.pump(.45)
+        elapsed = int(party.latest[0][1]) - start
+        assert 19300 <= elapsed < 21800 and int(party.latest[0][4]) == 25, (elapsed, party.latest[0])
+        assert 'LIGHTSIDE_OBJ' not in party.log() and 'Campaign failed' not in party.log()
+        assert party.clients[0][2].request('campaignstats').split()[:3] == ['campaignstats', '3', '0']
+        assert party.clients[1][2].request('campaignstats').split()[:3] == ['campaignstats', '3', '2']
+        print('Taspir decision still open after host regroup', elapsed, party.position(), flush=True)
+    finally:
+        party.allow_down = False
+
+
 def decide(party, side, args, items):
     party.offset += len(party.log())
     send(party.lead, 'campaign jar_campaign_load 1')
@@ -115,7 +139,10 @@ def decide(party, side, args, items):
     assert 'LIGHTSIDE_OBJ' not in party.log()
     light = 'Campaign event SET_OBJECTIVE_SUCCEEDED_NO_UPDATE LIGHTSIDE_OBJ'
     dark = 'Campaign event SET_OBJECTIVE_FAILED LIGHTSIDE_OBJ'
-    if args.guest_holster:
+    if args.host_fall:
+        host_fall(party)
+        assert party_items(party.clients, args.remix) == items
+    elif args.guest_holster:
         guest_holster(party)
     if side == 'light':
         # A one-packet keypress can share a server tick with idle input.
@@ -165,7 +192,8 @@ def taspir(args):
         party.pump(1.2)
         print('Saved active decision', flush=True)
         fights = {side: decide(party, side, args, items) for side in args.sides}
-        return dict(snapshots=party.frames, alora=fights, guest_holster=args.guest_holster)
+        return dict(snapshots=party.frames, alora=fights, guest_holster=args.guest_holster or args.host_fall,
+                    host_fall=args.host_fall)
 
 
 def korriban(args):
@@ -279,7 +307,10 @@ def main():
     parser.add_argument('--sides', nargs='+', choices=('light', 'dark'), default=['light', 'dark'])
     parser.add_argument('--remix', type=remix_setting, help='Saved campaign rules FLAGS:SEED:MODE')
     parser.add_argument('--guest-holster', action='store_true', help='Try a guest saber choice before the host decides')
+    parser.add_argument('--host-fall', action='store_true', help='Down and regroup the host during the saber choice')
     args = parser.parse_args()
+    if args.host_fall and (args.players != 2 or 'taspir2' not in args.maps):
+        parser.error('--host-fall requires --players 2 and taspir2')
     if args.guest_holster and (args.players < 2 or 'taspir2' not in args.maps):
         parser.error('--guest-holster requires a guest and taspir2')
     if args.mid_join and (args.players != 2 or args.maps != ['kor1']):
