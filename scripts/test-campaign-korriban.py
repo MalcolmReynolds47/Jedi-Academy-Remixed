@@ -47,6 +47,23 @@ def stair_approach(seat, origin, target=None):
     return 14112 + (seat * 2 - 3) * 29, -1100
 
 
+def saber_wounds(text, players):
+    # These are the totals presented to G_Damage. Armor, hit location and
+    # party size can still affect the amount taken from a player's health.
+    impacts = re.findall(r'Campaign saber (-?\d+): actor (\d+) victim (\d+) raw (\d+) wound (\d+)', text)
+    totals = [dict(contacts=0, limited=0, suppressed=0, peakRaw=0, peakWound=0) for _ in range(players)]
+    for line in impacts:
+        _, actor, seat, raw, wound = map(int, line)
+        assert actor >= players and seat < players and 0 <= wound <= raw, line
+        row = totals[seat]
+        row['contacts'] += 1
+        row['limited'] += int(wound < raw)
+        row['suppressed'] += int(wound == 0)
+        row['peakRaw'] = max(row['peakRaw'], raw)
+        row['peakWound'] = max(row['peakWound'], wound)
+    return totals
+
+
 class Duel(Party):
     def __init__(self, server, size, *, profiles=False):
         self.moves = {}
@@ -299,6 +316,8 @@ def play(args, side):
             (mod / 'campaign' / name).write_bytes(data)
 
     with mission(args, 'kor2', dark=dark, remix=args.remix, fixture=prepare) as server:
+        if args.trace_fights:
+            server.command('set g_debugDamage 2')
         duel = Duel(server, args.players, profiles=args.cold_resume)
         remix.check(duel, 'kor2', 'entry')
         branch = side[0] + 's'
@@ -338,6 +357,9 @@ def play(args, side):
             report['coldResume'] = dict(profiles=args.players, warmup=cast, manualPreserved=True)
         if args.phase_reloads:
             report['finalCheckpointTrial'] = final_trial
+        if args.trace_fights:
+            text = (server.mod / 'qconsole.log').read_text(encoding='utf8', errors='replace')
+            report['saberWounds'] = saber_wounds(text, args.players)
         if args.styles:
             report['styles'] = args.styles
         if remix.checks:
