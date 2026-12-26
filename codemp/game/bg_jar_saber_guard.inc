@@ -1,21 +1,36 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Shared by the server and client prediction. For a physical player parry
-// the server has already selected both the side and the recovery time.
+// Shared by the server and client prediction. A new client can still
+// join an older campaign server that only uses the animation clock.
+static qboolean PM_CampaignSaberPlayer(const playerState_t *ps)
+{
+	if (ps->clientNum >= MAX_CLIENTS) return qfalse;
+#ifdef _GAME
+	extern qboolean JAR_CampaignActive(void);
+	return JAR_CampaignActive();
+#elif defined(_CGAME)
+	return cgs.gametype == GT_FFA && !strcmp(CG_ConfigString(CS_GAME_VERSION), JAR_COOP_GAME_VERSION);
+#else
+	return qfalse;
+#endif
+}
+
+// The server can queue the same reaction just as the previous one ends.
+// Like SP, compare the actual clip after the style offset. Without a
+// restart BG_SetAnim skips a matching part even when its timer expired.
+static qboolean PM_RestartSaberContact(const playerState_t *ps, int move, int anim)
+{
+	return (ps->saberBlocked == BLOCKED_BOUNCE_MOVE || ps->saberBlocked == BLOCKED_PARRY_BROKEN) &&
+		move == ps->saberMove && move >= LS_B1_BR && move <= LS_PARRY_LL &&
+		(ps->torsoAnim == anim || ps->legsAnim == anim) && !ps->duelInProgress &&
+		PM_CampaignSaberPlayer(ps);
+}
+
+// For a physical player parry the server has already selected both the
+// side and the recovery time.
 static void PM_ApplySaberContact(void)
 {
 	playerState_t *ps = pm->ps;
-	qboolean timed = qfalse;
-	if (ps->clientNum < MAX_CLIENTS && PM_SaberInParry(ps->saberMove))
-	{
-#ifdef _GAME
-		extern qboolean JAR_CampaignActive(void);
-		timed = JAR_CampaignActive();
-#elif defined(_CGAME)
-		// A new client can still join an older co-op server. In that
-		// direction both sides must retain the old animation clock.
-		timed = cgs.gametype == GT_FFA && !strcmp(CG_ConfigString(CS_GAME_VERSION), JAR_COOP_GAME_VERSION);
-#endif
-	}
+	const qboolean timed = PM_SaberInParry(ps->saberMove) && PM_CampaignSaberPlayer(ps);
 	ps->torsoTimer = 0;
 	PM_SetSaberMove(ps->saberMove);
 	if (timed)

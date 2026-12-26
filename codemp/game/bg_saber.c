@@ -3893,7 +3893,8 @@ void PM_SetSaberMove(short newMove)
 	}
 
 	// If the move does the same animation as the last one, we need to force a restart...
-	if ( saberMoveData[pm->ps->saberMove].animToUse == anim && newMove > LS_PUTAWAY)
+	if ( newMove > LS_PUTAWAY && (saberMoveData[pm->ps->saberMove].animToUse == anim ||
+		PM_RestartSaberContact(pm->ps, newMove, anim)) )
 	{
 		setflags |= SETANIM_FLAG_RESTART;
 	}

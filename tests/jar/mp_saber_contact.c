@@ -22,9 +22,10 @@ static void Error(int code, const char *message, ...) { abort(); }
 static void Print(const char *message, ...) {}
 void (*Com_Error)(int, const char *, ...) = Error;
 void (*Com_Printf)(const char *, ...) = Print;
-saberInfo_t *BG_MySaber(int client, int saber) { abort(); return NULL; }
-qboolean PM_RunningAnim(int anim) { abort(); return qfalse; }
-qboolean PM_WalkingAnim(int anim) { abort(); return qfalse; }
+static int reactionClip;
+saberInfo_t *BG_MySaber(int client, int saber) { CHECK(reactionClip && client == 1); return NULL; }
+qboolean PM_RunningAnim(int anim) { CHECK(reactionClip == anim); return qfalse; }
+qboolean PM_WalkingAnim(int anim) { CHECK(reactionClip == anim); return qfalse; }
 
 #ifdef _GAME
 gameImport_t *trap;
@@ -108,6 +109,60 @@ static void Predictions(void)
 	CHECK(ps.weaponTime == 230 && !ps.saberBlocked);
 	olderServer = qfalse;
 #endif
+}
+
+static void RepeatedReactions(void)
+{
+	static animation_t clips[MAX_TOTALANIMATIONS];
+	static const struct { int style, move, anim, block; } cases[] = {
+		{ SS_DUAL, LS_PARRY_UR, BOTH_P6_S6_TR, BLOCKED_BOUNCE_MOVE },
+		{ SS_STAFF, LS_PARRY_UR, BOTH_P7_S7_TR, BLOCKED_BOUNCE_MOVE },
+		{ SS_DUAL, LS_H1_TR, BOTH_H6_S6_TR, BLOCKED_PARRY_BROKEN },
+		{ SS_STAFF, LS_H1_TR, BOTH_H7_S7_TR, BLOCKED_PARRY_BROKEN },
+		{ SS_MEDIUM, LS_B1_BR, BOTH_B2_BR___, BLOCKED_BOUNCE_MOVE },
+		{ SS_STRONG, LS_D1_BR, BOTH_D3_BR___, BLOCKED_BOUNCE_MOVE }
+	};
+	// On the command that returns to ready, a part can still display
+	// the last clip. A fresh contact must restart it for the full hold.
+	for (int i = 0; i < ARRAY_LEN(cases); ++i)
+	for (int prior = 0; prior <= (SETANIM_BOTH); ++prior)
+	{
+		playerState_t ps = {0};
+		ps.clientNum = 1;
+		ps.weapon = WP_SABER;
+		ps.fd.saberAnimLevel = cases[i].style;
+		ps.saberBlocked = cases[i].block;
+		ps.saberMove = cases[i].move;
+		reactionClip = cases[i].anim;
+		clips[reactionClip].numFrames = 8;
+		clips[reactionClip].frameLerp = 50;
+		ps.torsoAnim = prior & SETANIM_TORSO ? reactionClip : BOTH_STAND1;
+		ps.legsAnim = prior & SETANIM_LEGS ? reactionClip : BOTH_STAND1;
+		int flags = SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_HOLDLESS;
+		const qboolean restart = PM_RestartSaberContact(&ps, ps.saberMove, reactionClip);
+		CHECK(restart == (prior != 0));
+		if (restart) flags |= SETANIM_FLAG_RESTART;
+		BG_SetAnim(&ps, clips, SETANIM_BOTH, reactionClip, flags);
+		CHECK(ps.torsoTimer == 349 && ps.legsTimer == 349);
+		CHECK(ps.torsoFlip == !!(prior & SETANIM_TORSO) && ps.legsFlip == !!(prior & SETANIM_LEGS));
+		campaign = qfalse;
+		CHECK(!PM_RestartSaberContact(&ps, ps.saberMove, reactionClip));
+		campaign = qtrue;
+#ifdef _CGAME
+		olderServer = qtrue;
+		CHECK(!PM_RestartSaberContact(&ps, ps.saberMove, reactionClip));
+		olderServer = qfalse;
+#endif
+		ps.duelInProgress = qtrue;
+		CHECK(!PM_RestartSaberContact(&ps, ps.saberMove, reactionClip));
+		ps.duelInProgress = qfalse;
+		ps.clientNum = MAX_CLIENTS;
+		CHECK(!PM_RestartSaberContact(&ps, ps.saberMove, reactionClip));
+		ps.clientNum = 1;
+		ps.saberBlocked = BLOCKED_NONE;
+		CHECK(!PM_RestartSaberContact(&ps, ps.saberMove, reactionClip));
+	}
+	reactionClip = 0;
 }
 
 #ifdef _GAME
@@ -764,6 +819,7 @@ int main(void)
 	cgs.gametype = GT_FFA;
 #endif
 	Predictions();
+	RepeatedReactions();
 	printf("%d saber checks passed\n", checks);
 	return 0;
 }
