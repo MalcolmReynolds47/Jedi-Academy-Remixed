@@ -12,7 +12,7 @@ import re
 import time
 
 from jar_test_desktop import ensure_test_desktop
-from mp_campaign_play import Party, mission
+from mp_campaign_play import KorribanRemix, Party, mission
 from mp_network_smoke import send
 
 
@@ -156,8 +156,10 @@ class Duel(Party):
 
 def play(args, side):
     dark = side == 'dark'
-    with mission(args, 'kor2', dark=dark) as server:
+    remix = KorribanRemix(args.remix)
+    with mission(args, 'kor2', dark=dark, remix=args.remix) as server:
         duel = Duel(server, args.players)
+        remix.check(duel, 'kor2', 'entry')
         branch = side[0] + 's'
         for attempt in range(1, args.attempts+1):
             if attempt == 1:
@@ -166,6 +168,7 @@ def play(args, side):
                 duel.offset += len(duel.log())
                 send(duel.lead, 'campaign jar_campaign_load 1')
                 duel.pump(27, 'Campaign checkpoint restored 1')
+            remix.check(duel, 'kor2', f'scepter-{attempt}', slot=1)
             print(side, 'attempt', attempt, flush=True)
             if not duel.fight(f'midboss_{branch}(?:_2)? executed by'):
                 duel.pump(7, 'Campaign failed')
@@ -179,8 +182,12 @@ def play(args, side):
         watch = 'Campaign Sith sword recharge '
         assert duel.log().count(watch + 'started') == duel.log().count(watch + 'complete') == int(not dark)
         result = duel.ending(side)
-        return dict(snapshots=duel.frames, result=result, attempts=attempt,
-                    animations=sorted(duel.seen), recharges=int(not dark))
+        remix.check(duel, 'kor2', 'ending')
+        report = dict(snapshots=duel.frames, result=result, attempts=attempt,
+                      animations=sorted(duel.seen), recharges=int(not dark))
+        if remix.checks:
+            report['remix'] = remix.checks
+        return report
 
 
 def main():
@@ -190,6 +197,7 @@ def main():
     parser.add_argument('--players', type=int, choices=range(1, 5), default=4)
     parser.add_argument('--sides', choices=('light', 'dark'), nargs='+', default=['light', 'dark'])
     parser.add_argument('--attempts', type=int, default=3)
+    parser.add_argument('--remix', metavar='FLAGS:SEED:MODE', help='Verify the same seed through combat and credits')
     args = parser.parse_args()
     root = args.results
     root.mkdir(parents=True, exist_ok=False)

@@ -10,7 +10,7 @@ from pathlib import Path
 import time
 
 from jar_test_desktop import ensure_test_desktop
-from mp_campaign_play import Party, mission
+from mp_campaign_play import KorribanRemix, Party, mission
 from mp_network_smoke import send
 
 
@@ -216,6 +216,7 @@ def main():
     for name in ('game-data', 'build', 'package', 'results'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--players', type=int, choices=range(1, 5), default=2)
+    parser.add_argument('--remix', metavar='FLAGS:SEED:MODE', help='Verify the same seed through reloads and travel')
     parser.add_argument('--chambers', nargs='+', choices=('gate', 'puzzle'), default=['gate', 'puzzle'])
     args = parser.parse_args()
     args.results.mkdir(parents=True, exist_ok=False)
@@ -227,15 +228,21 @@ def main():
         if name not in args.chambers:
             continue
         args.results = root / name
-        with mission(args, 'kor1') as server:
+        remix = KorribanRemix(args.remix)
+        with mission(args, 'kor1', remix=args.remix) as server:
             # A companion can be downed while covering the runner.
             # Check the controller on each move and the party on arrival.
             p = GateParty(server, args.players, allow_down=True)
             p.skip_to('KOR1_OBJ1')
+            remix.check(p, 'kor1', 'entry')
             visit(p)
+            remix.check(p, 'kor1', name, slot=2 if name == 'gate' else 1)
             if name == 'gate':
                 climb(p)
+                remix.check(p, 'kor2', 'travel')
             report[name] = dict(snapshots=p.frames, players=args.players)
+            if remix.checks:
+                report[name]['remix'] = remix.checks
             (root / 'result.json').write_text(json.dumps(report, indent=2) + '\n')
             print(name, report[name], flush=True)
 

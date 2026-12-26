@@ -54,6 +54,74 @@ def mission(args, name, *, dark=False, fixture=None, remix=None, **settings):
                     jar_campaignParty='test', jar_campaignLoad=1, jar_campaignSlot=0, developer=1, **settings)
 
 
+class KorribanRemix:
+    """Compare fresh mission loads with each client's advertised campaign rules."""
+
+    # Only loose shields and the blaster pack can roll. The named fight_2
+    # shield (470), healing and scripted actors must remain intact.
+    shields = {
+        'kor1': {'sm': (171,), 'lrg': (174, 1104, 1108, 1111)},
+        'kor2': {'sm': (243, 245, 247, 249), 'lrg': (232, 234, 236, 238, 241, 251, 333, 469)},
+    }
+
+    def __init__(self, rules):
+        if rules is not None and not __debug__:
+            raise RuntimeError('Remix checks require Python assertions')
+        self.rules = rules
+        self.cursor = 0
+        self.baseline = {}
+        self.fixed = {}
+        self.checks = []
+
+    def check(self, party, name, stage, *, slot=None):
+        if self.rules is None:
+            return
+        # Keep the gameplay script's cue window independent. A repeated
+        # check must see a new map load, never a previous checkpoint.
+        window = party.log()
+        log = window[max(0, self.cursor - party.offset):]
+        self.cursor = party.offset + len(window)
+        count = len(party.clients)
+        done = 34 if stage == 'ending' else {'kor1': 32, 'kor2': 33}[name]
+        ready = re.findall(r'Campaign ready (\w+), (\d+) places, (\d+) complete', log)
+        assert ready == [(name, str(count), str(done))], (stage, ready)
+        if slot is not None:
+            assert f'Campaign checkpoint restored {slot}, {count} returning, {count} players' in log, stage
+
+        flags, seed, mode = map(int, self.rules.split(':'))
+        applied = re.findall(r'Campaign randomizer flags (\d+) seed (\d+) mode (\d+) next shot', log)
+        expected = [(str(flags), str(seed), str(mode))] if flags else []
+        assert applied == expected and 'Campaign enemy map ' not in log, (stage, applied)
+        views = [client[2].request('campaignrules').split() for client in party.clients]
+        assert all(row == views[0] for row in views), (stage, views)
+        tag, rules, items = views[0]
+        assert tag == 'campaignrules' and rules == (':'.join(expected[0]) if flags else '-'), (stage, rules)
+        assert '1' in items and set(items) <= {'0', '1'}, (stage, items)
+
+        sources = {}
+        if flags & 4:  # JAR_CR_SUPPLIES
+            for size, ids in self.shields[name].items():
+                sources.update(dict.fromkeys(ids, f'item_shield_{size}_instant'))
+        if name == 'kor2' and flags & 2:  # JAR_CR_AMMO
+            sources[26] = 'ammo_blaster'
+        rolls = re.findall(r'Campaign pickup map (\w+) ordinal (\d+) source (\w+) choice (\w+)', log)
+        assert len(rolls) == len(sources) and {int(row[1]): row[2] for row in rolls} == sources, (stage, rolls)
+        for world, ordinal, source, choice in rolls:
+            assert world == name, (stage, world)
+            if flags & 32:  # JAR_CR_WIDE
+                assert choice != source, (stage, ordinal, choice)
+            elif source == 'ammo_blaster':
+                assert choice in ('ammo_blaster', 'ammo_metallic_bolts'), choice
+            else:
+                assert choice in ('item_shield_sm_instant', 'item_shield_lrg_instant', 'item_medpak_instant'), choice
+            if mode == 0:
+                assert self.fixed.setdefault(source, choice) == choice, (stage, ordinal, choice)
+        state = (items, sorted(rolls))
+        assert self.baseline.setdefault(name, state) == state, (stage, state)
+        self.checks.append(dict(map=name, stage=stage, players=count, rules=rules, pickups=len(rolls),
+                                changed=sum(source != choice for _, _, source, choice in rolls)))
+
+
 class Party:
     def __init__(self, server, size, allow_down=False, *, appearances=None):
         self.allow_down = allow_down
