@@ -5,6 +5,7 @@ route to the tomb. Doors, saved worlds, boss phases, attacks and the result
 menu use the normal game code. No health or objective commands are used.
 """
 import argparse
+from copy import copy
 import json
 import math
 from pathlib import Path
@@ -17,10 +18,12 @@ from mp_network_smoke import send
 
 
 class Duel(Party):
-    def __init__(self, server, size):
+    def __init__(self, server, size, *, profiles=False):
         self.moves = {}
         self.seen = set()
-        super().__init__(server, size, allow_down=True)
+        # Anonymous seats receive fresh identities on a new server.
+        appearances = {n: ('kyle/default', 'single_1', '4', str(n+1)) for n in range(size)} if profiles else None
+        super().__init__(server, size, allow_down=True, appearances=appearances)
 
     def action(self, n):
         return self.moves.get(n, super().action(n))
@@ -157,17 +160,40 @@ class Duel(Party):
 def play(args, side):
     dark = side == 'dark'
     remix = KorribanRemix(args.remix)
-    with mission(args, 'kor2', dark=dark, remix=args.remix) as server:
-        duel = Duel(server, args.players)
+    manual = {}
+    if args.cold_resume:
+        initial = copy(args)
+        initial.results = args.results / 'warmup'
+        with mission(initial, 'kor2', dark=dark, remix=args.remix) as server:
+            first = Duel(server, args.players, profiles=True)
+            remix.check(first, 'kor2', 'initial')
+            first.tomb(side)
+            remix.check(first, 'kor2', 'warmup', slot=1)
+            cast = re.search(r'Campaign scepter (beam fired|slam landed)', first.log())[1]
+            manual = {p.name: p.read_bytes() for p in (server.mod / 'campaign').glob('slot-1*')}
+            assert set(manual) == {'slot-1.txt', 'slot-1-a.dat', 'slot-1-a-commit.dat', 'slot-1-a-entry.dat'}
+        remix.cursor = 0
+
+    def prepare(mod):
+        for name, data in manual.items():
+            (mod / 'campaign' / name).write_bytes(data)
+
+    with mission(args, 'kor2', dark=dark, remix=args.remix, fixture=prepare) as server:
+        duel = Duel(server, args.players, profiles=args.cold_resume)
         remix.check(duel, 'kor2', 'entry')
         branch = side[0] + 's'
         for attempt in range(1, args.attempts+1):
-            if attempt == 1:
+            if attempt == 1 and not args.cold_resume:
                 duel.tomb(side)
             else:
                 duel.offset += len(duel.log())
                 send(duel.lead, 'campaign jar_campaign_load 1')
-                duel.pump(27, 'Campaign checkpoint restored 1')
+                duel.pump(27, f'Campaign checkpoint restored 1, {args.players} returning')
+                if args.cold_resume:
+                    duel.pump(7, 'Campaign scepter ' + cast)
+                    assert duel.log().count('Campaign scepter ' + cast) == 1
+                    assert not re.search('Campaign scepter (?:beam|slam) started', duel.log())
+                    assert all((server.mod / 'campaign' / k).read_bytes() == v for k, v in manual.items())
             remix.check(duel, 'kor2', f'scepter-{attempt}', slot=1)
             print(side, 'attempt', attempt, flush=True)
             if not duel.fight(f'midboss_{branch}(?:_2)? executed by'):
@@ -185,6 +211,9 @@ def play(args, side):
         remix.check(duel, 'kor2', 'ending')
         report = dict(snapshots=duel.frames, result=result, attempts=attempt,
                       animations=sorted(duel.seen), recharges=int(not dark))
+        if args.cold_resume:
+            assert all((server.mod / 'campaign' / k).read_bytes() == v for k, v in manual.items())
+            report['coldResume'] = dict(profiles=args.players, warmup=cast, manualPreserved=True)
         if remix.checks:
             report['remix'] = remix.checks
         return report
@@ -196,6 +225,8 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--players', type=int, choices=range(1, 5), default=4)
     parser.add_argument('--sides', choices=('light', 'dark'), nargs='+', default=['light', 'dark'])
+    parser.add_argument('--cold-resume', action='store_true',
+                        help='Reopen the mid-attack manual save on a fresh server with the same characters')
     parser.add_argument('--attempts', type=int, default=3)
     parser.add_argument('--remix', metavar='FLAGS:SEED:MODE', help='Verify the same seed through combat and credits')
     args = parser.parse_args()
