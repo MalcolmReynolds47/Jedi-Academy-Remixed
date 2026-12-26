@@ -1,5 +1,6 @@
 // Exercise the multiplayer alert queue and selectors with a controlled map trace.
 #include "game/b_local.h"
+#include "game/g_jar_jedi_guard.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,10 +20,16 @@ char *G_NewString(const char *s) { abort(); }
 void G_UseTargets2(gentity_t *e, gentity_t *a, const char *s) { abort(); }
 void G_FreeEntity(gentity_t *e) { abort(); }
 static int duck, fleeing;
-qboolean NPC_PlayerInPlay(const gentity_t *actor) { return actor && actor->inuse && actor->health > 0; }
+qboolean NPC_PlayerInPlay(const gentity_t *actor)
+{
+    return actor && actor->s.number >= 0 && actor->s.number < level.maxclients &&
+        actor->inuse && actor->client && !actor->NPC && actor->health > 0 &&
+        actor->client->pers.connected == CON_CONNECTED && actor->client->sess.sessionTeam != TEAM_SPECTATOR &&
+        actor->client->tempSpectate < level.time;
+}
 qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *other)
 {
-    return self->client->playerTeam != other->client->playerTeam;
+    return !(other->flags & FL_NOTARGET) && self->client->playerTeam != other->client->playerTeam;
 }
 void TIMER_Set(gentity_t *e, const char *id, int duration)
 {
@@ -39,7 +46,11 @@ void NPC_StartFlee(gentity_t *e, vec3_t p, int d, int a, int b)
 void G_StartFlee(gentity_t *self, gentity_t *e, vec3_t p, int d, int a, int b) { abort(); }
 qboolean CanShoot(gentity_t *e, gentity_t *s) { abort(); }
 qboolean EntIsGlass(gentity_t *e) { abort(); }
-qboolean ShotThroughGlass(trace_t *t, gentity_t *e, vec3_t p, int mask) { abort(); }
+qboolean ShotThroughGlass(trace_t *t, gentity_t *e, vec3_t p, int mask)
+{
+    assert(mask == MASK_OPAQUE && t->entityNum == ENTITYNUM_WORLD);
+    return qfalse;
+}
 static qboolean wall;
 static int traces;
 
@@ -63,6 +74,169 @@ static void mapTrace(trace_t *result, const vec3_t start, const vec3_t mins, con
 static int sense(gentity_t *listener, qboolean sight, qboolean sound, int ignore)
 {
     return G_CheckAlertEvents(listener, sight, sound, 256, 128, ignore, qtrue, AEL_MINOR);
+}
+
+// The ordinary selector excludes lastEnemy. Supply its result and use the
+// real MP visibility, field of view and range checks for the former player.
+static gentity_t *picked;
+static qboolean campaign, autonomous, scene, running, inPVS, noticeable;
+static int task = -1;
+qboolean JAR_CampaignActor(const gentity_t *e) { return campaign && e == NPCS.NPC; }
+qboolean JAR_MP_AutonomousNPC(const gentity_t *e) { return autonomous && e == NPCS.NPC; }
+qboolean JAR_SceneActive(void) { return scene; }
+qboolean NPC_Noticeable(const gentity_t *e) { return noticeable; }
+static qboolean script(int id) { return running; }
+static qboolean pending(sharedEntity_t *e, int id) { return id == task; }
+static qboolean visibleCluster(const vec3_t a, const vec3_t b) { return inPVS; }
+gentity_t *NPC_CheckEnemy(qboolean search, qboolean tooFar, qboolean set)
+{
+    assert(!NPCS.NPC->enemy && !tooFar && !set);
+    return search ? picked : NULL;
+}
+
+static void reconsider(void)
+{
+    static gclient_t clients[4];
+    static gNPC_t info;
+    gentity_t *self = &g_entities[MAX_CLIENTS];
+    imports.InPVS = visibleCluster;
+    imports.ICARUS_IsRunning = script;
+    imports.ICARUS_TaskIDPending = pending;
+    level.maxclients = 4;
+    level.time = 10000;
+    memset(self, 0, sizeof(*self));
+    self->inuse = qtrue;
+    self->client = NPCS.client = &clients[3];
+    self->NPC = NPCS.NPCInfo = &info;
+    NPCS.NPC = self;
+    self->s.number = MAX_CLIENTS;
+    self->health = 100;
+    self->client->ps.weapon = WP_SABER;
+    self->client->NPC_class = CLASS_REBORN;
+    self->client->playerTeam = NPCTEAM_ENEMY;
+    self->client->enemyTeam = NPCTEAM_PLAYER;
+    info.scriptFlags = SCF_LOOK_FOR_ENEMIES;
+    info.stats.visrange = 512;
+    info.stats.hfov = info.stats.vfov = 60;
+    campaign = autonomous = noticeable = inPVS = qtrue;
+    for (int a = 0; a < 3; ++a)
+    for (int b = 0; b < 3; ++b)
+    {
+        if (a == b) continue;
+        for (int i = 0; i < 3; ++i)
+        {
+            gentity_t *player = &g_entities[i];
+            memset(player, 0, sizeof(*player));
+            player->s.number = i;
+            player->client = &clients[i];
+            memset(player->client, 0, sizeof(*player->client));
+            player->client->pers.connected = CON_CONNECTED;
+            player->client->playerTeam = NPCTEAM_PLAYER;
+            player->inuse = qtrue;
+            player->health = 100;
+            VectorSet(player->r.currentOrigin, 120, 0, 0);
+        }
+        gentity_t *current = self->enemy = &g_entities[a];
+        gentity_t *previous = self->lastEnemy = &g_entities[b];
+        const int before = traces;
+        picked = current;
+        assert(JAR_JediRecheckOpponent() == current);
+        picked = &g_entities[3 - a - b];
+        assert(JAR_JediRecheckOpponent() == picked && before == traces);
+
+        // The original player is now the only candidate. Losing the
+        // current opponent must not permanently suppress the other seat.
+        picked->inuse = qfalse;
+        picked = NULL;
+        current->s.eFlags = EF_NODRAW;
+        assert(JAR_JediRecheckOpponent() == previous);
+        current->s.eFlags = 0;
+        current->client->sess.sessionTeam = TEAM_SPECTATOR;
+        assert(JAR_JediRecheckOpponent() == previous);
+        current->client->sess.sessionTeam = TEAM_FREE;
+        current->health = 0;
+        current->enemy = self;
+        assert(JAR_JediRecheckOpponent() == previous);
+        current->inuse = qfalse;
+        current->client->pers.connected = CON_DISCONNECTED;
+        assert(JAR_JediRecheckOpponent() == previous);
+        assert(self->enemy == current && self->lastEnemy == previous);
+
+        current->r.svFlags = SVF_BOT;
+        assert(!JAR_JediRecheckOpponent());
+        current->r.svFlags = 0;
+        wall = qtrue;
+        assert(!JAR_JediRecheckOpponent());
+        wall = qfalse;
+        previous->r.currentOrigin[0] = -120;
+        assert(!JAR_JediRecheckOpponent());
+        previous->r.currentOrigin[0] = 580;
+        assert(!JAR_JediRecheckOpponent());
+        previous->r.currentOrigin[0] = 120;
+        previous->health = 0;
+        assert(!JAR_JediRecheckOpponent());
+        previous->health = 100;
+        previous->client->sess.sessionTeam = TEAM_SPECTATOR;
+        assert(!JAR_JediRecheckOpponent());
+        previous->client->sess.sessionTeam = TEAM_FREE;
+        previous->client->hiddenDist = 48;
+        assert(!JAR_JediRecheckOpponent());
+        previous->client->hiddenDist = 0;
+        previous->r.svFlags = SVF_BOT;
+        assert(!JAR_JediRecheckOpponent());
+        previous->r.svFlags = 0;
+        previous->s.eFlags = EF_NODRAW;
+        assert(!JAR_JediRecheckOpponent());
+        previous->s.eFlags = 0;
+        previous->flags = FL_NOTARGET;
+        assert(!JAR_JediRecheckOpponent());
+        previous->flags = FL_DONT_SHOOT;
+        assert(!JAR_JediRecheckOpponent());
+        previous->flags = 0;
+    }
+    qboolean *positive[] = { &campaign, &autonomous, &noticeable, &inPVS };
+    for (int i = 0; i < ARRAY_LEN(positive); ++i)
+    {
+        *positive[i] = qfalse;
+        assert(!JAR_JediRecheckOpponent());
+        *positive[i] = qtrue;
+    }
+    scene = qtrue;
+    assert(!JAR_JediRecheckOpponent());
+    scene = qfalse;
+    self->client->enemyTeam = NPCTEAM_NEUTRAL;
+    assert(!JAR_JediRecheckOpponent());
+    self->client->enemyTeam = NPCTEAM_PLAYER;
+    self->client->playerTeam = NPCTEAM_PLAYER;
+    assert(!JAR_JediRecheckOpponent());
+    self->client->playerTeam = NPCTEAM_ENEMY;
+    self->client->ps.weapon = WP_BLASTER;
+    assert(!JAR_JediRecheckOpponent());
+    self->client->ps.weapon = WP_SABER;
+    info.behaviorState = BS_CINEMATIC;
+    assert(!JAR_JediRecheckOpponent());
+    info.behaviorState = BS_DEFAULT;
+    running = qtrue;
+    assert(!JAR_JediRecheckOpponent());
+    running = qfalse;
+    task = TID_MOVE_NAV;
+    assert(!JAR_JediRecheckOpponent());
+    task = -1;
+    info.confusionTime = level.time + 1;
+    assert(!JAR_JediRecheckOpponent());
+    info.confusionTime = 0;
+    info.scriptFlags |= SCF_LOCKED_ENEMY;
+    assert(!JAR_JediRecheckOpponent());
+    info.scriptFlags &= ~SCF_LOCKED_ENEMY;
+    info.scriptFlags |= SCF_IGNORE_ALERTS;
+    assert(!JAR_JediRecheckOpponent());
+    info.scriptFlags &= ~SCF_IGNORE_ALERTS;
+    info.surrenderTime = level.time + 1;
+    assert(!JAR_JediRecheckOpponent());
+    info.surrenderTime = 0;
+    assert(JAR_JediRecheckOpponent() == self->lastEnemy);
+    self->enemy = self->lastEnemy;
+    assert(!JAR_JediRecheckOpponent());
 }
 
 int main(void)
@@ -164,6 +338,9 @@ int main(void)
     wall = qfalse;
     player->health = 100;
     player->inuse = qtrue;
+    level.maxclients = 4;
+    player->s.number = 1;
+    thrower.pers.connected = CON_CONNECTED;
     player->r.mins[2] = -24;
     VectorSet(thrower.ps.origin, 64, 0, 24);
     thrower.ps.groundEntityNum = ENTITYNUM_WORLD;
@@ -205,6 +382,7 @@ int main(void)
         if (level.numAlertEvents)
             assert(level.numAlertEvents == 1 && level.alertEvents[0].radius == 16);
     }
-    puts("PASS independent sight, hearing, priority, occlusion, expiry, owner lifetime and danger reactions");
+    reconsider();
+    puts("PASS sight, hearing, priority, occlusion, expiry, danger reactions and co-op Jedi target recovery");
     return 0;
 }

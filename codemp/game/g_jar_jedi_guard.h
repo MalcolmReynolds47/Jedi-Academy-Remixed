@@ -57,6 +57,54 @@ static inline qboolean JAR_JediLockedPose(const playerState_t *ps)
 	}
 }
 
+// Reassess at the usual Jedi think interval. SP's NPC_PickEnemy skips
+// lastEnemy to avoid switching back and forth. In co-op that can be
+// the only player still in sight after the current opponent goes down.
+static inline gentity_t *JAR_JediRecheckOpponent(void)
+{
+	gentity_t *self = NPCS.NPC, *current = self->enemy;
+	const gNPC_t *info = NPCS.NPCInfo;
+	const qboolean search = info->confusionTime < level.time;
+	self->enemy = NULL;
+	gentity_t *choice = NPC_CheckEnemy(search, qfalse, qfalse);
+	self->enemy = current;
+	if (choice || !search || !JAR_JediCampaignGuard(self)) return choice;
+
+	// Require two distinct human opponents. The current one may already
+	// have left, so the number of connected players alone is insufficient.
+	gentity_t *previous = self->lastEnemy;
+	if (!current || !previous || current == previous || current->s.number < 0 ||
+		current->s.number >= level.maxclients || current != &g_entities[current->s.number] ||
+		!current->client || current->NPC ||
+		((current->r.svFlags | previous->r.svFlags) & SVF_BOT) ||
+		!NPC_PlayerInPlay(previous) || previous != &g_entities[previous->s.number] ||
+		previous->client->ps.pm_type != PM_NORMAL ||
+		(previous->client->ps.pm_flags & PMF_FOLLOW) || (previous->s.eFlags & EF_NODRAW) ||
+		(previous->flags & FL_DONT_SHOOT) || previous->client->hiddenDist > 0)
+		return NULL;
+
+	if (self->client->playerTeam != NPCTEAM_ENEMY || self->client->enemyTeam != NPCTEAM_PLAYER ||
+		self->client->ps.pm_type != PM_NORMAL || (self->client->ps.eFlags2 & EF2_HELD_BY_MONSTER) ||
+		self->client->NPC_class == CLASS_SABER_DROID || info->droidCombat ||
+		info->behaviorState != BS_DEFAULT || info->tempBehavior != BS_DEFAULT || info->defendEnt ||
+		info->charmedTime > level.time || info->surrenderTime > level.time ||
+		!(info->scriptFlags & SCF_LOOK_FOR_ENEMIES) ||
+		(info->scriptFlags & (SCF_LOCKED_ENEMY | SCF_IGNORE_ALERTS)) || (self->r.svFlags & SVF_ICARUS_FREEZE) ||
+		self->next_roff_time > level.time ||
+		self->client->ps.saberLockTime > level.time || JAR_JediLockedPose(&self->client->ps) ||
+		trap->ICARUS_IsRunning(self->s.number) ||
+		trap->ICARUS_TaskIDPending((sharedEntity_t *)self, TID_MOVE_NAV) ||
+		trap->ICARUS_TaskIDPending((sharedEntity_t *)self, TID_ANGLE_FACE))
+		return NULL;
+
+	// Match the default saber user's native closest-visible-enemy checks.
+	if (!NPC_ValidEnemyFor(self, previous) || !NPC_Noticeable(previous) ||
+		!trap->InPVS(previous->r.currentOrigin, self->r.currentOrigin) ||
+		NPC_CheckVisibility(previous, CHECK_360 | CHECK_VISRANGE | CHECK_FOV) < VIS_FOV)
+		return NULL;
+	return previous;
+}
+
 // Keep attention on the current opponent during a committed attack or
 // scripted duel. This is only an extra defensive check between attacks.
 static inline qboolean JAR_JediCanGuardOthers(const gentity_t *self)

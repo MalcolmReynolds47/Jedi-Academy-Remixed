@@ -6613,13 +6613,8 @@ void NPC_BSJedi_Default( void )
 		if ( ((!NPCS.ucmd.buttons&&!NPCS.NPC->client->ps.fd.forcePowersActive)||(NPCS.NPC->enemy&&NPCS.NPC->enemy->health<=0)) && NPCS.NPCInfo->enemyCheckDebounceTime < level.time )
 		{//not doing anything (or walking toward a vanquished enemy - fixme: always taunt the player?), not using force powers and it's time to look again
 			//FIXME: build a list of all local enemies (since we have to find best anyway) for other AI factors- like when to use group attacks, determine when to change tactics, when surrounded, when blocked by another in the enemy group, etc.  Should we build this group list or let the enemies maintain their own list and we just access it?
-			gentity_t *sav_enemy = NPCS.NPC->enemy;//FIXME: what about NPC->lastEnemy?
-			gentity_t *newEnemy;
-
-			NPCS.NPC->enemy = NULL;
-			newEnemy = NPC_CheckEnemy( (qboolean)(NPCS.NPCInfo->confusionTime < level.time), qfalse, qfalse );
-			NPCS.NPC->enemy = sav_enemy;
-			if ( newEnemy && newEnemy != sav_enemy )
+			gentity_t *newEnemy = JAR_JediRecheckOpponent();
+			if ( newEnemy && newEnemy != NPCS.NPC->enemy )
 			{//picked up a new enemy!
 				NPCS.NPC->lastEnemy = NPCS.NPC->enemy;
 				G_SetEnemy( NPCS.NPC, newEnemy );
