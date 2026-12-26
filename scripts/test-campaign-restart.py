@@ -12,6 +12,7 @@ import time
 from jar_test_desktop import ensure_test_desktop
 from mp_campaign_play import Party, mission
 from mp_local_lab import server_status
+from mp_campaign_rules import party_items, remix_setting
 from mp_network_smoke import send
 
 
@@ -44,14 +45,16 @@ def restart(p, name, cue, count, initial):
     p.skip_to(cue)
     assert p.log().count('Campaign restarting') == 1
     assert 'Campaign checkpoint restored' not in p.log()
-    assert equipment(p) == initial and all(int(row[4]) > 0 for row in p.latest.values())
+    gear, items, rules = initial
+    assert party_items(p.clients, rules) == items
+    assert equipment(p) == gear and all(int(row[4]) > 0 for row in p.latest.values())
 
 
 def fall(args):
-    with mission(args, 'taspir2') as server:
+    with mission(args, 'taspir2', remix=args.remix) as server:
         p = Party(server, args.players, allow_down=True)
         p.skip_to('TASPIR2_OBJ1')
-        initial = equipment(p)
+        initial = equipment(p), party_items(p.clients, args.remix), args.remix
         send(p.lead, 'campaign jar_campaign_save 2')
         p.pump(12, 'Campaign checkpoint saved 2')
         p.pump(1.2)
@@ -89,7 +92,7 @@ def fall(args):
         restart(p, 'taspir2', 'TASPIR2_OBJ1', 31, initial)
         assert manual_files(p) == saved
         return dict(snapshots=p.frames, wipes=2, previous=True, manualPreserved=True,
-                    reconnected=args.reconnect, entryEquipment=initial)
+                    reconnected=args.reconnect, entryEquipment=initial[0], remix=args.remix)
 
 
 def walk(p, target):
@@ -105,7 +108,7 @@ def walk(p, target):
 
 
 def train(args):
-    with mission(args, 't1_rail') as server:
+    with mission(args, 't1_rail', remix=args.remix) as server:
         p = Party(server, args.players)
         p.skip_to('T1_RAIL_OBJ1')
         # The initial client UI and campaign animation set use serverinfo.
@@ -113,7 +116,7 @@ def train(args):
         for client in p.clients:
             send(client, 'notarget')
         p.pump(.3)
-        initial = equipment(p)
+        initial = equipment(p), party_items(p.clients, args.remix), args.remix
         send(p.lead, 'setviewpos 16578 0 162 0')
         p.pump(10, 'Campaign checkpoint saved 0')
         p.pump(.9)
@@ -144,17 +147,17 @@ def train(args):
         restart(p, 't1_rail', 'T1_RAIL_OBJ1', 9, initial)
         assert p.position()[0] < 0
         return dict(snapshots=p.frames, disarmed=True, lateJoin=args.players > 1,
-                    entryEquipment=initial)
+                    entryEquipment=initial[0], remix=args.remix)
 
 
 def prisoners(args):
-    with mission(args, 't2_rancor') as server:
+    with mission(args, 't2_rancor', remix=args.remix) as server:
         p = Party(server, args.players)
         p.skip_to('T2_RANCOR_OBJ1')
         for client in p.clients:
             send(client, 'notarget')
         p.pump(.3)
-        initial = equipment(p)
+        initial = equipment(p), party_items(p.clients, args.remix), args.remix
         send(p.lead, 'setviewpos -2340 4192 1608 90')
         p.pump(.45)
         p.hold('look -2340 4236 1630', .18)
@@ -183,7 +186,7 @@ def prisoners(args):
         restart(p, 't2_rancor', 'T2_RANCOR_OBJ1', 14, initial)
         assert manual_files(p) == saved
         return dict(snapshots=p.frames, delayedFailure=True, terminalSaveBlocked=True,
-                    manualPreserved=True, entryEquipment=initial)
+                    manualPreserved=True, entryEquipment=initial[0], remix=args.remix)
 
 
 def main():
@@ -194,6 +197,7 @@ def main():
     parser.add_argument('--reconnect', action='store_true', help='Empty the server during the repeated wipe')
     cases = {'fall': fall, 'train': train, 'prisoners': prisoners}
     parser.add_argument('--case', choices=tuple(cases), nargs='+', default=list(cases))
+    parser.add_argument('--remix', type=remix_setting, help='Saved campaign rules FLAGS:SEED:MODE')
     args = parser.parse_args()
     args.results.mkdir(parents=True, exist_ok=False)
     summary = {}

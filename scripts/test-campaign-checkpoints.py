@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from jar_test_desktop import ensure_test_desktop
+from mp_campaign_rules import party_items, remix_setting
 from mp_network_smoke import OOB, send
 from mp_scenario_server import scenario
 
@@ -65,14 +66,6 @@ def exercise(args, name, size):
         def log():
             return path.read_text(encoding='utf8', errors='replace')
 
-        def rules():
-            views = [client[2].request('campaignrules').split() for client in clients.values()]
-            assert all(row == views[0] for row in views), (name, views)
-            tag, applied, items = views[0]
-            assert tag == 'campaignrules' and applied == (args.remix or '-'), (name, applied)
-            assert '1' in items and set(items) <= {'0', '1'}, (name, items)
-            return items
-
         def pump(seconds, match=None):
             deadline = clock() + seconds
             sample = command = 0
@@ -123,7 +116,7 @@ def exercise(args, name, size):
         host = next(iter(clients.values()))
         pump(2.2)
         assert all(live.values()), live
-        initial_items = rules()
+        initial_items = party_items(clients.values(), args.remix)
         if args.test_retry:
             # Only the test profile is touched. Make the inactive journal
             # file read-only, leaving the valid automatic save in place.
@@ -164,7 +157,7 @@ def exercise(args, name, size):
             before = live.copy()
             pump(2.5)
             assert set(transitions) == set(live) and all(live[p] >= before[p] + 5 for p in live)
-            rules()
+            party_items(clients.values(), args.remix)
             return dict(map=name, players=size, frames=frames, live=live, remix=args.remix,
                         restored='Travel held once and retried', reloads=transitions)
         if size > 1:
@@ -186,7 +179,7 @@ def exercise(args, name, size):
         before = live.copy()
         pump(1.4)
         assert all(live[p] >= before[p] + 5 for p in live), (live, before)
-        assert rules() == initial_items, (name, 'Item precache changed after restore')
+        assert party_items(clients.values(), args.remix) == initial_items, (name, 'Item precache changed after restore')
         assert not re.search('MOD_TELEFRAG|Campaign failed|Campaign could not|Campaign checkpoint saved 8', log())
         return dict(map=name, players=size, frames=frames, live=live, remix=args.remix,
                     items=initial_items.count('1'),
@@ -201,14 +194,12 @@ def main():
     parser.add_argument('--results', type=Path, required=True)
     parser.add_argument('--players', type=int, nargs='+', default=[1, 2, 3, 4], choices=range(1, 5))
     parser.add_argument('--maps', nargs='+')
-    parser.add_argument('--remix', help='Use a saved host ruleset FLAGS:SEED:MODE for the selected maps')
+    parser.add_argument('--remix', type=remix_setting, help='Use a saved host ruleset FLAGS:SEED:MODE for the selected maps')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--test-arrival', action='store_true',
                       help='Withhold a synthetic save after verification until the party is in game')
     mode.add_argument('--test-retry', action='store_true', help='Retry a failed write at the Yavin exit')
     args = parser.parse_args()
-    if args.remix is not None and not re.fullmatch(r'[1-9][0-9]{0,9}:(0|[1-9][0-9]{0,9}):[01]', args.remix):
-        parser.error('Expected a canonical FLAGS:SEED:MODE value')
     if args.test_retry:
         args.maps, args.players = ['yavin1'], [2]
     with (ROOT / 'docs/JAR-campaign-audit.csv').open(encoding='utf-8-sig', newline='') as source:

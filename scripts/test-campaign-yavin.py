@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from jar_test_desktop import ensure_test_desktop, require_private_desktop
+from mp_campaign_rules import party_items, remix_setting
 from mp_network_smoke import OOB, send
 from mp_scenario_server import PROTOCOL, scenario
 
@@ -606,8 +607,9 @@ class Party:
             raise AssertionError('Yavin completed but failed to save')
         self.mark('Everyone received the Tier 1 mission board')
 
-    def play(self, handoff=False):
+    def play(self, handoff=False, remix=None):
         self.connect()
+        party_items(self.clients, remix)
         self.arrival()
         self.climb()
         self.ambush()
@@ -627,6 +629,7 @@ class Party:
             raise AssertionError(('unexpected travel', self.maps))
         if 'Campaign checkpoint restored' in self.read_log():
             raise AssertionError('This test must run continuously from a fresh game.')
+        party_items(self.clients, remix)
         self.mark('Yavin complete')
 
 
@@ -637,6 +640,7 @@ def main():
     parser.add_argument('--players', type=int, choices=range(1, 5), default=2)
     parser.add_argument('--range-handoff', action='store_true',
                         help='Have the host fall at the practice range and finish training with a guest leading')
+    parser.add_argument('--remix', type=remix_setting, help='Saved campaign rules FLAGS:SEED:MODE')
     args = parser.parse_args()
     if args.range_handoff and args.players < 2:
         parser.error('--range-handoff requires at least two players')
@@ -654,17 +658,18 @@ def main():
             except OSError:
                 shutil.copy2(pack, dest)
 
-    with scenario(args.game_data, args.build, args.results, 'yavin1', prepare=prepare,
+    settings = dict(jar_campaignRandom=args.remix) if args.remix else {}
+    with scenario(args.game_data, args.build, args.results, 'yavin1', prepare=prepare, **settings,
                   cheats=False, jar_sandbox=0, jar_campaign=1, jar_campaignParty='intro',
                   jar_campaignHost=0, developer=1, sv_maxclients=args.players) as server:
         party = Party(server, args.players)
         passed = False
         try:
-            party.play(args.range_handoff)
+            party.play(args.range_handoff, args.remix)
             passed = True
         finally:
             report = dict(passed=passed, protocol=PROTOCOL, maps=party.maps,
-                          range_handoff=args.range_handoff,
+                          range_handoff=args.range_handoff, remix=args.remix,
                           snapshots=party.frames, milestones=party.milestones)
             (args.results / 'report.json').write_text(json.dumps(report, indent=2) + '\n',
                                                        encoding='utf-8')

@@ -11,6 +11,7 @@ from pathlib import Path
 from jar_test_desktop import ensure_test_desktop, require_private_desktop
 from mp_arsenal_smoke import frame
 from mp_campaign_play import Party, mission
+from mp_campaign_rules import party_items, remix_setting
 from mp_network_smoke import send
 
 
@@ -188,13 +189,17 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--players', type=int, choices=range(2, 5), default=2)
     parser.add_argument('--dosuun', action='store_true', help='Check the two-player prison rifle recovery')
+    parser.add_argument('--remix', type=remix_setting, help='Saved campaign rules FLAGS:SEED:MODE')
     args = parser.parse_args()
     if args.dosuun and args.players != 2:
         parser.error('--dosuun requires two players')
     args.results.mkdir(parents=True)
-    with mission(args, 't2_dpred' if args.dosuun else 'taspir2') as server:
+    with mission(args, 't2_dpred' if args.dosuun else 'taspir2', remix=args.remix) as server:
         party = Party(server, args.players, allow_down=True)
+        items = party_items(party.clients, args.remix)
         result = dosuun(party) if args.dosuun else exercise(party)
+        assert party_items(party.clients, args.remix) == items
+        result['remix'] = args.remix
     (args.results / 'result.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
     print('Dosuun rifle retained through revive and reload' if args.dosuun else
           f'{args.players} players recovered and reloaded after three blocked save requests')
