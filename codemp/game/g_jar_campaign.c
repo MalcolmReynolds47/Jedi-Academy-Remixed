@@ -142,6 +142,11 @@ static qboolean PlayableChapter(void) {
         !(story.current >= JAR_CP_ACADEMY1 && story.current <= JAR_CP_ACADEMY6);
 }
 
+static qboolean PartyInMission(void) {
+    return story.started && !story.restoring && !story.changing && !story.failure && !story.opened &&
+        !story.save.progress.ending && !story.save.progress.selecting && PlayableChapter();
+}
+
 static int PartyRoles(void) {
     const int host = Host();
     int roles = 0;
@@ -483,7 +488,11 @@ void JAR_CampaignJoin(gentity_t *player) {
         if (story.arrival.records < JAR_CS_RECORDS && JAR_CS_Find(&story.arrival,p->guid)<0)
             story.arrival.character[story.arrival.records++] = *p;
     }
-    if (story.started && story.lead!=n && JAR_CampaignLeader() && !JAR_SceneActive()) {
+    // A shot may end without a SET_PLAYER_ORIGIN to bring late guests along.
+    // Place the non-solid guest now so a checkpoint taken during the shot
+    // also records the party's position. Leave the camera and travel lock alone.
+    if (story.started && story.lead!=n && JAR_CampaignLeader() &&
+        (!JAR_SceneActive() || (story.sceneBody[n] && Standing(story.lead) && PartyInMission()))) {
         JAR_CampaignFollow(player,JAR_CampaignLeader());
     }
     SendMenu(n);
@@ -743,8 +752,7 @@ static const char *CatchUp(gentity_t *player) {
     gentity_t *lead = JAR_CampaignLeader();
     if (player == lead) return "You are leading the party.";
     if (story.followAt[n] > level.time) return "Wait a moment before catching up again.";
-    if (!story.started || story.restoring || story.changing || story.failure || story.opened ||
-        story.save.progress.ending || story.save.progress.selecting || !PlayableChapter() || JAR_SceneTravelLocked())
+    if (!PartyInMission() || JAR_SceneTravelLocked())
         return "Catch up when the mission resumes.";
     if (!lead || !Standing(story.lead) || !Standing(n))
         return "Both players must be alive to catch up.";
