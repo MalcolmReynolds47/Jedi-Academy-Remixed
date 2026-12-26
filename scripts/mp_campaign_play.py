@@ -28,9 +28,6 @@ def arena(mod, name, actors, *, wall=False, extra_entities=(), wall_height=220, 
 
 
 def mission(args, name, *, dark=False, fixture=None, remix=None, **settings):
-    if dark and remix is not None:
-        raise ValueError('Choose either the dark route fixture or a seeded mission entry')
-
     def prepare(mod):
         for source in args.package.glob('*.pk3'):
             target = mod / source.name
@@ -40,8 +37,8 @@ def mission(args, name, *, dark=False, fixture=None, remix=None, **settings):
                 shutil.copyfile(source, target)
         (mod / 'campaign').mkdir()
         writer = args.build / 'jar_mp_campaign_save_tests.exe'
-        command = (['--remix', name, 'test', remix] if remix is not None else
-                   ['--mission-dark' if dark else '--mission', name])
+        command = (['--remix-dark' if dark else '--remix', name, 'test', remix]
+                   if remix is not None else ['--mission-dark' if dark else '--mission', name])
         entry = subprocess.check_output([str(writer.resolve()), *command], text=True)
         expected = {'campaign/slot-0-a-commit.dat', 'campaign/slot-0-a.dat', 'campaign/slot-0.txt'}
         for line in entry.splitlines():

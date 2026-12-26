@@ -405,8 +405,9 @@ void Failures() {
 
 void Route() {
     // Checkpoint every selection, optional early return, the fork and credits.
-    for (int side : {JAR_CP_LIGHT, JAR_CP_DARK}) {
+    for (bool remixed : {false, true}) for (int side : {JAR_CP_LIGHT, JAR_CP_DARK}) {
         Save s = Fixture(), restored = {};
+        if (remixed) s.random = {JAR_CR_MASK, INT_MAX, side == JAR_CP_DARK ? 1 : 0};
         int steps = 0;
         while (true) {
             CHECK(++steps < 60);
@@ -414,6 +415,7 @@ void Route() {
             CHECK(JAR_CS_Write(party, 0, &s, nullptr));
             CHECK(JAR_CS_Read(party, 0, &restored, nullptr, 0));
             CHECK(Metadata(restored) == Metadata(s));
+            CHECK(JAR_CR_Same(&restored.random,&s.random));
             s = restored;
             auto &p = s.progress;
             if (p.ending) {
@@ -655,8 +657,10 @@ int main(int argc, char **argv) {
             if ((argc == 3 || argc == 4) && !std::strcmp(argv[1],"--mission"))
                 return Briefing(1,JAR_CP_MapId(argv[2]),false,false,JAR_CP_LIGHT,
                                 argc == 4 ? argv[3] : "test");
-            if (argc == 5 && !std::strcmp(argv[1],"--remix"))
-                return Briefing(1,JAR_CP_MapId(argv[2]),false,false,JAR_CP_LIGHT,argv[3],argv[4]);
+            if (argc == 5 && (!std::strcmp(argv[1],"--remix") || !std::strcmp(argv[1],"--remix-dark"))) {
+                const int side = !std::strcmp(argv[1],"--remix-dark") ? JAR_CP_DARK : JAR_CP_LIGHT;
+                return Briefing(1,JAR_CP_MapId(argv[2]),false,false,side,argv[3],argv[4]);
+            }
             if (argc == 3 && !std::strcmp(argv[1],"--mission-dark"))
                 return Briefing(1,JAR_CP_MapId(argv[2]),false,false,JAR_CP_DARK);
             if (argc != 2) return 1;
