@@ -561,8 +561,9 @@ void TossClientItems( gentity_t *self ) {
 		te->r.svFlags |= SVF_BROADCAST;
 		te->s.eventParm = self->s.number;
 
-		// spawn the item
-		Drop_Item( self, item, 0 );
+		// A campaign character brings this weapon back on revive or rejoin.
+		if (!JAR_LoadoutKeepsWeapon(self))
+			Drop_Item( self, item, 0 );
 	}
 
 	// drop all the powerups if not in teamplay
@@ -2054,6 +2055,7 @@ void player_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int
 	if ( !attacker )
 		return;
 
+	JAR_LoadoutDowned(self);
 	JAR_CampaignDropKey(self);
 	//check player stuff
 	g_dontFrickinCheck = qfalse;

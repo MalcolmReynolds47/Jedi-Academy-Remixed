@@ -1,4 +1,4 @@
-"""Check shared saves, interrupted revives and automatic regroup on Taspir.
+"""Check revives and shared saves on Taspir or weapon recovery on Dosuun.
 
 Start at a prepared mission entry. The host and guest take turns falling
 with the normal kill command. Use player input for all rescue attempts.
@@ -9,6 +9,7 @@ import math
 from pathlib import Path
 
 from jar_test_desktop import ensure_test_desktop, require_private_desktop
+from mp_arsenal_smoke import frame
 from mp_campaign_play import Party, mission
 from mp_network_smoke import send
 
@@ -99,6 +100,71 @@ def exercise(p):
     return dict(events=events, helper=helper, snapshots=p.frames, elapsed=elapsed, blocked=3)
 
 
+def dosuun(p):
+    """Acquire the prison rifle, revive away from the rack, then reload."""
+    owner, guest = p.clients
+    blaster = 1 << 5
+    p.skip_to('SET_OBJECTIVE_SHOW T2_DPREDICAMENT_OBJ1')
+    for client in p.clients:
+        send(client, 'notarget')
+    p.pump(.35)
+    send(guest, 'setviewpos -1920 -4422 40 270')
+    p.pump(8, 'SET_OBJECTIVE_SUCCEEDED T2_DPREDICAMENT_OBJ1')
+    assert not any(frame(c)[1] & blaster for c in p.clients)
+    send(guest, 'setviewpos -1778 -4272 38 270')
+    p.pump(.6)
+    p.controller = 1
+    p.hold('look -1778 -4346 50', .22)
+    p.hold('move 78 0 0', .6)
+    p.hold('gunshot 5 0 -1778 -4346 50', .65)
+    assert frame(guest)[0] == 5 and frame(guest)[1] & blaster
+
+    # Stay clear of the shared rack. A loose rifle at the body would let
+    # someone else collect a second copy of the guest's equipment.
+    send(guest, 'setviewpos -1860 -4270 108 90')
+    send(owner, 'setviewpos -1920 -4270 108 90')
+    p.pump(1.1)
+    where = [float(v) for v in p.latest[1][19].split(',')[:3]]
+    assert math.dist(p.position(), where) < 112
+
+    def nearby_items():
+        return {row[1] for row in frame(owner)[2] if row[0] == 'item'
+                and math.dist(where, [float(v) for v in row[5:8]]) < 112}
+
+    items = nearby_items()
+    send(guest, 'kill')
+    p.pump(5, 'Campaign down player 1')
+    p.pump(.25)
+    assert int(p.latest[1][4]) <= 0
+    assert not nearby_items() - items
+    p.controller = 0
+    target = ' '.join(p.latest[1][19].split(',')[:3])
+    p.hold(f'use {target}', 1.7)
+    p.pump(3, 'Campaign revived player 1 helper 0')
+    p.pump(.4)
+    before = [frame(c)[:2] for c in p.clients]
+    assert int(p.latest[1][4]) == 50 and before[1][0] == 5 and before[1][1] & blaster, before
+    assert not before[0][1] & blaster
+    send(owner, 'campaign jar_campaign_save 2')
+    p.pump(10, 'Campaign checkpoint saved 2')
+    p.pump(.5)
+    send(owner, 'campaign jar_campaign_load 2')
+    p.pump(25, 'Campaign checkpoint restored 2, 2 returning, 2 players')
+    p.pump(1.2)
+    after = [frame(c)[:2] for c in p.clients]
+    assert before == after and int(p.latest[1][4]) == 50, after
+    # Confirm the recovered gun can still activate the authored field switch.
+    p.offset += len(p.log())
+    p.controller = 1
+    send(guest, 'setviewpos -222 -1856 672 180')
+    p.pump(.6)
+    p.hold('gunshot 5 1 -288 -1856 672', 1.85)
+    p.pump(4, 'forcefield4_sounds')
+    p.offset = 0
+    assert 'MOD_TELEFRAG' not in p.log() and 'Campaign failed' not in p.log()
+    return dict(revived=before, restored=after, fieldSwitch=True, snapshots=p.frames)
+
+
 def main():
     require_private_desktop()
     if not __debug__:
@@ -107,12 +173,17 @@ def main():
     for name in ('game-data', 'build', 'package', 'results'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--players', type=int, choices=range(2, 5), default=2)
+    parser.add_argument('--dosuun', action='store_true', help='Check the two-player prison rifle recovery')
     args = parser.parse_args()
+    if args.dosuun and args.players != 2:
+        parser.error('--dosuun requires two players')
     args.results.mkdir(parents=True)
-    with mission(args, 'taspir2') as server:
-        result = exercise(Party(server, args.players, allow_down=True))
+    with mission(args, 't2_dpred' if args.dosuun else 'taspir2') as server:
+        party = Party(server, args.players, allow_down=True)
+        result = dosuun(party) if args.dosuun else exercise(party)
     (args.results / 'result.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
-    print(args.players, 'players recovered and reloaded after three blocked save requests')
+    print('Dosuun rifle retained through revive and reload' if args.dosuun else
+          f'{args.players} players recovered and reloaded after three blocked save requests')
 
 
 if __name__ == '__main__':

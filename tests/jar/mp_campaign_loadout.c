@@ -373,6 +373,71 @@ static void Party(void)
 	REQUIRE(g_entities[1].health==100 && localClients[1].ps.fd.forcePowerLevel[FP_GRIP]==1);
 }
 
+static void DownedInventory(void)
+{
+	for (int map=0; map<JAR_CP_COUNT; ++map) {
+		Init(map,2);
+		Join(0);
+		Join(1);
+		jarCampaignCharacter_t start = {0}, down = {0};
+		REQUIRE(JAR_LoadoutExport(1,&start));
+		gentity_t *ent = &g_entities[1];
+		playerState_t *ps = &ent->client->ps;
+		const int gun = start.weapons & (1u<<WP_BLASTER) ? WP_ROCKET_LAUNCHER : WP_BLASTER;
+		const int ammo = weaponData[gun].ammoIndex;
+		ps->weapon = gun;
+		ps->stats[STAT_WEAPONS] |= (1<<gun) | (1<<WP_TOOLGUN);
+		ps->stats[STAT_HOLDABLE_ITEMS] = 1<<HI_MEDPAC;
+		ps->ammo[ammo] = 2;
+		ps->ammo[AMMO_THERMAL] = 0;
+		ps->fd.forcePowerLevel[FP_HEAL] = 3;
+		ent->health = -1;
+		REQUIRE(JAR_LoadoutKeepsWeapon(ent));
+		JAR_LoadoutDowned(ent);
+		// The death path clears holdables. ClientSpawn resets playerState.
+		memset(ps,0,sizeof(*ps));
+		REQUIRE(JAR_LoadoutExport(1,&down));
+		REQUIRE(down.weapons == (start.weapons | (1u<<gun)) && down.weapon == gun);
+		REQUIRE(down.holdables == (1u<<HI_MEDPAC) && down.force[FP_HEAL] == start.force[FP_HEAL]);
+		REQUIRE(down.ammo[ammo]==2 && down.ammo[AMMO_THERMAL]==0);
+		JAR_LoadoutSpawn(ent);
+		REQUIRE(ps->weapon==gun && ps->stats[STAT_WEAPONS]==down.weapons);
+		REQUIRE(ps->stats[STAT_HOLDABLE_ITEM]==HI_MEDPAC && ps->ammo[ammo]==2);
+		REQUIRE(!ps->ammo[AMMO_THERMAL] && ps->fd.forcePowerLevel[FP_HEAL]==start.force[FP_HEAL]);
+		REQUIRE(localClients[0].ps.stats[STAT_WEAPONS]==start.weapons);
+		// Use the medpac and last rounds, then disconnect while down.
+		ps->stats[STAT_HOLDABLE_ITEMS] = ps->ammo[ammo] = 0;
+		ent->health = 0;
+		JAR_LoadoutDowned(ent);
+		REQUIRE(JAR_LoadoutExport(1,&down));
+		JAR_LoadoutDisconnect(1);
+		REQUIRE(JAR_LoadoutKeepsWeapon(ent));
+		REQUIRE(JAR_LoadoutImport(2,&down));
+		Join(2);
+		REQUIRE(g_entities[2].health==25 && !localClients[2].ps.stats[STAT_ARMOR]);
+		REQUIRE(!localClients[2].ps.stats[STAT_HOLDABLE_ITEMS] && !localClients[2].ps.ammo[ammo]);
+		// Wiping and reading the original mission entry rolls back pickups.
+		Init(map,2);
+		REQUIRE(JAR_LoadoutImport(1,&start));
+		Join(1);
+		REQUIRE(ps->stats[STAT_WEAPONS]==start.weapons && ps->ammo[AMMO_THERMAL]==start.ammo[AMMO_THERMAL]);
+	}
+	Init(JAR_CP_T2_DPRED,2);
+	Join(0);
+	Join(1);
+	JAR_LoadoutScriptWeapon(&g_entities[0],WP_NONE);
+	JAR_LoadoutDowned(&g_entities[1]);
+	JAR_LoadoutSpawn(&g_entities[1]);
+	REQUIRE(localClients[1].ps.stats[STAT_WEAPONS]==1 && localClients[1].ps.weapon==WP_NONE);
+	g_entities[1].r.svFlags |= SVF_BOT;
+	REQUIRE(!JAR_LoadoutKeepsWeapon(&g_entities[1]));
+	g_entities[1].r.svFlags &= ~SVF_BOT;
+	localClients[1].sess.sessionTeam=TEAM_SPECTATOR;
+	REQUIRE(!JAR_LoadoutKeepsWeapon(&g_entities[1]));
+	campaign=0;
+	REQUIRE(!JAR_LoadoutKeepsWeapon(&g_entities[0]));
+}
+
 static void LeaveOffer(int slot, int record, jarCampaignSave_t *party)
 {
 	REQUIRE(JAR_LoadoutExport(slot,&party->character[record]));
@@ -673,6 +738,7 @@ int main(void)
 	profile[3]="\\model\\jedi_tf/default\\saber1\\single\\color1\\4";
 	RuleMatrix();
 	Party();
+	DownedInventory();
 	ReturningChoices();
 	StylesAndAppearance();
 	CurrentStance();

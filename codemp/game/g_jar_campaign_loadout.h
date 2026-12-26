@@ -5,6 +5,8 @@
 
 // Include after g_local.h. The campaign controller owns party membership,
 // identity, mission selection, checkpoint storage and permission to commit.
+enum { JAR_REGROUP_HEALTH = 25 };
+
 void JAR_LoadoutInit(int mapId);
 void JAR_LoadoutProgress(const jarCampaignProgress_t *progress);
 qboolean JAR_LoadoutImport(int slot, const jarCampaignCharacter_t *profile);
@@ -14,6 +16,8 @@ void JAR_LoadoutDisconnect(int slot);
 void JAR_LoadoutHoldChoice(int slot, int record);
 void JAR_LoadoutResumeChoice(int slot, int record);
 void JAR_LoadoutSaveChoices(jarCampaignSave_t *party, int destination);
+qboolean JAR_LoadoutKeepsWeapon(const gentity_t *ent);
+void JAR_LoadoutDowned(const gentity_t *ent);
 void JAR_LoadoutSpawn(gentity_t *ent);
 void JAR_LoadoutUserinfo(int slot, char *userinfo);
 qboolean JAR_LoadoutManaged(int slot);

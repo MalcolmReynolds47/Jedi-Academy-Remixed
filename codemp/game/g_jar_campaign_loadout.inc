@@ -276,24 +276,51 @@ static void JAR_LO_Begin(int slot)
 	}
 }
 
+static void JAR_LO_Inventory(int slot, jarCampaignCharacter_t *out)
+{
+	const playerState_t *ps = &g_entities[slot].client->ps;
+	out->weapon = ps->weapon;
+	out->weapons = (uint32_t)ps->stats[STAT_WEAPONS];
+	out->holdables = (uint32_t)ps->stats[STAT_HOLDABLE_ITEMS];
+	for (int i=0; i<AMMO_MAX; ++i)
+		out->ammo[i] = ps->ammo[i];
+	if (!jarLoadouts[slot].learned)
+		out->saberStyle = ps->fd.saberAnimLevel;
+	// Persist the learned ranks. Temporary Force boons, suppressed levels
+	// and spectator states must never become permanent campaign ranks.
+	JAR_LO_Normalize(out);
+}
+
+// Disconnect exports and clears the slot before the regular MP drop runs.
+// Identify the departing player without relying on the cleared loadout.
+qboolean JAR_LoadoutKeepsWeapon(const gentity_t *ent)
+{
+	return JAR_LO_Player(ent->s.number) && ent == &g_entities[ent->s.number] &&
+		!(ent->r.svFlags & SVF_BOT);
+}
+
+void JAR_LoadoutDowned(const gentity_t *ent)
+{
+	if (!JAR_LoadoutKeepsWeapon(ent))
+		return;
+	jarLoadoutSlot_t *s = &jarLoadouts[ent->s.number];
+	if (!s->spawned || s->prepared)
+		return;
+	// Capture before death clears the holdables. The next life keeps
+	// pickups and spent ammunition, even if the player leaves while down.
+	JAR_LO_Inventory(ent->s.number,&s->character);
+	s->character.health = JAR_REGROUP_HEALTH;
+	s->character.armor = 0;
+}
+
 static void JAR_LO_Snapshot(int slot, jarCampaignCharacter_t *out)
 {
 	const jarLoadoutSlot_t *s = &jarLoadouts[slot];
 	*out = s->prepared ? s->outgoing : s->character;
 	if (s->spawned && !s->prepared && JAR_LO_Player(slot) && g_entities[slot].health > 0) {
-		const playerState_t *ps = &g_entities[slot].client->ps;
 		out->health = g_entities[slot].health;
-		out->armor = ps->stats[STAT_ARMOR];
-		out->weapon = ps->weapon;
-		out->weapons = (uint32_t)ps->stats[STAT_WEAPONS];
-		out->holdables = (uint32_t)ps->stats[STAT_HOLDABLE_ITEMS];
-		for (int i=0; i<AMMO_MAX; ++i)
-			out->ammo[i] = ps->ammo[i];
-		if (!s->learned)
-			out->saberStyle = ps->fd.saberAnimLevel;
-		// Persist the learned ranks. Temporary Force boons, suppressed levels
-		// and spectator states must never become permanent campaign ranks.
-		JAR_LO_Normalize(out);
+		out->armor = g_entities[slot].client->ps.stats[STAT_ARMOR];
+		JAR_LO_Inventory(slot,out);
 	}
 }
 

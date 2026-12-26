@@ -176,7 +176,7 @@ static void Revive(int n,int rescuer) {
     ClientSpawn(p);
     if (rescuer>=0 && rescuer!=story.lead)
         JAR_CampaignFollow(p,&g_entities[rescuer]);
-    p->health = level.clients[n].ps.stats[STAT_HEALTH] = rescuer>=0 ? 50 : 25;
+    p->health = level.clients[n].ps.stats[STAT_HEALTH] = rescuer>=0 ? 50 : JAR_REGROUP_HEALTH;
     level.clients[n].ps.stats[STAT_ARMOR] = 0;
     trap->SendServerCommand(n,rescuer>=0 ? "cp \"You were revived.\"" : "cp \"Regrouped with your party.\"");
     if (rescuer>=0) trap->SendServerCommand(rescuer,"cp \"Teammate revived.\"");
