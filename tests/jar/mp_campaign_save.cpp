@@ -582,6 +582,62 @@ void QueuedGeneration() {
     memory.disk.clear();
 }
 
+void RetryAcrossMapLoad() {
+    // Simulate an uncertain restart from A to B, including another world
+    // with the same rules. Rank alone cannot identify the selected save.
+    for (bool differentRules : {true,false}) {
+        Save a = Fixture(), b = a, chosen = {}, loaded = {};
+        char firstStamp[JAR_CS_STAMP], secondStamp[JAR_CS_STAMP];
+        int changed = -1;
+        CHECK(JAR_CS_Write(party,0,&a,nullptr));
+        if (differentRules) b.random = {JAR_CR_MASK,73,1};
+        b.character[0].health = 15;
+        memory.Fail(secondCommit,MemoryFS::Unavailable,2);
+        CHECK(JAR_CS_WriteVerified(party,0,&b,nullptr)==JAR_CS_WRITE_UNCERTAIN);
+        CHECK(!b.generation && !JAR_CS_ReadRetry(party,0,&b,1,&chosen));
+        CHECK(JAR_CS_Read(party,0,&b,nullptr,0) && b.generation==2);
+        JAR_CS_Stamp(firstStamp,a.generation,a.sealCRC);
+        JAR_CS_Stamp(secondStamp,b.generation,b.sealCRC);
+        const auto both = memory.disk;
+
+        // When B becomes readable again, a second wipe still retries A.
+        for (int retry=0; retry<2; ++retry) {
+            CHECK(JAR_CS_ReadRetry(party,0,&a,0,&chosen));
+            CHECK(chosen.sealCRC==a.sealCRC);
+            CHECK(JAR_CS_ReadQueued(party,0,firstStamp,"",0,&loaded,nullptr,0,&changed));
+            CHECK(!changed && Metadata(loaded)==Metadata(a));
+            CHECK(JAR_CS_WriteAfter(party,0,&chosen,nullptr,&loaded)==JAR_CS_WRITE_FAILED);
+            CHECK(memory.disk==both);
+        }
+
+        // Missing A must not authorize B automatically. An explicit host
+        // load can recover the slot and must tell the party it changed.
+        memory.disk.erase(first);
+        CHECK(!JAR_CS_ReadRetry(party,0,&a,1,&chosen));
+        CHECK(!JAR_CS_ReadQueued(party,0,firstStamp,"",0,&loaded,nullptr,0,&changed));
+        CHECK(JAR_CS_ReadQueued(party,0,firstStamp,"",1,&loaded,nullptr,0,&changed));
+        CHECK(changed && Metadata(loaded)==Metadata(b));
+        memory.disk = both;
+
+        // An older backup may substitute only when explicitly selected.
+        memory.disk.erase(secondCommit);
+        CHECK(!JAR_CS_ReadQueued(party,0,secondStamp,"",0,&loaded,nullptr,0,&changed));
+        if (!differentRules) {
+            CHECK(JAR_CS_ReadQueued(party,0,secondStamp,firstStamp,0,&loaded,nullptr,0,&changed));
+            CHECK(changed && Metadata(loaded)==Metadata(a));
+        }
+        CHECK(JAR_CS_ReadQueued(party,0,firstStamp,"",0,&loaded,nullptr,0,&changed));
+        CHECK(!changed && loaded.sealCRC==a.sealCRC);
+        // Refreshing the now-current entry changes its generation. Do
+        // not keep retrying its former rank on the next wipe.
+        Save current = loaded;
+        CHECK(JAR_CS_WriteAfter(party,0,&current,nullptr,&loaded)==JAR_CS_WRITE_VERIFIED);
+        CHECK(JAR_CS_ReadRetry(party,0,&current,0,&chosen));
+        CHECK(chosen.generation>a.generation && chosen.sealCRC==current.sealCRC);
+        memory.disk.clear();
+    }
+}
+
 void Route() {
     // Checkpoint every selection, optional early return, the fork and credits.
     for (bool remixed : {false, true}) for (int side : {JAR_CP_LIGHT, JAR_CP_DARK}) {
@@ -863,6 +919,7 @@ int main(int argc, char **argv) {
         CommitReadback();
         ProtectReadableGeneration();
         QueuedGeneration();
+        RetryAcrossMapLoad();
         Route();
         EarlierCheckpoint();
         ArrivalRecovery();

@@ -10,7 +10,7 @@
 #include "g_jar_offline_party.h"
 
 enum { STORY_OBJECTIVES = 64, STORY_KEYS = 32, STORY_SETUP_MS = 350 };
-enum { RECOVERY_NONE, RECOVERY_RETRY, RECOVERY_EARLIER, RECOVERY_START };
+enum { RECOVERY_NONE, RECOVERY_RETRY, RECOVERY_EARLIER, RECOVERY_START, RECOVERY_RESUME, RECOVERY_LOAD };
 typedef struct {
     char name[MAX_QPATH];
     int status, visible;
@@ -33,7 +33,7 @@ typedef struct {
     qboolean bountyFormed;
     qboolean checkpointPending, resumeEmpty, retryWaiting;
     int recovery, earlyUntil;
-    qboolean earlyFailure, arrivalValid, retryUncertain, recoveredStart;
+    qboolean earlyFailure, arrivalValid, retryUncertain, recoveredSelection;
     jarCampaignSave_t arrival;
     char party[17], status[MAX_QPATH];
     jarCampaignSave_t save;
@@ -252,17 +252,24 @@ static qboolean SameChapter(const jarCampaignProgress_t *p) {
 
 // Keep the exact validated world until the party has reconnected. Never
 // reopen its slot after assigning characters or during the join window.
-static qboolean ReadCheckpoint(int slot) {
+static qboolean ReadCheckpoint(int slot, const char *wanted, const char *backup) {
     void *world = malloc(JAR_CS_WORLD_MAX);
     if (!world) return qfalse;
-    const int read = story.recovery == RECOVERY_EARLIER ?
-        JAR_CS_Previous(story.party,slot,&story.save,world,JAR_CS_WORLD_MAX) :
+    int changed = 0;
+    const int read = *wanted || story.recovery != RECOVERY_NONE ?
+        JAR_CS_ReadQueued(story.party,slot,wanted,backup,
+            story.recovery == RECOVERY_START || story.recovery == RECOVERY_LOAD,
+            &story.save,world,JAR_CS_WORLD_MAX,&changed) :
         JAR_CS_Read(story.party,slot,&story.save,world,JAR_CS_WORLD_MAX);
     if (!read ||
         story.save.progress.current != story.current ||
         (story.save.worldBytes && !JAR_CS_PartySupported(story.save.worldVersion))) {
         free(world);
         return qfalse;
+    }
+    if (changed) {
+        story.recoveredSelection = qtrue;
+        trap->Print("Campaign recovered a different checkpoint generation. Keeping its original rules.\n");
     }
     if (!story.save.worldBytes) {
         free(world);
@@ -278,13 +285,6 @@ static qboolean ReadCheckpoint(int slot) {
         story.restoreRecords = story.save.records;
     }
     return qtrue;
-}
-
-// A confirmed restart must reopen its own generation. If a disk error
-// forced fallback between the write and the next map, notify the party.
-static const char *RestartStamp(const jarCampaignSave_t *save) {
-    return va("%08x%08x:%d:%d:%d",(unsigned)(save->generation >> 32),(unsigned)save->generation,
-              save->random.flags,save->random.seed,save->random.mode);
 }
 
 void JAR_CampaignBegin(const char *map) {
@@ -314,24 +314,23 @@ void JAR_CampaignBegin(const char *map) {
     trap->Cvar_VariableStringBuffer("jar_campaignParty",story.party,sizeof(story.party));
     if (!*story.party) Q_strncpyz(story.party,"local",sizeof(story.party));
     JAR_CP_New(&story.save.progress);
-    // The recovery mode applies only to the map queued by this worker.
+    // Consume the worker's selection once, including on a failed open.
+    // Direct launches have no queued stamp and use the ordinary journal.
+    char wanted[JAR_CS_STAMP], backup[JAR_CS_STAMP];
+    trap->Cvar_Register(NULL,"jar_campaignRestartStamp","",CVAR_INTERNAL | CVAR_ROM);
+    trap->Cvar_Register(NULL,"jar_campaignBackupStamp","",CVAR_INTERNAL | CVAR_ROM);
+    trap->Cvar_VariableStringBuffer("jar_campaignRestartStamp",wanted,sizeof(wanted));
+    trap->Cvar_VariableStringBuffer("jar_campaignBackupStamp",backup,sizeof(backup));
     const int recovery = trap->Cvar_VariableIntegerValue("jar_campaignRecovery");
+    trap->Cvar_Set("jar_campaignRestartStamp","");
+    trap->Cvar_Set("jar_campaignBackupStamp","");
     trap->Cvar_Set("jar_campaignRecovery","0");
     if (trap->Cvar_VariableIntegerValue("jar_campaignLoad")) {
-        if (recovery >= RECOVERY_RETRY && recovery <= RECOVERY_START) story.recovery = recovery;
+        if (recovery >= RECOVERY_RETRY && recovery <= RECOVERY_LOAD) story.recovery = recovery;
         int slot = trap->Cvar_VariableIntegerValue("jar_campaignSlot");
-        if (!ReadCheckpoint(slot)) {
+        if (!ReadCheckpoint(slot,wanted,backup)) {
             trap->Error(ERR_DROP, "The campaign save could not be read for this mission. Select another slot.");
             return;
-        }
-        if (story.recovery == RECOVERY_START) {
-            char stamp[48];
-            trap->Cvar_VariableStringBuffer("jar_campaignRestartStamp",stamp,sizeof(stamp));
-            trap->Cvar_Set("jar_campaignRestartStamp","");
-            if (*stamp && strcmp(stamp,RestartStamp(&story.save))) {
-                story.recoveredStart = qtrue;
-                trap->Print("Campaign restart recovered a different checkpoint generation. Keeping its original rules.\n");
-            }
         }
         story.restoring = story.save.worldBytes > 0;
         story.retrySlot = story.restoreSlot = slot;
@@ -526,9 +525,9 @@ void JAR_CampaignJoin(gentity_t *player) {
     }
     SendMenu(n);
     SendObjectives(n);
-    if (story.recoveredStart && n == Host()) {
-        trap->SendServerCommand(-1,"cp \"Could not reopen the mission start. Recovered a different checkpoint with its saved settings.\"");
-        story.recoveredStart = qfalse;
+    if (story.recoveredSelection && n == Host()) {
+        trap->SendServerCommand(-1,"cp \"Selected save unavailable. Recovered a different checkpoint with its saved settings.\"");
+        story.recoveredSelection = qfalse;
     }
 }
 
@@ -567,17 +566,24 @@ void JAR_CampaignLeave(int n) {
     }
 }
 
-static void QueueMap(int id,int slot) {
-    const char *name = JAR_CP_MapName(id);
-    if (story.changing || !name || !*name) return;
+static void QueueMap(int slot, int mode, const jarCampaignSave_t *selected, const jarCampaignSave_t *backup) {
+    const char *name = JAR_CP_MapName(selected->progress.current);
+    if (story.changing || !name || !*name || !selected->generation) return;
+    char stamp[JAR_CS_STAMP];
     story.changing = qtrue;
+    JAR_CS_Stamp(stamp,selected->generation,selected->sealCRC);
+    trap->Cvar_Set("jar_campaignRestartStamp",stamp);
+    if (backup) JAR_CS_Stamp(stamp,backup->generation,backup->sealCRC);
+    trap->Cvar_Set("jar_campaignBackupStamp",backup ? stamp : "");
+    trap->Cvar_Set("jar_campaignRecovery",va("%i",mode));
     trap->Cvar_Set("jar_campaignSlot",va("%i",slot));
     trap->Cvar_Set("jar_campaignLoad","1");
     trap->SendConsoleCommand(EXEC_APPEND,va("map %s\n",name));
 }
 
-static jarCampaignWriteResult_t WritePartySave(int slot, jarCampaignSave_t *next, const void *world) {
-    const jarCampaignWriteResult_t result = JAR_CS_WriteVerified(story.party,slot,next,world);
+static jarCampaignWriteResult_t WritePartySave(int slot, jarCampaignSave_t *next, const void *world,
+                                                const jarCampaignSave_t *expected) {
+    const jarCampaignWriteResult_t result = JAR_CS_WriteAfter(story.party,slot,next,world,expected);
     if (result == JAR_CS_WRITE_UNCERTAIN) {
         // A complete marker may already be on disk. Do not change live
         // rules, advertise success or spend another bank on a blind retry.
@@ -588,7 +594,7 @@ static jarCampaignWriteResult_t WritePartySave(int slot, jarCampaignSave_t *next
     return result;
 }
 
-static qboolean SaveProgress(int destination) {
+static qboolean SaveProgress(int destination, qboolean arrival) {
     jarCampaignSave_t next = story.save;
     qboolean captured[JAR_CS_RECORDS] = {qfalse};
     next.players = PartySize();
@@ -608,7 +614,8 @@ static qboolean SaveProgress(int destination) {
             if (!captured[r] && !JAR_LoadoutTransition(&next.character[r],destination)) return qfalse;
     }
     next.worldVersion = next.worldBytes = 0;
-    if (WritePartySave(0,&next,NULL) != JAR_CS_WRITE_VERIFIED) return qfalse;
+    const jarCampaignSave_t *expected = arrival && !story.retrySlot && story.save.generation ? &story.save : NULL;
+    if (WritePartySave(0,&next,NULL,expected) != JAR_CS_WRITE_VERIFIED) return qfalse;
     story.retryUncertain = qfalse;
     if (next.indexPending) JAR_CS_RefreshIndex(story.party,0);
     story.save = next;
@@ -616,9 +623,9 @@ static qboolean SaveProgress(int destination) {
 }
 
 static void Depart(int target) {
-    if (SaveProgress(target)) {
+    if (SaveProgress(target,qfalse)) {
         trap->Print("Campaign travel %s\n",JAR_CP_MapName(target));
-        QueueMap(target,0);
+        QueueMap(0,RECOVERY_NONE,&story.save,NULL);
     } else {
         trap->Print("Campaign travel held. Save could not be verified.\n");
         trap->SendServerCommand(-1,"print \"Could not save the next mission. Free disk space and try again.\n\"");
@@ -647,7 +654,7 @@ static void Debrief(void) {
     if (copy.selecting || copy.ending) {
         story.save.progress = copy;
         JAR_LoadoutProgress(&copy);
-        if (!SaveProgress(-1))
+        if (!SaveProgress(-1,qfalse))
             trap->SendServerCommand(-1,"print \"The mission result could not be saved.\n\"");
     } else {
         story.pending = copy.current;
@@ -951,9 +958,10 @@ void JAR_CampaignFrame(void) {
     }
     if (story.autosave && !story.opened && !story.restoring) {
         story.autosave = qfalse;
-        if (!SaveProgress(-1)) trap->Print("Campaign could not record mission start.\n");
+        if (!SaveProgress(-1,qtrue)) trap->Print("Campaign could not record mission start.\n");
         else {
             story.retrySlot = 0;
+            story.recovery = RECOVERY_NONE;
             story.arrival = story.save;
             story.arrivalValid = qtrue;
         }

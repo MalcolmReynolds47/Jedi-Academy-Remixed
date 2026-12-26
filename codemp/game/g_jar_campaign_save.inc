@@ -529,6 +529,34 @@ static int JAR_CS_ReadStamped(const char *party, int slot, const char *stamp,
     return 0;
 }
 
+// An automatic retry may use only a generation accepted before travel.
+// An explicit host load can also recover the last intact save in that slot.
+static int JAR_CS_ReadQueued(const char *party, int slot, const char *wanted, const char *backup,
+                             int allowOther, jarCampaignSave_t *out, void *world, int capacity,
+                             int *changed) {
+    *changed = 0;
+    if (!*wanted) return 0;
+    if (JAR_CS_ReadStamped(party,slot,wanted,out,world,capacity)) return 1;
+    if (!JAR_CS_ReadStamped(party,slot,backup,out,world,capacity) &&
+        !(allowOther && JAR_CS_Read(party,slot,out,world,capacity))) return 0;
+    char actual[JAR_CS_STAMP];
+    JAR_CS_Stamp(actual,out->generation,out->sealCRC);
+    *changed = strcmp(actual,wanted) != 0;
+    return 1;
+}
+
+// A recovered checkpoint may become the newest, oldest or only bank.
+// Prefer the exact active save. A failed first save has no such generation.
+static int JAR_CS_ReadRetry(const char *party, int slot, const jarCampaignSave_t *active,
+                            int allowOlder, jarCampaignSave_t *out) {
+    char stamp[JAR_CS_STAMP];
+    if (!active->generation) return 0;
+    JAR_CS_Stamp(stamp,active->generation,active->sealCRC);
+    if (JAR_CS_ReadStamped(party,slot,stamp,out,NULL,0)) return 1;
+    return allowOlder && JAR_CS_Read(party,slot,out,NULL,0) &&
+           out->generation < active->generation;
+}
+
 int JAR_CS_RefreshIndex(const char *party, int slot) {
     jarCampaignSave_t s;
     if (!JAR_CS_Read(party, slot, &s, 0, 0)) return 0;

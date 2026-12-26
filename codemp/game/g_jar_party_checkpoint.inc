@@ -157,7 +157,7 @@ static jarCampaignWriteResult_t SaveCheckpoint(int slot) {
     if (s.ok && next.worldBytes-s.pos == bytes && JAR_CW_Save(buf+s.pos,bytes)==bytes) {
         s.pos += bytes;
         if (JAR_CKFinish(&s,JAR_CS_PARTY_MAGIC,next.worldVersion)==next.worldBytes)
-            result = WritePartySave(slot,&next,buf);
+            result = WritePartySave(slot,&next,buf,NULL);
         if (result == JAR_CS_WRITE_VERIFIED) {
             if (next.indexPending) JAR_CS_RefreshIndex(story.party,slot);
             if (story.arrivalValid && !JAR_CS_Arrival(story.party,slot,&next,&story.arrival,1))
@@ -311,7 +311,7 @@ static void RestartChapter(int n, const jarCampaignRandom_t *rules) {
         next.nextShot = 0;
     }
     next.players = PartySize();
-    const jarCampaignWriteResult_t result = WritePartySave(0,&next,NULL);
+    const jarCampaignWriteResult_t result = WritePartySave(0,&next,NULL,NULL);
     if (result == JAR_CS_WRITE_UNCERTAIN) return;
     if (result != JAR_CS_WRITE_VERIFIED) {
         trap->Print("Campaign restart held. Could not commit the mission start.\n");
@@ -320,9 +320,7 @@ static void RestartChapter(int n, const jarCampaignRandom_t *rules) {
     }
     if (next.indexPending) JAR_CS_RefreshIndex(story.party,0);
     trap->Print("Campaign restarting %s from mission entry.\n",JAR_CP_MapName(story.current));
-    trap->Cvar_Set("jar_campaignRestartStamp",RestartStamp(&next));
-    trap->Cvar_Set("jar_campaignRecovery",va("%i",RECOVERY_START));
-    QueueMap(story.current,0);
+    QueueMap(0,RECOVERY_START,&next,NULL);
 }
 
 // A missing or locked file must not turn a wipe into a server drop.
@@ -332,55 +330,43 @@ static qboolean RetryMatches(const jarCampaignSave_t *last) {
         (!last->worldBytes || JAR_CS_PartySupported(last->worldVersion));
 }
 
-static int RetryCheckpointSlot(void) {
-    jarCampaignSave_t last;
-    if (story.retryUncertain) {
-        // Only resume the known generation. An unconfirmed newer marker
-        // may describe a different world, even at an identical seed.
-        if (JAR_CS_Read(story.party,story.retrySlot,&last,NULL,0) &&
-            last.generation == story.save.generation && RetryMatches(&last)) {
-            story.recovery = RECOVERY_RETRY;
-            return story.retrySlot;
-        }
-        if (JAR_CS_Previous(story.party,story.retrySlot,&last,NULL,0) &&
-            last.generation == story.save.generation && RetryMatches(&last)) {
-            story.recovery = RECOVERY_EARLIER;
-            return story.retrySlot;
-        }
-        return -1;
-    }
-    const int ok = story.recovery == RECOVERY_EARLIER ?
-        JAR_CS_Previous(story.party,story.retrySlot,&last,NULL,0) :
-        JAR_CS_Read(story.party,story.retrySlot,&last,NULL,0);
-    if (ok && RetryMatches(&last))
+static int RetryCheckpointSlot(jarCampaignSave_t *last) {
+    const int allowOlder = !story.retryUncertain && story.recovery != RECOVERY_EARLIER;
+    if (JAR_CS_ReadRetry(story.party,story.retrySlot,&story.save,allowOlder,last) && RetryMatches(last))
         return story.retrySlot;
-    if (story.retrySlot && JAR_CS_Read(story.party,0,&last,NULL,0) && RetryMatches(&last)) {
+    if (story.retryUncertain) return -1;
+    if (story.retrySlot && JAR_CS_Read(story.party,0,last,NULL,0) && RetryMatches(last)) {
         trap->Print("Campaign retry using the same mission's autosave.\n");
         return 0;
     }
     return -1;
 }
 
-static void QueueRetry(int slot, int mode) {
-    trap->Cvar_Set("jar_campaignRecovery",va("%i",mode));
-    QueueMap(story.current,slot);
+static void QueueRetry(int slot, int mode, const jarCampaignSave_t *selected) {
+    // If the chosen bank disappears after queuing, only an older verified
+    // checkpoint on this branch can substitute. Never retry a newer wipe.
+    jarCampaignSave_t previous;
+    const int backup = mode != RECOVERY_EARLIER && !story.retryUncertain &&
+        selected->generation > 1 && JAR_CS_Previous(story.party,slot,&previous,NULL,0) &&
+        previous.generation < selected->generation && RetryMatches(&previous);
+    QueueMap(slot,mode,selected,backup ? &previous : NULL);
 }
 
 static void RetryFailure(void) {
+    jarCampaignSave_t candidate;
     if (story.earlyFailure) {
         // A saved fall or a scripted countdown can make the restored state
         // immediately fatal. Try each candidate once, never write over it.
-        jarCampaignSave_t candidate;
         if (story.recovery != RECOVERY_EARLIER &&
             JAR_CS_Previous(story.party,story.retrySlot,&candidate,NULL,0) &&
             candidate.generation < story.save.generation && RetryMatches(&candidate)) {
             trap->Print("Campaign repeated failure. Trying the previous checkpoint generation.\n");
-            QueueRetry(story.retrySlot,RECOVERY_EARLIER);
+            QueueRetry(story.retrySlot,RECOVERY_EARLIER,&candidate);
             return;
         }
         if (story.retrySlot && JAR_CS_Read(story.party,0,&candidate,NULL,0) && RetryMatches(&candidate)) {
             trap->Print("Campaign repeated failure. Trying the same mission's autosave.\n");
-            QueueRetry(0,RECOVERY_RETRY);
+            QueueRetry(0,RECOVERY_RETRY,&candidate);
             return;
         }
         if (!story.retryWaiting) {
@@ -393,10 +379,10 @@ static void RetryFailure(void) {
         story.failure = level.time+5000;
         return;
     }
-    const int slot = RetryCheckpointSlot();
+    const int slot = RetryCheckpointSlot(&candidate);
     if (slot >= 0) {
         QueueRetry(slot,slot == story.retrySlot && story.recovery == RECOVERY_EARLIER ?
-            RECOVERY_EARLIER : RECOVERY_RETRY);
+            RECOVERY_EARLIER : RECOVERY_RETRY,&candidate);
         return;
     }
     // Keep the session open. The host can still load another slot while
@@ -429,13 +415,13 @@ qboolean JAR_CampaignHoldFrame(void) {
             RetryFailure();
             return qtrue;
         }
-        const int slot = RetryCheckpointSlot();
+        jarCampaignSave_t candidate;
+        const int slot = RetryCheckpointSlot(&candidate);
         if (slot >= 0) {
             trap->Print("Campaign resuming empty party from %i\n",slot);
             if (slot == story.retrySlot && story.recovery == RECOVERY_EARLIER)
-                QueueRetry(slot,RECOVERY_EARLIER);
-            else if (story.failure) QueueRetry(slot,RECOVERY_RETRY);
-            else QueueMap(story.current,slot);
+                QueueRetry(slot,RECOVERY_EARLIER,&candidate);
+            else QueueRetry(slot,story.failure ? RECOVERY_RETRY : RECOVERY_RESUME,&candidate);
             return qtrue;
         }
         // Never fire the start target a second time into a live world.
@@ -508,7 +494,7 @@ static void CheckpointFrame(void) {
         if (JAR_CS_Read(story.party,slot,&entry,NULL,0) &&
             (!entry.worldBytes || JAR_CS_PartySupported(entry.worldVersion))) {
             trap->Print("Campaign checkpoint loading %i\n",slot);
-            QueueMap(entry.progress.current,slot);
+            QueueMap(slot,RECOVERY_LOAD,&entry,NULL);
         } else {
             trap->SendServerCommand(Host(),"print \"This save slot cannot be loaded.\n\"");
             SendSlots(Host());
