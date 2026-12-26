@@ -36,6 +36,7 @@ typedef struct {
     qboolean earlyFailure, arrivalValid, retryUncertain, recoveredSelection;
     jarCampaignSave_t arrival;
     char party[17], status[MAX_QPATH];
+    char autoPin[JAR_CS_STAMP];
     jarCampaignSave_t save;
     storyPersonal_t personal[JAR_CS_RECORDS];
     int restoreRecords;
@@ -319,11 +320,14 @@ void JAR_CampaignBegin(const char *map) {
     char wanted[JAR_CS_STAMP], backup[JAR_CS_STAMP];
     trap->Cvar_Register(NULL,"jar_campaignRestartStamp","",CVAR_INTERNAL | CVAR_ROM);
     trap->Cvar_Register(NULL,"jar_campaignBackupStamp","",CVAR_INTERNAL | CVAR_ROM);
+    trap->Cvar_Register(NULL,"jar_campaignPriorAuto","",CVAR_INTERNAL | CVAR_ROM);
     trap->Cvar_VariableStringBuffer("jar_campaignRestartStamp",wanted,sizeof(wanted));
     trap->Cvar_VariableStringBuffer("jar_campaignBackupStamp",backup,sizeof(backup));
+    if (*wanted) trap->Cvar_VariableStringBuffer("jar_campaignPriorAuto",story.autoPin,sizeof(story.autoPin));
     const int recovery = trap->Cvar_VariableIntegerValue("jar_campaignRecovery");
     trap->Cvar_Set("jar_campaignRestartStamp","");
     trap->Cvar_Set("jar_campaignBackupStamp","");
+    trap->Cvar_Set("jar_campaignPriorAuto","");
     trap->Cvar_Set("jar_campaignRecovery","0");
     if (trap->Cvar_VariableIntegerValue("jar_campaignLoad")) {
         if (recovery >= RECOVERY_RETRY && recovery <= RECOVERY_LOAD) story.recovery = recovery;
@@ -575,6 +579,9 @@ static void QueueMap(int slot, int mode, const jarCampaignSave_t *selected, cons
     trap->Cvar_Set("jar_campaignRestartStamp",stamp);
     if (backup) JAR_CS_Stamp(stamp,backup->generation,backup->sealCRC);
     trap->Cvar_Set("jar_campaignBackupStamp",backup ? stamp : "");
+    // A manual slot can be retried before a later wipe needs its autosave.
+    // Only an explicit autosave load or a verified replacement releases it.
+    trap->Cvar_Set("jar_campaignPriorAuto",!slot && mode == RECOVERY_LOAD ? "" : story.autoPin);
     trap->Cvar_Set("jar_campaignRecovery",va("%i",mode));
     trap->Cvar_Set("jar_campaignSlot",va("%i",slot));
     trap->Cvar_Set("jar_campaignLoad","1");
@@ -583,7 +590,7 @@ static void QueueMap(int slot, int mode, const jarCampaignSave_t *selected, cons
 
 static jarCampaignWriteResult_t WritePartySave(int slot, jarCampaignSave_t *next, const void *world,
                                                 const jarCampaignSave_t *expected) {
-    const jarCampaignWriteResult_t result = JAR_CS_WriteAfter(story.party,slot,next,world,expected);
+    const jarCampaignWriteResult_t result = JAR_CS_WriteAfter(story.party,slot,next,world,expected,story.autoPin);
     if (result == JAR_CS_WRITE_UNCERTAIN) {
         // A complete marker may already be on disk. Do not change live
         // rules, advertise success or spend another bank on a blind retry.

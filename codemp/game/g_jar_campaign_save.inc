@@ -483,6 +483,9 @@ static int JAR_CS_Select(const char *key, int slot, jarCampaignSave_t *out, void
     if (nextBank) {
         for (i = 0; i < 2; ++i) {
             if (state[i] == JAR_CS_EMPTY || state[i] == JAR_CS_UNSEALED) {
+                // A failed body read may have populated partial metadata.
+                // There is no verified predecessor on this path.
+                memset(out,0,sizeof(*out));
                 *nextBank = i;
                 return 1;
             }
@@ -557,6 +560,12 @@ static int JAR_CS_ReadRetry(const char *party, int slot, const jarCampaignSave_t
            out->generation < active->generation;
 }
 
+// A player can save manually, then fail to verify an automatic checkpoint.
+// Losing the manual slot must not promote that uncertain world on a wipe.
+static int JAR_CS_AutoFallback(const char *party, const char *pin, jarCampaignSave_t *out) {
+    return *pin ? JAR_CS_ReadStamped(party,0,pin,out,NULL,0) : JAR_CS_Read(party,0,out,NULL,0);
+}
+
 int JAR_CS_RefreshIndex(const char *party, int slot) {
     jarCampaignSave_t s;
     if (!JAR_CS_Read(party, slot, &s, 0, 0)) return 0;
@@ -564,7 +573,8 @@ int JAR_CS_RefreshIndex(const char *party, int slot) {
 }
 
 static jarCampaignWriteResult_t JAR_CS_WriteAfter(const char *party, int slot, jarCampaignSave_t *s,
-                                                  const void *world, const jarCampaignSave_t *expected) {
+                                                  const void *world, const jarCampaignSave_t *expected,
+                                                  char *autoPin) {
     char key[17], body[JAR_CS_PATH], commit[JAR_CS_PATH];
     unsigned char meta[JAR_CS_META_MAX], marker[JAR_CS_SEAL_BYTES];
     jarCampaignSave_t previous = {0};
@@ -592,17 +602,26 @@ static jarCampaignWriteResult_t JAR_CS_WriteAfter(const char *party, int slot, j
     // remove either bank to compensate for an unsuccessful verification.
     unsigned char stored[JAR_CS_SEAL_BYTES];
     const int state = JAR_CS_ReadMarker(commit, stored);
-    if (state == JAR_CS_EMPTY || state == JAR_CS_UNREADABLE) return JAR_CS_WRITE_UNCERTAIN;
+    if (state == JAR_CS_EMPTY || state == JAR_CS_UNREADABLE) {
+        // Keep the first known predecessor through consecutive uncertain
+        // writes. A nonempty, invalid stamp blocks fallback on a first save.
+        if (autoPin && !slot && !*autoPin) {
+            JAR_CS_Stamp(autoPin,previous.generation,previous.sealCRC);
+            if (!*autoPin) snprintf(autoPin,JAR_CS_STAMP,"none");
+        }
+        return JAR_CS_WRITE_UNCERTAIN;
+    }
     if (state != JAR_CS_READY || memcmp(marker, stored, sizeof(stored))) return JAR_CS_WRITE_FAILED;
     s->generation = seal.generation;
     s->sealCRC = JAR_CS_Get(marker+60);
     s->recovered = 0;
     s->indexPending = !JAR_CS_Index(slot, s, 1);
+    if (autoPin && !slot) *autoPin = 0;
     return JAR_CS_WRITE_VERIFIED;
 }
 
 jarCampaignWriteResult_t JAR_CS_WriteVerified(const char *party, int slot, jarCampaignSave_t *s, const void *world) {
-    return JAR_CS_WriteAfter(party,slot,s,world,NULL);
+    return JAR_CS_WriteAfter(party,slot,s,world,NULL,NULL);
 }
 
 int JAR_CS_Write(const char *party, int slot, jarCampaignSave_t *s, const void *world) {

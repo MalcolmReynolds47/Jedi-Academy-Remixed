@@ -335,7 +335,7 @@ static int RetryCheckpointSlot(jarCampaignSave_t *last) {
     if (JAR_CS_ReadRetry(story.party,story.retrySlot,&story.save,allowOlder,last) && RetryMatches(last))
         return story.retrySlot;
     if (story.retryUncertain) return -1;
-    if (story.retrySlot && JAR_CS_Read(story.party,0,last,NULL,0) && RetryMatches(last)) {
+    if (story.retrySlot && JAR_CS_AutoFallback(story.party,story.autoPin,last) && RetryMatches(last)) {
         trap->Print("Campaign retry using the same mission's autosave.\n");
         return 0;
     }
@@ -364,7 +364,7 @@ static void RetryFailure(void) {
             QueueRetry(story.retrySlot,RECOVERY_EARLIER,&candidate);
             return;
         }
-        if (story.retrySlot && JAR_CS_Read(story.party,0,&candidate,NULL,0) && RetryMatches(&candidate)) {
+        if (story.retrySlot && JAR_CS_AutoFallback(story.party,story.autoPin,&candidate) && RetryMatches(&candidate)) {
             trap->Print("Campaign repeated failure. Trying the same mission's autosave.\n");
             QueueRetry(0,RECOVERY_RETRY,&candidate);
             return;

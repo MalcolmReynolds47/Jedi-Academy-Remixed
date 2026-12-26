@@ -559,7 +559,7 @@ void QueuedGeneration() {
         // the only authorized retry, even though both files are readable.
         CHECK(JAR_CS_ReadStamped(party,0,known,&out,nullptr,0) && Metadata(out)==Metadata(a));
         Save arrival = out;
-        CHECK(JAR_CS_WriteAfter(party,0,&arrival,nullptr,&out)==JAR_CS_WRITE_FAILED);
+        CHECK(JAR_CS_WriteAfter(party,0,&arrival,nullptr,&out,nullptr)==JAR_CS_WRITE_FAILED);
         CHECK(memory.disk==both);
         memory.disk.erase(path);
         CHECK(JAR_CS_ReadStamped(party,0,known,&out,nullptr,0) && out.sealCRC==a.sealCRC);
@@ -574,9 +574,9 @@ void QueuedGeneration() {
     CHECK(!JAR_CS_ReadStamped(party,0,wanted,&out,nullptr,0));
     const auto reused = memory.disk;
     Save refreshed = a;
-    CHECK(JAR_CS_WriteAfter(party,0,&refreshed,nullptr,&b)==JAR_CS_WRITE_FAILED);
+    CHECK(JAR_CS_WriteAfter(party,0,&refreshed,nullptr,&b,nullptr)==JAR_CS_WRITE_FAILED);
     CHECK(memory.disk==reused);
-    CHECK(JAR_CS_WriteAfter(party,0,&refreshed,nullptr,&replacement)==JAR_CS_WRITE_VERIFIED);
+    CHECK(JAR_CS_WriteAfter(party,0,&refreshed,nullptr,&replacement,nullptr)==JAR_CS_WRITE_VERIFIED);
     CHECK(refreshed.generation==3 && JAR_CS_Previous(party,0,&out,nullptr,0));
     CHECK(out.sealCRC==replacement.sealCRC && Metadata(out)==Metadata(replacement));
     memory.disk.clear();
@@ -606,7 +606,7 @@ void RetryAcrossMapLoad() {
             CHECK(chosen.sealCRC==a.sealCRC);
             CHECK(JAR_CS_ReadQueued(party,0,firstStamp,"",0,&loaded,nullptr,0,&changed));
             CHECK(!changed && Metadata(loaded)==Metadata(a));
-            CHECK(JAR_CS_WriteAfter(party,0,&chosen,nullptr,&loaded)==JAR_CS_WRITE_FAILED);
+            CHECK(JAR_CS_WriteAfter(party,0,&chosen,nullptr,&loaded,nullptr)==JAR_CS_WRITE_FAILED);
             CHECK(memory.disk==both);
         }
 
@@ -631,11 +631,48 @@ void RetryAcrossMapLoad() {
         // Refreshing the now-current entry changes its generation. Do
         // not keep retrying its former rank on the next wipe.
         Save current = loaded;
-        CHECK(JAR_CS_WriteAfter(party,0,&current,nullptr,&loaded)==JAR_CS_WRITE_VERIFIED);
+        CHECK(JAR_CS_WriteAfter(party,0,&current,nullptr,&loaded,nullptr)==JAR_CS_WRITE_VERIFIED);
         CHECK(JAR_CS_ReadRetry(party,0,&current,0,&chosen));
         CHECK(chosen.generation>a.generation && chosen.sealCRC==current.sealCRC);
         memory.disk.clear();
     }
+}
+
+void ManualRetryFallback() {
+    // The active save is manual, so it cannot identify the automatic
+    // checkpoint to use if the manual slot is lost or immediately fatal.
+    Save entry = Fixture(), live = entry, fallback = {};
+    const unsigned char world[] = {1,3,5};
+    live.worldVersion = JAR_CS_PARTY_FORMAT;
+    live.worldBytes = sizeof(world);
+    char pin[JAR_CS_STAMP] = {};
+    CHECK(JAR_CS_WriteAfter(party,0,&entry,nullptr,nullptr,pin)==JAR_CS_WRITE_VERIFIED);
+    CHECK(JAR_CS_WriteAfter(party,2,&live,world,nullptr,pin)==JAR_CS_WRITE_VERIFIED);
+    CHECK(!*pin);
+    memory.Fail(secondCommit,MemoryFS::Unavailable,2);
+    CHECK(JAR_CS_WriteAfter(party,0,&live,world,nullptr,pin)==JAR_CS_WRITE_UNCERTAIN);
+    CHECK(*pin && memory.fault==MemoryFS::None);
+    CHECK(JAR_CS_Read(party,0,&fallback,nullptr,0) && fallback.worldBytes);
+    CHECK(JAR_CS_AutoFallback(party,pin,&fallback) && fallback.sealCRC==entry.sealCRC);
+    // Even a successful manual save cannot release the automatic fallback.
+    CHECK(JAR_CS_WriteAfter(party,2,&live,world,nullptr,pin)==JAR_CS_WRITE_VERIFIED);
+    CHECK(JAR_CS_AutoFallback(party,pin,&fallback) && !fallback.worldBytes);
+    memory.disk.erase(firstCommit);
+    CHECK(!JAR_CS_AutoFallback(party,pin,&fallback));
+    memory.Fail(firstCommit,MemoryFS::IncompleteRead,2);
+    CHECK(JAR_CS_WriteAfter(party,0,&live,world,nullptr,pin)==JAR_CS_WRITE_UNCERTAIN);
+    CHECK(!JAR_CS_AutoFallback(party,pin,&fallback));
+    CHECK(JAR_CS_WriteAfter(party,0,&live,world,nullptr,pin)==JAR_CS_WRITE_VERIFIED);
+    CHECK(!*pin && JAR_CS_AutoFallback(party,pin,&fallback) && fallback.sealCRC==live.sealCRC);
+    memory.disk.clear();
+
+    // No original save means no automatic fallback to an unconfirmed first
+    // generation. The host can still explicitly load its now-verified body.
+    memory.Fail(firstCommit,MemoryFS::Unavailable,2);
+    CHECK(JAR_CS_WriteAfter(party,0,&live,world,nullptr,pin)==JAR_CS_WRITE_UNCERTAIN);
+    CHECK(!JAR_CS_AutoFallback(party,pin,&fallback));
+    CHECK(JAR_CS_Read(party,0,&fallback,nullptr,0) && fallback.generation==1);
+    memory.disk.clear();
 }
 
 void Route() {
@@ -920,6 +957,7 @@ int main(int argc, char **argv) {
         ProtectReadableGeneration();
         QueuedGeneration();
         RetryAcrossMapLoad();
+        ManualRetryFallback();
         Route();
         EarlierCheckpoint();
         ArrivalRecovery();
