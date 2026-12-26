@@ -102,6 +102,22 @@ static qboolean JAR_SaberPreviousFrame(const gclient_t *client)
 		client->lastSaberTeleportBit == (client->ps.eFlags & EF_TELEPORT_BIT);
 }
 
+// MP projects a fixed distance from the previous sample. A point on a
+// fast cut can already have moved farther than that. Reach the measured
+// endpoint, as SP does, without extending a long sweep past the blade.
+// Keep the existing short prediction and the thrown saber path.
+static void JAR_SaberTraceEnd(const vec3_t start, const vec3_t end, float prediction,
+	qboolean thrown, vec3_t result)
+{
+	vec3_t direction;
+	VectorSubtract(end, start, direction);
+	const float travel = VectorNormalize(direction);
+	if (travel > prediction && !thrown && JAR_CampaignActive())
+		VectorCopy(end, result);
+	else
+		VectorMA(start, prediction, direction, result);
+}
+
 // Launch continues from the hand. On return, the held model must not
 // sweep from the thrown model's last position or borrow its spin.
 static qboolean JAR_SaberReturned(const gclient_t *client)

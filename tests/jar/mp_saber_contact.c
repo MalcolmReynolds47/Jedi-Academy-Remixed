@@ -332,6 +332,32 @@ static void BladeSurfaces(void)
 		CHECK(JAR_SaberTraceMask(restricted[i]) == restricted[i]);
 }
 
+static void FastSweeps(void)
+{
+	const vec3_t start = {13, -26, 52};
+	const vec3_t directions[] = {{1, 0, 0}, {0, -1, 0}, {0, .6f, -.8f}, {-.8f, 0, .6f}};
+	const float distances[] = {0, 4, 12, 16, 17, 24, 32, 48, 64};
+	for (int active = 0; active <= 1; ++active)
+	for (int thrown = 0; thrown <= 1; ++thrown)
+	for (int n = 0; n < ARRAY_LEN(directions); ++n)
+	for (int i = 0; i < ARRAY_LEN(distances); ++i)
+	{
+		vec3_t end, result, expected, direction;
+		campaign = active;
+		VectorMA(start, distances[i], directions[n], end);
+		VectorSubtract(end, start, direction);
+		VectorNormalize(direction);
+		VectorMA(start, 16, direction, expected);
+		JAR_SaberTraceEnd(start, end, 16, thrown, result);
+		if (active && !thrown && distances[i] > 16)
+			CHECK(VectorCompare(result, end));
+		else
+			CHECK(VectorCompare(result, expected) || (active && !thrown &&
+				distances[i] == 16 && Distance(result, end) < .0001f));
+	}
+	campaign = qtrue;
+}
+
 static void BladeHistory(void)
 {
 	gclient_t actor = {0}, defender = {0};
@@ -1033,6 +1059,7 @@ int main(void)
 	level.time = 1000;
 	Crossings();
 	BladeSurfaces();
+	FastSweeps();
 	BladeHistory();
 	InitialOverlap();
 	SwingArcs();

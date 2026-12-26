@@ -4104,10 +4104,8 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 			vec3_t saberEndExtrapolated;
 			if ( extrapolate )
 			{//extrapolate 16
-				vec3_t diff;
-				VectorSubtract( saberEnd, saberStart, diff );
-				VectorNormalize( diff );
-				VectorMA( saberStart, SABER_EXTRAPOLATE_DIST, diff, saberEndExtrapolated );
+				JAR_SaberTraceEnd(saberStart, saberEnd, SABER_EXTRAPOLATE_DIST,
+					!rSaberNum && self->client->ps.saberInFlight, saberEndExtrapolated);
 			}
 			else
 			{
