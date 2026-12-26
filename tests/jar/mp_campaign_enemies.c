@@ -168,8 +168,58 @@ static void choices(void)
 	CHECK(changes && variation);
 }
 
-int main(void)
+// Optional retail check. The Python driver streams file names followed by
+// definitions from the local PK3s. Nothing is extracted or written to disk.
+static char media[2048][MAX_QPATH];
+static int paths, openFiles;
+static int openMedia(const char *path, fileHandle_t *file, fsMode_t mode)
 {
+	CHECK(mode == FS_READ);
+	*file = 0;
+	for (int i = 0; i < paths; ++i) {
+		if (!Q_stricmp(media[i], path)) {
+			*file = 1;
+			++openFiles;
+			return 1;
+		}
+	}
+	return -1;
+}
+
+static void closeMedia(fileHandle_t file)
+{
+	CHECK(file == 1 && openFiles == 1);
+	--openFiles;
+}
+
+static int catalog(void)
+{
+	char line[MAX_QPATH+2];
+	while (fgets(line, sizeof(line), stdin)) {
+		line[strcspn(line, "\r\n")] = 0;
+		if (!*line) break;
+		CHECK(paths < ARRAY_LEN(media) && strlen(line) < MAX_QPATH);
+		Q_strncpyz(media[paths], line, MAX_QPATH);
+		++paths;
+	}
+	size_t length = fread(NPCParms, 1, sizeof(NPCParms), stdin);
+	CHECK(!ferror(stdin) && length > 0 && length < sizeof(NPCParms));
+	NPCParms[length] = 0;
+	COM_Compress(NPCParms);
+	settings.flags = JAR_CR_ENEMIES;
+	imports.FS_Open = openMedia;
+	imports.FS_Close = closeMedia;
+	JAR_CR_LoadEnemies();
+	CHECK(!openFiles);
+	for (int i = 0; i < ARRAY_LEN(jarEnemies); ++i)
+		printf("%s\t%d\n", jarEnemies[i].name, (int)jarEnemyAvailable[i]);
+	return 0;
+}
+
+int main(int argc, char **argv)
+{
+	if (argc == 2 && !strcmp(argv[1], "--catalog")) return catalog();
+	CHECK(argc == 1);
 	uint32_t first[ARRAY_LEN(jarEnemies)] = {0}, both[ARRAY_LEN(jarEnemies)] = {0};
 	int index = JAR_CR_EnemyIndex("stormtrooper");
 	settings.flags = JAR_CR_ENEMIES;
