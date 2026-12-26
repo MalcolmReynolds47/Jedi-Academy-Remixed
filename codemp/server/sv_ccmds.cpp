@@ -160,6 +160,14 @@ static client_t *SV_GetPlayerByNum( void ) {
 
 //=========================================================
 
+// The operator may prepare different settings for the next game. Capture
+// the launch value once, including Off. Both forms of map_restart reuse it
+// without reading the public display string or consuming the next request.
+static void SV_CaptureCampaignStart( void ) {
+	Cvar_Get( "jar_campaignEntryRandom", "", CVAR_INTERNAL | CVAR_ROM | CVAR_PROTECTED );
+	Cvar_Set( "jar_campaignEntryRandom", Cvar_VariableString( "jar_campaignRandom" ) );
+}
+
 /*
 ==================
 SV_Map_f
@@ -226,6 +234,9 @@ static void SV_Map_f( void ) {
 
 	// Publish the selected policy in the initial game state.
 	Cvar_Set( "sv_cheats", cheat ? "1" : "0" );
+	if ( Cvar_VariableIntegerValue( "jar_campaign" ) ) {
+		SV_CaptureCampaignStart();
+	}
 	SV_SpawnServer( mapname, killBots, eForceReload );
 }
 
@@ -274,9 +285,17 @@ static void SV_MapRestart_f( void ) {
 		return;
 	}
 
-	// check for changes in variables that can't just be restarted
-	// check for maxclients change
-	if ( sv_maxclients->modified || sv_gametype->modified ) {
+	// Changing the campaign mode requires the game module version check.
+	// Loading a journal can also change the client's map-local media even
+	// when the operator kept the same map name. Refresh both on a full load.
+	const bool campaign = Cvar_VariableIntegerValue( "jar_campaign" ) != 0;
+	const bool wasCampaign = sv.configstrings[CS_GAME_VERSION] &&
+		!strcmp( sv.configstrings[CS_GAME_VERSION], JAR_COOP_GAME_VERSION );
+	if ( campaign && !wasCampaign ) {
+		SV_CaptureCampaignStart();
+	}
+	if ( sv_maxclients->modified || sv_gametype->modified || campaign != wasCampaign ||
+		 (wasCampaign && Cvar_VariableIntegerValue( "jar_campaignLoad" )) ) {
 		char	mapname[MAX_QPATH];
 
 		Com_Printf( "variable change -- restarting.\n" );

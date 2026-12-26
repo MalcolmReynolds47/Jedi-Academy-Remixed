@@ -320,7 +320,9 @@ void JAR_CampaignBegin(const char *map) {
         return;
     } else if (level.maxclients > 1) {
         char start[64];
-        trap->Cvar_VariableStringBuffer("jar_campaignRandom",start,sizeof(start));
+        // The engine captures the operator's request on map, never on
+        // map_restart. A loaded journal always wins over either setting.
+        trap->Cvar_VariableStringBuffer("jar_campaignEntryRandom",start,sizeof(start));
         if (*start && strcmp(start,"0") && !JAR_CR_Decode(start,&story.save.random)) {
             trap->Error(ERR_DROP,"Invalid campaign randomizer settings. Expected flags:seed:mode.");
             return;
