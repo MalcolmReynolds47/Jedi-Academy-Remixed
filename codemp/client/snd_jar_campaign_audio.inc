@@ -135,7 +135,11 @@ static sfx_t *S_JAR_CampaignSound(sfx_t *original, int channel, bool loop) {
             strncmp(source, "sound/movers/", 13) && strncmp(source, "sound/effects/", 14) &&
             strncmp(source, "sound/ambience/", 15) && strncmp(source, "sound/vehicles/", 15))
             return original;
-        if (strstr(source, "altcharge") || strstr(source, "falling")) return original;
+        // Retail effect and mover banks contain copies of sound/null.wav,
+        // including one under a non-obvious effect name.
+        const char *leaf = strrchr(source, '/');
+        if ((leaf && !strcmp(leaf, "/null")) || !strcmp(source, "sound/effects/lavasplat") ||
+            strstr(source, "altcharge") || strstr(source, "falling")) return original;
         target = loop ? S_CampaignPick("loop", source, loops) :
             ui ? S_CampaignPick("interface", source, interfaceCues) :
                  S_CampaignPick("effect", source, effects);

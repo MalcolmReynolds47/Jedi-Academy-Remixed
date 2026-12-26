@@ -156,11 +156,14 @@ static void Roles() {
         varied |= requested != target;
     }
     assert(varied);
-    for (const char *name : {"sound/null", "music/cinematic_1", "*death1", "sound/weapons/altcharge",
+    for (const char *name : {"sound/null", "sound/effects/null", "sound/effects/lavasplat",
+                             "sound/movers/doors/null", "sound\\movers\\objects\\null",
+                             "music/cinematic_1", "*death1", "sound/weapons/altcharge",
                              "sound/player/falling1", "sound/chars/guard/misc/line01",
                              "sound/chars/guard/misc/anger12", "sound/chars/guard/story/anger1"}) {
         sfx_t cue = Cue(name);
         assert(S_JAR_CampaignSound(&cue, CHAN_AUTO, false) == &cue);
+        assert(S_JAR_CampaignSound(&cue, CHAN_AMBIENT, true) == &cue);
         assert(S_JAR_CampaignSound(&cue, CHAN_VOICE, false) == &cue);
     }
 }
