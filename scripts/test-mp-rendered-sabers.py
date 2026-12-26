@@ -155,12 +155,84 @@ def samples(output, seat):
     return frames
 
 
-def contacts(log, guest):
+def blade_frames(reader, demo, seat):
+    data = subprocess.check_output([str(reader), '--saber-demo', str(demo)], text=True, timeout=30)
+    frames = {}
+    for line in data.splitlines():
+        columns = line.split()
+        tick, cmd, player, hp, firing, weapon, held, move, blocked, timer, anim, flip, torso = map(int, columns[:13])
+        assert player == seat and hp > 0 and tick not in frames, (tick, player, hp)
+        actors = {seat: (weapon, held, move, anim, flip)}
+        for entry in columns[16:]:
+            fields = entry.split(',')
+            number = int(fields[0])
+            assert number not in actors and len(fields) == 9
+            actors[number] = tuple(map(int, fields[1:6]))
+        frames[tick] = (cmd, firing, blocked, timer, torso, actors)
+    return frames
+
+
+def compare_blades(reader, directory, result):
+    # Read both demo streams using the client's actual delta decoder. The
+    # observer only sees the replicated weapon, holster, move, clip and flip.
+    tracks = []
+    for seat, name in enumerate(('Control', 'Guest')):
+        demo, = directory.glob(f'{name}-duel.dm_*')
+        tracks.append(blade_frames(reader, demo, seat))
+    ticks = sorted(tracks[0].keys() & tracks[1].keys())
+    assert len(ticks) == result['shared_ticks'] and len(ticks) > 20
+    seen, changes = {}, {}
+    previous, timers, parries = {}, [0, 0], []
+    names = move_names()
+    guest_guards = []
+    for tick in ticks:
+        a, b = (track[tick][5] for track in tracks)
+        for who in a.keys() & b.keys():
+            assert a[who] == b[who], ('Observed saber mismatch', tick, who, a[who], b[who])
+            seen[who] = seen.get(who, 0) + 1
+            if who in previous and previous[who] != a[who]:
+                changes[who] = changes.get(who, 0) + 1
+            if who == 1:
+                cmd, firing, blocked, timer, torso, actors = tracks[1][tick]
+                move = actors[who][2]
+                if (0 <= move < len(names) and names[move].startswith('LS_PARRY_') and
+                        not firing and not blocked and timer > 0 and torso > 0):
+                    guest_guards.append((tick, move, timer))
+            previous[who] = a[who]
+    assert min(seen.get(i, 0) for i in (0, 1)) > 20
+    assert changes.get(1, 0) > 0 and any(count for n, count in changes.items() if n != 1)
+    for seat, rows in enumerate(tracks):
+        last = None
+        for current in rows.values():
+            cmd, firing, blocked, timer, torso, actors = current
+            if (last and not blocked and not last[2] and actors[seat] == last[5][seat] and
+                    0 < cmd-last[0] <= 100 and timer > 0 and abs(last[3]-timer-(cmd-last[0])) <= 1):
+                timers[seat] += 1
+            last = current
+    assert timers[1] > 0 and (result['campaign'] or timers[0] > 0), timers
+    for parry in result['server']['parries']:
+        # A dropped packet can hide the queued move. Match the first common
+        # tick on which the selected parry is playing on both connections.
+        move = names.index(parry['move'])
+        for tick, playing, timer in guest_guards:
+            if 0 <= tick-parry['time'] <= 200 and playing == move and timer <= parry['recovery']:
+                parries.append(dict(move=parry['move'], time=parry['time'], tick=tick, remaining=timer))
+                break
+    return dict(ticks=len(ticks), matching=seen, changes=changes, countdowns=timers, parries=parries,
+                guard_ticks=len(guest_guards), guard_moves=sorted({names[m] for _, m, _ in guest_guards}))
+
+
+def move_names():
     # Resolve move numbers against this checkout instead of freezing enum offsets.
     source = (HERE.parent / 'codemp/game/bg_public.h').read_text(encoding='utf8')
     start = re.search(r'\bLS_NONE\s*=\s*0,', source).start()
     names = re.findall(r'^\s*(LS_\w+)\s*(?:=\s*0\s*)?,', source[start:source.index('LS_MOVE_MAX', start)], re.M)
     assert names[4] == 'LS_A_TL2BR' and names[10] == 'LS_A_T2B'
+    return names
+
+
+def contacts(log, guest):
+    names = move_names()
     rows = CONTACT.findall(log)
     parries = []
     for row in rows:
@@ -298,6 +370,8 @@ def verify(result):
         assert server['parries'], 'No guard change for an idle guest matched a server parry'
         assert all(0 < row['recovery'] <= 500 for row in server['parries']), 'Invalid parry recovery'
         assert server['guest_cuts'], 'No guest-initiated clash'
+        if 'blades' in result:
+            assert result['blades']['parries'], 'Did not see the chosen parry played on both clients'
     else:
         assert not server['clashes'], 'Campaign resolver ran in FFA'
         assert result['close_ticks'] > 10, 'No sustained PvP combat range'
@@ -341,6 +415,11 @@ def run(args, mode, rate):
         images = fight(server, players, campaign, args.guest_loss, args.seconds, args.guard_lane)
         check_session(server, level, players, campaign)
     result = review(server, clients, players, images, campaign, args.guest_loss)
+    if args.compare_demos:
+        reader = clients.build.resolve() / 'jar_mp_snapshot_tests.exe'
+        result['blades'] = compare_blades(reader, clients.results, result)
+        (trial.results / 'result.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf8')
+        print('Paired demos', result['blades'], flush=True)
     print(mode, rate, result['server'], {k: v['console'] for k, v in result['clients'].items()}, flush=True)
     return result
 
@@ -352,6 +431,8 @@ def main():
     parser.add_argument('--modes', nargs='+', choices=('campaign', 'ffa'), default=['campaign', 'ffa'])
     parser.add_argument('--rates', nargs='+', choices=(20, 30, 40, 60), type=int, default=[40])
     parser.add_argument('--seconds', type=int, choices=range(3, 16), default=5, help='Seconds per exchange')
+    parser.add_argument('--compare-demos', action='store_true',
+                        help='Compare observed blade moves, recovery and animation changes on the two recordings')
     parser.add_argument('--guard-lane', action='store_true',
                         help='Constrain NPC movement in the Vjun rank-two defense fixture')
     parser.add_argument('--guest-loss', type=int, choices=(0, 5), default=0, help='Guest net_dropsim percentage')

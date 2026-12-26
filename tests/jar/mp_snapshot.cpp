@@ -366,6 +366,8 @@ int main(int argc, char **argv){
         return ReadCrowdDemo(argv[2], DemoView::Respawn);
     if (argc == 3 && !strcmp(argv[1], "--actor-combat-demo"))
         return ReadCrowdDemo(argv[2], DemoView::ActorCombat);
+    if (argc == 3 && !strcmp(argv[1], "--saber-demo"))
+        return ReadCrowdDemo(argv[2], DemoView::Saber);
     if (argc == 3 && !strcmp(argv[1], "--alert-demo"))
         return ReadCrowdDemo(argv[2], DemoView::Alert);
     if (argc == 3 && !strcmp(argv[1], "--crowd-demo"))
