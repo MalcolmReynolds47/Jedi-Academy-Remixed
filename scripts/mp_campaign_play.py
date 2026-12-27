@@ -77,10 +77,12 @@ def arena(mod, name, actors, *, wall=False, extra_entities=(), wall_height=220, 
     for kind, keys, x, y in actors:
         entities.append(f'{{ "classname" "NPC_{kind}" "origin" "{x} {y} 36" "angle" "180" {keys} }}')
     path = mod / 'maps' / f'{name}.bsp'
-    path.parent.mkdir(parents=True)
-    path.write_bytes(section_map_data(extra_entities=entities, opaque_floor=True, wall=wall,
-                                      wall_height=wall_height, wall_half_width=wall_half_width,
-                                      hurt_brush=hurt_brush, hurt_flags=hurt_flags))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = section_map_data(extra_entities=entities, opaque_floor=True, wall=wall,
+                            wall_height=wall_height, wall_half_width=wall_half_width,
+                            hurt_brush=hurt_brush, hurt_flags=hurt_flags)
+    with path.open('xb') as bsp:
+        bsp.write(data)
 
 
 def exit_arena(mod, name, target, enemies=()):
