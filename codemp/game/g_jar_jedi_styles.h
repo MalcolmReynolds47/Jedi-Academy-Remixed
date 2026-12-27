@@ -5,6 +5,19 @@
 
 #include "g_jar_campaign_actors.h"
 
+static inline qboolean JAR_JediApplyCampaignStyle(gentity_t *self, int requested, int style, qboolean spawn)
+{
+	forcedata_t *fd = &self->client->ps.fd;
+	if (style < SS_FAST || style > SS_STRONG || style > fd->forcePowerLevel[FP_SABER_OFFENSE] ||
+		(self->client->saber[0].stylesForbidden & (1 << style)))
+		return qfalse;
+	fd->saberAnimLevel = style;
+	if (d_JediAI.integer >= 2)
+		trap->Print("Campaign saber style entity=%d type=%s source=%s requested=%d chosen=%d\n",
+			self->s.number, self->NPC_type, spawn ? "spawn" : "adjust", requested, style);
+	return qtrue;
+}
+
 static inline qboolean JAR_JediCampaignStyle(gentity_t *self, int requested, qboolean spawn)
 {
 	// SP starts with the style from the NPC definition. Its named cultists
@@ -29,13 +42,24 @@ static inline qboolean JAR_JediCampaignStyle(gentity_t *self, int requested, qbo
 	if (level.gametype != GT_FFA || !JAR_CampaignActor(self) || !JAR_MP_AutonomousNPC(self) ||
 		!VALIDSTRING(self->NPC_type) || (self->r.svFlags & SVF_BOT) ||
 		self->NPC->controlledTime > level.time || self->NPC->behaviorState == BS_CINEMATIC ||
-		self->client->NPC_class != CLASS_REBORN || self->client->playerTeam != NPCTEAM_ENEMY ||
+		self->client->playerTeam != NPCTEAM_ENEMY ||
 		self->client->enemyTeam != NPCTEAM_PLAYER || self->client->ps.m_iVehicleNum ||
 		self->client->ps.weapon != WP_SABER || self->client->saber[1].model[0])
 		return qfalse;
 
 	const saberInfo_t *saber = &self->client->saber[0];
 	if (!saber->model[0] || saber->numBlades != 1 || (saber->saberFlags & SFL_TWO_HANDED))
+		return qfalse;
+
+	// Ordinary spawns copy the parsed style to the session before
+	// NPC_Begin. Reinforcements can begin immediately on this frame.
+	if (self->client->NPC_class == CLASS_SHADOWTROOPER) {
+		if (!spawn || (Q_stricmp(self->NPC_type, "RebornMaster") &&
+			Q_stricmp(self->NPC_type, "ShadowTrooper") && Q_stricmp(self->NPC_type, "ShadowTrooper2")))
+			return qfalse;
+		return JAR_JediApplyCampaignStyle(self, requested, requested, qtrue);
+	}
+	if (self->client->NPC_class != CLASS_REBORN)
 		return qfalse;
 
 	for (int i = 0; i < ARRAY_LEN(roles); ++i) {
@@ -52,14 +76,7 @@ static inline qboolean JAR_JediCampaignStyle(gentity_t *self, int requested, qbo
 			else if (style < SS_FAST) style = SS_FAST;
 			else if (style > SS_STRONG) style = fd->saberAnimLevel;
 		}
-		if (style < SS_FAST || style > SS_STRONG || style > fd->forcePowerLevel[FP_SABER_OFFENSE] ||
-			(saber->stylesForbidden & (1 << style)))
-			return qfalse;
-		fd->saberAnimLevel = style;
-		if (d_JediAI.integer >= 2)
-			trap->Print("Campaign saber style entity=%d type=%s source=%s requested=%d chosen=%d\n",
-				self->s.number, self->NPC_type, spawn ? "spawn" : "adjust", requested, style);
-		return qtrue;
+		return JAR_JediApplyCampaignStyle(self, requested, style, spawn);
 	}
 	return qfalse;
 }

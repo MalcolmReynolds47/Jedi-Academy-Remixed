@@ -118,6 +118,32 @@ static void Unchanged(void)
 	CHECK(client.ps.fd.saberAnimLevel == SS_MEDIUM && client.sess.saberLevel == SS_FAST);
 }
 
+static void Masters(void)
+{
+	// Reinforcements can begin before the first Force update has
+	// copied this stance into their MP session.
+	client.NPC_class = CLASS_SHADOWTROOPER;
+	client.sess.saberLevel = SS_NONE;
+	static char names[][MAX_QPATH] = {"RebornMaster", "shadowtrooper", "ShadowTrooper2"};
+	for (int i = 0; i < ARRAY_LEN(names); ++i) {
+		const int opening = SS_STRONG - i;
+		actor.NPC_type = names[i];
+		client.ps.fd.saberAnimLevel = opening;
+		CHECK(JAR_JediCampaignStyle(&actor, opening, qtrue));
+		CHECK(!JAR_JediCampaignStyle(&actor, SS_FAST, qfalse));
+		CHECK(client.ps.fd.saberAnimLevel == opening && client.sess.saberLevel == SS_NONE);
+	}
+	client.sess.saberLevel = SS_FAST;
+	actor.NPC_type = "RebornMasterDual"; Unchanged();
+	actor.NPC_type = "RebornMasterStaff"; Unchanged();
+	actor.NPC_type = "rebornmaster";
+	campaign = qfalse; Unchanged(); campaign = qtrue;
+	client.saber[1].model[0] = 'b'; Unchanged(); client.saber[1].model[0] = 0;
+	client.saber[0].numBlades = 2; Unchanged(); client.saber[0].numBlades = 1;
+	client.saber[0].stylesForbidden = 1 << SS_STRONG; Unchanged(); client.saber[0].stylesForbidden = 0;
+	client.NPC_class = CLASS_REBORN; Unchanged();
+}
+
 static void Boundaries(void)
 {
 	campaign = qfalse; Unchanged(); campaign = qtrue;
@@ -151,5 +177,6 @@ int main(void)
 	Stances();
 	Trace();
 	Boundaries();
+	Masters();
 	return 0;
 }
