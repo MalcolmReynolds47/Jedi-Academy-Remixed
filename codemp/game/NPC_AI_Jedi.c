@@ -5268,7 +5268,7 @@ static void Jedi_CheckEnemyMovement( float enemy_dist )
 	//		If enemy doing back-attack and we're behind him keep running forward toward his back, don't strafe
 }
 
-static void Jedi_CheckJumps(qboolean deferSound)
+static void Jedi_CheckJumps(void)
 {
 	vec3_t	jumpVel;
 	trace_t	trace;
@@ -5289,7 +5289,7 @@ static void Jedi_CheckJumps(qboolean deferSound)
 	if ( NPCS.NPC->client->ps.fd.forceJumpCharge )
 	{
 		//Com_Printf( "(%d) force jump\n", level.time );
-		if (!deferSound) WP_ForceJumpSound(NPCS.NPC);
+		JAR_JediJumpPreviewSound(NPCS.NPC);
 		WP_GetVelocityForForceJump( NPCS.NPC, jumpVel, &NPCS.ucmd );
 	}
 	else if ( NPCS.ucmd.upmove > 0 )
@@ -5557,7 +5557,7 @@ static void Jedi_Combat( void )
 	//Check for certain enemy special moves
 	Jedi_CheckEnemyMovement( enemy_dist );
 	//Make sure that we don't jump off ledges over long drops
-	Jedi_CheckJumps(qfalse);
+	Jedi_CheckJumps();
 	//Just make sure we don't strafe into walls or off cliffs
 	if ( !NPC_MoveDirClear( NPCS.ucmd.forwardmove, NPCS.ucmd.rightmove, qtrue ) )
 	{//uh-oh, we are going to fall or hit something

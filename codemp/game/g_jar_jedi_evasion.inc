@@ -107,7 +107,7 @@ static qboolean Jedi_EvadeSpecial(void)
 	} else {
 		NPCS.ucmd.upmove = 127;
 	}
-	Jedi_CheckJumps(defer);
+	Jedi_CheckJumps();
 	if (!ps->fd.forceJumpCharge && NPCS.ucmd.upmove <= 0) {
 		if (defer) {
 			NPCS.ucmd = previous;
@@ -118,7 +118,6 @@ static qboolean Jedi_EvadeSpecial(void)
 	if (defer) {
 		if (retreat) Jedi_BackOff(retreat);
 		else VectorClear(ps->moveDir);
-		if (ps->fd.forceJumpCharge) WP_ForceJumpSound(self);
 	}
 	TIMER_Set(self, "specialEvasion", ps->fd.forceJumpCharge ? 3000 : 2000);
 	if (d_JediAI.integer) trap->Print("Jedi evasion %d roll jump\n", self->s.number);

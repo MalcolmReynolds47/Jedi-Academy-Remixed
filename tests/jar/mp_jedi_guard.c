@@ -581,10 +581,10 @@ void G_AddEvent(gentity_t *self, int event, int parm)
 	++rolls;
 }
 void WP_ForceJumpSound(gentity_t *self) { ++sounds; }
-static void Jedi_CheckJumps(qboolean deferSound)
+static void Jedi_CheckJumps(void)
 {
 	if (client.ps.fd.forceJumpCharge) {
-		if (!deferSound) WP_ForceJumpSound(&actor);
+		JAR_JediJumpPreviewSound(&actor);
 		if (client.ps.velocity[2] < -30) client.ps.velocity[2] = -30;
 	}
 	if (unsafeJump) {
@@ -692,7 +692,7 @@ static void evadeJump(void)
 		if (moveback) ++backwards;
 
 		jumpApproach(seed);
-		CHECK(Jedi_EvadeSpecial() && cooldown == 3000 && sounds == 1);
+		CHECK(Jedi_EvadeSpecial() && cooldown == 3000 && !sounds);
 		CHECK(client.ps.fd.forceJumpCharge == 320 && client.ps.velocity[2] == -30);
 		CHECK(!client.ps.moveDir[1] && NPCS.ucmd.forwardmove == accepted.forwardmove);
 		CHECK(NPCS.ucmd.buttons == accepted.buttons && !NPCS.ucmd.rightmove && !NPCS.ucmd.upmove);
@@ -707,6 +707,16 @@ static void evadeJump(void)
 		CHECK(Q_irand(0, 32767) == next);
 	}
 	CHECK(backwards > 0 && backwards < 24);
+
+	// The same preview runs for ordinary jumps and script-constrained AI.
+	jumpApproach(0);
+	brain.scriptFlags = SCF_DONT_FIRE;
+	JAR_JediJumpPreviewSound(&actor);
+	CHECK(!sounds);
+	autonomous = qfalse;
+	JAR_JediJumpPreviewSound(&actor);
+	CHECK(sounds == 1);
+	autonomous = qtrue;
 }
 
 static void bossGrab(void)

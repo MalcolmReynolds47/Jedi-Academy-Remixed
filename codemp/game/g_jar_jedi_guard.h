@@ -19,6 +19,14 @@ static inline qboolean JAR_JediCampaignGuard(const gentity_t *self)
 		!JAR_SceneActive();
 }
 
+// SP plays the Force jump cue at takeoff. A campaign trajectory
+// check can still reject the landing or lose the charge before launch.
+static inline void JAR_JediJumpPreviewSound(gentity_t *self)
+{
+	if (!JAR_CampaignActor(self) || !JAR_MP_AutonomousNPC(self))
+		WP_ForceJumpSound(self);
+}
+
 // A physical clash has already selected a move. PMove must play it
 // before another contact can replace its direction and recovery time.
 static inline qboolean JAR_JediPendingMove(const gentity_t *self)
