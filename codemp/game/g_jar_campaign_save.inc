@@ -654,9 +654,10 @@ int JAR_CS_RefreshIndex(const char *party, int slot) {
     return !s.indexPending || JAR_CS_Index(slot, &s, 1);
 }
 
-static jarCampaignWriteResult_t JAR_CS_WriteAfter(const char *party, int slot, jarCampaignSave_t *s,
-                                                  const void *world, const jarCampaignSave_t *expected,
-                                                  char *autoPin, const jarCampaignSave_t *retry) {
+static jarCampaignWriteResult_t JAR_CS_WriteTracked(const char *party, int slot, jarCampaignSave_t *s,
+                                                    const void *world, const jarCampaignSave_t *expected,
+                                                    char *autoPin, const jarCampaignSave_t *retry,
+                                                    char *uncertainStamp) {
     char key[17], body[JAR_CS_PATH], commit[JAR_CS_PATH], stamp[JAR_CS_STAMP];
     unsigned char meta[JAR_CS_META_MAX], marker[JAR_CS_SEAL_BYTES];
     jarCampaignSave_t previous = {0};
@@ -699,6 +700,7 @@ static jarCampaignWriteResult_t JAR_CS_WriteAfter(const char *party, int slot, j
             JAR_CS_Stamp(autoPin,previous.generation,previous.sealCRC);
             if (!*autoPin) snprintf(autoPin,JAR_CS_STAMP,"none");
         }
+        if (uncertainStamp) JAR_CS_Stamp(uncertainStamp,seal.generation,JAR_CS_Get(marker+60));
         return JAR_CS_WRITE_UNCERTAIN;
     }
     if (state != JAR_CS_READY || memcmp(marker, stored, sizeof(stored))) return JAR_CS_WRITE_FAILED;
@@ -708,6 +710,26 @@ static jarCampaignWriteResult_t JAR_CS_WriteAfter(const char *party, int slot, j
     s->indexPending = !JAR_CS_Index(slot, s, 1);
     if (autoPin && !slot) *autoPin = 0;
     return JAR_CS_WRITE_VERIFIED;
+}
+
+static jarCampaignWriteResult_t JAR_CS_WriteAfter(const char *party, int slot, jarCampaignSave_t *s,
+                                                  const void *world, const jarCampaignSave_t *expected,
+                                                  char *autoPin, const jarCampaignSave_t *retry) {
+    return JAR_CS_WriteTracked(party,slot,s,world,expected,autoPin,retry,NULL);
+}
+
+// A final marker can become readable after the original commit returned.
+// Only adopt the exact outcome if it now opens as the current autosave.
+// Do not write another generation or mistake an older victory for this one.
+static int JAR_CS_ConfirmEnding(const char *party, const char *stamp, jarCampaignSave_t *ending) {
+    jarCampaignSave_t found;
+    char actual[JAR_CS_STAMP];
+    if (!stamp || !*stamp || !JAR_CS_Read(party,0,&found,NULL,0) ||
+        found.worldBytes || !found.progress.ending) return 0;
+    JAR_CS_Stamp(actual,found.generation,found.sealCRC);
+    if (strcmp(stamp,actual)) return 0;
+    *ending = found;
+    return 1;
 }
 
 jarCampaignWriteResult_t JAR_CS_WriteVerified(const char *party, int slot, jarCampaignSave_t *s, const void *world) {

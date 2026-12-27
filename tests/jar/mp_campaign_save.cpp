@@ -903,6 +903,39 @@ void KeepConfirmedAuto() {
     }
 }
 
+void FinalReadback(Save ending) {
+    const Disk route = memory.disk;
+    for (auto fault : {MemoryFS::Unavailable, MemoryFS::IncompleteRead}) {
+        memory.disk.clear();
+        Save before = ending, pending = ending, out = {};
+        before.progress.ending = 0;
+        before.progress.completed &= ~JAR_CP_Bit(JAR_CP_KOR2);
+        CHECK(JAR_CS_Write(party,0,&before,nullptr));
+        char stamp[JAR_CS_STAMP] = {}, pin[JAR_CS_STAMP] = {};
+        memory.Fail(secondCommit,fault,2);
+        CHECK(JAR_CS_WriteTracked(party,0,&pending,nullptr,nullptr,pin,&before,stamp)==JAR_CS_WRITE_UNCERTAIN);
+        const Disk both = memory.disk;
+        CHECK(*pin && *stamp && memory.fault==MemoryFS::None);
+        CHECK(!JAR_CS_ConfirmEnding(party,pin,&out));
+        // An unreadable marker must not promote the earlier unfinished
+        // campaign. Once available it must verify without a new write.
+        memory.Fail(secondCommit,fault,2);
+        CHECK(!JAR_CS_ConfirmEnding(party,stamp,&out));
+        CHECK(JAR_CS_ConfirmEnding(party,stamp,&out));
+        CHECK(out.indexPending && out.generation==2 && Metadata(out)==Metadata(ending));
+        CHECK(memory.disk==both && JAR_CS_RefreshIndex(party,0));
+        CHECK(memory.Text(indexFile)==std::string("kor2 ")+std::to_string(JAR_CP_Count(&ending.progress))+" 4\n");
+        // A different result, even with the same generation and side,
+        // cannot stand in for the missing commit.
+        memory.disk.erase(secondCommit);
+        memory.disk.erase(second);
+        pending.character[0].armor = 10;
+        CHECK(JAR_CS_Write(party,0,&pending,nullptr) && pending.generation==2);
+        CHECK(!JAR_CS_ConfirmEnding(party,stamp,&out));
+    }
+    memory.disk = route;
+}
+
 void Route() {
     // Checkpoint every selection, optional early return, the fork and credits.
     for (bool remixed : {false, true}) for (int side : {JAR_CP_LIGHT, JAR_CP_DARK}) {
@@ -920,6 +953,7 @@ void Route() {
             auto &p = s.progress;
             if (p.ending) {
                 CHECK(p.ending == side && map == JAR_CP_KOR2);
+                FinalReadback(s);
                 CHECK(memory.Text(indexFile) == (side == 1 ? "kor2 31 4\n" : "kor2 34 4\n"));
                 break;
             }
