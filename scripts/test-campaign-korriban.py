@@ -234,6 +234,18 @@ class Duel(Party):
         assert sum(row[8] for row in rows) == 1
         return rows
 
+    def await_regroup(self, cue):
+        # Kyle spawns before the camera releases the party. A player
+        # knocked down during the scepter fight can still be waiting
+        # for regroup then. Light side spawns its boss after release.
+        self.pump(5, re.escape(cue) + r'[\s\S]*?Campaign scene idle')
+        start = self.frames.copy()
+        end = time.monotonic() + 4
+        while not all(self.frames[n] > previous and int(self.latest[n][4]) > 0
+                      for n, previous in enumerate(start)):
+            assert time.monotonic() < end, ('regroup', self.frames, self.latest)
+            self.pump(.05)
+
     def final_phase(self, branch, attempt, args, remix):
         """Optionally retry the last opponent without replaying the first boss."""
         spawn = 'kyleboss_spawn executed' if branch == 'ds' else 'tavion_ragnos_spawn executed'
@@ -241,6 +253,7 @@ class Duel(Party):
         cue = f'script scripts/kor2/midboss_{branch}_2 executed'
         if args.phase_reloads:
             assert self.log().lower().count(cue) == 1
+            self.await_regroup(cue)
             send(self.lead, 'campaign jar_campaign_save 2')
             self.pump(9, 'Campaign checkpoint saved 2')
             self.pump(.25)
