@@ -601,7 +601,8 @@ static int NetworkProbe(){
        if(current.eType==ET_PLAYER||current.eType==ET_NPC){
         if(!saberFrame.empty())saberFrame+=';';
         saberFrame+="actor,"+std::to_string(index)+','+std::to_string(current.saberMove)+','+
-                    ProbeBladeMove(current.saberMove)+','+std::to_string(current.torsoAnim);
+                    ProbeBladeMove(current.saberMove)+','+std::to_string(current.torsoAnim)+','+
+                    std::to_string(current.fireflag);
        }else if(current.eType==ET_EVENTS+EV_SABER_BLOCK||current.eType==ET_EVENTS+EV_SABER_HIT){
         if(!saberFrame.empty())saberFrame+=';';
         saberFrame+=current.eType==ET_EVENTS+EV_SABER_BLOCK?"clash,":"hit,";
