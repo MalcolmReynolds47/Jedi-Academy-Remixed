@@ -18,6 +18,9 @@ typedef struct {
 
 enum { JAR_CM_ROW_BYTES = 96 };
 
+// Optional final word on jar_mission. Only direct travel masks player input.
+enum { JAR_CM_DEPARTING = 1, JAR_CM_RETRY_PAUSED, JAR_CM_RETRY_WAITING };
+
 // File operations require the organizer even when a guest leads the story.
 // The two final states are exclusive of ordinary in-mission actions.
 enum { JAR_CM_GEAR = 2, JAR_CM_SUBSTITUTE = 4, JAR_CM_RETRY_FINAL = 32,

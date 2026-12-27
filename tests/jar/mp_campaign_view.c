@@ -292,7 +292,7 @@ static void TitleScene(const refdef_t *view)
 	++overlays;
 }
 
-static char publicRules[48], displayedRules[48];
+static char publicRules[48], displayedRules[48], retryState[8];
 const char *CG_ConfigString(int index)
 {
 	assert(index == CS_SERVERINFO);
@@ -317,6 +317,8 @@ static void SetCvar(const char *name, const char *value)
 	}
 	if (!strcmp(name,"ui_jarRemixActive"))
 		Q_strncpyz(displayedRules,value,sizeof(displayedRules));
+	if (!strcmp(name,"ui_jarCampaignRetry"))
+		Q_strncpyz(retryState,value,sizeof(retryState));
 }
 
 static void MissionSlots(void)
@@ -429,9 +431,18 @@ static void MissionHUD(void)
 	Q_strncpyz(words[5], "1", MAX_QPATH);
 	assert(CG_JARMissionCommand("jar_mission"));
 	CheckMissionInput(qtrue);
-	assert(!missionOpen);
+	assert(!missionOpen && !*retryState);
+	// A retry status shares the optional word with travel, never the input mask.
+	Q_strncpyz(words[5], "2", MAX_QPATH);
+	assert(CG_JARMissionCommand("jar_mission") && !strcmp(retryState,"2"));
+	CheckMissionInput(qfalse);
+	CG_JARMissionReset();
+	assert(!*retryState);
+	Q_strncpyz(words[5], "3", MAX_QPATH);
+	assert(CG_JARMissionCommand("jar_mission") && !strcmp(retryState,"3"));
+	CheckMissionInput(qfalse);
 	argc = 5;
-	assert(CG_JARMissionCommand("jar_mission"));
+	assert(CG_JARMissionCommand("jar_mission") && !*retryState);
 	CheckMissionInput(qfalse);
 	for (int i=0; i<JAR_CP_COUNT && !row.progress.selecting; ++i) assert(JAR_CP_Complete(&row.progress));
 	assert(row.progress.selecting);

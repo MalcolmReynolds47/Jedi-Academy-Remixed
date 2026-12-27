@@ -215,6 +215,20 @@ static const char *CampaignDraftKey(void) {
 
 static const char campaignRevive[] = "Revive downed players or wait for them to regroup before saving.";
 
+static const char *CampaignRetryHint(void) {
+    char text[8];
+    Value("ui_jarCampaignRetry",text,sizeof(text));
+    switch (atoi(text)) {
+    case JAR_CM_RETRY_PAUSED:
+        return CampaignAllowed() & 8 ? "Retries paused. Load another save or restart the mission." :
+            "Retries paused. Load another save.";
+    case JAR_CM_RETRY_WAITING:
+        return "Waiting for a checkpoint. Retry is automatic.";
+    default:
+        return NULL;
+    }
+}
+
 static qboolean CampaignPlayerDown(void) {
     char text[16];
     Value("ui_jarPartyRoles",text,sizeof(text));
@@ -640,7 +654,7 @@ static void CampaignSlotAction(void) {
     jarCampaignSlot_t s;
     char ready[8], context[144];
     if (!CampaignAuthority(&row) || row.serial != campaign.serial) return;
-    if (campaign.mode == CAMP_SAVE && CampaignPlayerDown()) {
+    if (campaign.mode == CAMP_SAVE && (CampaignRetryHint() || CampaignPlayerDown())) {
         CampaignCancel();
         return;
     }
@@ -779,7 +793,8 @@ static void CampaignRefresh(menuDef_t *m) {
         if (*status) CampaignNote(status);
         if ((unsigned)trap->Milliseconds() - campaign.launchTime >= 3000u) campaign.launching = qfalse;
     }
-    const qboolean blocked = slots && campaign.mode == CAMP_SAVE && CampaignPlayerDown();
+    const char *retry = (control || (slots && campaign.mode == CAMP_SAVE)) ? CampaignRetryHint() : NULL;
+    const qboolean blocked = slots && campaign.mode == CAMP_SAVE && (retry || CampaignPlayerDown());
     if (blocked && campaign.confirm==2) CampaignCancel();
     if (!Q_stricmp(page,"jarMPCampaignRemix")) {
         CampaignRuleLabels(m);
@@ -788,7 +803,7 @@ static void CampaignRefresh(menuDef_t *m) {
         VisibleControl(m,"skip",(actions & 1) != 0);
         VisibleControl(m,"defaults",(actions & 2) != 0);
         VisibleControl(m,"empty",!(actions & 3));
-        VisibleControl(m,"save",!(actions & 4));
+        VisibleControl(m,"save",!(actions & 4) && !retry);
         VisibleControl(m,"load",!(actions & 4));
         VisibleControl(m,"restart",!(actions & 4));
         const qboolean restart = (actions & 8) && !(actions & 4);
@@ -805,7 +820,7 @@ static void CampaignRefresh(menuDef_t *m) {
         } else if (options) notice = "Randomizer off. Changes restart the mission.";
         CampaignLabel(m,"notice",notice,.65f);
         CampaignLabel(m,"checkpoints",actions & 4 ? "Only the host manages saves." :
-                      CampaignPlayerDown() ? campaignRevive : "PARTY CHECKPOINTS",.66f);
+                      retry ? retry : CampaignPlayerDown() ? campaignRevive : "PARTY CHECKPOINTS",.66f);
         CampaignLabel(m,"restart",campaign.confirm==4?"Confirm checkpoint":"Restart checkpoint",.75f);
         CampaignLabel(m,"mission",campaign.confirm==5?"Confirm mission restart":"Restart mission",.75f);
     } else if (slots) CampaignPaintSlots(m,blocked);
@@ -866,7 +881,7 @@ static void CampaignRefresh(menuDef_t *m) {
         // A new client can rejoin a party server after the original host window closes.
         VisibleControl(m,"manager",qtrue);
     }
-    const char *note = blocked && campaign.ready ? campaignRevive : campaign.status;
+    const char *note = blocked && campaign.ready ? (retry ? retry : campaignRevive) : campaign.status;
     if (!*note && restartRules && !campaign.draft.flags)
         note = "No categories selected. A confirmed restart turns the randomizer off.";
     if (!*note && !Q_stricmp(page,"jarMPCampaignRemix")) note = campaignRuleTabs[campaign.rulesPage].hint;
@@ -924,7 +939,9 @@ static qboolean CampaignActions(const char *name, char **args) {
         if (row.serial != campaign.serial || (!control && !slots && !restartRules)) return qtrue;
         if (control) {
             if ((CampaignAllowed() & 4) && Q_stricmp(name,"jarCampaignSkip") && Q_stricmp(name,"jarCampaignDefaults")) return qtrue;
-            if (!Q_stricmp(name,"jarCampaignSave")) CampaignBrowse(CAMP_SAVE);
+            if (!Q_stricmp(name,"jarCampaignSave")) {
+                if (!CampaignRetryHint()) CampaignBrowse(CAMP_SAVE);
+            }
             else if (!Q_stricmp(name,"jarCampaignLoad")) CampaignBrowse(CAMP_LOAD);
             else if (!Q_stricmp(name,"jarCampaignOptions")) {
                 jarCampaignRandom_t current;

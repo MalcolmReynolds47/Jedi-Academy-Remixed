@@ -27,7 +27,7 @@ void CG_JARMissionReset(void) {
     missionOpen = missionSerial = missionNoticeUntil = missionCount = 0;
     *missionNotice = '\0';
     const char *const fields[] = {"ui_jarMission", "ui_jarPartyRoles", "ui_jarCatchUp", "ui_jarLoadoutData", "ui_jarCampaignSlotsReady",
-        "ui_jarCampaignActions", "ui_jarObjectiveCount", "ui_jarObjectiveRevision", "ui_jarRemixActive"};
+        "ui_jarCampaignActions", "ui_jarCampaignRetry", "ui_jarObjectiveCount", "ui_jarObjectiveRevision", "ui_jarRemixActive"};
     for (int i=0; i<ARRAY_LEN(fields); ++i) trap->Cvar_Set(fields[i],"");
 }
 
@@ -59,8 +59,10 @@ qboolean CG_JARMissionCommand(const char *cmd) {
         trap->Cvar_Set("ui_jarPartyRoles",va("%d",CG_JARSceneInt(4,JAR_CM_ROSTER_MAX)));
         trap->Cvar_Set("ui_jarCatchUp",CG_JARSceneInt(3,1)?"1":"0");
         const int actions = CG_JARSceneInt(2,JAR_CM_WAIT_FINAL);
+        const int state = trap->Cmd_Argc() == 6 ? CG_JARSceneInt(5,JAR_CM_RETRY_WAITING) : 0;
         betweenMissions = JAR_CM_BetweenMissions(&row.progress, row.pending, actions) ||
-            (trap->Cmd_Argc() == 6 && CG_JARSceneInt(5,1));
+            state == JAR_CM_DEPARTING;
+        trap->Cvar_Set("ui_jarCampaignRetry",state >= JAR_CM_RETRY_PAUSED ? va("%d",state) : "");
         trap->Cvar_Set("ui_jarCampaignActions",va("%d",actions));
         if (!JAR_CM_Choosing(&row)) {
             missionOpen = 0;

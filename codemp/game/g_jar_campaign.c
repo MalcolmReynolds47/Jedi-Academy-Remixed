@@ -145,6 +145,7 @@ static void AssignLead(int slot) {
 
 static void UpdateMenu(void);
 static void Failure(const char *reason);
+static void RetryNotice(int n);
 static void RememberCheckpoint(int slot, const jarCampaignSave_t *save, qboolean uncertain);
 #include "g_jar_campaign_result.inc"
 #include "g_jar_party.inc"
@@ -198,10 +199,13 @@ static void SendMenu(int n) {
     }
     // Direct travel has no decision row. Tell prediction to stop on the
     // outgoing map without advertising an equipment or mission choice.
-    const char *departing = story.opened && !JAR_CM_BetweenMissions(&row.progress, row.pending, actions)
-        ? " 1" : "";
+    char state[8] = "";
+    if (story.opened && !JAR_CM_BetweenMissions(&row.progress, row.pending, actions))
+        Com_sprintf(state,sizeof(state)," %d",JAR_CM_DEPARTING);
+    else if (story.retryWaiting && !story.changing)
+        Com_sprintf(state,sizeof(state)," %d",story.earlyFailure ? JAR_CM_RETRY_PAUSED : JAR_CM_RETRY_WAITING);
     trap->SendServerCommand(n, va("jar_mission \"%s\" %d %d %d%s", data, actions,
-        PlayableChapter() && story.lead >= 0 && n != story.lead, PartyRoles(), departing));
+        !story.failure && PlayableChapter() && story.lead >= 0 && n != story.lead, PartyRoles(), state));
 }
 
 static void UpdateMenu(void) {
@@ -593,6 +597,9 @@ void JAR_CampaignJoin(gentity_t *player) {
     }
     SendMenu(n);
     SendObjectives(n);
+    // An empty party rechecks a failed restore and announces it to everyone.
+    if (story.retryWaiting && !story.changing && !(story.resumeEmpty && story.earlyFailure))
+        RetryNotice(n);
     if (story.recoveredSelection && n == Host()) {
         trap->SendServerCommand(-1,"cp \"Selected save unavailable. Recovered a different checkpoint with its saved settings.\"");
         story.recoveredSelection = qfalse;

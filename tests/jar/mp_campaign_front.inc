@@ -587,6 +587,24 @@ static void TestCampaignFront(menuDef_t *pause) {
     CampaignTestRun("jarCampaignSkip","");
     assert(commands==before);
     Set("ui_jarPartyRoles","61"); // Host down, guest leading.
+    // A failed checkpoint stops the rescue timer. Do not offer a save
+    // or tell the host to wait for a regroup that cannot happen.
+    Set("ui_jarCampaignRetry","2");
+    UI_JAR_Refresh();
+    CampaignTestLayout();
+    assert(!MissionTestVisible("save") && MissionTestVisible("load"));
+    assert(!strcmp(Menu_FindItemByName(focused,"checkpoints")->text,"Retries paused. Load another save."));
+    CampaignTestRun("jarCampaignSave","");
+    assert(commands==before);
+    Set("ui_jarCampaignActions","8");
+    UI_JAR_Refresh();
+    CampaignTestLayout();
+    assert(MissionTestVisible("mission") && strstr(Menu_FindItemByName(focused,"checkpoints")->text,"restart"));
+    Set("ui_jarCampaignRetry","3");
+    UI_JAR_Refresh();
+    assert(!MissionTestVisible("save") && strstr(Menu_FindItemByName(focused,"checkpoints")->text,"automatic"));
+    Set("ui_jarCampaignActions","0");
+    Set("ui_jarCampaignRetry","");
     UI_JAR_Refresh();
     CampaignTestLayout();
     assert(strstr(Menu_FindItemByName(focused,"checkpoints")->text,"Revive"));
@@ -610,6 +628,14 @@ static void TestCampaignFront(menuDef_t *pause) {
     CampaignTestRun("jarCampaignSlot","1");
     assert(!strcmp(campaign.detail,"4 maps   /   1 player"));
     assert(MissionTestVisible("accept") && !*Menu_FindItemByName(focused,"campNote")->text);
+    CampaignTestRun("jarCampaignAccept","");
+    assert(campaign.confirm==2 && commands==before);
+    // The failure notice can arrive between clicks with both players standing.
+    Set("ui_jarCampaignRetry","2");
+    CampaignTestRun("jarCampaignAccept","");
+    assert(commands==before && !campaign.confirm && !MissionTestVisible("accept"));
+    assert(strstr(Menu_FindItemByName(focused,"campNote")->text,"Retries paused"));
+    Set("ui_jarCampaignRetry","");
     CampaignTestRun("jarCampaignAccept","");
     assert(campaign.confirm==2 && commands==before);
     // A fourth player falls while the confirmation is open.
@@ -650,6 +676,7 @@ static void TestCampaignFront(menuDef_t *pause) {
     assert(!strcmp(command,campaignSaved) && !campaign.ready);
     Set("ui_jarPartyRoles","151");
     CampaignTestRun("jarCampaignBack","");
+    Set("ui_jarCampaignRetry","2");
     CampaignTestRun("jarCampaignLoad","");
     CampaignTestReply();
     CampaignTestRun("jarCampaignSlot","1");
@@ -670,6 +697,7 @@ static void TestCampaignFront(menuDef_t *pause) {
     CampaignTestRun("jarCampaignAccept","");
     CampaignTestRun("jarCampaignAccept","");
     assert(!strcmp(command,"cmd jar_campaign_load 1\n") && focused==pause);
+    Set("ui_jarCampaignRetry","");
     Set("ui_jarPartyRoles","23");
     CampaignTestRun("jarCampaignControl","");
     before=commands;

@@ -355,6 +355,26 @@ static void QueueRetry(int slot, int mode, const jarCampaignSave_t *selected) {
     QueueMap(slot,mode,selected,backup ? &previous : NULL);
 }
 
+static void RetryNotice(int n) {
+    if (story.earlyFailure) {
+        trap->SendServerCommand(n,RestartAvailable() ?
+            "cp \"Repeated failure. The host can restart the mission or load another save from Campaign.\"" :
+            "cp \"Repeated failure. The host can load another save from Campaign.\"");
+    } else {
+        trap->SendServerCommand(n,"print \"Checkpoint unavailable. Retrying automatically. The host can load another save.\n\"");
+    }
+}
+
+static void WaitForRetry(void) {
+    if (story.retryWaiting) return;
+    story.retryWaiting = qtrue;
+    trap->Print(story.earlyFailure ? "Campaign repeated failure. Automatic retry paused.\n" :
+        "Campaign retry waiting for an available checkpoint.\n");
+    // Keep a load confirmation valid if the host is already browsing saves.
+    for (int n=0; n<level.maxclients; ++n) SendMenu(n);
+    RetryNotice(-1);
+}
+
 static void RetryFailure(void) {
     jarCampaignSave_t candidate;
     if (story.earlyFailure) {
@@ -372,13 +392,7 @@ static void RetryFailure(void) {
             QueueRetry(0,RECOVERY_RETRY,&candidate);
             return;
         }
-        if (!story.retryWaiting) {
-            story.retryWaiting = qtrue;
-            trap->Print("Campaign repeated failure. Automatic retry paused.\n");
-            trap->SendServerCommand(-1,RestartAvailable() ?
-                "cp \"Repeated failure. The host can restart the mission or load another save from Campaign.\"" :
-                "cp \"Repeated failure. The host can load another save from Campaign.\"");
-        }
+        WaitForRetry();
         story.failure = level.time+5000;
         return;
     }
@@ -390,11 +404,7 @@ static void RetryFailure(void) {
     }
     // Keep the session open. The host can still load another slot while
     // waiting for a temporarily unavailable checkpoint to return.
-    if (!story.retryWaiting) {
-        story.retryWaiting = qtrue;
-        trap->Print("Campaign retry waiting for an available checkpoint.\n");
-        trap->SendServerCommand(-1,"print \"Checkpoint unavailable. Retrying automatically. The host can load another save.\n\"");
-    }
+    WaitForRetry();
     story.failure = level.time + 5000;
 }
 
