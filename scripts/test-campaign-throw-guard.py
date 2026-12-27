@@ -43,40 +43,38 @@ def guard_position(party):
     return tuple(round(float(v)) for v in actor[5:8])
 
 
-def acquire(party, seat):
+def place_thrower(party, seat, distance):
+    # setviewpos gives a 400-unit/s shove. Send it across the lane so a
+    # different number of movement frames barely changes the throw range.
+    x, y, _ = guard_position(party)
+    send(party.clients[seat], f'setviewpos {x-distance} {y-105} 25 90')
+    party.pump(.75)
+
+
+def acquire(party, seat, distance):
     # A dodge or a throw can knock a stationary guard away from its spawn.
     # Set up the next pass relative to the live fighter, never its old mark.
     x, y, _ = guard_position(party)
     send(party.clients[1-seat], f'setviewpos {x-1600} {y+180} 25 0')
     party.pump(.35)
-    launch = x - 315
-    for _ in range(4):
-        send(party.clients[seat], f'setviewpos {launch} {y} 25 0')
-        party.pump(.75)
-        origin = player_origin(party.latest[seat])
-        x, y, z = guard_position(party)
-        if 175 <= math.dist(origin, (x, y, z)) <= 218 and x > origin[0]:
-            break
-        launch += round(x - origin[0] - 202)
-    else:
-        raise AssertionError(('Lane placement failed', seat, origin, (x, y, z)))
+    place_thrower(party, seat, distance)
     if seat == 1:
         party.server.command('set d_npcfreeze 0')
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
         party.pump(.65)
         row, = TARGET.findall(party.server.command('jar_squad'))
-        npc, target, x, y, z = map(int, row)
+        npc, target = map(int, row[:2])
         if target == seat:
             party.pump(.15)
             point = guard_position(party)
             distances = [round(math.dist(player_origin(party.latest[i]), point)) for i in range(2)]
-            if not 150 < distances[seat] < 250:
-                send(party.clients[seat], f'setviewpos {point[0]-315} {point[1]} 25 0')
+            if abs(distances[seat] - distance) > 3:
+                place_thrower(party, seat, distance)
                 continue
             assert distances[1-seat] > 1100, distances
             return dict(npc=npc, owner=seat, distances=distances, attempts=[])
-    raise AssertionError(('No natural target selection at throw range', seat, row))
+    raise AssertionError(('No natural target selection at throw range', seat, distance, row))
 
 
 def view(client, peer, stage):
@@ -161,6 +159,27 @@ def assess(attempt):
     return defended
 
 
+def first_drop_gap(attempt, slot):
+    # Compare the first TR_GRAVITY base with the same clash on both peers.
+    # A later bounce can replace the base, so never substitute a later frame.
+    first = []
+    for peer in (0, 1):
+        for pair in attempt['samples']:
+            p = pair[peer]
+            drops = [d for d in p['drops'] if d[0] == slot]
+            if drops:
+                if drops[0][1] != 6:  # TR_GRAVITY
+                    return None
+                clashes = {tuple(e) for e in p['contacts'] if e[0] == 'clash'}
+                first.append((p['tick'], drops[0][2:], clashes))
+                break
+    if len(first) != 2 or abs(first[0][0] - first[1][0]) > 50:
+        return None
+    common = first[0][2] & first[1][2]
+    return min((max(math.dist(point, event[2:]) for _, point, _ in first)
+                for event in common), default=None)
+
+
 def recover(party, stage, attempt, aim):
     # When defense outranks throw the defender can disarm the player.
     # DownedSaberThink accepts primary attack after the 3000 ms lockout.
@@ -175,7 +194,7 @@ def recover(party, stage, attempt, aim):
     seen = [max(p['tick'] for p in pair) for pair in attempt['samples']
             if all(any(d[0] == slot for d in p['drops']) for p in pair)]
     assert seen, peers
-    recovery = dict(slot=slot, dropped=seen[0], samples=[])
+    recovery = dict(slot=slot, dropped=seen[0], clashGap=first_drop_gap(attempt, slot), samples=[])
     attempt['recovery'] = recovery
     stop = time.monotonic() + 5
     try:
@@ -204,6 +223,11 @@ def resting_hilt(attempt):
     r = attempt.get('recovery')
     if not r or 'primary' not in r:
         return False
+    gap = first_drop_gap(attempt, r['slot'])
+    if gap is None:
+        return False
+    # MIN_SABER_SLICE_DISTANCE plus two units for the snapped event origin.
+    assert gap <= 52, ('Dropped hilt jumped away from clash', r['slot'], r['dropped'], gap)
     start = None
     for pair in r['samples']:
         ticks = [p['tick'] for p in pair]
@@ -231,7 +255,8 @@ def check_hilts(stages, text, baseline):
     late = []
     active = False
     for stage in stages:
-        assert any(map(resting_hilt, stage['attempts'])), ('No resting hilt', stage['owner'])
+        rests = [resting_hilt(a) for a in stage['attempts']]
+        assert any(rests), ('No paired clash and resting hilt', stage['owner'])
         for attempt in stage['attempts']:
             if attempt['pull']:
                 start, end = attempt['pull']
@@ -301,7 +326,10 @@ def check(args):
         stages = []
         try:
             for seat in (1, 0):
-                stage = acquire(party, seat)
+                # Keep the old loose-hilt control at its original range. At
+                # 189 the radius block can precede the first trajectory update.
+                distance = 211 if seat or args.baseline else 189
+                stage = acquire(party, seat, distance)
                 stages.append(stage)
                 assert stage['npc'] == stages[0]['npc']
                 defended = False
