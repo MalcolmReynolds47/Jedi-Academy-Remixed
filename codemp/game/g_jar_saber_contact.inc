@@ -659,14 +659,16 @@ static int JAR_SaberGuard(const playerState_t *ps, const vec3_t point)
 {
 	vec3_t right, diff, angles = { 0, ps->viewangles[YAW], 0 };
 	VectorSubtract(point, ps->origin, diff);
-	const float height = diff[2] - ps->viewheight;
+	const float eye = ps->origin[2] + ps->viewheight;
+	const float height = point[2] - eye;
 	diff[2] = 0;
 	VectorNormalize(diff);
 	AngleVectors(angles, NULL, right, NULL);
 	const float side = DotProduct(right, diff);
 	// SP WP_SaberBlockNonRandom, relative to the standing or crouched eye.
 	if (height <= -22) return side >= 0 ? LS_PARRY_LR : LS_PARRY_LL;
-	const float threshold = height > -5 ? 0.3f : 0.1f;
+	// Keep SP's double thresholds. Both nearest floats round upward.
+	const double threshold = height > -5 ? 0.3 : 0.1;
 	return side > threshold ? LS_PARRY_UR : side < -threshold ? LS_PARRY_UL : LS_PARRY_UP;
 }
 

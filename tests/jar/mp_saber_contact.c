@@ -1082,6 +1082,38 @@ static void Directions(void)
 		point[1] *= -1;
 		CHECK(JAR_SaberGuard(&ps, point) == LS_PARRY_LL);
 	}
+	// SP compares a float rightdot against decimal double constants.
+	// The closest floats above each cutoff are already side parries.
+	for (int sign = -1; sign <= 1; sign += 2)
+	{
+		const int upper = sign > 0 ? LS_PARRY_UL : LS_PARRY_UR;
+		const int lower = sign > 0 ? LS_PARRY_LL : LS_PARRY_LR;
+		ps.viewheight = DEFAULT_VIEWHEIGHT;
+		ps.origin[2] = 0;
+		for (int high = 0; high <= 1; ++high)
+		{
+			const float y = high ? 3 : 1;
+			vec3_t point = { high ? 9.539392f : 9.949874f, sign * y, ps.viewheight - (high ? 0 : 8) };
+			CHECK(JAR_SaberGuard(&ps, point) == upper);
+			point[1] = sign * (y - .00001f);
+			CHECK(JAR_SaberGuard(&ps, point) == LS_PARRY_UP);
+			point[1] = sign * (y + .00001f);
+			CHECK(JAR_SaberGuard(&ps, point) == upper);
+		}
+
+		// Compute the world eye before taking the height difference, even
+		// when the actor stands at a fractional map coordinate.
+		ps.origin[2] = .4f;
+		const float eye = ps.origin[2] + ps.viewheight;
+		vec3_t edge = { 30, 6 * sign, eye - 5 };
+		CHECK(JAR_SaberGuard(&ps, edge) == upper);
+		edge[2] += .00001f;
+		CHECK(JAR_SaberGuard(&ps, edge) == LS_PARRY_UP);
+		edge[2] = eye - 22;
+		CHECK(JAR_SaberGuard(&ps, edge) == lower);
+		edge[2] += .00001f;
+		CHECK(JAR_SaberGuard(&ps, edge) == upper);
+	}
 }
 
 // A vertical plane between the two actors. Only a confirmed impact
