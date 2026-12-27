@@ -240,6 +240,120 @@ void G_SetEnemy(gentity_t *self, gentity_t *enemy)
     ++acquisitions;
 }
 
+// Use distinct callbacks even under linker folding.
+void saberBackToOwner(gentity_t *hilt) { hilt->s.saberInFlight = qfalse; }
+static void outgoing(gentity_t *hilt) { hilt->s.saberInFlight = qtrue; }
+
+static void returningSabers(gentity_t *self)
+{
+    gentity_t *hilt = &g_entities[MAX_CLIENTS + 1];
+    hilt->inuse = qtrue;
+    hilt->s.number = MAX_CLIENTS + 1;
+    hilt->s.weapon = WP_SABER;
+    hilt->s.eType = ET_GENERAL;
+    hilt->s.pos.trType = TR_LINEAR;
+    hilt->think = saberBackToOwner;
+    VectorSet(self->r.mins, -15, -15, -24);
+    VectorSet(self->r.maxs, 15, 15, 40);
+    for (int seat = 0; seat < 2; ++seat) {
+        gentity_t *owner = &g_entities[seat];
+        playerState_t *ps = &owner->client->ps;
+        saberInfo_t *saber = &owner->client->saber[0];
+        hilt->parent = owner;
+        hilt->r.ownerNum = seat;
+        ps->weapon = WP_SABER;
+        ps->fd.forcePowerLevel[FP_SABER_OFFENSE] = 2;
+        ps->saberInFlight = qtrue;
+        ps->saberEntityNum = hilt->s.number;
+        saber->numBlades = 1;
+        saber->blade[0].lengthMax = 40;
+        saber->blade[0].radius = 3;
+        VectorSet(hilt->s.pos.trDelta, -800, 0, 0);
+        for (int spin = 0; spin <= 1; ++spin) {
+            saber->saberFlags = spin ? SFL_RETURN_DAMAGE : 0;
+            hilt->s.saberInFlight = spin;
+            // The same hilt can pass within the 30/50-unit damage
+            // radius, graze with a blade, or miss the entire defender.
+            for (int y = 0; y <= 200; ++y) {
+                VectorSet(hilt->r.currentOrigin, 100, y, 0);
+                VectorSet(hilt->pos1, -220, y, 0);
+                const qboolean miss = JAR_JediReturnMisses(self, owner, hilt, 50);
+                if (y <= 60) assert(!miss);
+                if (y >= 130) assert(miss);
+            }
+        }
+
+        VectorSet(hilt->r.currentOrigin, 100, 140, 0);
+        VectorSet(hilt->pos1, -220, 140, 0);
+        assert(JAR_JediReturnMisses(self, owner, hilt, 50));
+        // Preserve a sampled blade close to the defender even if
+        // the model's emitter is well outside the usual grip.
+        saber->blade[0].storageTime = level.time;
+        VectorSet(saber->blade[0].muzzlePoint, 20, 30, 0);
+        assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+        saber->blade[0].storageTime = level.time - 101;
+        assert(JAR_JediReturnMisses(self, owner, hilt, 50));
+        saber->numBlades = 2;
+        saber->blade[1].lengthMax = 160;
+        assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+        ps->saberHolstered = 1; // Secondary staff blade off.
+        assert(JAR_JediReturnMisses(self, owner, hilt, 50));
+        ps->saberHolstered = 0;
+        saber->numBlades = 1;
+        self->r.maxs[1] = 110;
+        assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+        self->r.maxs[1] = 15;
+
+        // Either combatant can move into range. The return may still
+        // be on its previous heading until the next steering update.
+        ps->velocity[1] = -240;
+        assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+        ps->velocity[1] = 0;
+        self->client->ps.velocity[1] = 240;
+        assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+        self->client->ps.velocity[1] = 0;
+        hilt->s.pos.trDelta[1] = -600;
+        assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+        hilt->s.pos.trDelta[1] = 0;
+        hilt->pos1[1] = -180;
+        ps->saberAttackWound = level.time + 100;
+        assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+        ps->saberAttackWound = 0;
+        owner->health = 0;
+        assert(JAR_JediReturnMisses(self, owner, hilt, 50));
+        owner->health = 100;
+        VectorSet(hilt->pos1, 90, 130, 0);
+        assert(JAR_JediReturnMisses(self, owner, hilt, 50)); // Already caught.
+
+        hilt->pos1[0] = -220;
+        hilt->think = outgoing;
+        assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+        hilt->think = saberBackToOwner;
+        assert(!JAR_JediReturnMisses(&g_entities[1-seat], owner, hilt, 50));
+        hilt->parent = &g_entities[1-seat];
+        assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+        hilt->parent = owner;
+        owner->r.svFlags |= SVF_BOT;
+        assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+        owner->r.svFlags &= ~SVF_BOT;
+        owner->NPC = self->NPC;
+        assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+        owner->NPC = NULL;
+        campaign = qfalse;
+        assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+        campaign = qtrue;
+        running = qtrue;
+        assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+        running = qfalse;
+        assert(JAR_JediReturnMisses(self, owner, hilt, 50));
+        ps->saberInFlight = qfalse;
+        ps->saberEntityNum = 0;
+    }
+    VectorClear(self->r.mins);
+    VectorClear(self->r.maxs);
+    *hilt = (gentity_t){0};
+}
+
 static void beamTargets(gentity_t *self)
 {
     for (int seat = 0; seat < 2; ++seat) {
@@ -338,6 +452,7 @@ static void reconsider(void)
         }
         if (a == 0 && b == 1) {
             boltTargets(self);
+            returningSabers(self);
             beamTargets(self);
         }
         gentity_t *current = self->enemy = &g_entities[a];

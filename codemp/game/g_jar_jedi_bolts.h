@@ -14,17 +14,77 @@ typedef struct {
 
 void DownedSaberThink(gentity_t *saberent);
 void DeadSaberThink(gentity_t *saberent);
+void saberBackToOwner(gentity_t *saberent);
 
 // SP checks that the incoming saber has a live blade. MP simulates a
 // disarmed hilt and a discarded one as bouncing missiles. Neither can
-// hit the defender, even when traveling towards them. Keep both live
-// throws and recalls in the proximity scan.
+// hit the defender, even when traveling towards them. Live throws and
+// recalls have their own checks below.
 static inline qboolean JAR_JediLooseHilt(const gentity_t *self, const gentity_t *shot)
 {
 	return shot->s.eType == ET_MISSILE && shot->s.weapon == WP_SABER &&
 		// Expired debris stays linked until its next think frees it.
 		(shot->think == DownedSaberThink || shot->think == DeadSaberThink || shot->think == G_FreeEntity) &&
 		JAR_CampaignActor(self) && JAR_MP_AutonomousNPC(self);
+}
+
+// Called for a verified in-flight saber in its owner's current slot.
+// Keep the missile defense separate from the outbound-only evasion roll.
+// A nonspinning player recall still has both radius and blade damage.
+static inline qboolean JAR_JediReturnMisses(gentity_t *self, const gentity_t *owner,
+	const gentity_t *hilt, float sliceRadius)
+{
+	if (!self->NPC || hilt->think != saberBackToOwner || hilt->s.eType != ET_GENERAL ||
+		hilt->s.weapon != WP_SABER || hilt->parent != owner || hilt->r.ownerNum != owner->s.number ||
+		owner->s.number < 0 || owner->s.number >= level.maxclients || owner->s.eType != ET_PLAYER ||
+		owner->NPC || (owner->r.svFlags & SVF_BOT) || owner->client->ps.m_iVehicleNum ||
+		!JAR_JediCampaignGuard(self) || !JAR_JediFreeToChoose(self) || JAR_MP_ActorControlled(owner))
+		return qfalse;
+
+	const playerState_t *ps = &owner->client->ps;
+	if (owner->health < 1 || !ps->fd.forcePowerLevel[FP_SABER_OFFENSE] ||
+		owner->client->sess.sessionTeam == TEAM_SPECTATOR)
+		return qtrue; // saberBackToOwner retires it before the damage check.
+
+	const saberInfo_t *saber = &owner->client->saber[0];
+	if (hilt->s.pos.trType != TR_LINEAR || saber->numBlades <= 0 || saber->numBlades > MAX_BLADES)
+		return qfalse;
+
+	// Bound every drawn blade through a full spin, even on a multi-blade
+	// custom hilt. Allow for the grip and trace box beyond the blade.
+	const float body = RadiusFromBounds(self->r.mins, self->r.maxs);
+	float reach = sliceRadius;
+	for (int i = 0; i < saber->numBlades && ps->saberHolstered < 2; ++i) {
+		if (i && ps->saberHolstered && !owner->client->saber[1].model[0]) break;
+		const bladeInfo_t *blade = &saber->blade[i];
+		const float length = blade->lengthMax + blade->radius + 16.0f;
+		// A custom model may place its emitter far from the hilt origin.
+		if (blade->storageTime > 0 && (unsigned)level.time - (unsigned)blade->storageTime <= 100 &&
+			DistanceSquared(blade->muzzlePoint, self->r.currentOrigin) <= (length + body) * (length + body))
+			return qfalse;
+		reach = fmaxf(reach, length);
+	}
+	reach += body;
+
+	vec3_t offset, hand, nearest;
+	VectorSubtract(hilt->r.currentOrigin, self->r.currentOrigin, offset);
+	const float distance = VectorLength(offset);
+	if (distance <= reach) return qfalse;
+	VectorSubtract(hilt->pos1, hilt->r.currentOrigin, hand);
+	const float lengthSquared = VectorLengthSquared(hand);
+	if (lengthSquared <= 32 * 32) return qtrue; // Already in catch range.
+
+	// Find the closest point along the recall to the thrower's hand.
+	// Keep a guard if the present heading, moving hand or defender can
+	// close that gap before the pass. MP returns at 500 units/s or more.
+	const float t = fminf(1.0f, fmaxf(0.0f, -DotProduct(offset, hand) / lengthSquared));
+	VectorMA(offset, t, hand, nearest);
+	const float gap = VectorNormalize(nearest);
+	if (gap <= reach) return qfalse;
+	const float drift = fmaxf(0.0f, -DotProduct(hilt->s.pos.trDelta, nearest)) +
+		fmaxf(0.0f, -DotProduct(ps->velocity, nearest)) +
+		fmaxf(0.0f, DotProduct(self->client->ps.velocity, nearest));
+	return gap > reach + drift * (distance + reach) / 500.0f;
 }
 
 // Return true when this is a party bolt and the normal distance-only

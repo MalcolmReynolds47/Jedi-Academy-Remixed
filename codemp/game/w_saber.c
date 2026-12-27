@@ -5637,6 +5637,9 @@ void G_SPSaberDamageTraceLerped( gentity_t *self, int saberNum, int bladeNum, ve
 
 qboolean BG_SaberInTransitionAny( int move );
 
+#define MIN_SABER_SLICE_DISTANCE 50
+#define MIN_SABER_SLICE_RETURN_DISTANCE 30
+
 qboolean WP_ForcePowerUsable( gentity_t *self, forcePowers_t forcePower );
 qboolean InFOV3( vec3_t spot, vec3_t from, vec3_t fromAngles, int hFOV, int vFOV );
 qboolean Jedi_WaitingAmbush( gentity_t *self );
@@ -5823,7 +5826,8 @@ void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *ucmd  )
 				continue;
 			}
 
-			//If we get here then it's ok to be treated as a thrown saber, I guess.
+			if (JAR_JediReturnMisses(self, pOwner, ent, MIN_SABER_SLICE_DISTANCE))
+				continue;
 		}
 		else
 		{
@@ -6049,10 +6053,6 @@ void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *ucmd  )
 		}
 	}
 }
-
-#define MIN_SABER_SLICE_DISTANCE 50
-
-#define MIN_SABER_SLICE_RETURN_DISTANCE 30
 
 #define SABER_THROWN_HIT_DAMAGE 30
 #define SABER_THROWN_RETURN_HIT_DAMAGE 5
@@ -6527,7 +6527,6 @@ void MakeDeadSaber(gentity_t *ent)
 #define MAX_LEAVE_TIME 20000
 
 void saberReactivate(gentity_t *saberent, gentity_t *saberOwner);
-void saberBackToOwner(gentity_t *saberent);
 
 void DownedSaberThink(gentity_t *saberent)
 {
