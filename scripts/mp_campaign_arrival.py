@@ -65,17 +65,24 @@ def same_scene(pair):
     return all(pair[0][key] == pair[1][key] for key in keys)
 
 
-def party_ready(pair, map_id):
+def party_ready(pair, map_id, *, restarted=False):
     if not same_scene(pair):
         return False
     owner, guest = pair
-    # Four bits per seat, with PRESENT, LEAD and OWNER in the low three.
-    return (owner['mission'] == map_id and owner['controller'] and not guest['controller']
-            and owner['roles'] & 0x77 == 0x17)
+    if owner['mission'] != map_id or (owner['controller'], guest['controller']) != (1, 0):
+        return False
+    # Four bits per seat. Ignore DOWN here so a party can still skip a scene.
+    roles = owner['roles'] & ~0x88
+    if not restarted:
+        return roles == 0x17
+    # On a playable map restart the faster client can lead the opening
+    # scene. Only its partner can catch up. Ownership stays with seat zero.
+    follow = (owner['catch_up'], guest['catch_up'])
+    return (roles == 0x17 and follow == (0, 1)) or (roles == 0x35 and follow == (1, 0))
 
 
-def playable(pair, map_id):
-    return (party_ready(pair, map_id) and not pair[0]['roles'] & 0x88
+def playable(pair, map_id, *, restarted=False):
+    return (party_ready(pair, map_id, restarted=restarted) and not pair[0]['roles'] & 0x88
             and all(not (s['choosing'] or s['locked'] or s['hide_hud']) and s['fade_to'] < .95
                     for s in pair))
 

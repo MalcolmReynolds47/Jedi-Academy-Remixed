@@ -317,9 +317,14 @@ def restart_rules(lab, players, profile, report, args):
         assert info.get('mapname') == level and names == list(ROLE)
         return info.get('jar_remix', '')
 
+    def updated(previous_serial):
+        pair = states(players)
+        return party_ready(pair, map_id, restarted=True) and pair[0]['serial'] != previous_serial
+
     for action, old, new in [('enable', '', '255:73:1'), ('disable', '255:73:1', '')]:
         before = states(players)
-        assert playable(before, map_id) and before[0]['actions'] & 16 and not before[1]['actions'] & 16
+        assert playable(before, map_id, restarted=bool(trials))
+        assert before[0]['actions'] & 16 and not before[1]['actions'] & 16
         serial = before[0]['serial']
         count, seals = restarts(), generations()
         assert seals and active_rules() == old
@@ -353,18 +358,19 @@ def restart_rules(lab, players, profile, report, args):
         until(lambda: restarts() == count+1, 'Host confirmation did not restart exactly once')
         for p, offset in zip(players, offsets):
             until(lambda: f'CM_LoadMap( maps/{level}.bsp' in p.text()[offset:], p.name+' did not reload', 45)
-        until(lambda: party_ready(states(players), map_id) and states(players)[0]['serial'] != serial,
-              'The new mission did not reach both clients', 30)
+        until(lambda: updated(serial), 'The new mission did not reach both clients', 30)
         for p in players:
             ContextWindow(p, sync_mouse=True).cvar('ui_jarRemixActive', new)
         assert active_rules() == new and generations() != seals and restarts() == count+1
         trial = dict(previous=old, current=new, previous_serial=serial, frames={})
         trials.append(trial)
-        gameplay(players, level, map_id, trial, args, prefix=action+'-')
+        gameplay(players, level, map_id, trial, args, restart=action)
         assert trial['after'][0]['actions'] & 16 and not trial['after'][1]['actions'] & 16
 
 
-def gameplay(players, level, map_id, report, args, prefix=''):
+def gameplay(players, level, map_id, report, args, restart=None):
+    prefix = restart + '-' if restart else ''
+    restarted = restart is not None
     deadline = time.monotonic() + args.timeout
     last_skip = 0
     skips = report['skips'] = []
@@ -372,15 +378,16 @@ def gameplay(players, level, map_id, report, args, prefix=''):
     while time.monotonic() < deadline:
         pair = states(players)
         stamp = time.monotonic()
-        if playable(pair, map_id):
+        if playable(pair, map_id, restarted=restarted):
             if stable is None:
                 stable = stamp
             elif stamp - stable >= 1.1:
                 break
         else:
             stable = None
-            if (not args.no_skip and party_ready(pair, map_id) and pair[0]['actions'] & 1
-                    and pair[0]['locked'] and stamp - last_skip > 1.8 and len(skips) < 8):
+            if (not args.no_skip and party_ready(pair, map_id, restarted=restarted)
+                    and pair[0]['actions'] & 1 and pair[0]['locked']
+                    and stamp - last_skip > 1.8 and len(skips) < 8):
                 skips.append(dict(movie=pair[0]['movie'], camera=pair[0]['camera'], time=now()))
                 players[0].do('cmd jar_campaign_skip')
                 last_skip = stamp
@@ -398,7 +405,7 @@ def gameplay(players, level, map_id, report, args, prefix=''):
     report['hud'] = {p.name: hud_pixels(before[p.name], hidden[p.name], restored[p.name]) for p in players}
     report['turns'] = positions(players, level)
     report['after'] = states(players)
-    assert playable(report['after'], map_id), 'Scene changed during the HUD check'
+    assert playable(report['after'], map_id, restarted=restarted), 'Scene changed during the HUD check'
     assert all(item['visible'] for item in shots[prefix+'play'].values()), 'Blank gameplay frame'
     for name, hud in report['hud'].items():
         assert min(hud.values()) >= 120, ('HUD region did not respond', name, hud)
