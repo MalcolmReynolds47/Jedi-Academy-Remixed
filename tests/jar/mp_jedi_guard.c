@@ -569,7 +569,10 @@ qboolean NPC_MoveDirClear(int forward, int right, qboolean reset)
 {
 	return ++checks != blockedProbe;
 }
-qboolean PM_InKnockDown(playerState_t *ps) { return ps->legsAnim == BOTH_KNOCKDOWN4 && ps->legsTimer > 0; }
+qboolean PM_InKnockDown(playerState_t *ps)
+{
+	return ps->legsAnim == BOTH_KNOCKDOWN4 || (ps->legsAnim == BOTH_GETUP4 && ps->legsTimer);
+}
 qboolean BG_InRoll(playerState_t *ps, int anim) { return qfalse; }
 qboolean BG_SabersOff(playerState_t *ps) { return ps->saberHolstered == 2; }
 qboolean JAR_CampaignIsBoss(const gentity_t *self) { return qfalse; }
@@ -949,8 +952,10 @@ static gentity_t *winningPair(int seat)
 
 qboolean BG_SuperBreakWinAnim(int anim) { return anim == BOTH_LK_S_S_S_SB_1_W; }
 
-qboolean BG_SuperBreakLoseAnim(int anim) { return anim == BOTH_LK_S_S_S_SB_1_L; }
-qboolean BG_SaberLockBreakAnim(int anim) { return anim == BOTH_CWCIRCLEBREAK; }
+qboolean BG_SaberLockBreakAnim(int anim)
+{
+	return anim == BOTH_CWCIRCLEBREAK || BG_SuperBreakWinAnim(anim) || anim == BOTH_LK_S_S_S_SB_1_L;
+}
 
 static void nextLock(void)
 {
@@ -1009,7 +1014,13 @@ static void nextLock(void)
 			CHECK(JAR_WaitForLockRecovery(player, self));
 			ps->torsoTimer = 300;
 			CHECK(!JAR_WaitForLockRecovery(player, self));
+			// MP stays down until the pose changes, even at zero.
 			ps->legsAnim = BOTH_KNOCKDOWN4;
+			ps->legsTimer = 1;
+			CHECK(JAR_WaitForLockRecovery(self, player));
+			ps->legsTimer = 0;
+			CHECK(JAR_WaitForLockRecovery(self, player));
+			ps->legsAnim = BOTH_GETUP4;
 			ps->legsTimer = 1;
 			CHECK(JAR_WaitForLockRecovery(self, player));
 			ps->legsTimer = 0;

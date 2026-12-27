@@ -9,7 +9,6 @@
 qboolean PM_InKnockDown(playerState_t *ps);
 qboolean BG_SaberLockBreakAnim(int anim);
 qboolean BG_SuperBreakWinAnim(int anim);
-qboolean BG_SuperBreakLoseAnim(int anim);
 
 // Match SP PM_LockedAnim for grapples, the scepter and monster holds.
 // These moves stay committed even for the highest-ranking opponent.
@@ -45,7 +44,6 @@ static inline qboolean JAR_JediCommittedPose(playerState_t *ps)
 	if (PM_InKnockDown(ps) || JAR_JediLockedPose(ps))
 		return qtrue;
 	return ps->torsoTimer > 0 && (BG_SaberLockBreakAnim(ps->torsoAnim) ||
-		BG_SuperBreakWinAnim(ps->torsoAnim) || BG_SuperBreakLoseAnim(ps->torsoAnim) ||
 		(ps->torsoAnim == BOTH_A2_STABBACK1 && ps->torsoTimer > 300));
 }
 
