@@ -6846,6 +6846,19 @@ static void PM_SaberDroidWeapon(void)
 }
 #endif
 
+static qboolean PM_MissionResult(void)
+{
+	if (pm->ps->clientNum >= MAX_CLIENTS || pm->gametype != GT_FFA)
+		return qfalse;
+#ifdef _GAME
+	return JAR_CampaignBetweenMissions();
+#elif defined(_CGAME)
+	return CG_JARBetweenMissions();
+#else
+	return qfalse;
+#endif
+}
+
 static void PM_Weapon( void )
 {
     int jarPunchCooldown=0;
@@ -7375,8 +7388,14 @@ static void PM_Weapon( void )
 
 	amount = weaponData[pm->ps->weapon].energyPerShot;
 
+	// Results hold the current weapon. Do not release a charged shot or
+	// keep requesting an out-of-ammo switch the input mask cannot honor.
+	const qboolean betweenMissions = PM_MissionResult();
+	if (betweenMissions)
+		BG_CancelMissionCharge(pm->ps);
+
 	// take an ammo away if not infinite
-	if ( pm->ps->weapon != WP_NONE &&
+	if ( !betweenMissions && pm->ps->weapon != WP_NONE &&
 		pm->ps->weapon == pm->cmd.weapon &&
 		(pm->ps->weaponTime <= 0 || pm->ps->weaponstate != WEAPON_FIRING) )
 	{

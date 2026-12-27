@@ -198,8 +198,55 @@ static void checkTeams(gentity_t *actor)
     level.gametype = GT_FFA;
 }
 
+static void CancelCharge(void)
+{
+	const int guns[] = { WP_BRYAR_PISTOL, WP_BOWCASTER, WP_ROCKET_LAUNCHER, WP_THERMAL, WP_DEMP2, WP_DISRUPTOR };
+	const int states[] = { WEAPON_READY, WEAPON_FIRING, WEAPON_DROPPING, WEAPON_RAISING,
+		WEAPON_CHARGING, WEAPON_CHARGING_ALT };
+	for (int i = 0; i < ARRAY_LEN(guns); ++i) {
+		for (int j = 0; j < ARRAY_LEN(states); ++j) {
+			playerState_t ps = {0};
+			ps.weapon = guns[i];
+			ps.weaponstate = states[j];
+			ps.weaponTime = 90;
+			ps.weaponChargeTime = 1000;
+			ps.weaponChargeSubtractTime = 1200;
+			ps.ammo[weaponData[ps.weapon].ammoIndex] = 7;
+			ps.eFlags = EF_FIRING | EF_ALT_FIRING | EF_TELEPORT_BIT;
+			ps.rocketLockIndex = 3;
+			ps.zoomLocked = qtrue;
+			ps.zoomMode = 1;
+			ps.commandTime = 2310;
+			playerState_t before;
+			memcpy(&before, &ps, sizeof(ps));
+			if (ps.weapon == WP_DISRUPTOR) {
+				before.zoomMode = 0;
+				before.zoomLocked = qfalse;
+				before.zoomTime = before.commandTime;
+			}
+			BG_CancelMissionCharge(&ps);
+			if (states[j] != WEAPON_CHARGING && states[j] != WEAPON_CHARGING_ALT) {
+				assert(!memcmp(&before, &ps, sizeof(ps)));
+				continue;
+			}
+			assert(ps.weaponstate == WEAPON_READY && ps.weaponTime == 90);
+			assert(!ps.weaponChargeTime && !ps.weaponChargeSubtractTime && ps.eFlags == EF_TELEPORT_BIT);
+			assert(ps.ammo[weaponData[ps.weapon].ammoIndex] == 7 && !ps.eventSequence);
+			assert(ps.rocketLockIndex == (guns[i] == WP_ROCKET_LAUNCHER ? ENTITYNUM_NONE : 3));
+			assert(ps.zoomLocked == (guns[i] != WP_DISRUPTOR) && ps.zoomMode == ps.zoomLocked);
+		}
+	}
+	playerState_t binoculars = {0};
+	binoculars.weapon = WP_DISRUPTOR;
+	binoculars.zoomMode = 2;
+	binoculars.zoomLocked = qtrue;
+	BG_CancelMissionCharge(&binoculars);
+	assert(binoculars.zoomMode == 2 && binoculars.zoomLocked);
+}
+
 int main(void)
 {
+	CancelCharge();
 	gentity_t *actor = &g_entities[MAX_CLIENTS];
 	playerState_t *ps = &client.ps;
 	actor->s.number = ps->clientNum = MAX_CLIENTS;
