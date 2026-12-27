@@ -25,6 +25,23 @@ static inline qboolean JAR_JediOutboundSaber(const gentity_t *owner, const genti
 		hilt->think == saberFirstThrown;
 }
 
+// SP sets saberEntityDist to this reach on launch. MP leaves it zero
+// and steers the blade by aim, without an SP-style homing target.
+static inline int JAR_JediThrowReach(int rank)
+{
+	if (rank == FORCE_LEVEL_1) return 256;
+	return rank >= FORCE_LEVEL_2 ? 400 : 0;
+}
+
+// SP recalls a rank two throw after three seconds. A master can sustain
+// the throw. MP still applies its own force, distance and duration checks.
+static inline qboolean JAR_JediHoldThrow(const playerState_t *ps, int now)
+{
+	const int rank = ps->fd.forcePowerLevel[FP_SABERTHROW];
+	return rank >= FORCE_LEVEL_3 || (rank == FORCE_LEVEL_2 &&
+		(int64_t)now - ps->saberDidThrowTime <= 3000);
+}
+
 // SP Jedi_EvasionSaber tests the normalized approach first. At the
 // boundaries, choose the more distant response or leave the roll alone.
 static inline int JAR_JediThrowBand(float distance, float approach)

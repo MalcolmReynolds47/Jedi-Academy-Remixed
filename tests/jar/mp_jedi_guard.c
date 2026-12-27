@@ -480,6 +480,19 @@ static void throws(void)
 		CHECK(!JAR_JediOutboundSaber(owner, entities));
 	}
 
+	CHECK(JAR_JediThrowReach(FORCE_LEVEL_0) == 0);
+	CHECK(JAR_JediThrowReach(FORCE_LEVEL_1) == 256);
+	CHECK(JAR_JediThrowReach(FORCE_LEVEL_2) == 400);
+	CHECK(JAR_JediThrowReach(FORCE_LEVEL_3) == 400);
+	thrower.ps.saberDidThrowTime = 1999;
+	thrower.ps.fd.forcePowerLevel[FP_SABERTHROW] = FORCE_LEVEL_1;
+	CHECK(!JAR_JediHoldThrow(&thrower.ps, 2000));
+	thrower.ps.fd.forcePowerLevel[FP_SABERTHROW] = FORCE_LEVEL_2;
+	CHECK(JAR_JediHoldThrow(&thrower.ps, 4999));
+	CHECK(!JAR_JediHoldThrow(&thrower.ps, 5000));
+	thrower.ps.fd.forcePowerLevel[FP_SABERTHROW] = FORCE_LEVEL_3;
+	CHECK(JAR_JediHoldThrow(&thrower.ps, 5000));
+
 	CHECK(JAR_JediThrowBand(32, -1) == 0);
 	CHECK(JAR_JediThrowBand(32, 0) == 0);
 	CHECK(JAR_JediThrowBand(32, 0.5f) == 0);

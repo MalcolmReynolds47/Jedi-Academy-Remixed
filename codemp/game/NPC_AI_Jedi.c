@@ -1659,23 +1659,26 @@ static void Jedi_CombatDistance( int enemy_dist )
 		!PM_SaberInBrokenParry( NPCS.NPC->client->ps.saberMove )
 		&& NPCS.NPC->client->ps.saberBlocked != BLOCKED_PARRY_BROKEN )
 	{//maintain distance
-		if ( enemy_dist < NPCS.NPC->client->ps.saberEntityDist )
+		const playerState_t *ps = &NPCS.NPC->client->ps;
+		const qboolean campaign = JAR_JediCampaignGuard(NPCS.NPC);
+		const qboolean outbound = campaign && JAR_JediOutboundSaber(NPCS.NPC, g_entities);
+		const float reach = outbound ? JAR_JediThrowReach(ps->fd.forcePowerLevel[FP_SABERTHROW]) :
+			ps->saberEntityDist;
+		if ( enemy_dist < reach )
 		{
 			Jedi_Retreat();
 		}
-		else if ( enemy_dist > NPCS.NPC->client->ps.saberEntityDist && enemy_dist > 100 )
+		else if ( enemy_dist > reach && enemy_dist > 100 )
 		{
 			Jedi_Advance();
 		}
 		if ( NPCS.NPC->client->ps.weapon == WP_SABER //using saber
-			&& (JAR_JediCampaignGuard(NPCS.NPC) ? JAR_JediOutboundSaber(NPCS.NPC, g_entities) :
-				NPCS.NPC->client->ps.saberEntityState == SES_LEAVING)
-			&& NPCS.NPC->client->ps.fd.forcePowerLevel[FP_SABERTHROW] > FORCE_LEVEL_1 //2nd or 3rd level lightsaber
+			&& (campaign ? (outbound && JAR_JediHoldThrow(ps, level.time)) :
+				(ps->saberEntityState == SES_LEAVING && ps->fd.forcePowerLevel[FP_SABERTHROW] > FORCE_LEVEL_1))
 			&& !(NPCS.NPC->client->ps.fd.forcePowersActive&(1 << FP_SPEED))
 			&& !(NPCS.NPC->client->ps.saberEventFlags&SEF_INWATER) )//saber not in water
 		{//hold it out there
 			NPCS.ucmd.buttons |= BUTTON_ALT_ATTACK;
-			//FIXME: time limit?
 		}
 	}
 	else if ( !TIMER_Done( NPCS.NPC, "taunting" ) )
