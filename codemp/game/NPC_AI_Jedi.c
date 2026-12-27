@@ -3340,34 +3340,42 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 
 extern float ShortestLineSegBewteen2LineSegs( vec3_t start1, vec3_t end1, vec3_t start2, vec3_t end2, vec3_t close_pnt1, vec3_t close_pnt2 );
 extern int WPDEBUG_SaberColor( saber_colors_t saberColor );
-// The multiplayer server stores the bolt transforms and uses lengthMax
-// for damage traces. The animated length field is only maintained by
-// the client.
-static qboolean Jedi_SaberBlock(gentity_t *attacker)
+
+typedef struct {
+	jarJediImpact_t impact;
+	vec3_t edge, tip, axis;
+	int hilt, index;
+} jediSwing_t;
+
+static void Jedi_GuardAxis(const gentity_t *self, vec3_t bottom, vec3_t top)
+{
+	VectorCopy(self->r.currentOrigin, top);
+	VectorCopy(self->r.currentOrigin, bottom);
+	top[2] = self->r.absmax[2];
+	bottom[2] = self->r.absmin[2];
+}
+
+// Compare all eligible blades before rolling a dodge or committing a
+// guard. Campaign callers can carry the best impact across opponents.
+static void Jedi_FindSaberSwing(const gentity_t *attacker, qboolean campaign, jediSwing_t *best)
 {
 	gentity_t *self = NPCS.NPC;
 	if (!TIMER_Done(self, "parryReCalcTime") ||
 		self->client->ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] > level.time ||
 		!attacker || !attacker->inuse || attacker->health <= 0 || !attacker->client ||
 		attacker->client->ps.weapon != WP_SABER || BG_SabersOff(&attacker->client->ps))
-		return qfalse;
+		return;
 
 	gclient_t *client = attacker->client;
-	const qboolean campaign = JAR_JediCampaignGuard(self);
 	if (campaign && (JAR_JediPendingContact(self) || self->client->ps.saberLockTime > level.time ||
 		(!client->ps.saberInFlight && !BG_SaberInAttack(client->ps.saberMove) &&
 		 !PM_SaberInStart(client->ps.saberMove) && !BG_SaberInSpecialAttack(client->ps.torsoAnim))))
-		return qfalse;
-	jarJediImpact_t impact = {0};
-	vec3_t top, bottom, axisPoint, saberPoint, saberTip;
-	VectorCopy(self->r.currentOrigin, top);
-	VectorCopy(self->r.currentOrigin, bottom);
-	top[2] = self->r.absmax[2];
-	bottom[2] = self->r.absmin[2];
+		return;
+	vec3_t top, bottom;
+	Jedi_GuardAxis(self, bottom, top);
 	const float range = self->r.maxs[0] * 5;
-	float dist = range;
-	bladeInfo_t *closest = NULL;
-	int hilt = 0, index = 0;
+	if (!campaign)
+		best->impact.gap = range;
 	for (int s = 0; s < MAX_SABERS; ++s) {
 		saberInfo_t *saber = &client->saber[s];
 		if (!saber->model[0] || saber->type == SABER_NONE ||
@@ -3377,6 +3385,7 @@ static qboolean Jedi_SaberBlock(gentity_t *attacker)
 		for (int b = 0; b < saber->numBlades && b < MAX_BLADES; ++b) {
 			if (b && client->ps.saberHolstered == 1 && !client->saber[1].model[0])
 				break;
+			// MP damage traces use lengthMax. Only the client animates length.
 			bladeInfo_t *blade = &saber->blade[b];
 			if (blade->lengthMax <= 0 || !blade->storageTime ||
 				level.time - blade->storageTime > 200 || level.time < blade->storageTime ||
@@ -3388,33 +3397,42 @@ static qboolean Jedi_SaberBlock(gentity_t *attacker)
 				bottom, top, edge, axis);
 			if (campaign) {
 				if (gap > range || !JAR_JediBladeImpact(self, attacker, s,
-					blade, edge, axis, gap, &impact))
+					blade, edge, axis, gap, &best->impact))
 					continue;
-			} else if (gap > dist) continue;
-			dist = gap;
-			closest = blade;
-			hilt = s;
-			index = b;
-			VectorCopy(tip, saberTip);
-			VectorCopy(edge, saberPoint);
-			VectorCopy(axis, axisPoint);
+			} else {
+				if (gap > best->impact.gap) continue;
+				best->impact.attacker = attacker;
+				best->impact.gap = gap;
+				VectorCopy(tip, best->tip);
+				VectorCopy(axis, best->axis);
+			}
+			best->hilt = s;
+			best->index = b;
+			VectorCopy(edge, best->edge);
 		}
 	}
-	if (!closest) {
-		if (!campaign)
-			TIMER_Set(self, "parryTime", -1);
-		return qfalse;
-	}
+	if (!campaign && !best->impact.attacker)
+		TIMER_Set(self, "parryTime", -1);
+}
+
+static qboolean Jedi_DefendSwing(jediSwing_t *swing, qboolean campaign)
+{
+	gentity_t *self = NPCS.NPC;
+	const gentity_t *attacker = swing->impact.attacker;
+	const int hilt = swing->hilt, index = swing->index;
+	bladeInfo_t *closest = &attacker->client->saber[hilt].blade[index];
+	vec_t *saberPoint = swing->edge;
+	float dist = swing->impact.gap;
 	if (d_JediAI.integer)
 		trap->Print("Jedi guard %d target %d saber %d blade %d length %.1f distance %.1f\n",
 			self->s.number, attacker->s.number, hilt, index, closest->lengthMax, dist);
 	vec3_t dir, hitloc;
 	if (campaign) {
-		VectorCopy(impact.dir, dir);
-		VectorCopy(impact.hit, hitloc);
+		VectorCopy(swing->impact.dir, dir);
+		VectorCopy(swing->impact.hit, hitloc);
 		if (d_JediAI.integer)
 			trap->Print("Jedi prediction %d target %d lead %.1f direction %.3f %.3f %.3f\n",
-				self->s.number, attacker->s.number, impact.leadMs, dir[0], dir[1], dir[2]);
+				self->s.number, attacker->s.number, swing->impact.leadMs, dir[0], dir[1], dir[2]);
 	} else {
 		// Keep the existing closest-blade estimate for ordinary MP.
 		if (VectorLengthSquared(closest->muzzleDirOld) < 0.5f ||
@@ -3426,14 +3444,15 @@ static qboolean Jedi_SaberBlock(gentity_t *attacker)
 		const float fraction = Com_Clamp(0, 1, Distance(saberPoint, closest->muzzlePoint) / closest->lengthMax);
 		VectorMA(closest->muzzlePointOld, closest->lengthMax, closest->muzzleDirOld, saberTipOld);
 		VectorSubtract(closest->muzzlePoint, closest->muzzlePointOld, baseDir);
-		VectorSubtract(saberTip, saberTipOld, tipDir);
+		VectorSubtract(swing->tip, saberTipOld, tipDir);
 		VectorScale(baseDir, fraction, baseDir);
 		VectorMA(baseDir, 1.0f-fraction, tipDir, dir);
 		VectorMA(saberPoint, 200, dir, hitloc);
 		trap->Trace(&tr, saberPoint, saberMins, saberMaxs, hitloc, attacker->s.number, CONTENTS_BODY, qfalse, 0, 0);
 		if (tr.allsolid || tr.startsolid || tr.fraction >= 1.0f) {
-			vec3_t dir2Me;
-			VectorSubtract(axisPoint, saberPoint, dir2Me);
+			vec3_t top, bottom, dir2Me;
+			Jedi_GuardAxis(self, bottom, top);
+			VectorSubtract(swing->axis, saberPoint, dir2Me);
 			dist = VectorNormalize(dir2Me);
 			if (DotProduct(dir, dir2Me) < 0.2f) {
 				TIMER_Set(self, "parryTime", -1);
@@ -3506,6 +3525,14 @@ static qboolean Jedi_SaberBlock(gentity_t *attacker)
 	return qtrue;
 }
 
+static qboolean Jedi_SaberBlock(gentity_t *attacker)
+{
+	const qboolean campaign = JAR_JediCampaignGuard(NPCS.NPC);
+	jediSwing_t swing = {0};
+	Jedi_FindSaberSwing(attacker, campaign, &swing);
+	return swing.impact.attacker && Jedi_DefendSwing(&swing, campaign);
+}
+
 static void Jedi_ExpireGuard(gentity_t *self)
 {
 	if (TIMER_Done(self, "parryTime") && !JAR_JediPendingContact(self))
@@ -3519,20 +3546,30 @@ static qboolean Jedi_GuardOtherAttacks(void)
 		!TIMER_Done(self, "parryTime") || Jedi_InNoAIAnim(self))
 		return qfalse;
 
+	jediSwing_t best = {0};
+	qboolean checkPrimary = JAR_JediFiring(&self->enemy->client->ps);
 	for (int i = 0; i < level.maxclients; ++i) {
 		gentity_t *other = &g_entities[i];
 		if (!JAR_JediOtherSwing(self, other) || !NPC_ClearLOS4(other))
 			continue;
-		// The incoming blade belongs to another player. Leave enemy,
-		// the navigation goal, and the scripted target untouched.
-		if (Jedi_SaberBlock(other)) {
-			if (d_JediAI.integer)
-				trap->Print("Jedi side guard %d opponent %d attacker %d\n",
-					self->s.number, self->enemy ? self->enemy->s.number : -1, i);
-			return qtrue;
+		if (checkPrimary) {
+			// Leave a real primary threat to Jedi_EvasionSaber. A swing
+			// moving away or beyond reach must not hide the other cut.
+			Jedi_FindSaberSwing(self->enemy, qtrue, &best);
+			if (best.impact.attacker)
+				return qfalse;
+			checkPrimary = qfalse;
 		}
+		Jedi_FindSaberSwing(other, qtrue, &best);
 	}
-	return qfalse;
+
+	// Guard once, without changing the opponent or navigation goal.
+	if (!best.impact.attacker || !Jedi_DefendSwing(&best, qtrue))
+		return qfalse;
+	if (d_JediAI.integer)
+		trap->Print("Jedi side guard %d opponent %d attacker %d\n",
+			self->s.number, self->enemy ? self->enemy->s.number : -1, best.impact.attacker->s.number);
+	return qtrue;
 }
 
 /*

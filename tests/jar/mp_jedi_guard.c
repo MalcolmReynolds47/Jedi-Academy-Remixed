@@ -136,8 +136,27 @@ static void party(void)
 		client.ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] = level.time;
 		foe->weaponstate = WEAPON_FIRING;
 		foe->weaponTime = 150;
+		CHECK(JAR_JediFiring(foe) && JAR_JediCanGuardOthers(&actor));
+		foe->weapon = WP_BLASTER;
 		CHECK(!JAR_JediCanGuardOthers(&actor));
+		foe->weapon = WP_SABER;
+		foe->saberInFlight = qtrue;
+		CHECK(!JAR_JediCanGuardOthers(&actor));
+		foe->saberInFlight = qfalse;
+		foe->saberLockTime = level.time + 1;
+		CHECK(!JAR_JediCanGuardOthers(&actor));
+		foe->saberLockTime = 0;
+		client.ps.saberEventFlags = SEF_LOCK_WON;
+		primary->painDebounceTime = level.time + 1;
+		CHECK(!JAR_JediCanGuardOthers(&actor));
+		primary->painDebounceTime = level.time;
+		CHECK(JAR_JediCanGuardOthers(&actor));
+		client.ps.saberEventFlags = 0;
+		foe->fd.forcePowersActive = 1 << FP_LIGHTNING;
+		CHECK(!JAR_JediCanGuardOthers(&actor));
+		foe->fd.forcePowersActive = 0;
 		foe->weaponTime = 0;
+		CHECK(!JAR_JediFiring(foe));
 		CHECK(JAR_JediCanGuardOthers(&actor));
 
 		VectorSet(other->r.currentOrigin, 48, 40, 0);
@@ -172,7 +191,7 @@ static void party(void)
 
 // Synthetic defender at x=0 with 15 units of half-width. Use the same
 // four-unit blade hull as the server and allow an intervening obstruction.
-enum { DEFENDER = MAX_CLIENTS + 1, GUEST = 1 };
+enum { DEFENDER = MAX_CLIENTS + 1, GUEST = 1, OTHER = 2 };
 static int contact = DEFENDER, coverX, expectThrow, coverChecks;
 static gentity_t guest;
 static gclient_t guestClient;
@@ -182,8 +201,8 @@ static void trace(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3
 	memset(tr, 0, sizeof(*tr));
 	if (flags == JAR_TRACE_SABER_BARRIERS) {
 		CHECK(!mins && !maxs && mask == (MASK_SOLID | CONTENTS_SHOTCLIP));
-		CHECK(pass == GUEST || pass == DEFENDER);
-		CHECK(start[0] == (pass == GUEST ? 48 : 0));
+		CHECK(pass == GUEST || pass == OTHER || pass == DEFENDER);
+		CHECK(start[0] == (pass == DEFENDER ? 0 : 48));
 		++coverChecks;
 		tr->fraction = 1;
 		tr->entityNum = ENTITYNUM_NONE;
@@ -193,7 +212,7 @@ static void trace(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3
 		}
 		return;
 	}
-	CHECK(!flags && pass == GUEST);
+	CHECK(!flags && (pass == GUEST || pass == OTHER));
 	CHECK(mask == (expectThrow ? MASK_SHOT : MASK_SHOT | CONTENTS_SHOTCLIP));
 	CHECK(mins[0] == -4 && maxs[0] == 4);
 	CHECK(Distance(start, end) <= start[0] + 4.001f);
@@ -215,6 +234,52 @@ static qboolean predict(bladeInfo_t *blade, const vec3_t edge, jarJediImpact_t *
 {
 	const vec3_t axis = {0, 0, 24};
 	return JAR_JediBladeImpact(&actor, &guest, 0, blade, edge, axis, edge[0], best);
+}
+
+static qboolean incomingCut(const gentity_t *attacker, float x, float travel, jarJediImpact_t *best)
+{
+	const vec3_t axis = {0, 0, 24};
+	bladeInfo_t blade = {0};
+	blade.storageTime = level.time;
+	blade.lengthMax = 40;
+	VectorSet(blade.muzzleDir, 0, 1, 0);
+	VectorCopy(blade.muzzleDir, blade.muzzleDirOld);
+	VectorSet(blade.muzzlePoint, x, 0, 24);
+	VectorSet(blade.muzzlePointOld, x + travel, 0, 24);
+	return JAR_JediBladeImpact(&actor, attacker, 0, &blade, blade.muzzlePoint, axis, x, best);
+}
+
+// Compare the same pair of cuts with the two players in both seat orders.
+static void competingSwings(void)
+{
+	static gentity_t other;
+	static gclient_t otherClient;
+	const gentity_t *players[] = {&guest, &other};
+	other.s.number = OTHER;
+	other.client = &otherClient;
+	VectorSet(otherClient.ps.origin, 48, 0, 24);
+	level.previousTime = level.time - 25;
+	for (int winner = 0; winner < 2; ++winner) {
+		const gentity_t *challenger = players[1-winner];
+		for (int touch = 0; touch < 2; ++touch) {
+			// The farther cut arrives first (20 vs 40 ms). If both
+			// blades already touch, the shorter gap wins instead.
+			jarJediImpact_t best = {0};
+			const float urgent = touch ? 14 : 31, later = touch ? 17 : 23;
+			for (int i = 0; i < 2; ++i) {
+				if (i == winner)
+					CHECK(incomingCut(players[i], urgent, 15, &best));
+				else
+					CHECK(incomingCut(players[i], later, 2.5f, &best) == (i == 0));
+			}
+			CHECK(best.attacker == players[winner] && fabsf(best.leadMs - (touch ? 0 : 20)) < .01f);
+			CHECK(!incomingCut(challenger, urgent, 15, &best)); // Exact tie.
+			coverX = 36;
+			CHECK(!incomingCut(challenger, 10, 5, &best)); // Behind cover.
+			CHECK(best.attacker == players[winner]);
+			coverX = 0;
+		}
+	}
 }
 
 static void projection(void)
@@ -247,26 +312,26 @@ static void projection(void)
 	// A second barrier on the defender's side blocks the same approach.
 	CHECK(!coverChecks);
 	coverX = 34;
-	CHECK(!predict(&blade, edge, &best) && coverChecks == 1 && !best.valid);
+	CHECK(!predict(&blade, edge, &best) && coverChecks == 1 && !best.attacker);
 	coverX = 17;
-	CHECK(!predict(&blade, edge, &best) && coverChecks == 3 && !best.valid);
+	CHECK(!predict(&blade, edge, &best) && coverChecks == 3 && !best.attacker);
 	coverX = 34;
 	guestClient.ps.saberInFlight = expectThrow = 1;
 	CHECK(predict(&blade, edge, &best) && coverChecks == 3); // Throw still independent.
-	best.valid = qfalse;
+	best.attacker = NULL;
 	expectThrow = 0;
 	CHECK(!JAR_JediBladeImpact(&actor, &guest, 1, &blade, edge,
 		(vec3_t){0,0,24}, edge[0], &best)); // Offhand is still held.
 	guestClient.ps.saberInFlight = 0;
 	coverX = 0;
 	CHECK(predict(&blade, edge, &best)); // Fixed hilt, approaching tip.
-	CHECK(best.valid && best.dir[0] < -.98f && fabsf(best.hit[0] - 19) < .01f);
+	CHECK(best.attacker == &guest && best.dir[0] < -.98f && fabsf(best.hit[0] - 19) < .01f);
 	CHECK(fabsf(best.leadMs - 25 * 11 / 11.2f) < .01f);
 	CHECK(!predict(&blade, edge, &best)); // Equal contact keeps the first blade.
 
 	VectorSet(blade.muzzlePointOld, 41.2f, -38.4f, 24);
 	VectorSet(blade.muzzleDirOld, -.28f, .96f, 0);
-	best.valid = qfalse;
+	best.attacker = NULL;
 	CHECK(!predict(&blade, edge, &best)); // Moving hilt, stationary tip.
 	VectorSet(blade.muzzlePoint, 30, 0, 24);
 	VectorSet(blade.muzzlePointOld, 41.2f, 1.6f, 24);
@@ -284,7 +349,7 @@ static void projection(void)
 	blade.storageTime = level.time;
 	for (int i = 0; i < 5; ++i) {
 		const int ms = steps[i];
-		best.valid = qfalse;
+		best.attacker = NULL;
 		level.previousTime = level.time - ms;
 		VectorSet(blade.muzzlePointOld, 30 + .05f * ms, 0, 24);
 		CHECK(!predict(&blade, edge, &best));
@@ -300,11 +365,12 @@ static void projection(void)
 	VectorSet(blade.muzzlePoint, 14, 0, 24);
 	VectorSet(blade.muzzlePointOld, 18, 0, 24);
 	coverX = 36;
-	best.valid = qfalse;
+	best.attacker = NULL;
 	CHECK(!predict(&blade, blade.muzzlePoint, &best)); // Already inside, behind cover.
 	coverX = 0;
 	CHECK(predict(&blade, blade.muzzlePoint, &best));
 	CHECK(best.leadMs == 0 && best.hit[0] == 14);
+	competingSwings();
 }
 
 static void recovery(void)

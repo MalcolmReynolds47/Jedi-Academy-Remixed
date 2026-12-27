@@ -112,8 +112,13 @@ static inline gentity_t *JAR_JediRecheckOpponent(void)
 	return previous;
 }
 
-// Keep attention on the current opponent during a committed attack or
-// scripted duel. This is only an extra defensive check between attacks.
+static inline qboolean JAR_JediFiring(const playerState_t *ps)
+{
+	return ps->weaponTime > 0 && ps->weaponstate == WEAPON_FIRING;
+}
+
+// Preserve scripted duels, thrown sabers, gunfire and Force attacks.
+// A held saber takes priority only if its swing will reach the defender.
 static inline qboolean JAR_JediCanGuardOthers(const gentity_t *self)
 {
 	if (level.numPlayingClients < 2 || !JAR_JediCampaignGuard(self) ||
@@ -126,8 +131,9 @@ static inline qboolean JAR_JediCanGuardOthers(const gentity_t *self)
 	return !ps->saberInFlight && ps->saberHolstered < 2 && ps->saberBlocked == BLOCKED_NONE &&
 		ps->forceHandExtend == HANDEXTEND_NONE && ps->saberLockTime <= level.time &&
 		ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] <= level.time &&
+		!((ps->saberEventFlags & SEF_LOCK_WON) && self->enemy->painDebounceTime > level.time) &&
 		!foe->saberInFlight && foe->saberLockTime <= level.time &&
-		!(foe->weaponTime > 0 && foe->weaponstate == WEAPON_FIRING) &&
+		(foe->weapon == WP_SABER || !JAR_JediFiring(foe)) &&
 		!(foe->fd.forcePowersActive & ((1 << FP_LIGHTNING) | (1 << FP_GRIP) | (1 << FP_DRAIN)));
 }
 
@@ -137,7 +143,7 @@ static inline qboolean JAR_JediOtherSwing(const gentity_t *self, const gentity_t
 		!NPC_ValidEnemyFor(self, other))
 		return qfalse;
 	const playerState_t *foe = &other->client->ps;
-	if (foe->weapon != WP_SABER || foe->weaponTime <= 0 || foe->weaponstate != WEAPON_FIRING ||
+	if (foe->weapon != WP_SABER || !JAR_JediFiring(foe) ||
 		foe->saberInFlight || foe->saberLockTime > level.time)
 		return qfalse;
 
@@ -186,9 +192,9 @@ static inline qboolean JAR_SaberBarrier(const gentity_t *actor, const trace_t *h
 }
 
 typedef struct {
+	const gentity_t *attacker;
 	vec3_t hit, dir;
 	float leadMs, gap;
-	qboolean valid;
 } jarJediImpact_t;
 
 // Each blade bolt is updated once per server frame. Predict the same
@@ -228,10 +234,10 @@ static inline qboolean JAR_JediBladeImpact(const gentity_t *defender, const gent
 	if (tr.entityNum != defender->s.number || (!touching && tr.fraction >= 1.0f))
 		return qfalse;
 
-	// A receding or obstructed blade must not hide an incoming second
-	// blade. Break ties by distance, then retain stable hilt/blade order.
+	// Compare incoming blades across hilts and players. Break ties by
+	// distance, then keep the first equally urgent contact.
 	const float lead = touching ? 0 : tr.fraction * reach / speed;
-	if (best->valid && (lead > best->leadMs || (lead == best->leadMs && gap >= best->gap)))
+	if (best->attacker && (lead > best->leadMs || (lead == best->leadMs && gap >= best->gap)))
 		return qfalse;
 	if (touching) VectorCopy(edge, tr.endpos);
 	if (held && (JAR_SaberBarrier(attacker, &tr) || JAR_SaberBarrier(defender, &tr)))
@@ -240,7 +246,7 @@ static inline qboolean JAR_JediBladeImpact(const gentity_t *defender, const gent
 	VectorCopy(tr.endpos, best->hit);
 	best->leadMs = lead;
 	best->gap = gap;
-	best->valid = qtrue;
+	best->attacker = attacker;
 	return qtrue;
 }
 
