@@ -1269,6 +1269,10 @@ static void SharedLock(void)
 	a->duelInProgress = other->client->ps.duelInProgress = qtrue;
 	CHECK(!JAR_CampaignLockContact(first, other));
 	a->duelInProgress = other->client->ps.duelInProgress = qfalse;
+	first->client->pers.cmd.serverTime = level.time;
+	a->torsoAnim = other->client->ps.torsoAnim = BOTH_BF1LOCK;
+	a->saberLockFrame = other->client->ps.saberLockFrame = 235;
+	CHECK(!JAR_KeepSaberLockPose(first) && !JAR_KeepSaberLockPose(other));
 	first->client->pers.cmd.serverTime = a->saberLockTime;
 	JAR_CheckCampaignLock(first);
 	CHECK(a->saberLockTime && a->saberLockEnemy == other->s.number);
@@ -1282,14 +1286,35 @@ static void SharedLock(void)
 		d->saberLockEnemy = first->s.number;
 		a->saberLockTime = d->saberLockTime = level.time + 25;
 		a->saberLockFrame = d->saberLockFrame = 235;
-		a->torsoAnim = d->torsoAnim = BOTH_BF1LOCK;
+		a->torsoAnim = n ? BOTH_BF1LOCK : BOTH_CWCIRCLELOCK;
+		d->torsoAnim = n ? BOTH_BF2LOCK : BOTH_CCWCIRCLELOCK;
+		a->legsAnim = d->legsAnim = BOTH_STAND2;
 		actor->client->pers.cmd.serverTime = level.time + 24;
 		partner->client->pers.cmd.serverTime = level.time;
 		JAR_CheckCampaignLock(actor);
 		CHECK(a->saberLockFrame && d->saberLockFrame);
 		CHECK(!PM_PredictCampaignLock(&actor->client->ps));
+		// A standing lower body with expired timers permits an idle after
+		// five seconds. Preserve the forced torso frame on either fighter.
+		CHECK(JAR_KeepSaberLockPose(actor) && JAR_KeepSaberLockPose(partner));
+		possessed = qtrue;
+		CHECK(!JAR_KeepSaberLockPose(actor));
+		possessed = qfalse;
+		campaign = qfalse;
+		CHECK(!JAR_KeepSaberLockPose(actor));
+		campaign = qtrue;
 		playerState_t before = partner->client->ps;
+		partner->client->ps.duelInProgress = qtrue;
+		CHECK(!JAR_KeepSaberLockPose(actor));
+		partner->client->ps = before;
+		partner->client->ps.torsoAnim = BOTH_PAIN2;
+		CHECK(!JAR_KeepSaberLockPose(actor));
+		partner->client->ps = before;
+		partner->client->ps.saberLockEnemy = other->s.number;
+		CHECK(!JAR_KeepSaberLockPose(actor));
+		partner->client->ps = before;
 		++actor->client->pers.cmd.serverTime;
+		CHECK(!JAR_KeepSaberLockPose(actor));
 		campaign = qfalse;
 		JAR_CheckCampaignLock(actor);
 		CHECK(a->saberLockFrame && d->saberLockFrame);

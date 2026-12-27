@@ -1433,7 +1433,7 @@ void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
 
 	VectorSubtract(ps->viewangles, ent->client->idleViewAngles, viewChange);
 	if (interrupt || !G_StandingAnim(ps->legsAnim) || (!actor && VectorLength(viewChange) > 10) ||
-		ps->legsTimer > 0 || ps->torsoTimer > 0 || ps->weaponTime > 0 ||
+		ps->legsTimer > 0 || ps->torsoTimer > 0 || ps->weaponTime > 0 || JAR_KeepSaberLockPose(ent) ||
 		(actor && (ps->legsTimer < 0 || ps->torsoTimer < 0 || (ps->eFlags2 & EF2_HELD_BY_MONSTER))))
 	{
 		qboolean brokeOut = qfalse;
