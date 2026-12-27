@@ -268,6 +268,7 @@ static qboolean ReadCheckpoint(int slot, const char *wanted, const char *backup)
         free(world);
         return qfalse;
     }
+    JAR_CS_KeepRecoveredAuto(slot,&story.save,changed || story.recovery == RECOVERY_EARLIER,story.autoPin);
     if (changed) {
         story.recoveredSelection = qtrue;
         trap->Print("Campaign recovered a different checkpoint generation. Keeping its original rules.\n");
@@ -619,7 +620,13 @@ static void QueueMap(int slot, int mode, const jarCampaignSave_t *selected, cons
     trap->Cvar_Set("jar_campaignBackupStamp",backup ? stamp : "");
     // A manual slot can be retried before a later wipe needs its autosave.
     // Only an explicit autosave load or a verified replacement releases it.
-    trap->Cvar_Set("jar_campaignPriorAuto",!slot && mode == RECOVERY_LOAD ? "" : story.autoPin);
+    if (!slot && mode == RECOVERY_LOAD) *story.autoPin = 0;
+    // The active bank can disappear before QueueRetry, in which case
+    // the lower generation is already the exact one requested on load.
+    const int earlier = (mode == RECOVERY_RETRY || mode == RECOVERY_RESUME) &&
+        !story.retrySlot && selected->generation < story.save.generation;
+    JAR_CS_KeepRecoveredAuto(slot,selected,earlier,story.autoPin);
+    trap->Cvar_Set("jar_campaignPriorAuto",story.autoPin);
     trap->Cvar_Set("jar_campaignRecovery",va("%i",mode));
     trap->Cvar_Set("jar_campaignSlot",va("%i",slot));
     trap->Cvar_Set("jar_campaignLoad","1");

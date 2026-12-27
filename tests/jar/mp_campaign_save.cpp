@@ -987,17 +987,15 @@ void ActiveRetryBank() {
                 intact();
             }
         }
-        if (!*pin) {
-            // A vanished retry stamp cannot authorize writing over a
-            // surviving bank. This includes a missing whole pair.
-            for (int missing : {1,2,3}) {
-                memory.disk = both;
-                if (missing & 1) memory.disk.erase(body);
-                if (missing & 2) memory.disk.erase(marker);
-                const Disk remaining = memory.disk;
-                CHECK(JAR_CS_WriteAfter(party,slot,&next,safe,nullptr,pin,&retry)==JAR_CS_WRITE_FAILED);
-                CHECK(memory.disk==remaining);
-            }
+        // A vanished retry stamp cannot authorize writing over a
+        // surviving bank. This includes a missing whole pair.
+        for (int missing : {1,2,3}) {
+            memory.disk = both;
+            if (missing & 1) memory.disk.erase(body);
+            if (missing & 2) memory.disk.erase(marker);
+            const Disk remaining = memory.disk;
+            CHECK(JAR_CS_WriteAfter(party,slot,&next,safe,nullptr,pin,&retry)==JAR_CS_WRITE_FAILED);
+            CHECK(memory.disk==remaining);
         }
         memory.disk = both;
         CHECK(JAR_CS_WriteAfter(party,slot,&next,safe,nullptr,pin,&retry)==JAR_CS_WRITE_VERIFIED);
@@ -1006,6 +1004,38 @@ void ActiveRetryBank() {
         intact();
         CHECK(!*pin && next.generation==retry.generation+2);
         CHECK(JAR_CS_Read(party,slot,&out,nullptr,0) && out.random.seed==16777217);
+        memory.disk.clear();
+    }
+}
+
+void RecoveredAutoAfterManual() {
+    const unsigned char safe[] = {1,2,3}, lethal[] = {5,6,7};
+    for (int reason : {0,1}) {
+        Save s = Fixture(), active = {}, out = {};
+        s.worldVersion = JAR_CS_PARTY_FORMAT;
+        s.worldBytes = sizeof(safe);
+        CHECK(JAR_CS_Write(party,0,&s,safe));
+        active = s;
+        CHECK(JAR_CS_Write(party,0,&s,lethal));
+        // Either the party chose the earlier checkpoint explicitly,
+        // or reopening a damaged journal recovered its other bank.
+        char pin[JAR_CS_STAMP] = {};
+        JAR_CS_KeepRecoveredAuto(0,&active,0,pin);
+        CHECK(!*pin);
+        active.recovered = reason;
+        JAR_CS_KeepRecoveredAuto(0,&active,!reason,pin);
+        CHECK(*pin);
+        Save manual = active;
+        CHECK(JAR_CS_WriteAfter(party,2,&manual,safe,nullptr,pin,nullptr)==JAR_CS_WRITE_VERIFIED);
+        JAR_CS_KeepRecoveredAuto(2,&manual,1,pin);
+        CHECK(JAR_CS_AutoFallback(party,pin,&out) && out.sealCRC==active.sealCRC);
+        memory.Fail(second,MemoryFS::Short);
+        CHECK(JAR_CS_WriteAfter(party,0,&manual,lethal,nullptr,pin,nullptr)==JAR_CS_WRITE_FAILED);
+        CHECK(memory.fault==MemoryFS::None && JAR_CS_AutoFallback(party,pin,&out));
+        CHECK(out.sealCRC==active.sealCRC);
+        CHECK(JAR_CS_WriteAfter(party,0,&manual,lethal,nullptr,pin,nullptr)==JAR_CS_WRITE_VERIFIED);
+        CHECK(!*pin && manual.generation==3);
+        CHECK(JAR_CS_Previous(party,0,&out,nullptr,0) && out.sealCRC==active.sealCRC);
         memory.disk.clear();
     }
 }
@@ -1264,6 +1294,7 @@ int main(int argc, char **argv) {
         KeepConfirmedAuto();
         Route();
         ActiveRetryBank();
+        RecoveredAutoAfterManual();
         EarlierCheckpoint();
         ArrivalRecovery();
         OfflineMembers();

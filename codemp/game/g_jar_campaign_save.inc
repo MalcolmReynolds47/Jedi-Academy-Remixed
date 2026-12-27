@@ -633,6 +633,15 @@ static int JAR_CS_ReadRetry(const char *party, int slot, const jarCampaignSave_t
            out->generation < active->generation;
 }
 
+// A manual save becomes the retry target. Keep the autosave we actually
+// recovered separately so a newer fatal or temporarily unreadable bank
+// cannot take its place when the party needs that fallback again.
+static void JAR_CS_KeepRecoveredAuto(int slot, const jarCampaignSave_t *selected,
+                                     int earlier, char *pin) {
+    if (!slot && (earlier || selected->recovered))
+        JAR_CS_Stamp(pin,selected->generation,selected->sealCRC);
+}
+
 // A player can save manually, then fail to verify an automatic checkpoint.
 // Losing the manual slot must not promote that uncertain world on a wipe.
 static int JAR_CS_AutoFallback(const char *party, const char *pin, jarCampaignSave_t *out) {
@@ -658,10 +667,10 @@ static jarCampaignWriteResult_t JAR_CS_WriteAfter(const char *party, int slot, j
     // autosave pin protects its own fallback across manual saves. Otherwise
     // protect the active retry in this slot until the new write verifies.
     const char *confirmed = !slot && !expected ? autoPin : NULL;
-    if (!expected && (!confirmed || !*confirmed) && retry && retry->generation) {
+    if (!expected && retry && retry->generation) {
         JAR_CS_Stamp(stamp,retry->generation,retry->sealCRC);
-        confirmed = stamp;
-        expected = retry;
+        if (!confirmed || !*confirmed) confirmed = stamp;
+        if (!strcmp(confirmed,stamp)) expected = retry;
     }
     if (!JAR_CS_Select(key, slot, &previous, 0, 0, &bank, &seal.generation, confirmed)) return JAR_CS_WRITE_FAILED;
     // A missing retry pair must not make its surviving sibling disposable.
