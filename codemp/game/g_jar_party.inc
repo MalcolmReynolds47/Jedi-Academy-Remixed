@@ -195,6 +195,9 @@ qboolean JAR_CampaignReviveInput(gentity_t *player, usercmd_t *cmd) {
     if (target<0) return qfalse;
     cmd->buttons &= ~BUTTON_USE;
     if (story.renewAt[target]<level.time || story.rescuer[target]<0) {
+        // A hold already in progress may finish across the regroup deadline.
+        // Never extend it with a second helper or a fresh press after expiry.
+        if (level.time-story.down[target]>=REGROUP_MSEC) return qtrue;
         story.rescuer[target] = n;
         story.since[target] = level.time;
         trap->SendServerCommand(n,"cp \"Reviving teammate...\"");
@@ -250,8 +253,8 @@ static void PartyFrame(void) {
         if (helper>=0) {
             if (story.renewAt[i]<level.time || !Standing(helper) || Nearby(helper)!=i)
                 ClearRescue(i);
-            else if (level.time-story.since[i]>=RESCUE_MSEC) {
-                Revive(i,helper);
+            else {
+                if (level.time-story.since[i]>=RESCUE_MSEC) Revive(i,helper);
                 continue;
             }
         }
