@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from jar_test_desktop import ensure_test_desktop
-from mp_campaign_play import Party, mission
+from mp_campaign_play import CAMPAIGN_VERSION, Party, mission
 from mp_campaign_rules import party_items, remix_setting
 from mp_network_smoke import OOB, send
 from mp_scenario_server import scenario
@@ -26,6 +26,12 @@ def profile(index):
     return 'kyle/default', 'single_1', '4', str(index + 1)
 
 
+def check_version(clients, expected=CAMPAIGN_VERSION):
+    for client in clients:
+        advertised = client[2].request('gameversion')
+        assert advertised == f'gameversion {expected}', (client[0], advertised, expected)
+
+
 def previous_party(args, name, size):
     previous = copy(args)
     previous.build = args.previous_build
@@ -36,7 +42,7 @@ def previous_party(args, name, size):
         # wire decoder to compare both servers' item registration tables.
         server.build = args.build.resolve()
         p = Party(server, size, appearances={i: profile(i) for i in range(size)})
-        assert all(c[2].request('gameversion') == 'gameversion basejka-1' for c in p.clients)
+        check_version(p.clients, 'basejka-1')
         items = party_items(p.clients, None)
         send(p.lead, 'campaign jar_campaign_save 4')
         p.pump(12, rf'Campaign checkpoint saved 4, (\d+) bytes, {size} players')
@@ -165,8 +171,8 @@ def exercise(args, name, size):
             pump(24, rf'Campaign checkpoint restored 4, {size} returning, {size} players, leader {leader}\b')
             pump(.75)
             assert f"Campaign ready {name}, {size} places, {previous['complete']} complete" in log()
-            assert all(c[2].request('gameversion') == 'gameversion JA:R-coop-2' for c in clients.values())
             assert 'Campaign randomizer flags' not in log()
+        check_version(clients.values())
         initial_items = party_items(clients.values(), args.remix)
         if previous:
             assert initial_items == previous['items'], name
@@ -210,6 +216,7 @@ def exercise(args, name, size):
             before = live.copy()
             pump(2.5)
             assert set(transitions) == set(live) and all(live[p] >= before[p] + 5 for p in live)
+            check_version(clients.values())
             party_items(clients.values(), args.remix)
             return dict(map=name, players=size, frames=frames, live=live, remix=args.remix,
                         restored='Travel held once and retried', reloads=transitions)
@@ -233,6 +240,7 @@ def exercise(args, name, size):
         before = live.copy()
         pump(1.4)
         assert all(live[p] >= before[p] + 5 for p in live), (live, before)
+        check_version(clients.values())
         assert party_items(clients.values(), args.remix) == initial_items, (name, 'Item precache changed after restore')
         assert not re.search('MOD_TELEFRAG|Campaign failed|Campaign could not|Campaign checkpoint saved 8', log())
         if previous:
