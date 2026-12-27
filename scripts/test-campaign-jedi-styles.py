@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Verify authored cultist styles before and during two-player saber combat.
+"""Verify two-player saber styles during combat, reinforcement and reload.
 
 The two-bit fireflag controls client animation speed. Only use it to
 distinguish the three standard styles on these known single-saber actors.
 """
 import collections
+from copy import copy
 import json
 import math
+from pathlib import Path
 import re
+import runpy
 import time
 
 from jar_test_desktop import ensure_test_desktop
@@ -58,6 +61,60 @@ def results(samples, ids):
             if move == 'cut':
                 cuts[ids[number]] += 1
     return {ids[k]: dict(counts) for k, counts in seen.items()}, dict(cuts)
+
+
+def reinforcements(options, name, expected):
+    """A late guest can bring in a second fighter without a spawn delay."""
+    live = runpy.run_path(str(Path(__file__).with_name('test-campaign-difficulty.py')))['LiveParty']
+    trial = copy(options)
+    trial.results /= name
+    actor = ('Reborn_New', '"spawnflags" "8"', 965, 0) if name == 'RebornMaster' else (
+        'spawner', f'"NPC_type" "{name}"', 965, 0)
+    with mission(trial, 'hoth3', fixture=lambda mod: arena(mod, 'hoth3', [actor]),
+                 sv_fps=40, sv_zombietime=1) as server:
+        server.command('set d_npcfreeze 1')
+        server.command('set d_JediAI 2')
+        party = live(server)
+        # A cloaked opponent is not a reinforcement candidate. Let the
+        # original acquire the host, then leave room for the new fighter.
+        send(party.lead, 'setviewpos 790 0 25 180')
+        party.pump(.25)
+        server.command('set d_npcfreeze 0')
+        party.pump(1.2)
+        server.command('set d_npcfreeze 1')
+        send(party.lead, 'setviewpos 0 0 25 180')
+        party.pump(.5)
+        original, = party.sample('solo')
+        party.join()
+        party.command = 'look 965 0 50'
+        party.pump(.5)
+        for client in party.clients:
+            client[2].request('saberstate')
+        (reserve, first), = re.findall(r'Campaign reinforcement (\d+) joined (\d+) pair 1\b', party.log())
+        assert int(first) == original and first != reserve
+        evidence = {}
+        for stage in ('join', 'load'):
+            if stage == 'load':
+                party.reload()
+            ids = party.sample(stage)
+            assert len(ids) == 2
+            if stage == 'join':
+                assert set(ids) == {original, int(reserve)}
+            samples = [{}, {}]
+            stop = time.monotonic() + 1.3
+            while time.monotonic() < stop:
+                party.pump(.018)
+                capture(party, ids, samples)
+            counts, _ = results(samples, {n: n for n in ids})
+            print(name, stage, counts, flush=True)
+            evidence[stage] = counts
+            (server.results/'styles.json').write_text(json.dumps(evidence, indent=2) + '\n', encoding='utf8')
+            assert all(len(row) == 1 and sum(row.values()) >= 10 for row in counts.values()), counts
+            if stage == 'join':
+                assert expected in counts[int(reserve)], counts
+            else:
+                # Restoring can allocate different entity numbers.
+                assert sorted(map(min, counts.values())) == sorted(map(min, evidence['join'].values()))
 
 
 def run(options):
@@ -122,3 +179,5 @@ if __name__ == '__main__':
     args = arguments()
     args.players = 4
     run(args)
+    reinforcements(args, 'RebornMaster', 3)
+    reinforcements(args, 'ShadowTrooper', 2)
