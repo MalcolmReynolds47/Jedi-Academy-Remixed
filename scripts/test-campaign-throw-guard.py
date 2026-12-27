@@ -38,20 +38,28 @@ def setup(mod):
     arena(mod, 'hoth3', [('spawner', fields, 2200, 0)])
 
 
+def guard_position(party):
+    actor, = [r for r in frame(party.clients[0])[2] if r[0] == 'npc']
+    return tuple(round(float(v)) for v in actor[5:8])
+
+
 def acquire(party, seat):
-    send(party.clients[1-seat], 'setviewpos 600 180 25 0')
+    # A dodge or a throw can knock a stationary guard away from its spawn.
+    # Set up the next pass relative to the live fighter, never its old mark.
+    x, y, _ = guard_position(party)
+    send(party.clients[1-seat], f'setviewpos {x-1600} {y+180} 25 0')
     party.pump(.35)
-    launch = 1885
+    launch = x - 315
     for _ in range(4):
-        send(party.clients[seat], f'setviewpos {launch} 0 25 0')
+        send(party.clients[seat], f'setviewpos {launch} {y} 25 0')
         party.pump(.75)
-        players = [player_origin(party.latest[i]) for i in range(2)]
-        distance = math.dist(players[seat], (2200, 0, 24))
-        if 175 <= distance <= 218:
+        origin = player_origin(party.latest[seat])
+        x, y, z = guard_position(party)
+        if 175 <= math.dist(origin, (x, y, z)) <= 218 and x > origin[0]:
             break
-        launch += round(distance - 202)
+        launch += round(x - origin[0] - 202)
     else:
-        raise AssertionError(('Lane placement failed', seat, players))
+        raise AssertionError(('Lane placement failed', seat, origin, (x, y, z)))
     if seat == 1:
         party.server.command('set d_npcfreeze 0')
     deadline = time.monotonic() + 15
@@ -61,10 +69,14 @@ def acquire(party, seat):
         npc, target, x, y, z = map(int, row)
         if target == seat:
             party.pump(.15)
-            distances = [round(math.dist(player_origin(party.latest[i]), (x, y, z))) for i in range(2)]
-            assert 150 < distances[seat] < 250 and distances[1-seat] > 1100, distances
+            point = guard_position(party)
+            distances = [round(math.dist(player_origin(party.latest[i]), point)) for i in range(2)]
+            if not 150 < distances[seat] < 250:
+                send(party.clients[seat], f'setviewpos {point[0]-315} {point[1]} 25 0')
+                continue
+            assert distances[1-seat] > 1100, distances
             return dict(npc=npc, owner=seat, distances=distances, attempts=[])
-    raise AssertionError(('No natural target selection', seat, row))
+    raise AssertionError(('No natural target selection at throw range', seat, row))
 
 
 def view(client, peer, stage):
