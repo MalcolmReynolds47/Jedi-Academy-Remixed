@@ -11,6 +11,17 @@ static jarCampaignRandom_t settings;
 static int ordinal, blocked;
 static unsigned registered;
 static const char *map;
+static gentity_t placement;
+vmCvar_t g_weaponRespawn;
+weaponData_t weaponData[WP_NUM_WEAPONS];
+ammoData_t ammoData[AMMO_MAX];
+
+qboolean BG_CanItemBeGrabbed(int gametype,const entityState_t *item,const playerState_t *ps)
+{
+	// The second check may bypass weapon-stay but must honor the native result.
+	assert(gametype == GT_FFA && (item->eFlags & EF_DROPPEDWEAPON));
+	return ps->duelInProgress || ps->trueJedi ? qfalse : qtrue;
+}
 
 const jarCampaignRandom_t *JAR_CampaignRandom(void) { return settings.flags ? &settings : NULL; }
 const char *JAR_CampaignMapName(void) { return map; }
@@ -55,6 +66,7 @@ static char *Spawn(char *name, int n, const char *extra, char *value, int flags)
 	level.spawnVars[2][0] = (char *)extra;
 	level.spawnVars[2][1] = value;
 	JAR_PU_Spawn(&ent);
+	placement = ent;
 	return ent.classname;
 }
 static const char *Pick(char *name, int n) { return Spawn(name,n,NULL,NULL,0); }
@@ -64,6 +76,51 @@ static unsigned Bits(unsigned n)
 	for (; n; n &= n-1) ++count;
 	return count;
 }
+static void Refills(void)
+{
+	gclient_t client = {0};
+	gentity_t player = {0};
+	player.client = &client;
+	player.s.eType = ET_PLAYER;
+	const int gun = WP_BRYAR_PISTOL;
+	client.ps.stats[STAT_WEAPONS] = 1u<<gun;
+	weaponData[gun].ammoIndex = AMMO_BLASTER;
+	ammoData[AMMO_BLASTER].max = 300;
+	g_weaponRespawn.integer = 5;
+	level.gametype = GT_FFA;
+	level.maxclients = 2;
+	char *shield = "item_shield_lrg_instant";
+
+	// Actual placement on the train. Even a fresh party already has a pistol.
+	Prepare("t1_rail",JAR_CR_DEFAULT|JAR_CR_WIDE,73,1);
+	assert(!strcmp(Pick(shield,40),"weapon_blaster_pistol") && placement.jarRefillWeapon == gun);
+	placement.item = BG_FindItem(placement.classname);
+	assert(JAR_CampaignCanRefillWeapon(&placement,&player));
+	assert(!placement.s.eFlags && !client.ps.ammo[AMMO_BLASTER]);
+	client.ps.ammo[AMMO_BLASTER] = 300;
+	assert(!JAR_CampaignCanRefillWeapon(&placement,&player));
+	client.ps.ammo[AMMO_BLASTER] = 299;
+	assert(JAR_CampaignCanRefillWeapon(&placement,&player));
+	client.ps.duelInProgress = qtrue;
+	assert(!JAR_CampaignCanRefillWeapon(&placement,&player));
+	client.ps.duelInProgress = qfalse;
+	client.ps.stats[STAT_WEAPONS] = 0;
+	assert(!JAR_CampaignCanRefillWeapon(&placement,&player));
+	client.ps.stats[STAT_WEAPONS] = 1u<<gun;
+	g_weaponRespawn.integer = 0;
+	assert(!JAR_CampaignCanRefillWeapon(&placement,&player));
+	g_weaponRespawn.integer = 5;
+	Prepare("t1_rail",0,0,0);
+	assert(!JAR_CampaignCanRefillWeapon(&placement,&player));
+	assert(Pick(shield,40) == shield && !placement.jarRefillWeapon);
+
+	Prepare("t1_rail",JAR_CR_DEFAULT|JAR_CR_WIDE,73,1);
+	assert(!strcmp(Pick("item_shield_sm_instant",6),"weapon_thermal") && !placement.jarRefillWeapon);
+	assert(Spawn(shield,40,"targetname","scripted",0) == shield && !placement.jarRefillWeapon);
+	level.maxclients = 1;
+	assert(!strcmp(Pick(shield,40),"weapon_blaster_pistol") && !placement.jarRefillWeapon);
+}
+
 int main(void)
 {
 	char *gun = "weapon_blaster", *health = "item_medpak_instant";
@@ -125,6 +182,7 @@ int main(void)
 		assert(guns == JAR_CampaignArsenal(JAR_CP_T1_SOUR));
 		if (!mode) assert(!strcmp(a,Pick(gun,44)));
 	}
+	Refills();
 	blocked = 5;
 	const unsigned restricted = JAR_CampaignArsenalFor(JAR_CP_T1_RAIL,&roll);
 	assert(!(restricted & (1u<<WP_CONCUSSION)));

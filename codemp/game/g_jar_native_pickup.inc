@@ -57,8 +57,10 @@ void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace) {
 		}
 	}
 
-	// the same pickup rules are used for client side and server side
-	if ( !BG_CanItemBeGrabbed( level.gametype, &ent->s, &other->client->ps ) ) {
+	// Clients predict ordinary pickups. Only the server grants a refill
+	// from an already owned randomized gun, after checking its respawn.
+	if ( !BG_CanItemBeGrabbed( level.gametype, &ent->s, &other->client->ps ) &&
+		!JAR_CampaignCanRefillWeapon(ent,other) ) {
 		return;
 	}
 

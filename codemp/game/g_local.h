@@ -411,6 +411,7 @@ struct gentity_s {
 
 	// OpenJK add
 	int			useDebounceTime;	// for cultist_destroyer
+	int			jarRefillWeapon;	// co-op map replacement, rebuilt on spawn before save restore
 };
 
 #define DAMAGEREDIRECT_HEAD		1
@@ -1089,6 +1090,7 @@ gentity_t *Drop_Item( gentity_t *ent, gitem_t *item, float angle );
 gentity_t *LaunchItem( gitem_t *item, vec3_t origin, vec3_t velocity );
 gentity_t *JAR_MP_TryLaunchItem(gitem_t *item, const vec3_t origin, const vec3_t velocity);
 qboolean JAR_MP_WeaponAllowed(gitem_t *item);
+qboolean JAR_CampaignCanRefillWeapon(const gentity_t *item, const gentity_t *player);
 void G_SpawnItem (gentity_t *ent, gitem_t *item);
 void FinishSpawningItem( gentity_t *ent );
 void	Add_Ammo (gentity_t *ent, int weapon, int count);

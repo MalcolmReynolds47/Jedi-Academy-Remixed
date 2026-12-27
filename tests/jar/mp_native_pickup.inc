@@ -1,4 +1,5 @@
 // Native pickup dispatch with explicit imported eligibility/item effects.
+qboolean JAR_CampaignCanRefillWeapon(const gentity_t *item,const gentity_t *player){assert(!item->jarRefillWeapon);return qfalse;}
 static int pickupAllowed=1,pickupEffects,pickupEvents,scoreCalls,scorePoints,scoreClient;
 qboolean BG_CanItemBeGrabbed(int gametype,const entityState_t*item,const playerState_t*ps){return pickupAllowed;}
 qboolean CheckItemCanBePickedUpByNPC(gentity_t*item,gentity_t*picker){return qfalse;}

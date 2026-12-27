@@ -168,10 +168,39 @@ static void JAR_PU_Spawn(gentity_t *ent)
 			source->group == JAR_CR_WEAPONS ? "weapons" : "supplies";
 		const char *map = JAR_CampaignMapName();
 		const int next = pool[JAR_PU_Choose(r,map,ordinal,domain,source->name,pool,count)];
-		if (next != i) ent->classname = jarPickupItems[next]->classname;
+		if (next != i) {
+			ent->classname = jarPickupItems[next]->classname;
+			if (level.maxclients > 1 && JAR_PU_Gun(&jarPickups[next]))
+				ent->jarRefillWeapon = jarPickups[next].tag;
+		}
 		if (jarPickupTrace)
 			trap->Print("Campaign pickup map %s ordinal %d source %s choice %s\n",
 				map,ordinal,source->name,ent->classname);
 		return;
 	}
+}
+
+// The whole party can own a rolled gun, including the compulsory pistol.
+// Match solo ammo eligibility only for these replacements. A weapon that
+// stays on the floor would otherwise pay out every frame.
+qboolean JAR_CampaignCanRefillWeapon(const gentity_t *item, const gentity_t *player)
+{
+	const int gun = item->jarRefillWeapon;
+	if (!gun || !JAR_CampaignRandom() || level.maxclients < 2 || level.gametype != GT_FFA ||
+		g_weaponRespawn.integer <= 0 || item->wait || item->random || item->count ||
+		item->item->giType != IT_WEAPON || item->item->giTag != gun ||
+		player->s.eType != ET_PLAYER || player->NPC || (player->r.svFlags & SVF_BOT) ||
+		player->client->sess.sessionTeam == TEAM_SPECTATOR)
+		return qfalse;
+	const playerState_t *ps = &player->client->ps;
+	const int pool = weaponData[gun].ammoIndex;
+	if (!(ps->stats[STAT_WEAPONS] & (1u<<gun)) || ps->ammo[pool] < 0 ||
+		ps->ammo[pool] >= ammoData[pool].max)
+		return qfalse;
+
+	// Bypass only weapon-stay on a local copy. Keep duel and character
+	// restrictions and use the original entity for pickup and respawn.
+	entityState_t test = item->s;
+	test.eFlags |= EF_DROPPEDWEAPON;
+	return BG_CanItemBeGrabbed(level.gametype,&test,ps);
 }
