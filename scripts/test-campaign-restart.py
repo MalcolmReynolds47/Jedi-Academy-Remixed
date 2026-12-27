@@ -78,7 +78,38 @@ def old_checkpoint(args):
         return files
 
 
-def fall(args, mixed=False):
+def replace_retry(p, saved, initial):
+    # The newer bank loaded successfully but put everyone in a fatal fall.
+    # Saving again must retire that world, not the one that just rescued us.
+    def generations(files):
+        entries = {k.removesuffix('-commit.dat'): int.from_bytes(v[12:20], 'little')
+                   for k, v in files.items() if k.endswith('-commit.dat') and v[:4] == b'JACS'}
+        assert len(set(entries.values())) == len(entries) == 2, entries
+        return entries
+
+    before = generations(saved)
+    active, lethal = sorted(before, key=before.get)
+    p.offset += len(p.log())
+    send(p.lead, 'campaign jar_campaign_save 2')
+    p.pump(12, 'Campaign checkpoint saved 2')
+    p.pump(.3)
+    replaced = manual_files(p)
+    after = generations(replaced)
+    assert after == {active: before[active], lethal: before[lethal] + 1}, (before, after)
+    for suffix in ('.dat', '-commit.dat', '-entry.dat'):
+        assert replaced[active + suffix] == saved[active + suffix], suffix
+    assert replaced[lethal + '.dat'] != saved[lethal + '.dat']
+    p.offset += len(p.log())
+    send(p.lead, 'campaign jar_campaign_load 2')
+    p.pump(25, 'Campaign checkpoint restored 2')
+    p.pump(4.4)
+    assert party_items(p.clients, initial[2]) == initial[1] and equipment(p) == initial[0]
+    assert all(int(row[4]) > 0 for row in p.latest.values())
+    assert 'Campaign failed' not in p.log() and manual_files(p) == replaced
+    return replaced, dict(before=before, after=after, reloaded=True)
+
+
+def fall(args, mixed=False, replace=False):
     old = old_checkpoint(args) if mixed else None
 
     def prepare(mod):
@@ -86,9 +117,9 @@ def fall(args, mixed=False):
             with (mod / 'campaign' / name).open('xb') as f:
                 f.write(contents)
 
-    if mixed:
+    if mixed or replace:
         args = copy(args)
-        args.results /= 'mixed'
+        args.results /= 'mixed' if mixed else 'rewrite'
     with mission(args, 'taspir2', remix=args.remix, fixture=prepare if mixed else None) as server:
         p = Party(server, args.players, allow_down=True)
         p.skip_to('TASPIR2_OBJ1')
@@ -136,11 +167,14 @@ def fall(args, mixed=False):
         assert all(int(row[4]) > 0 for row in p.latest.values())
         assert abs(p.position()[0] - 112) < 70
         assert manual_files(p) == saved
+        rewrite = {}
+        if replace:
+            saved, rewrite = replace_retry(p, saved, initial)
         restart(p, 'taspir2', 'TASPIR2_OBJ1', 31, initial)
         assert manual_files(p) == saved
         return dict(snapshots=p.frames, wipes=2, previous=not mixed, manualPreserved=True,
                     excluded_seed=different_seed(args.remix) if mixed else None,
-                    reconnected=args.reconnect, entryEquipment=initial[0], remix=args.remix)
+                    reconnected=args.reconnect, entryEquipment=initial[0], remix=args.remix, rewrite=rewrite)
 
 
 def locked_fallback(args):
@@ -314,6 +348,7 @@ def main():
     defaults = list(cases)
     cases['locked-fallback'] = locked_fallback
     cases['cross-seed'] = lambda args: fall(args, mixed=True)
+    cases['rewrite'] = lambda args: fall(args, replace=True)
     parser.add_argument('--case', choices=tuple(cases), nargs='+', default=defaults)
     parser.add_argument('--remix', type=remix_setting, help='Saved campaign rules FLAGS:SEED:MODE')
     args = parser.parse_args()
