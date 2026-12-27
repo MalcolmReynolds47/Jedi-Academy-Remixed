@@ -387,6 +387,7 @@ void SV_DropClient( client_t *drop, const char *reason ) {
 		return;		// already dropped
 	}
 
+	drop->campaignVerifyUntil = 0;
 	// Kill any download
 	SV_CloseDownload( drop );
 
@@ -525,6 +526,8 @@ void SV_SendClientGameState( client_t *client ) {
 	Com_DPrintf( "Going from CS_CONNECTED to CS_PRIMED for %s\n", client->name );
 	if ( client->state == CS_CONNECTED )
 		client->state = CS_PRIMED;
+	// Wait for this gamestate's first accepted user command.
+	client->campaignVerifyUntil = 0;
 	client->pureAuthentic = 0;
 	client->gotCP = qfalse;
 
@@ -573,6 +576,20 @@ void SV_ClientEnterWorld( client_t *client, usercmd_t *cmd ) {
 	int		clientNum;
 	sharedEntity_t *ent;
 
+	const auto entry = JAR_HostEnterCampaign(client);
+	if ( entry == JAR_CampaignEntry::Refuse ) {
+		SV_DropClient( client, "Could not verify the campaign controller. Please reconnect." );
+		return;
+	}
+
+	// Preserve the initial command across a worker retry. A fast restart
+	// passes the last command for an active client and null during loading.
+	client->lastUsercmd = cmd ? *cmd : usercmd_t{};
+	if ( entry == JAR_CampaignEntry::Retry ) {
+		client->state = CS_PRIMED;
+		return;
+	}
+
 	Com_DPrintf( "Going from CS_PRIMED to CS_ACTIVE for %s\n", client->name );
 	client->state = CS_ACTIVE;
 
@@ -596,13 +613,7 @@ void SV_ClientEnterWorld( client_t *client, usercmd_t *cmd ) {
 	client->deltaMessage = -1;
 	client->nextSnapshotTime = svs.time;	// generate a snapshot immediately
 
-	if(cmd)
-		memcpy(&client->lastUsercmd, cmd, sizeof(client->lastUsercmd));
-	else
-		memset(&client->lastUsercmd, '\0', sizeof(client->lastUsercmd));
-
 	// call the game begin function
-	JAR_HostEnterCampaign(client);
 	GVM_ClientBegin( client - svs.clients );
 
 	SV_BeginAutoRecordDemos();
@@ -1430,8 +1441,9 @@ static void SV_UserMove( client_t *cl, msg_t *msg, qboolean delta ) {
 	}
 
 	// if this is the first usercmd we have received
-	// this gamestate, put the client into the world
-	if ( cl->state == CS_PRIMED ) {
+	// this gamestate, put the client into the world. A pending controller
+	// check retries on the worker timer, regardless of the packet rate.
+	if ( cl->state == CS_PRIMED && !cl->campaignVerifyUntil ) {
 		if (sv_legacyFixes->integer)
 			SV_ApplyLegacyUsercmdFixes(cmds[0], nullptr);
 		SV_ClientEnterWorld( cl, &cmds[0] );

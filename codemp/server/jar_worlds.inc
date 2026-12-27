@@ -61,10 +61,17 @@ bool Playable(const char* name) {
 
 // Authority comes from the attached local GUI process and its actual UDP
 // endpoint. Never trust a display name, slot number or user-supplied flag.
-bool ControllerEndpoint(const Registry& state, const netadr_t& endpoint, int clientPort) {
+bool ControllerAddress(const netadr_t& endpoint) {
     const byte loopback[4] = {127, 0, 0, 1};
-    if (endpoint.type != NA_IP || std::memcmp(endpoint.ip, loopback, 4) ||
-            state.qport != clientPort || state.localPort != int(ntohs(endpoint.port))) return false;
+    return endpoint.type == NA_IP && !std::memcmp(endpoint.ip, loopback, 4);
+}
+
+bool ControllerCandidate(const Registry& state, const netadr_t& endpoint, int clientPort) {
+    return ControllerAddress(endpoint) && state.qport == clientPort && state.localPort == int(ntohs(endpoint.port));
+}
+
+bool ControllerEndpoint(const Registry& state, const netadr_t& endpoint, int clientPort) {
+    if (!ControllerCandidate(state,endpoint,clientPort)) return false;
     Handle owner;
     if (!Observe(state.controller, owner)) return false;
     DWORD bytes = 0;

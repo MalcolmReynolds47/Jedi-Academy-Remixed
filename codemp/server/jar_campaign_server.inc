@@ -3,7 +3,7 @@
 // supervising process and worker both hold the gate through game shutdown.
 Handle partyGate;
 Handle soloOwner;
-Tick vacantSince, nextOwnerCheck;
+Tick vacantSince, nextOwnerCheck, nextEntryCheck;
 bool ownerJoined;
 int hostClient = -1;
 
@@ -20,6 +20,18 @@ bool PartyGate(const Settings& config, bool create) {
     return partyGate.get() != nullptr;
 }
 
+// A fast map restart queues the new server ID for primed clients. Their
+// old-ID commands can be ignored until ClientBegin delivers that update.
+void RetryCampaignEntry(Tick now) {
+    if (now < nextEntryCheck) return;
+    nextEntryCheck = now + 50;
+    for (int i = 0; i < sv_maxclients->integer; ++i) {
+        client_t& client = svs.clients[i];
+        if (client.campaignVerifyUntil && client.state == CS_PRIMED)
+            SV_ClientEnterWorld(&client, &client.lastUsercmd);
+    }
+}
+
 void CampaignPlayers(Registry& state, Tick now) {
     Worker& world = state.worlds[0];
     world.population = world.occupants = 0;
@@ -29,7 +41,7 @@ void CampaignPlayers(Registry& state, Tick now) {
         if (client.state != CS_FREE) ++world.occupants;
         if (!Human(client)) continue;
         ++world.population;
-        if (now >= nextOwnerCheck && Controller(state, client)) {
+        if (now >= nextOwnerCheck && !client.campaignVerifyUntil && Controller(state, client)) {
             hostClient = i;
             found = true;
             ownerJoined = true;

@@ -6,6 +6,30 @@
 
 using namespace jar::host;
 
+static void CampaignControllerEntry() {
+    using Entry = JAR_CampaignEntry;
+    int owner = 1;
+    Tick deadline = 0;
+    // A reused seat cannot inherit control, even while ownership is
+    // being verified. Repeated attempts must not extend the timeout.
+    CHECK(CampaignEntry(CampaignRole::Unverified,1,owner,100,deadline) == Entry::Retry);
+    CHECK(owner == -1 && deadline == 2100);
+    CHECK(CampaignEntry(CampaignRole::Unverified,1,owner,2099,deadline) == Entry::Retry);
+    CHECK(CampaignEntry(CampaignRole::Unverified,1,owner,2100,deadline) == Entry::Refuse);
+    CHECK(owner == -1 && !deadline);
+
+    // A new connection can be verified independently in that seat.
+    CHECK(CampaignEntry(CampaignRole::Unverified,1,owner,4500,deadline) == Entry::Retry);
+    CHECK(CampaignEntry(CampaignRole::Organizer,1,owner,4550,deadline) == Entry::Admit);
+    CHECK(owner == 1 && !deadline);
+    CHECK(CampaignEntry(CampaignRole::Unverified,2,owner,4560,deadline) == Entry::Retry);
+    CHECK(owner == 1 && deadline == 6560);
+    CHECK(CampaignEntry(CampaignRole::Guest,2,owner,4600,deadline) == Entry::Admit);
+    CHECK(owner == 1 && !deadline);
+    CHECK(CampaignEntry(CampaignRole::Guest,1,owner,4610,deadline) == Entry::Admit);
+    CHECK(owner == -1 && !deadline);
+}
+
 static void CampaignWorkerSelection() {
     Settings original = {};
     original.campaign = true;
@@ -34,6 +58,7 @@ static void CampaignWorkerSelection() {
 
 int main() {
     return RunTests("independent host lifecycle and endpoint checks", [] {
+        CampaignControllerEntry();
         CampaignWorkerSelection();
         CHECK(Number("65535", 65535) == 65535);
         for (const char* bad : {"", "0", "65536", "123x", "-123", " 123", "000001", "1;quit"})

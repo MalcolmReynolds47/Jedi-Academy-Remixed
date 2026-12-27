@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #pragma once
 
+#include "jar_host.h"
 #include "jar_host_state.h"
 #include <cstdio>
 #include <cstring>
@@ -13,6 +14,23 @@ constexpr int PartyBytes = 17;
 inline bool CampaignRules(const Settings& settings) {
     return JAR_CR_Valid(&settings.random) && (!settings.random.flags ||
         (settings.campaign && !settings.load && settings.capacity > 1 && !settings.slot));
+}
+
+enum class CampaignRole { Guest, Organizer, Unverified };
+
+// Never import a guest character while the local controller check is
+// inconclusive. A previous occupant's seat is not proof of ownership.
+inline JAR_CampaignEntry CampaignEntry(CampaignRole role, int seat, int& owner, Tick now, Tick& until) {
+    if (role == CampaignRole::Organizer) owner = seat;
+    else if (owner == seat) owner = -1;
+    if (role != CampaignRole::Unverified) {
+        until = 0;
+        return JAR_CampaignEntry::Admit;
+    }
+    if (!until) until = now + 2000;
+    if (now < until) return JAR_CampaignEntry::Retry;
+    until = 0;
+    return JAR_CampaignEntry::Refuse;
 }
 
 enum class CampaignSeat { Open, Departing, Full };

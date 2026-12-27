@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #pragma once
 
+#include <cstdint>
 #include "qcommon/q_shared.h"
 #include "qcommon/qcommon.h"
 #include "game/g_public.h"
@@ -165,6 +166,7 @@ typedef struct client_s {
 
 	bool packedSnapshots; // Capability from the connection handshake.
 	char campaignGuest[33]; // Anonymous seat, lasts only across this connection's map loads.
+	std::uint64_t campaignVerifyUntil; // Cleared with the connection, never sent to clients.
 	unsigned campaignMenuSince, campaignMenuRequests;
 	int				deltaMessage;		// frame last client usercmd message
 	int				lastReliableTime;	// svs.time when reliable command was last received

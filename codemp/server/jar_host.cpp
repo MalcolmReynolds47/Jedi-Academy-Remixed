@@ -415,6 +415,10 @@ void Frame() {
         return;
     }
     Tick now = GetTickCount64();
+    // ClientBegin can run game callbacks. Never hold the manager mutex
+    // through a retry, or depend on obtaining it to expire an admission.
+    if (settings.campaign && com_sv_running->integer && sv.state == SS_GAME)
+        RetryCampaignEntry(now);
     Lock state;
     if (!state) return;
     Worker& world = state->worlds[workerSlot];
@@ -739,18 +743,23 @@ void JAR_HostCampaignCheckpoint(const char* selection) {
     const long next = StageCheckpoint(saved,selection);
     InterlockedExchange(&saved.active,next);
 }
-void JAR_HostEnterCampaign(client_t* peer) {
+JAR_CampaignEntry JAR_HostEnterCampaign(client_t* peer) {
     using namespace jar::host;
-    if (!settings.campaign || !peer) return;
-    // Resolve the organizer before the game imports the character. A
-    // recycled seat must never keep a departed organizer's permissions.
-    const int n = int(peer-svs.clients);
-    Lock state;
-    if (state && Controller(*channel.registry,*peer)) {
-        hostClient = n;
-        ownerJoined = true;
-    } else if (hostClient==n) hostClient = -1;
+    if (!settings.campaign || !peer) return JAR_CampaignEntry::Admit;
+    const netadr_t& endpoint = peer->netchan.remoteAddress;
+    CampaignRole role = CampaignRole::Guest;
+    if (ControllerAddress(endpoint)) {
+        Lock state;
+        if (!state) role = CampaignRole::Unverified;
+        else if (ControllerCandidate(*channel.registry, endpoint, peer->netchan.qport))
+            role = Controller(*channel.registry,*peer) ?
+                CampaignRole::Organizer : CampaignRole::Unverified;
+    }
+    if (settings.capacity == 1 && role == CampaignRole::Guest) role = CampaignRole::Unverified;
+    const auto entry = CampaignEntry(role,int(peer-svs.clients),hostClient,GetTickCount64(),peer->campaignVerifyUntil);
+    if (role == CampaignRole::Organizer) ownerJoined = true;
     Cvar_SetValue("jar_campaignHost", hostClient);
+    return entry;
 }
 bool JAR_HostExactPort() { return jar::host::workerSlot >= 0; }
 bool JAR_HostSeatAvailable(const netadr_s* from, int qport) {
@@ -790,7 +799,7 @@ bool JAR_HostSeatAvailable(const netadr_s*, int) { return true; }
 bool JAR_HostMapAllowed(const char*) { return true; }
 bool JAR_HostPeerAllowed(const netadr_s*, int) { return true; }
 bool JAR_HostAdvertise() { return true; }
-void JAR_HostEnterCampaign(client_s*) {}
+JAR_CampaignEntry JAR_HostEnterCampaign(client_s*) { return JAR_CampaignEntry::Admit; }
 void JAR_HostCampaignCheckpoint(const char*) {}
 bool JAR_HostRequest(const char*) { return false; }
 void JAR_HostDepart(client_s*) {}
