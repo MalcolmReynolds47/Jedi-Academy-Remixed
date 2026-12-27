@@ -23,8 +23,8 @@ static inline qboolean JAR_JediPlayerLock(const gentity_t *self)
 }
 
 // Check the live pair before the result animations replace the two
-// lock poses. The loser can be player zero.
-static inline gentity_t *JAR_JediOpeningWinner(const playerState_t *ps,
+// lock poses. The player can occupy seat zero and can win or lose.
+static inline gentity_t *JAR_JediLockDuelist(const playerState_t *ps,
 	const playerState_t *other, qboolean victory)
 {
 	if (!victory || ps->clientNum < MAX_CLIENTS || !BG_JAR_PlayerNPCLock(ps))
@@ -36,6 +36,18 @@ static inline gentity_t *JAR_JediOpeningWinner(const playerState_t *ps,
 		!JAR_JediFreeAfterLock(self))
 		return NULL;
 	return self;
+}
+
+// SP PM_SaberLockBreak rolls against the winning tap. Bosses,
+// subbosses and shadowtroopers resist four in five such finishes.
+static inline qboolean JAR_JediSuperBreak(const gentity_t *defender, int strength)
+{
+	if (Q_irand(0, 7) >= strength)
+		return qfalse;
+	if (defender && (JAR_LockBoss(defender) || JAR_LockSubboss(defender) ||
+		defender->client->NPC_class == CLASS_SHADOWTROOPER))
+		return Q_irand(0, 4) == 0;
+	return qtrue;
 }
 
 // SP moves every 50 ms. Faster MP frames can replay a movement command

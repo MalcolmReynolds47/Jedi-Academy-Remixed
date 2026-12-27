@@ -981,19 +981,41 @@ static void breakPose(void)
 	}
 }
 
+static void finishingOdds(void)
+{
+	gentity_t *self = winningPair(0);
+	for (int role = 0; role < 6; ++role) {
+		self->NPC_type = role == 3 ? "Alora" : role == 5 ? "rosh_dark" : "RebornMaster";
+		client.NPC_class = role == 2 ? CLASS_KYLE : role == 4 ? CLASS_SHADOWTROOPER : CLASS_REBORN;
+		for (int strength = 0; strength <= 9; ++strength) {
+			for (int i = 0; i < 256; ++i) {
+				const int seed = 8421 * i + 1;
+				Rand_Init(seed);
+				int special = Q_irand(0, 7) < strength;
+				if (special && role >= 2 && Q_irand(0, 4))
+					special = 0;
+				const int next = Q_irand(0, 30000);
+				Rand_Init(seed);
+				CHECK(JAR_JediSuperBreak(role ? self : NULL, strength) == special);
+				CHECK(Q_irand(0, 30000) == next);
+			}
+		}
+	}
+}
+
 static void lockOpening(void)
 {
 	for (int seat = 0; seat < 4; ++seat) {
 		gentity_t *self = winningPair(seat);
 		gentity_t *other = self->enemy;
 		playerState_t *foe = &other->client->ps;
-		CHECK(!JAR_JediOpeningWinner(&client.ps, foe, qfalse));
-		CHECK(!JAR_JediOpeningWinner(foe, &client.ps, qtrue));
-		CHECK(!JAR_JediOpeningWinner(&client.ps, &client.ps, qtrue));
+		CHECK(!JAR_JediLockDuelist(&client.ps, foe, qfalse));
+		CHECK(!JAR_JediLockDuelist(foe, &client.ps, qtrue));
+		CHECK(!JAR_JediLockDuelist(&client.ps, &client.ps, qtrue));
 		self->enemy = NULL;
-		CHECK(!JAR_JediOpeningWinner(&client.ps, foe, qtrue));
+		CHECK(!JAR_JediLockDuelist(&client.ps, foe, qtrue));
 		self->enemy = other;
-		CHECK(JAR_JediOpeningWinner(&client.ps, foe, qtrue) == self);
+		CHECK(JAR_JediLockDuelist(&client.ps, foe, qtrue) == self);
 		CHECK(!client.ps.saberLockHits);
 		client.ps.saberLockTime = foe->saberLockTime = 0;
 		const int poses[] = {-1, 0, 1, 575, 1200};
@@ -1059,7 +1081,7 @@ static void lockOpening(void)
 			case 7: autonomous = qfalse; break;
 			case 8: --foe->saberLockTime; break;
 			}
-			CHECK(!JAR_JediOpeningWinner(&client.ps, foe, qtrue));
+			CHECK(!JAR_JediLockDuelist(&client.ps, foe, qtrue));
 		}
 	}
 
@@ -1208,5 +1230,6 @@ int main(void)
 	lockCadence();
 	lockOpening();
 	breakPose();
+	finishingOdds();
 	return 0;
 }

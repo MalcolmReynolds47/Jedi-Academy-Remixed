@@ -1196,11 +1196,17 @@ void PM_SaberLockBreak( playerState_t *genemy, qboolean victory, int strength )
 {
 	//qboolean punishLoser = qfalse;
 	qboolean noKnockdown = qfalse;
-	qboolean superBreak = (strength+pm->ps->saberLockHits > Q_irand(2,4));
-
+	qboolean superBreak;
 #ifdef _GAME
-	gentity_t *winner = JAR_JediOpeningWinner(pm->ps, genemy, victory);
+	gentity_t *winner = JAR_JediLockDuelist(pm->ps, genemy, victory);
+	gentity_t *defender = JAR_JediLockDuelist(genemy, pm->ps, victory);
+	// Spare Force pushes can trigger the native knockdown branch.
+	// Leave that outcome and its random sequence untouched.
+	if ((winner || defender) && !pm->ps->saberLockHits)
+		superBreak = JAR_JediSuperBreak(defender, strength);
+	else
 #endif
+		superBreak = (strength+pm->ps->saberLockHits > Q_irand(2,4));
 
 	//a single vs. single break
 	if ( PM_SaberLockWinAnim( victory, superBreak ) != -1 )
