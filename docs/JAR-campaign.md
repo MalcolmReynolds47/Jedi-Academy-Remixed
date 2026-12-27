@@ -62,10 +62,14 @@ setup without replacing your group's automatic checkpoint, choose
 
 **Continue** and **Load save** use the settings in that checkpoint. You can
 see a randomized slot's seed and mode before loading. Rejoin with the same
-profile to keep your character if your seat changes. A checkpoint resumes
-the shot sequence. Use the same updated build on every computer, including
-the host. If you play alone, use **Host co-op** to keep movement changes
-and edit the settings. A private solo game keeps the saved choices but
+profile to keep your character if your seat changes. Give each player
+a distinct profile. Two people who share one can keep their own equipment
+across a restart while connected. Once both disconnect, the game may
+have no way to tell them apart. A checkpoint resumes the shot sequence.
+
+Use the same updated build on every computer, including the host.
+If you play alone, use **Host co-op** to keep movement changes and edit
+the settings. A private solo game keeps the saved choices but
 suspends movement changes and editing.
 
 ### Change the rules in an existing party
@@ -151,11 +155,13 @@ Each additional player adds 35% of the boss's original maximum health and
 the same percentage of health when the party changes. Scripted defeats
 and phase changes still work at the last health point.
 
-A saber parry now depends on where the blades meet and how they move
+A saber parry depends on where the blades meet and how they move
 through contact. A turning cut can catch the guard between snapshots.
 Heavy attacks can still break a weak defense. Jedi can parry a second
-attacker while pursuing the first. Troopers who turn to fight different
-players split into separate squads and regroup when their targets change.
+attacker while pursuing the first. A dropped saber no longer draws
+their guard. A blade flying back to its owner can still be a threat.
+Troopers who turn to fight different players split into separate squads
+and regroup when their targets change.
 
 In standard combat an enemy Jedi's blade and thrown hilt share a
 damage limit for about 50 milliseconds. The limit depends on difficulty
@@ -166,7 +172,8 @@ doing damage once it stops spinning. Some sabers can still hit you
 on the way back.
 
 With friendly fire off, a stray player rocket blast spares eligible allied
-NPCs. A direct hit can still hurt them. Story deaths and mission failures
+NPCs even if the shooter disconnects before impact. A direct hit can
+still hurt them. Story deaths and mission failures
 still apply.
 
 ## Skip a cutscene
@@ -210,6 +217,20 @@ both copies of each checkpoint and keeps a verified copy during the party's
 arrival. If the server cannot save the next mission, it holds the transition.
 Check the host has free disk space and access to its save folder, then
 select the mission again.
+
+### Finishing the campaign
+
+If **Final save pending** appears at the credits, give the server a few
+seconds to try again. The party can see the ending while the result is
+still being saved. Wait for confirmation before stopping the server,
+loading another checkpoint or leaving a private game.
+
+After three automatic retries, the host can choose **Retry saving** from
+**Party result**. Check free space and access to the party folder first.
+The server uses the characters and progress from the moment the party
+finished. If it needs to verify a write, it checks that exact save again.
+Keep the checkpoint files together. Closing the server before the write
+succeeds can lose the result. The earlier manual slots stay available.
 
 Original single-player saves are separate. Keep those saves and the original
 game data when updating JA:R.
