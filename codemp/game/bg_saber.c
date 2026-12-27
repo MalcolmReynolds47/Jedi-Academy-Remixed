@@ -1411,6 +1411,10 @@ void PM_SaberLocked( void )
 			int			curFrame;
 			int			strength = pm->ps->fd.forcePowerLevel[FP_SABER_OFFENSE]+1;
 
+#ifdef _GAME
+			if (pm->jarLockStrength > 0)
+				strength = pm->jarLockStrength;
+#endif
 			pm->ps->saberLockAdvance = qfalse;
 
 			anim = &pm->animations[pm->ps->torsoAnim];

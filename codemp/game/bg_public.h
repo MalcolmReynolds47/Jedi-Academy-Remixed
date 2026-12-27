@@ -554,6 +554,7 @@ typedef struct pmove_s {
 	qboolean jarSceneWalk; // a direct ICARUS walk to a navigation marker
 	qboolean jarSceneBrake; // coasting to rest after a scripted run
 	qboolean jarContinuousFists; // per-player input preference, not wire state
+	int jarLockStrength; // server input for one campaign saber lock press
 	int			stepSlideFix;
 	int			noSpecMove;
 

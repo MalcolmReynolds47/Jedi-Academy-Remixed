@@ -3193,7 +3193,7 @@ void ClientThink_real( gentity_t *ent ) {
 			SetClientViewAngle( ent, lockAng );
 		}
 
-		if ( ent->client->ps.saberLockHitCheckTime < level.time )
+		if ( !JAR_CampaignLockInput(ent, &pmove) && ent->client->ps.saberLockHitCheckTime < level.time )
 		{//have moved to next frame since last lock push
 			ent->client->ps.saberLockHitCheckTime = level.time;//so we don't push more than once per server frame
 			if ( ( ent->client->buttons & BUTTON_ATTACK ) && ! ( ent->client->oldbuttons & BUTTON_ATTACK ) )

@@ -4,6 +4,8 @@
 
 #include "bg_jar_saber_lock.h"
 #include "g_jar_sandbox.h"
+#include "g_jar_lock_roles.h"
+#include "g_jar_lock_strength.h"
 
 // A normal lock break acts on both fighters and can shove them or award
 // a win. With just one half left, release that fighter in place. Keep
@@ -62,6 +64,37 @@ static inline qboolean JAR_KeepSaberLockPose(const gentity_t *actor)
 	return other && !other->client->ps.duelInProgress && other->client->ps.saberLockFrame &&
 		BG_InSaberLock(other->client->ps.torsoAnim) &&
 		JAR_MP_AutonomousNPC(actor->s.number < MAX_CLIENTS ? other : actor);
+}
+
+// MP normally queues a whole series of pushes for one button press.
+// SP advances once, on the current command's rising edge. Keep any Force
+// Push credits separate so they still use the ordinary MP advancement.
+static inline qboolean JAR_CampaignLockInput(gentity_t *actor, pmove_t *move)
+{
+	if (!JAR_KeepSaberLockPose(actor))
+		return qfalse;
+
+	playerState_t *ps = &actor->client->ps;
+	if (ps->saberLockHitCheckTime == level.time || ps->saberLockAdvance)
+		return qtrue;
+	if ((move->cmd.buttons & BUTTON_ATTACK) && !(actor->client->buttons & BUTTON_ATTACK) &&
+		!(move->cmd.buttons & BUTTON_TALK)) {
+		const qboolean rosh = actor->NPC && actor->NPC_type && !Q_stricmp(actor->NPC_type, "rosh_dark");
+		const int strength = JAR_LockStrength(actor, move->cmd.serverTime,
+			Q_max(0, Q_min(3, g_npcspskill.integer)), rosh || JAR_LockBoss(actor), JAR_LockSubboss(actor));
+		ps->saberLockHitIncrementTime = ps->saberLockHitCheckTime = level.time;
+		// A weak, recovering fighter can fail to move the blades. Never
+		// step backwards past the first frame of an MP lock animation.
+		if (strength > 0) {
+			move->jarLockStrength = strength;
+			ps->saberLockAdvance = qtrue;
+		}
+	} else if (ps->saberLockHits > 0) {
+		ps->saberLockHitCheckTime = level.time;
+		--ps->saberLockHits;
+		ps->saberLockAdvance = qtrue;
+	}
+	return qtrue;
 }
 
 #endif

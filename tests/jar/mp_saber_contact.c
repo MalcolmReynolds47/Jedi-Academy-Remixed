@@ -1242,6 +1242,94 @@ static void UncoveredBody(gentity_t *a, gentity_t *d)
 	d->client->pers.connected = CON_DISCONNECTED;
 }
 
+// Use both command orders, including several commands in a single server
+// frame. Only a fresh press may advance the lock. Force Push owns the queue.
+static void LockPressure(gentity_t *actor)
+{
+	gclient_t *c = actor->client;
+	playerState_t *ps = &c->ps;
+	const qboolean jedi = actor->NPC != NULL;
+	const int start = level.time;
+	pmove_t step = {0};
+	step.ps = ps;
+	step.cmd.serverTime = start;
+	step.cmd.buttons = BUTTON_ATTACK;
+	const gclient_t original = *c;
+	char *names[] = {"Reborn", "rosh_dark", "Alora", "RebornMaster", "kyle_boss", "Luke"};
+	const int classes[] = {CLASS_REBORN, CLASS_REBORN, CLASS_REBORN, CLASS_SHADOWTROOPER, CLASS_KYLE, CLASS_LUKE};
+	for (int who = 0; who < (jedi ? ARRAY_LEN(names) : 1); ++who)
+	for (int rank = 1; rank <= 3; ++rank)
+	for (int skill = 0; skill <= 3; ++skill)
+	for (int weapon = 0; weapon < 4; ++weapon)
+	for (int rage = 0; rage < 3; ++rage)
+	{
+		c->NPC_class = classes[who];
+		actor->NPC_type = jedi ? names[who] : NULL;
+		ps->fd.forcePowerLevel[FP_SABER_OFFENSE] = rank;
+		ps->fd.saberAnimLevel = SS_STRONG;
+		ps->fd.forcePowersActive = rage == 2 ? (1 << FP_RAGE) : 0;
+		ps->fd.forcePowerLevel[FP_RAGE] = 2;
+		ps->fd.forceRageRecoveryTime = start + (rage != 0);
+		c->saber[0].saberFlags = weapon == 1 ? SFL_TWO_HANDED : 0;
+		c->saber[1].model[0] = weapon >= 2 ? 'x' : 0;
+		c->saber[1].lockBonus = 1;
+		ps->saberHolstered = weapon == 3;
+		g_npcspskill.integer = skill;
+		const int seed = 1 + (skill + 4 * (who + rank * 7)) * 193 + weapon * 42 + rage;
+		Rand_Init(seed);
+		int expected = (who == 5 ? 5 : rank) + Q_irand(0, skill);
+		if (!jedi) expected += Q_irand(0, 1);
+		else if (who == 2) expected += Q_irand(-1, 1);
+		else if (who == 1 || who == 3 || who == 4) expected += Q_irand(0, 2);
+		expected += weapon == 2 ? 2 : weapon == 1;
+		expected += rage == 2 ? 2 : rage == 1 ? -1 : 0;
+		const int next = Q_irand(0, 32767);
+		Rand_Init(seed);
+		level.time = start;
+		step.jarLockStrength = ps->saberLockHitCheckTime = ps->saberLockHitIncrementTime = 0;
+		ps->saberLockAdvance = qfalse;
+		c->buttons = 0;
+		CHECK(JAR_CampaignLockInput(actor, &step));
+		CHECK(step.jarLockStrength == (expected > 0 ? expected : 0));
+		CHECK(ps->saberLockAdvance == (expected > 0) && !ps->saberLockHits);
+		CHECK(ps->saberLockHitIncrementTime == start);
+		ps->saberLockAdvance = qfalse;
+		step.jarLockStrength = 0;
+		CHECK(JAR_CampaignLockInput(actor, &step) && !ps->saberLockAdvance);
+		c->buttons = BUTTON_ATTACK;
+		for (int i = 1; i < 5; ++i) {
+			level.time += 25;
+			CHECK(JAR_CampaignLockInput(actor, &step) && !ps->saberLockAdvance);
+		}
+		CHECK(!step.jarLockStrength && Q_irand(0, 32767) == next);
+	}
+
+	// A release and tap can share a server frame. A held attack cannot
+	// suppress or multiply the remaining two Force Push advances.
+	*c = original;
+	actor->NPC_type = NULL;
+	g_npcspskill.integer = 0;
+	ps->fd.forcePowerLevel[FP_SABER_OFFENSE] = 3;
+	step.cmd.buttons = 0;
+	CHECK(JAR_CampaignLockInput(actor, &step) && !ps->saberLockAdvance);
+	step.cmd.buttons = BUTTON_ATTACK | BUTTON_TALK;
+	CHECK(JAR_CampaignLockInput(actor, &step) && !ps->saberLockAdvance);
+	ps->saberLockHits = 2;
+	step.cmd.buttons = BUTTON_ATTACK;
+	CHECK(JAR_CampaignLockInput(actor, &step) && ps->saberLockAdvance);
+	CHECK(step.jarLockStrength >= 3 && ps->saberLockHits == 2);
+	c->buttons = BUTTON_ATTACK;
+	for (int i = 0; i < 3; ++i) {
+		ps->saberLockAdvance = qfalse;
+		step.jarLockStrength = 0;
+		level.time += 25;
+		CHECK(JAR_CampaignLockInput(actor, &step) && ps->saberLockAdvance == (i < 2));
+		CHECK(!step.jarLockStrength && ps->saberLockHits == (i == 0));
+	}
+	level.time = start;
+	*c = original;
+}
+
 static void SharedLock(void)
 {
 	gentity_t *first = &g_entities[0], *other = &g_entities[1], *jedi = &g_entities[MAX_CLIENTS];
@@ -1292,6 +1380,10 @@ static void SharedLock(void)
 	a->torsoAnim = other->client->ps.torsoAnim = BOTH_BF1LOCK;
 	a->saberLockFrame = other->client->ps.saberLockFrame = 235;
 	CHECK(!JAR_KeepSaberLockPose(first) && !JAR_KeepSaberLockPose(other));
+	pmove_t duel = {0};
+	duel.cmd.buttons = BUTTON_ATTACK;
+	CHECK(!JAR_CampaignLockInput(first, &duel) && !JAR_CampaignLockInput(other, &duel));
+	CHECK(!a->saberLockAdvance && !other->client->ps.saberLockAdvance && !duel.jarLockStrength);
 	first->client->pers.cmd.serverTime = a->saberLockTime;
 	JAR_CheckCampaignLock(first);
 	CHECK(a->saberLockTime && a->saberLockEnemy == other->s.number);
@@ -1316,11 +1408,16 @@ static void SharedLock(void)
 		// A standing lower body with expired timers permits an idle after
 		// five seconds. Preserve the forced torso frame on either fighter.
 		CHECK(JAR_KeepSaberLockPose(actor) && JAR_KeepSaberLockPose(partner));
+		a->saberLockTime = d->saberLockTime = level.time + 10000;
+		LockPressure(actor);
+		a->saberLockTime = d->saberLockTime = level.time + 25;
 		possessed = qtrue;
 		CHECK(!JAR_KeepSaberLockPose(actor));
+		CHECK(!JAR_CampaignLockInput(actor, &duel));
 		possessed = qfalse;
 		campaign = qfalse;
 		CHECK(!JAR_KeepSaberLockPose(actor));
+		CHECK(!JAR_CampaignLockInput(actor, &duel));
 		campaign = qtrue;
 		playerState_t before = partner->client->ps;
 		partner->client->ps.duelInProgress = qtrue;
