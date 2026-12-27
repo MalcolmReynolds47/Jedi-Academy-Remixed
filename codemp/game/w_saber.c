@@ -1538,7 +1538,7 @@ qboolean WP_SabersCheckLock( gentity_t *ent1, gentity_t *ent2 )
 		return qfalse;
 	}
 
-	if (JAR_WaitForLockRecovery(ent1, ent2))
+	if (JAR_CampaignPreventsLock(ent1, ent2))
 		return qfalse;
 
 	if (ent1->s.eType == ET_NPC ||

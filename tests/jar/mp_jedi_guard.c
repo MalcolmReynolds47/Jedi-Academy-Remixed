@@ -957,6 +957,28 @@ qboolean BG_SaberLockBreakAnim(int anim)
 	return anim == BOTH_CWCIRCLEBREAK || BG_SuperBreakWinAnim(anim) || anim == BOTH_LK_S_S_S_SB_1_L;
 }
 
+static void droidLock(void)
+{
+	for (int seat = 0; seat < 4; ++seat) {
+		gentity_t *self = winningPair(seat), *player = self->enemy;
+		client.ps.saberLockTime = player->client->ps.saberLockTime = 0;
+		client.ps.saberLockFrame = player->client->ps.saberLockFrame = 0;
+		player->client->ps.torsoAnim = BOTH_A2_T__B_;
+		client.ps.torsoAnim = BOTH_A3__L__R;
+		client.NPC_class = CLASS_SABER_DROID;
+		CHECK(JAR_CampaignPreventsLock(self, player));
+		CHECK(JAR_CampaignPreventsLock(player, self));
+		campaign = qfalse;
+		CHECK(!JAR_CampaignPreventsLock(self, player));
+		campaign = qtrue;
+		autonomous = qfalse;
+		CHECK(!JAR_CampaignPreventsLock(player, self));
+		autonomous = qtrue;
+		client.NPC_class = CLASS_REBORN;
+		CHECK(!JAR_CampaignPreventsLock(self, player));
+	}
+}
+
 static void nextLock(void)
 {
 	static gclient_t idle;
@@ -967,37 +989,37 @@ static void nextLock(void)
 		idle = *player->client;
 		guest->client = &idle;
 		guest->s.number = idle.ps.clientNum = (seat + 1) % 4;
-		CHECK(!JAR_WaitForLockRecovery(self, player));
+		CHECK(!JAR_CampaignPreventsLock(self, player));
 		player->client->ps.torsoTimer = 750;
 		JAR_AwardJediOpening(self, player);
 		// Spending the attacking advantage cannot immediately put
 		// the defeated player into a second lock.
 		JAR_EndJediOpening(self);
 		level.time += 2249;
-		CHECK(JAR_WaitForLockRecovery(self, player) && JAR_WaitForLockRecovery(player, self));
-		CHECK(!JAR_WaitForLockRecovery(self, guest));
-		CHECK(!JAR_WaitForLockRecovery(guest, player));
+		CHECK(JAR_CampaignPreventsLock(self, player) && JAR_CampaignPreventsLock(player, self));
+		CHECK(!JAR_CampaignPreventsLock(self, guest));
+		CHECK(!JAR_CampaignPreventsLock(guest, player));
 		campaign = qfalse;
-		CHECK(!JAR_WaitForLockRecovery(player, self));
+		CHECK(!JAR_CampaignPreventsLock(player, self));
 		campaign = qtrue;
 		autonomous = qfalse;
-		CHECK(!JAR_WaitForLockRecovery(player, self));
+		CHECK(!JAR_CampaignPreventsLock(player, self));
 		autonomous = qtrue;
 		player->client->ps.duelInProgress = qtrue;
-		CHECK(!JAR_WaitForLockRecovery(player, self));
+		CHECK(!JAR_CampaignPreventsLock(player, self));
 		player->client->ps.duelInProgress = qfalse;
 		player->r.svFlags |= SVF_BOT;
-		CHECK(!JAR_WaitForLockRecovery(player, self));
+		CHECK(!JAR_CampaignPreventsLock(player, self));
 		player->r.svFlags &= ~SVF_BOT;
 		++level.time;
-		CHECK(!JAR_WaitForLockRecovery(player, self));
+		CHECK(!JAR_CampaignPreventsLock(player, self));
 
 		client.ps.torsoTimer = 1200;
 		JAR_JediLostLock(self);
 		level.time += 2699;
-		CHECK(JAR_WaitForLockRecovery(self, player) && JAR_WaitForLockRecovery(guest, self));
+		CHECK(JAR_CampaignPreventsLock(self, player) && JAR_CampaignPreventsLock(guest, self));
 		++level.time;
-		CHECK(!JAR_WaitForLockRecovery(self, player));
+		CHECK(!JAR_CampaignPreventsLock(self, player));
 		for (int i = 0; i < 2; ++i) {
 			playerState_t *ps = i ? &client.ps : &player->client->ps;
 			const int poses[] = { BOTH_KYLE_PA_1, BOTH_TAVION_SWORDPOWER, BOTH_CWCIRCLEBREAK,
@@ -1005,26 +1027,26 @@ static void nextLock(void)
 			for (int j = 0; j < ARRAY_LEN(poses); ++j) {
 				ps->torsoAnim = poses[j];
 				ps->torsoTimer = 1;
-				CHECK(JAR_WaitForLockRecovery(self, player));
+				CHECK(JAR_CampaignPreventsLock(self, player));
 				ps->torsoTimer = 0;
-				CHECK(!JAR_WaitForLockRecovery(self, player));
+				CHECK(!JAR_CampaignPreventsLock(self, player));
 			}
 			ps->torsoAnim = BOTH_A2_STABBACK1;
 			ps->torsoTimer = 301;
-			CHECK(JAR_WaitForLockRecovery(player, self));
+			CHECK(JAR_CampaignPreventsLock(player, self));
 			ps->torsoTimer = 300;
-			CHECK(!JAR_WaitForLockRecovery(player, self));
+			CHECK(!JAR_CampaignPreventsLock(player, self));
 			// MP stays down until the pose changes, even at zero.
 			ps->legsAnim = BOTH_KNOCKDOWN4;
 			ps->legsTimer = 1;
-			CHECK(JAR_WaitForLockRecovery(self, player));
+			CHECK(JAR_CampaignPreventsLock(self, player));
 			ps->legsTimer = 0;
-			CHECK(JAR_WaitForLockRecovery(self, player));
+			CHECK(JAR_CampaignPreventsLock(self, player));
 			ps->legsAnim = BOTH_GETUP4;
 			ps->legsTimer = 1;
-			CHECK(JAR_WaitForLockRecovery(self, player));
+			CHECK(JAR_CampaignPreventsLock(self, player));
 			ps->legsTimer = 0;
-			CHECK(!JAR_WaitForLockRecovery(self, player));
+			CHECK(!JAR_CampaignPreventsLock(self, player));
 		}
 	}
 }
@@ -1128,8 +1150,8 @@ static void collateralLock(void)
 			CHECK(!JAR_JediLockDuelist(&client.ps, &host.ps, qtrue));
 			other->client->ps.torsoTimer = 750;
 			JAR_AwardJediOpening(self, other);
-			CHECK(JAR_WaitForLockRecovery(other, self));
-			CHECK(!JAR_WaitForLockRecovery(target, self));
+			CHECK(JAR_CampaignPreventsLock(other, self));
+			CHECK(!JAR_CampaignPreventsLock(target, self));
 			CHECK(other->client->jarNextSaberLock == level.time + 2250 && !host.jarNextSaberLock);
 			CHECK(self->enemy == target && !JAR_JediWonLock(self) && !brain.jarOpening.seat);
 			CHECK(client.ps.saberEventFlags == SEF_PARRIED);
@@ -1373,5 +1395,6 @@ int main(void)
 	lostOpening();
 	nextLock();
 	collateralLock();
+	droidLock();
 	return 0;
 }

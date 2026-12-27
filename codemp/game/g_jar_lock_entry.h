@@ -50,7 +50,7 @@ static inline qboolean JAR_JediCommittedPose(playerState_t *ps)
 // SP WP_SabersCheckLock excludes the last break and requires one second
 // since the end of pain. In co-op a player's pause is personal. It never
 // blocks an unrelated pair or prevents a normal strike or parry.
-static inline qboolean JAR_WaitForLockRecovery(const gentity_t *a, const gentity_t *b)
+static inline qboolean JAR_CampaignPreventsLock(const gentity_t *a, const gentity_t *b)
 {
 	if (!!a->NPC == !!b->NPC || !JAR_CampaignActive())
 		return qfalse;
@@ -60,6 +60,10 @@ static inline qboolean JAR_WaitForLockRecovery(const gentity_t *a, const gentity
 		player->s.number >= level.maxclients || (player->r.svFlags & SVF_BOT) ||
 		player->client->ps.duelInProgress || npc->client->ps.duelInProgress)
 		return qfalse;
+	// Both stock saber droids can swing, but their rig has no lock
+	// animations. SP excludes them before selecting either lock role.
+	if (npc->client->NPC_class == CLASS_SABER_DROID)
+		return qtrue;
 	return player->client->jarNextSaberLock > level.time ||
 		(npc->painDebounceTime > 0 && (int64_t)npc->painDebounceTime + 1000 > level.time) ||
 		JAR_JediCommittedPose(&npc->client->ps) || JAR_JediCommittedPose(&player->client->ps);
