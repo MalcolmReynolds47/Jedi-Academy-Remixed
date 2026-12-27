@@ -2227,8 +2227,8 @@ static void JediRecovery(void)
 			CHECK(!JAR_JediPendingMove(d));
 		}
 
-		// A crewman rolls once per fresh parry. Replaying the same seed
-		// checks that a queued or turning guard never rolls a second time.
+		// Only a fresh contact rolls the AI's defense cooldown here.
+		// The weapon gets a separate roll when movement plays the guard.
 		Rand_Init(1225);
 		if (test == FIRST || test == SHORTER || test == LONGER)
 		{
@@ -2256,10 +2256,21 @@ static void JediRecovery(void)
 		}
 		if (test == RUNTIME_SPAWN || test == CINEMATIC)
 			CHECK(!JAR_JediPendingMove(d));
+		// The animation stub supplies a 230 ms hold. A normal campaign
+		// parry uses the solo crewman's weapon delay, even when the
+		// previous Force cooldown was longer or the guard changed side.
+		const int seed = 1179 + test * 263;
+		Rand_Init(seed);
+		int weapon = 230;
+		if (test == FIRST || test == SHORTER || test == LONGER || test == QUEUED || test == TURNING)
+			weapon = (400 >> skill) * Q_irand(1, 2);
+		const int following = Q_irand(0, 32767);
+		Rand_Init(seed);
 		pm->ps = guard;
 		PM_ApplySaberContact();
 		CHECK(!JAR_JediPendingMove(d));
-		CHECK(guard->weaponTime == 230 && !guard->saberBlocked && *deadline == expected);
+		CHECK(guard->weaponTime == weapon && guard->torsoTimer == 230);
+		CHECK(!guard->saberBlocked && *deadline == expected && Q_irand(0, 32767) == following);
 	}
 	authored = qtrue;
 	scripted = qfalse;

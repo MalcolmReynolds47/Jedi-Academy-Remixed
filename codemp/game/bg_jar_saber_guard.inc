@@ -77,7 +77,9 @@ static gentity_t *PM_CampaignJediParry(const playerState_t *ps)
 {
 	if (ps->clientNum < MAX_CLIENTS || ps->clientNum >= ENTITYNUM_WORLD ||
 		ps->saberBlocked != BLOCKED_BOUNCE_MOVE || !PM_SaberInParry(ps->saberMove) ||
-		ps->duelInProgress || ps->saberInFlight || ps->saberLockTime > level.time)
+		ps->duelInProgress || ps->saberInFlight || ps->saberHolstered >= 2 ||
+		ps->weaponstate == WEAPON_RAISING || ps->weaponstate == WEAPON_DROPPING ||
+		ps->forceHandExtend != HANDEXTEND_NONE || ps->saberLockTime > level.time)
 		return NULL;
 	gentity_t *actor = &g_entities[ps->clientNum];
 	if (actor->s.eType != ET_NPC || !actor->client || &actor->client->ps != ps ||
@@ -111,6 +113,11 @@ static void PM_ApplySaberContact(void)
 {
 	playerState_t *ps = pm->ps;
 	const qboolean timed = PM_SaberInParry(ps->saberMove) && PM_CampaignSaberPlayer(ps);
+#ifdef _GAME
+	// Setting a move can consume saberBlocked. Identify the physical
+	// guard first, leaving projectile blocks on their separate path.
+	const gentity_t *jedi = PM_CampaignJediParry(ps);
+#endif
 	ps->torsoTimer = 0;
 	PM_SetSaberMove(ps->saberMove);
 	if (timed)
@@ -120,6 +127,14 @@ static void PM_ApplySaberContact(void)
 		if (ps->weaponTime < 0) ps->weaponTime = 0;
 		if (ps->torsoTimer < ps->weaponTime) ps->torsoTimer = ps->weaponTime;
 	}
+#ifdef _GAME
+	else if (jedi)
+	{
+		// SP PM_SaberBlocking rolls the NPC's weapon recovery separately
+		// from the defense cooldown. Keep the actual clip on the torso.
+		ps->weaponTime = JAR_JediGuardTime(jedi, EVASION_PARRY, g_npcspskill.integer);
+	}
+#endif
 	else ps->weaponTime = ps->torsoTimer;
 	ps->saberBlocked = BLOCKED_NONE;
 }
