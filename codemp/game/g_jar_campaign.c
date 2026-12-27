@@ -72,8 +72,12 @@ uint32_t JAR_CampaignNextShot(void) {
 }
 
 qboolean JAR_CampaignBetweenMissions(void) {
-    return story.active && JAR_CM_BetweenMissions(&story.save.progress, story.pending,
-        story.gear >= 0 ? JAR_CM_GEAR : 0);
+    // A direct exit can go straight to travel without sending a menu.
+    // Protect the outgoing kit as soon as the script accepts the exit,
+    // including later targets of the same trigger. A loaded result has
+    // a menu but no live exit trigger.
+    return story.active && (story.opened || JAR_CM_BetweenMissions(&story.save.progress,
+        story.pending, story.gear >= 0 ? JAR_CM_GEAR : 0));
 }
 
 qboolean JAR_CampaignWaiting(void) {
@@ -816,7 +820,7 @@ static void BountyRegroup(void) {
 }
 
 static void Failure(const char *reason) {
-    if (story.failure || story.changing || story.opened || JAR_CampaignBetweenMissions()) return;
+    if (story.failure || story.changing || JAR_CampaignBetweenMissions()) return;
     story.earlyFailure = story.earlyUntil && level.time <= story.earlyUntil;
     story.failure = level.time+4000;
     trap->Print("Campaign failed %s\n",reason);
@@ -1004,7 +1008,8 @@ void JAR_CampaignFrame(void) {
         UpdateMenu();
     }
     SceneVoteFrame();
-    const int actions = JAR_SceneCanSkip() | (story.gear>=0 ? JAR_CM_GEAR : 0) | (RestartAvailable() ? 8 : 0);
+    const int actions = (JAR_SceneCanSkip() ? 1 : 0) | (story.gear>=0 ? JAR_CM_GEAR : 0) |
+        (RestartAvailable() ? 8 : 0);
     // A guest can load first and briefly lead during the setup window.
     // Publish the actual roles even when no scene or equipment flag changed.
     const int roles = PartyRoles();

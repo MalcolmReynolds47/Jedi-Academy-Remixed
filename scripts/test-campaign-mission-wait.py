@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Wait under fire during mission selection, reload the result, then travel."""
 import argparse
+from copy import copy
 import json
 from pathlib import Path
 import re
@@ -47,6 +48,43 @@ def charge(player):
     row = player[2].request('campaigncharge').split()
     assert len(row) == 6 and row[0] == 'campaigncharge'
     return list(map(int, row[1:]))
+
+
+def crossing(args):
+    # Korriban preserves vitals. Send one lethal target and the actual map
+    # exit from the same trigger, reversing the order as a control.
+    rules = '64:73:1' if args.mixed else None
+    hit = '{ "classname" "target_kill" "targetname" "go" }'
+    leave = '{ "classname" "target_level_change" "targetname" "go" "mapname" "kor2" }'
+    for label, targets in (('before', [hit, leave]), ('after', [leave, hit]), ('safe', [leave])):
+        def fixtures(mod):
+            exit_arena(mod, 'kor1', '\n'.join(targets))
+            arena(mod, 'kor2', [])
+
+        trial = copy(args)
+        trial.results /= label
+        with mission(trial, 'kor1', fixture=fixtures, dark=args.crossing == 'dark', remix=rules) as server:
+            p = Party(server, 2, allow_down=True, appearances={1: ('kyle/default', 'single_1', '4', '2')})
+            initial = state(p)
+            send(p.clients[1], 'setviewpos 502 0 25 0')
+            p.pump(25, 'Campaign ready kor2, 2 places, 33 complete')
+            p.pump(1.1)
+            arrived = state(p)
+            party_items(p.clients, rules)
+            story = p.log()
+            assert story.count('Campaign exit kor2') == story.count('Campaign travel kor2') == 1
+            assert 'Campaign failed ' not in story and 'Campaign travel held' not in story
+            assert all(row[0] == 100 and row[2][4] == '100' for row in initial)
+            assert arrived[0][0] == 100 and arrived[0][2][4] == '100'
+            if label == 'before':
+                assert 0 <= story.find('Kill: ') < story.index('Campaign exit kor2')
+                assert (arrived[1][0], arrived[1][2][4]) == (25, '0'), arrived
+            else:
+                assert 'Kill: ' not in story and (arrived[1][0], arrived[1][2][4]) == (100, '100'), arrived
+            report = dict(order=label, side=args.crossing, rules=rules, frames=p.frames,
+                          start=initial, arrived=arrived)
+            (server.results / 'crossing.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf8')
+            print(json.dumps(report), flush=True)
 
 
 def run(args):
@@ -141,10 +179,15 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('game-data', 'build', 'package', 'results'):
         parser.add_argument('--' + key, required=True, type=Path)
-    parser.add_argument('--charge', choices=('pistol', 'thermal'), help='Hold a guest charge through the exit')
+    trial = parser.add_mutually_exclusive_group()
+    trial.add_argument('--crossing', choices=('light', 'dark'), help='Check direct Korriban travel instead')
+    trial.add_argument('--charge', choices=('pistol', 'thermal'), help='Hold a guest charge through the exit')
     parser.add_argument('--mixed', action='store_true', help='Use random shots, seed 73, per event')
     args = parser.parse_args()
     if not __debug__:
         raise RuntimeError('Requires Python assertions')
     args.players = 2
-    run(args)
+    if args.crossing:
+        crossing(args)
+    else:
+        run(args)
