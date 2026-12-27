@@ -215,6 +215,17 @@ static void Predictions(void)
 #endif
 }
 
+static float lockFloor;
+static void LockTrace(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3_t maxs,
+	const vec3_t end, int skip, int mask)
+{
+	CHECK(start[2] - end[2] == STEPSIZE + 0.25f);
+	CHECK(start[0] == end[0] && start[1] == end[1]);
+	memset(tr, 0, sizeof(*tr));
+	tr->fraction = fminf(1.0f, lockFloor / (start[2] - end[2]));
+	tr->plane.normal[2] = 1.0f;
+}
+
 #ifdef _CGAME
 static void LockPrediction(void)
 {
@@ -250,12 +261,15 @@ static void LockPrediction(void)
 
 		// A normal step and a rising fighter keep their pose. A real
 		// fall releases locally, even with no predicted NPC available.
-		for (int gravity = 400; gravity <= 1200; gravity += 400) {
+		pm->trace = LockTrace;
+		for (int gravity = 600; gravity <= 800; gravity += 100) {
 			ps = lock;
 			ps.gravity = gravity;
 			ps.groundEntityNum = ENTITYNUM_NONE;
-			ps.velocity[2] = -sqrtf(2.0f * gravity * STEPSIZE);
+			lockFloor = STEPSIZE;
+			ps.velocity[2] = -200;
 			CHECK(PM_PredictCampaignLock(&ps) && ps.saberLockFrame);
+			lockFloor = 40;
 			ps.velocity[2] = 300;
 			CHECK(PM_PredictCampaignLock(&ps) && ps.saberLockFrame);
 			ps.velocity[2] = -300;
@@ -266,6 +280,7 @@ static void LockPrediction(void)
 			CHECK(!ps.saberLockTime && !ps.saberLockFrame && ps.saberMove == LS_READY);
 			CHECK(ps.velocity[2] == -300 && ps.velocity[1] == 32 && !ps.eventSequence);
 		}
+		pm->trace = NULL;
 
 		ps = lock;
 		ps.torsoAnim = BOTH_PAIN2;
@@ -1392,21 +1407,30 @@ static void InterruptPair(gentity_t *first, gentity_t *second)
 		*b = beforeSecond;
 		falling->groundEntityNum = ENTITYNUM_NONE;
 		falling->gravity = 800;
-		falling->velocity[2] = -160;
+		falling->velocity[2] = -200;
+		// The pre-move check cannot know the floor under the next command.
 		JAR_CheckCampaignLock(first);
 		CHECK(a->saberLockFrame && b->saberLockFrame);
-		falling->velocity[2] = -200;
+		pmove_t step = {0};
+		step.trace = LockTrace;
+		step.ps = falling;
+		playerState_t *other = i ? a : b;
+		lockFloor = STEPSIZE;
+		CHECK(!JAR_ReleaseInterruptedLock(falling, other, &step));
+		lockFloor = 40;
 		const playerState_t startA = *a, startB = *b;
 		campaign = qfalse;
 		JAR_CheckCampaignLock(first);
+		CHECK(!JAR_ReleaseInterruptedLock(falling, other, &step));
 		campaign = qtrue;
 		possessed = qtrue;
 		JAR_CheckCampaignLock(first);
+		CHECK(!JAR_ReleaseInterruptedLock(falling, other, &step));
 		possessed = qfalse;
 		CHECK(!memcmp(a, &startA, sizeof(*a)) && !memcmp(b, &startB, sizeof(*b)));
 
 		// This also runs right after physics, before any lock advances.
-		CHECK(JAR_ReleaseInterruptedLock(a, b));
+		CHECK(JAR_ReleaseInterruptedLock(falling, other, &step));
 		CHECK(!a->saberLockTime && !b->saberLockTime && !a->saberLockFrame && !b->saberLockFrame);
 		CHECK(a->saberLockEnemy == ENTITYNUM_NONE && b->saberLockEnemy == ENTITYNUM_NONE);
 		CHECK(VectorCompare(a->velocity, startA.velocity) && VectorCompare(b->velocity, startB.velocity));

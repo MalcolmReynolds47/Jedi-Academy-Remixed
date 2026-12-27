@@ -3,6 +3,7 @@
 #define BG_JAR_SABER_LOCK_H
 
 #include "anims.h"
+#include "bg_local.h"
 
 // Shared by the server and client prediction. A new client can still
 // join an older campaign server that only uses the animation clock.
@@ -40,14 +41,19 @@ static inline qboolean BG_JAR_LockEnded(const playerState_t *ps, int commandTime
 		(ps->saberLockTime <= commandTime && BG_JAR_PlayerNPCLock(ps));
 }
 
-// A lock starts grounded with zero velocity. Use the fall speed after
-// movement so prediction needs neither the opponent nor a new clock.
-// Allow a normal step down and one unit for rounded movement velocities.
-static inline qboolean BG_JAR_FallingFromLock(const playerState_t *ps)
+// Check once after movement, against the same hull and mask as the ground
+// trace. Rounded velocity alone can mistake a stair for a pit at high fps.
+static inline qboolean BG_JAR_FallingFromLock(const playerState_t *ps, const pmove_t *move)
 {
-	const float speed = -ps->velocity[2];
-	return ps->groundEntityNum == ENTITYNUM_NONE && speed > 0 && ps->gravity > 0 &&
-		speed * speed > 2.0f * ps->gravity * (STEPSIZE + 1);
+	if (ps->groundEntityNum != ENTITYNUM_NONE || ps->velocity[2] >= 0)
+		return qfalse;
+	trace_t ground;
+	vec3_t end;
+	VectorCopy(ps->origin, end);
+	end[2] -= STEPSIZE + 0.25f;
+	move->trace(&ground, ps->origin, move->mins, move->maxs, end, ps->clientNum, move->tracemask);
+	return !ground.startsolid && !ground.allsolid &&
+		(ground.fraction == 1.0f || ground.plane.normal[2] < MIN_WALK_NORMAL);
 }
 
 // Release only this fighter. Preserve any pain or other animation that

@@ -42,13 +42,13 @@ static inline const gentity_t *JAR_LiveSaberLockPartner(const gentity_t *actor)
 // A hit can replace one torso pose while both lock clocks still match.
 // Never derive a break animation from a pain or idle animation number.
 // Legs may already be standing under a valid forced torso frame.
-static inline qboolean JAR_ReleaseInterruptedLock(playerState_t *ps, const playerState_t *other)
+static inline qboolean JAR_ReleaseInterruptedLock(playerState_t *ps, const playerState_t *other, const pmove_t *move)
 {
 	if (!BG_JAR_PlayerNPCLock(ps) || other->duelInProgress || !JAR_CampaignActive())
 		return qfalse;
 	const qboolean paired = ps->saberLockFrame && other->saberLockFrame &&
 		BG_InSaberLock(ps->torsoAnim) && BG_InSaberLock(other->torsoAnim);
-	if (paired && !BG_JAR_FallingFromLock(ps) && !BG_JAR_FallingFromLock(other))
+	if (paired && (!move || !BG_JAR_FallingFromLock(ps, move)))
 		return qfalse;
 	gentity_t *actor = &g_entities[ps->clientNum];
 	const gentity_t *partner = &g_entities[ps->saberLockEnemy];
@@ -75,7 +75,7 @@ static inline void JAR_CheckCampaignLock(gentity_t *actor)
 	if (!partner)
 		JAR_ReleaseSaberLock(actor->client);
 	else
-		JAR_ReleaseInterruptedLock(&actor->client->ps, &partner->client->ps);
+		JAR_ReleaseInterruptedLock(&actor->client->ps, &partner->client->ps, NULL);
 }
 
 // SP holds both animation timers for the lock. In MP the legs can already

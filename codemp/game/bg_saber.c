@@ -1410,7 +1410,7 @@ void PM_SaberLocked( void )
 #ifdef _GAME
 	// Movement can remove support or change a pose after the pre-move
 	// lock check. Resolve either interruption before a draw or a win.
-	if (JAR_ReleaseInterruptedLock(pm->ps, genemy))
+	if (JAR_ReleaseInterruptedLock(pm->ps, genemy, pm))
 		return;
 #endif
 	/*if ( ( (pm->ps->torsoAnim) == BOTH_BF2LOCK ||
