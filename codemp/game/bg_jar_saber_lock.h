@@ -5,23 +5,7 @@
 #include "anims.h"
 #include "bg_local.h"
 
-// Shared by the server and client prediction. A new client can still
-// join an older campaign server that only uses the animation clock.
-static inline qboolean PM_CampaignSaberRules(void)
-{
-#ifdef _GAME
-	return JAR_CampaignActive();
-#elif defined(_CGAME)
-	return cgs.gametype == GT_FFA && !strcmp(CG_ConfigString(CS_GAME_VERSION), JAR_COOP_GAME_VERSION);
-#else
-	return qfalse;
-#endif
-}
-
-static inline qboolean PM_CampaignSaberPlayer(const playerState_t *ps)
-{
-	return ps->clientNum < MAX_CLIENTS && PM_CampaignSaberRules();
-}
+#include "bg_jar_campaign_rules.h"
 
 static inline qboolean BG_JAR_PlayerNPCLock(const playerState_t *ps)
 {
@@ -81,7 +65,7 @@ static inline void BG_JAR_ReleaseSaberLock(playerState_t *ps)
 #ifdef _CGAME
 static inline void PM_ExpireCampaignLock(playerState_t *ps, int commandTime)
 {
-	if (BG_JAR_LockEnded(ps, commandTime) && PM_CampaignSaberPlayer(ps))
+	if (BG_JAR_LockEnded(ps, commandTime) && PM_CampaignPlayer(ps))
 		BG_JAR_ReleaseSaberLock(ps);
 }
 #endif

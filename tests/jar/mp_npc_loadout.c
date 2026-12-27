@@ -244,9 +244,62 @@ static void CancelCharge(void)
 	assert(binoculars.zoomMode == 2 && binoculars.zoomLocked);
 }
 
+static void EmptyWeapon(void)
+{
+	playerState_t ps = {0};
+	pmove_t move = {0};
+	move.ps = &ps;
+	move.gametype = GT_FFA;
+	ps.weapon = WP_BOWCASTER;
+	ps.weaponstate = WEAPON_READY;
+	ps.commandTime = 1150;
+	assert(BG_EmptyWeapon(&move,25,qtrue) == JAR_EMPTY_NOTIFY);
+	assert(!ps.weaponTime && ps.weaponstate == WEAPON_READY);
+	ps.eventSequence = 1;
+	ps.events[0] = EV_NOAMMO;
+	ps.eventParms[0] = WP_NUM_WEAPONS + WP_BOWCASTER;
+	assert(BG_EmptyWeapon(&move,25,qtrue) == JAR_EMPTY_WAIT);
+	ps.commandTime = 1510;
+	assert(BG_EmptyWeapon(&move,25,qtrue) == JAR_EMPTY_NOTIFY && !ps.weaponTime);
+	ps.commandTime += 25;
+	ps.eventParms[0] = WP_NUM_WEAPONS + WP_BLASTER;
+	assert(BG_EmptyWeapon(&move,25,qtrue) == JAR_EMPTY_NOTIFY && !ps.weaponTime);
+
+	// A real shot keeps its remaining recovery. Expiry partway through
+	// a command must agree with the idle path for a loaded weapon.
+	ps.weaponstate = WEAPON_FIRING;
+	ps.weaponTime = 120;
+	assert(BG_EmptyWeapon(&move,16,qtrue) == JAR_EMPTY_WAIT && ps.weaponTime == 120);
+	ps.weaponTime = -8;
+	assert(BG_EmptyWeapon(&move,16,qtrue) == JAR_EMPTY_NOTIFY);
+	assert(!ps.weaponTime && ps.weaponstate == WEAPON_READY);
+	move.cmd.buttons = BUTTON_ALT_ATTACK;
+	assert(BG_EmptyWeapon(&move,25,qtrue) == JAR_EMPTY_NOTIFY && ps.weaponTime == 500);
+	ps.weaponTime -= 25;
+	assert(BG_EmptyWeapon(&move,25,qtrue) == JAR_EMPTY_WAIT && ps.weaponTime == 475);
+	move.cmd.buttons = 0;
+	for (int state = WEAPON_RAISING; state <= WEAPON_DROPPING; ++state) {
+		ps.weaponstate = state;
+		ps.weaponTime = 210;
+		assert(BG_EmptyWeapon(&move,25,qtrue) == JAR_EMPTY_TRANSITION && ps.weaponTime == 210);
+	}
+
+	// Preserve stock FFA, private duels, mounts and charge handling.
+	for (int i=0; i<6; ++i) {
+		ps.weaponstate = i==5 ? WEAPON_CHARGING : WEAPON_READY;
+		ps.weaponTime = 175;
+		ps.duelInProgress = i==1;
+		ps.m_iVehicleNum = i==2 ? MAX_CLIENTS : 0;
+		ps.emplacedIndex = i==3 ? MAX_CLIENTS : 0;
+		move.gametype = i==4 ? GT_DUEL : GT_FFA;
+		assert(BG_EmptyWeapon(&move,25,i ? qtrue : qfalse) == JAR_EMPTY_NOTIFY && ps.weaponTime == 675);
+	}
+}
+
 int main(void)
 {
 	CancelCharge();
+	EmptyWeapon();
 	gentity_t *actor = &g_entities[MAX_CLIENTS];
 	playerState_t *ps = &client.ps;
 	actor->s.number = ps->clientNum = MAX_CLIENTS;

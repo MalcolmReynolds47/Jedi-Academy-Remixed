@@ -750,7 +750,7 @@ int PM_SaberAttackChainAngle( int move1, int move2 )
 
 qboolean PM_SaberKataDone(int curmove, int newmove)
 {
-	if (!pm->ps->m_iVehicleNum && !pm->ps->duelInProgress && PM_CampaignSaberRules())
+	if (!pm->ps->m_iVehicleNum && !pm->ps->duelInProgress && PM_CampaignRules())
 	{
 		int angle = -1;
 		if (pm->ps->fd.saberAnimLevel == SS_STRONG && curmove > LS_NONE && curmove < LS_MOVE_MAX &&

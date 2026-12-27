@@ -7,7 +7,7 @@
 static qboolean PM_PredictCampaignLock(playerState_t *ps)
 {
 #ifdef _CGAME
-	if (BG_JAR_PlayerNPCLock(ps) && PM_CampaignSaberPlayer(ps)) {
+	if (BG_JAR_PlayerNPCLock(ps) && PM_CampaignPlayer(ps)) {
 		if (BG_JAR_FallingFromLock(ps, pm))
 			BG_JAR_ReleaseSaberLock(ps);
 		else if (ps->saberLockFrame && BG_InSaberLock(ps->torsoAnim))
@@ -23,7 +23,7 @@ static qboolean PM_PredictCampaignLock(playerState_t *ps)
 // Seeding through that field could freeze a slope transition for hours.
 static float PM_SaberRandom(void)
 {
-	return Q_random(PM_CampaignSaberRules() ? &pml.saberSeed : &pm->cmd.serverTime);
+	return Q_random(PM_CampaignRules() ? &pml.saberSeed : &pm->cmd.serverTime);
 }
 
 enum { PM_CAMPAIGN_CHAIN_LIMIT = 15 };
@@ -34,7 +34,7 @@ enum { PM_CAMPAIGN_CHAIN_LIMIT = 15 };
 static void PM_LimitSaberChain(playerState_t *ps)
 {
 	if (ps->saberAttackChainCount > PM_CAMPAIGN_CHAIN_LIMIT)
-		ps->saberAttackChainCount = PM_CampaignSaberPlayer(ps) ? PM_CAMPAIGN_CHAIN_LIMIT : 16;
+		ps->saberAttackChainCount = PM_CampaignPlayer(ps) ? PM_CAMPAIGN_CHAIN_LIMIT : 16;
 }
 
 // Match SP's ordinary on-foot chain decision in bg_panimate.cpp. Rage
@@ -106,7 +106,7 @@ static qboolean PM_RestartSaberContact(const playerState_t *ps, int move, int an
 	if (ps->clientNum >= MAX_CLIENTS)
 		return PM_CampaignJediParry(ps) != NULL;
 #endif
-	return PM_CampaignSaberPlayer(ps);
+	return PM_CampaignPlayer(ps);
 }
 
 // For a physical player parry the server has already selected both the
@@ -114,7 +114,7 @@ static qboolean PM_RestartSaberContact(const playerState_t *ps, int move, int an
 static void PM_ApplySaberContact(void)
 {
 	playerState_t *ps = pm->ps;
-	const qboolean timed = PM_SaberInParry(ps->saberMove) && PM_CampaignSaberPlayer(ps);
+	const qboolean timed = PM_SaberInParry(ps->saberMove) && PM_CampaignPlayer(ps);
 #ifdef _GAME
 	// Setting a move can consume saberBlocked. Identify the physical
 	// guard first, leaving projectile blocks on their separate path.

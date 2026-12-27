@@ -44,6 +44,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 	#include "ui/ui_local.h"
 #endif
 
+#include "bg_jar_campaign_rules.h"
+
 #define MAX_WEAPON_CHARGE_TIME 5000
 
 #ifdef _GAME
@@ -7401,29 +7403,16 @@ static void PM_Weapon( void )
 	{
 		if ((pm->ps->clientNum < MAX_CLIENTS || pm->jarManualNPCAmmo) && pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] != -1)
 		{
-			// enough energy to fire this weapon?
-			if (pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] < weaponData[pm->ps->weapon].energyPerShot &&
-				pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] < weaponData[pm->ps->weapon].altEnergyPerShot)
-			{ //the weapon is out of ammo essentially because it cannot fire primary or secondary, so do the switch
-			  //regardless of if the player is attacking or not
-				PM_AddEventWithParm( EV_NOAMMO, WP_NUM_WEAPONS+pm->ps->weapon );
-
-				if (pm->ps->weaponTime < 500)
-				{
-					pm->ps->weaponTime += 500;
-				}
-				return;
-			}
-
-			if (pm->ps->weapon == WP_DET_PACK && !pm->ps->hasDetPackPlanted && pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] < 1)
+			const weaponData_t *gun = &weaponData[pm->ps->weapon];
+			const int ammo = pm->ps->ammo[gun->ammoIndex];
+			if ((ammo < gun->energyPerShot && ammo < gun->altEnergyPerShot) ||
+				(pm->ps->weapon == WP_DET_PACK && !pm->ps->hasDetPackPlanted && ammo < 1))
 			{
-				PM_AddEventWithParm( EV_NOAMMO, WP_NUM_WEAPONS+pm->ps->weapon );
-
-				if (pm->ps->weaponTime < 500)
-				{
-					pm->ps->weaponTime += 500;
-				}
-				return;
+				const jarEmptyWeapon_t action = BG_EmptyWeapon(pm, pml.msec, PM_CampaignPlayer(pm->ps));
+				if (action == JAR_EMPTY_NOTIFY)
+					PM_AddEventWithParm(EV_NOAMMO, WP_NUM_WEAPONS + pm->ps->weapon);
+				if (action != JAR_EMPTY_TRANSITION)
+					return;
 			}
 		}
 	}
