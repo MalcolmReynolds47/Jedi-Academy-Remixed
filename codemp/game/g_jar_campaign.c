@@ -10,7 +10,7 @@
 #include "g_jar_offline_party.h"
 
 enum { STORY_OBJECTIVES = 64, STORY_KEYS = 32, STORY_SETUP_MS = 350 };
-enum { RECOVERY_NONE, RECOVERY_RETRY, RECOVERY_EARLIER, RECOVERY_START, RECOVERY_RESUME, RECOVERY_LOAD };
+enum { RECOVERY_NONE, RECOVERY_RETRY, RECOVERY_EARLIER, RECOVERY_START, RECOVERY_RESUME, RECOVERY_LOAD, RECOVERY_WORKER };
 typedef struct {
     char name[MAX_QPATH];
     int status, visible;
@@ -33,7 +33,7 @@ typedef struct {
     qboolean bountyFormed;
     qboolean checkpointPending, resumeEmpty, retryWaiting;
     int recovery, earlyUntil;
-    qboolean earlyFailure, arrivalValid, retryUncertain, recoveredSelection;
+    qboolean earlyFailure, arrivalValid, retryUncertain, recoveredSelection, managed;
     jarCampaignSave_t arrival;
     char party[17], status[MAX_QPATH];
     char autoPin[JAR_CS_STAMP];
@@ -288,6 +288,16 @@ static qboolean ReadCheckpoint(int slot, const char *wanted, const char *backup)
     return qtrue;
 }
 
+// A replacement dedicated worker must reopen the same generation as
+// this party, even after travel, a manual load or a change of seed.
+// This private engine field never enters serverinfo or a user's profile.
+static void RememberCheckpoint(int slot, const jarCampaignSave_t *save, qboolean uncertain) {
+    if (!story.managed) return;
+    char text[128];
+    JAR_CS_WorkerSelection(text,sizeof(text),story.party,slot,save,story.autoPin,uncertain);
+    trap->Cvar_Set("jar_campaignWorkerCheckpoint",text);
+}
+
 void JAR_CampaignBegin(const char *map) {
     JAR_CampaignReleaseCheckpoint();
     memset(&story,0,sizeof(story));
@@ -325,12 +335,27 @@ void JAR_CampaignBegin(const char *map) {
     trap->Cvar_VariableStringBuffer("jar_campaignBackupStamp",backup,sizeof(backup));
     if (*wanted) trap->Cvar_VariableStringBuffer("jar_campaignPriorAuto",story.autoPin,sizeof(story.autoPin));
     const int recovery = trap->Cvar_VariableIntegerValue("jar_campaignRecovery");
+    char worker[128];
+    trap->Cvar_VariableStringBuffer("jar_campaignWorkerCheckpoint",worker,sizeof(worker));
+    story.managed = *worker != 0;
+    const qboolean replacing = !strcmp(worker,"recover") || !strcmp(worker,"uncertain");
     trap->Cvar_Set("jar_campaignRestartStamp","");
     trap->Cvar_Set("jar_campaignBackupStamp","");
     trap->Cvar_Set("jar_campaignPriorAuto","");
     trap->Cvar_Set("jar_campaignRecovery","0");
-    if (trap->Cvar_VariableIntegerValue("jar_campaignLoad")) {
-        if (recovery >= RECOVERY_RETRY && recovery <= RECOVERY_LOAD) story.recovery = recovery;
+    const int loading = trap->Cvar_VariableIntegerValue("jar_campaignLoad");
+    if (replacing && (!loading || !*wanted)) {
+        trap->Error(ERR_DROP, "The campaign worker has no verified checkpoint to reopen.");
+        return;
+    }
+    if (loading) {
+        if (replacing) {
+            // Unlike an explicit host load, never silently substitute a
+            // newer or older bank when reopening a supervised worker.
+            story.recovery = RECOVERY_WORKER;
+            story.retryUncertain = !strcmp(worker,"uncertain");
+            *backup = 0;
+        } else if (recovery >= RECOVERY_RETRY && recovery <= RECOVERY_LOAD) story.recovery = recovery;
         int slot = trap->Cvar_VariableIntegerValue("jar_campaignSlot");
         if (!ReadCheckpoint(slot,wanted,backup)) {
             trap->Error(ERR_DROP, "The campaign save could not be read for this mission. Select another slot.");
@@ -338,6 +363,8 @@ void JAR_CampaignBegin(const char *map) {
         }
         story.restoring = story.save.worldBytes > 0;
         story.retrySlot = story.restoreSlot = slot;
+        RememberCheckpoint(slot,&story.save,story.retryUncertain);
+        if (replacing) trap->Print("Campaign worker resuming %s from slot %i.\n",map,slot);
         if (story.save.recovered) trap->Print("Campaign restored the last intact generation.\n");
     } else if (story.current != JAR_CP_YAVIN1) {
         trap->Error(ERR_DROP, "Start a new campaign on Yavin 4 or load an existing party.");
@@ -606,8 +633,13 @@ static jarCampaignWriteResult_t WritePartySave(int slot, jarCampaignSave_t *next
         // A complete marker may already be on disk. Do not change live
         // rules, advertise success or spend another bank on a blind retry.
         if (slot == story.retrySlot) story.retryUncertain = qtrue;
+        // A failed autosave can pin the last confirmed bank while the
+        // current retry target is a different, manual slot.
+        RememberCheckpoint(story.retrySlot,&story.save,story.retryUncertain);
         trap->Print("Campaign could not confirm the save in slot %i.\n",slot);
         trap->SendServerCommand(-1,"print \"Could not verify the new save. Check the slot before loading it.\n\"");
+    } else if (result == JAR_CS_WRITE_VERIFIED) {
+        RememberCheckpoint(slot,next,qfalse);
     }
     return result;
 }
@@ -934,7 +966,8 @@ void JAR_CampaignFrame(void) {
         if (story.host >= 0) AssignLead(story.host);
         if (!story.restoring && !story.save.progress.selecting && !story.save.progress.ending) {
             // A deliberate restart already wrote the new automatic save.
-            story.autosave = story.recovery != RECOVERY_START;
+            // Reopening an exact worker checkpoint must not replace it.
+            story.autosave = story.recovery != RECOVERY_START && story.recovery != RECOVERY_WORKER;
             JAR_SceneMissionStart(story.start < 0);
             if (story.start>=0 && g_entities[story.start].inuse)
                 G_UseTargets(&g_entities[story.start],JAR_CampaignLeader());

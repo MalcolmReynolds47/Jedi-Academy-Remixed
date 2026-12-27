@@ -6,8 +6,35 @@
 
 using namespace jar::host;
 
+static void CampaignWorkerSelection() {
+    Settings original = {};
+    original.campaign = true;
+    original.capacity = 4;
+    std::memcpy(original.party,"team",5);
+    CampaignCheckpoints saved = {};
+    CampaignRestore resume = {};
+    char map[MapBytes] = "yavin1";
+    Settings settings = original;
+    CHECK(RestoreCampaign(saved,settings,map,resume) && !settings.load && !*resume.stamp);
+    for (const char* bad : {"", "unverified", "other 1 hoth2 0000000000000001:abcdef01 - 0",
+             "team 10 hoth2 0000000000000001:abcdef01 - 0", "team 2 mp/ffa3 0000000000000001:abcdef01 - 0",
+             "team 3 hoth2 0000000000000000:abcdef01 - 0", "team 3 hoth2 0000000000000001:abcdef01 invalid 0",
+             "team 3 hoth2 0000000000000001:abcdef01 - 1x"}) {
+        saved.active = StageCheckpoint(saved,bad);
+        CHECK(!RestoreCampaign(saved,settings,map,resume));
+        CHECK(!settings.load && !std::strcmp(map,"yavin1"));
+    }
+    saved.active = StageCheckpoint(saved,"team 9 hoth2 ffffffffffffffff:01234567 none 1");
+    CHECK(RestoreCampaign(saved,settings,map,resume));
+    CHECK(settings.load && settings.slot == 9 && !std::strcmp(map,"hoth2"));
+    CHECK(resume.uncertain && !std::strcmp(resume.priorAuto,"none"));
+    settings.campaign = false;
+    CHECK(!RestoreCampaign(saved,settings,map,resume));
+}
+
 int main() {
     return RunTests("independent host lifecycle and endpoint checks", [] {
+        CampaignWorkerSelection();
         CHECK(Number("65535", 65535) == 65535);
         for (const char* bad : {"", "0", "65536", "123x", "-123", " 123", "000001", "1;quit"})
             CHECK(!Number(bad, 65535));

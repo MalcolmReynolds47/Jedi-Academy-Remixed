@@ -475,6 +475,17 @@ static void JAR_CS_Stamp(char *stamp, uint64_t generation, uint32_t sealCRC) {
              (unsigned)(generation >> 32),(unsigned)generation,(unsigned)sealCRC);
 }
 
+// Private worker handoff. Only the journal can resolve this selection.
+// A failed first verification has no safe generation to reopen.
+static void JAR_CS_WorkerSelection(char *text, size_t size, const char *party, int slot,
+                                   const jarCampaignSave_t *save, const char *autoPin, int uncertain) {
+    char stamp[JAR_CS_STAMP];
+    JAR_CS_Stamp(stamp,save->generation,save->sealCRC);
+    int n = !*stamp ? -1 : snprintf(text,size,"%s %d %s %s %s %d",party,slot,
+        JAR_CP_MapName(save->progress.current),stamp,*autoPin ? autoPin : "-",uncertain ? 1 : 0);
+    if (n < 0 || (size_t)n >= size) snprintf(text,size,"unverified");
+}
+
 // A short destination buffer cannot silently select an older checkpoint.
 // A foreign party, wrong-slot copy or newer format can never be overwritten
 // by this writer, even if the sibling generation still loads.

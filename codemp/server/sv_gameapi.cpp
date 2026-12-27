@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //Anything above this #include will be ignored by the compiler
 
 #include "server.h"
+#include "jar_host.h"
 #include "botlib/botlib.h"
 #include "qcommon/stringed_ingame.h"
 #include "qcommon/RoffSystem.h"
@@ -1836,6 +1837,10 @@ static void SV_G2API_GetSurfaceName( void *ghoul2, int surfNumber, int modelInde
 
 static void GVM_Cvar_Set( const char *var_name, const char *value ) {
 	Cvar_VM_Set( var_name, value, VM_GAME );
+	// Publish synchronously. Waiting for another server frame can miss
+	// the checkpoint if the worker exits just after a verified save.
+	if ( !strcmp( var_name, "jar_campaignWorkerCheckpoint" ) )
+		JAR_HostCampaignCheckpoint( value );
 }
 
 // legacy syscall

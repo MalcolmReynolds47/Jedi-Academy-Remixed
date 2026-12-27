@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "test_support.h"
+#include "../../codemp/server/jar_campaign_host.h"
 #include <algorithm>
 #include <map>
 #include <vector>
@@ -685,6 +686,65 @@ void RetryAcrossMapLoad() {
     }
 }
 
+void WorkerRecovery() {
+    using namespace jar::host;
+    CampaignCheckpoints saved = {};
+    CampaignRestore resume = {};
+    Settings launch = {};
+    launch.campaign = true;
+    launch.capacity = 4;
+    launch.random = {JAR_CR_MASK,16777217,1};
+    std::memcpy(launch.party,party,sizeof(party));
+    Settings worker = launch;
+    char map[MapBytes] = "yavin1";
+    CHECK(RestoreCampaign(saved,worker,map,resume));
+    CHECK(!worker.load && !*resume.stamp && JAR_CR_Same(&worker.random,&launch.random));
+
+    // A newly hosted party has travelled. Worker settings still name
+    // the original seed, but the exact checkpoint supplies its own rules.
+    Save s = Fixture(), out = {};
+    CHECK(JAR_CP_Complete(&s.progress));
+    s.random = {JAR_CR_MASK,2147483647,1};
+    s.nextShot = 17;
+    CHECK(JAR_CS_Write(party,0,&s,nullptr));
+    auto stage = [&](int slot, const Save& entry, const char* pin, bool uncertain) {
+        char record[sizeof(saved.bank[0])];
+        JAR_CS_WorkerSelection(record,sizeof(record),party,slot,&entry,pin,uncertain);
+        return StageCheckpoint(saved,record);
+    };
+    saved.active = stage(0,s,"",false);
+    int changed = 0;
+    auto reopen = [&] {
+        worker = launch;
+        CHECK(RestoreCampaign(saved,worker,map,resume));
+        CHECK(worker.load && !worker.random.flags && !std::strcmp(map,"yavin1b"));
+        return JAR_CS_ReadQueued(party,worker.slot,resume.stamp,"",0,&out,nullptr,0,&changed);
+    };
+    CHECK(reopen() && worker.slot == 0 && !changed);
+    CHECK(JAR_CR_Same(&out.random,&s.random) && out.nextShot == 17);
+
+    // Select a manual slot, then confirm Off on the same map. Simulate
+    // an exit between copying and publishing the new selection.
+    CHECK(JAR_CS_Write(party,2,&s,nullptr));
+    saved.active = stage(2,s,"",false);
+    launch.load = true;
+    launch.slot = 2;
+    launch.random = {};
+    Save restart = s;
+    restart.random = {};
+    restart.nextShot = 0;
+    CHECK(JAR_CS_Write(party,0,&restart,nullptr));
+    const long next = stage(0,restart,"",false);
+    CHECK(reopen() && worker.slot == 2 && out.nextShot == 17);
+    saved.active = next;
+    CHECK(reopen() && worker.slot == 0 && !out.random.flags && !out.nextShot);
+    memory.disk.erase(secondCommit);
+    CHECK(!reopen()); // Never silently reopen the other seed.
+    saved.active = stage(0,Fixture(),"none",true);
+    CHECK(!RestoreCampaign(saved,worker,map,resume)); // No verified first save.
+    memory.disk.clear();
+}
+
 void ManualRetryFallback() {
     // The active save is manual, so it cannot identify the automatic
     // checkpoint to use if the manual slot is lost or immediately fatal.
@@ -701,6 +761,20 @@ void ManualRetryFallback() {
     CHECK(*pin && memory.fault==MemoryFS::None);
     CHECK(JAR_CS_Read(party,0,&fallback,nullptr,0) && fallback.worldBytes);
     CHECK(JAR_CS_AutoFallback(party,pin,&fallback) && fallback.sealCRC==entry.sealCRC);
+    // A worker replacement must retain both the selected manual slot and
+    // the older confirmed autosave, even though the newer marker now reads.
+    jar::host::Settings worker = {};
+    worker.campaign = true;
+    worker.capacity = 4;
+    std::memcpy(worker.party,party,sizeof(party));
+    jar::host::CampaignCheckpoints saved = {};
+    jar::host::CampaignRestore resume = {};
+    char record[sizeof(saved.bank[0])], map[jar::host::MapBytes] = "yavin1";
+    JAR_CS_WorkerSelection(record,sizeof(record),party,2,&live,pin,0);
+    saved.active = jar::host::StageCheckpoint(saved,record);
+    CHECK(jar::host::RestoreCampaign(saved,worker,map,resume));
+    CHECK(worker.slot == 2 && !resume.uncertain && !std::strcmp(resume.priorAuto,pin));
+    CHECK(JAR_CS_AutoFallback(party,resume.priorAuto,&fallback) && fallback.sealCRC == entry.sealCRC);
     // Even a successful manual save cannot release the automatic fallback.
     CHECK(JAR_CS_WriteAfter(party,2,&live,world,nullptr,pin)==JAR_CS_WRITE_VERIFIED);
     CHECK(JAR_CS_AutoFallback(party,pin,&fallback) && !fallback.worldBytes);
@@ -1112,6 +1186,7 @@ int main(int argc, char **argv) {
         ProtectReadableGeneration();
         QueuedGeneration();
         RetryAcrossMapLoad();
+        WorkerRecovery();
         ManualRetryFallback();
         OrphanedBody();
         KeepConfirmedAuto();

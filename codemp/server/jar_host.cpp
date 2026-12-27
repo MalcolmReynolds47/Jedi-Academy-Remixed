@@ -178,6 +178,7 @@ bool LaunchServer(const Registry& state, int slot, Handle& result) {
 int workerSlot = -1;
 Handle manager;
 Settings settings = {};
+CampaignRestore campaignRestore = {};
 char map[MapBytes];
 int wantedPort;
 bool accepting, quitting, resume;
@@ -279,7 +280,7 @@ bool Bootstrap(int& argc, char** argv, int& exitCode) {
                     world.map[MapBytes-1] || !mapPicker::SafeName(world.map)) return true;
             settings = state->settings;
             if (settings.campaign && (workerSlot || !Mission(world.map) || settings.capacity < 1 ||
-                    settings.capacity > 4 || !CampaignRules(settings) || !PartyGate(settings, false))) return true;
+                    settings.capacity > 4 || !PartyGate(settings, false))) return true;
             if (world.saveSettings) {
                 Q_strncpyz(settings.suffix, world.suffix, sizeof(settings.suffix));
                 settings.restore = world.restore;
@@ -290,6 +291,10 @@ bool Bootstrap(int& argc, char** argv, int& exitCode) {
             lastChat = state->chatSequence;
             lastOffer = state->latestOffer;
             std::memcpy(map, world.map, sizeof(map));
+            if (settings.campaign && !RestoreCampaign(state->checkpoints,settings,map,campaignRestore)) {
+                Fail(state->worlds[workerSlot], Restore, GetTickCount64());
+                return true;
+            }
         }
     }
     if (supervisor) { exitCode = Supervise(); return true; }
@@ -349,6 +354,17 @@ void Init() {
         Cvar_SetValue("jar_campaignSlot", settings.slot);
         Cvar_Get("jar_campaignHost", "-1", CVAR_ROM);
         Cvar_Set("jar_campaignHost", "-1");
+        Cvar_Get("jar_campaignWorkerCheckpoint", "", CVAR_INTERNAL | CVAR_ROM);
+        Cvar_Set("jar_campaignWorkerCheckpoint", !*campaignRestore.stamp ? "launch" :
+                 campaignRestore.uncertain ? "uncertain" : "recover");
+        if (*campaignRestore.stamp) {
+            Cvar_Get("jar_campaignRestartStamp", "", CVAR_INTERNAL | CVAR_ROM);
+            Cvar_Get("jar_campaignPriorAuto", "", CVAR_INTERNAL | CVAR_ROM);
+            Cvar_Set("jar_campaignRestartStamp", campaignRestore.stamp);
+            Cvar_Set("jar_campaignBackupStamp", "");
+            Cvar_Set("jar_campaignPriorAuto", campaignRestore.priorAuto);
+            Cvar_Set("jar_campaignRecovery", "0");
+        }
     } else {
         Cvar_Set("jar_campaign", "0");
         Cvar_Set("jar_campaignParty", "");
@@ -713,6 +729,16 @@ bool JAR_HostAccepting() { return true; }
 #endif
 
 #if defined(_WIN64) && defined(DEDICATED)
+void JAR_HostCampaignCheckpoint(const char* selection) {
+    using namespace jar::host;
+    if (workerSlot != 0 || !settings.campaign) return;
+    // Campaigns have one worker. The supervisor waits for its process
+    // to exit before starting a replacement. No frame-lock timeout may
+    // discard a verified save, including during the map change itself.
+    auto& saved = channel.registry->checkpoints;
+    const long next = StageCheckpoint(saved,selection);
+    InterlockedExchange(&saved.active,next);
+}
 void JAR_HostEnterCampaign(client_t* peer) {
     using namespace jar::host;
     if (!settings.campaign || !peer) return;
@@ -765,6 +791,7 @@ bool JAR_HostMapAllowed(const char*) { return true; }
 bool JAR_HostPeerAllowed(const netadr_s*, int) { return true; }
 bool JAR_HostAdvertise() { return true; }
 void JAR_HostEnterCampaign(client_s*) {}
+void JAR_HostCampaignCheckpoint(const char*) {}
 bool JAR_HostRequest(const char*) { return false; }
 void JAR_HostDepart(client_s*) {}
 bool JAR_HostCommand(client_s*) { return false; }

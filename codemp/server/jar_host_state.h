@@ -18,7 +18,7 @@ constexpr int SessionBytes = 33;
 constexpr int Names = 40;
 constexpr int ChatSlots = 128;
 constexpr int ChatBytes = 150;
-constexpr unsigned Schema = 7;
+constexpr unsigned Schema = 8;
 constexpr Tick SaveTimeout = 15000;
 constexpr Tick ReturnWindow = 75000;
 constexpr Tick BootTimeout = 120000;
@@ -74,6 +74,13 @@ struct Worker {
     char names[Players][Names];
 };
 
+// The campaign worker publishes one complete journal selection at a time.
+// A replacement opens the chosen bank only after its predecessor exits.
+struct CampaignCheckpoints {
+    long active; // zero before the first selection, otherwise 1 or 2
+    char bank[2][128];
+};
+
 struct Registry {
     unsigned schema, bytes;
     char session[SessionBytes];
@@ -86,6 +93,7 @@ struct Registry {
     int lastBuilder;
     Tick chatSequence;
     char chat[ChatSlots][ChatBytes];
+    CampaignCheckpoints checkpoints;
 };
 
 // Strict decimal parsing for all public identifiers. Never accept a valid
