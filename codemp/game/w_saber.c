@@ -3977,6 +3977,7 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 	qboolean tryDeflectAgain = qfalse;
 	qboolean campaignContact = qfalse;
 	qboolean castContact = qfalse;
+	int throwScale = 0;
 	jarBladeContact_t contact;
 
 	gentity_t *otherOwner;
@@ -4215,11 +4216,13 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 				if ( !saberEnt
 					|| !saberEnt->s.saberInFlight )
 				{//does less damage on the way back
+					throwScale = 2;
 					fDmg = 1.0f;
 					attackStr = FORCE_LEVEL_0;
 				}
 				else
 				{
+					throwScale = 1;
 					fDmg = 2.5f*self->client->ps.fd.forcePowerLevel[FP_SABERTHROW];
 					attackStr = FORCE_LEVEL_1;
 				}
@@ -4861,6 +4864,16 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 				}
 			}
 
+			if (g_debugDamage.integer > 1 && rSaberNum == 1 && JAR_CampaignActive() &&
+				(self->s.eType == ET_NPC || g_entities[tr.entityNum].s.eType == ET_NPC))
+			{
+				const playerState_t *ps = &self->client->ps;
+				trap->Print("Campaign offhand %i: actor %i victim %i saber %i blade %i flight %i hilt %i"
+					" move %i anim %i strength %i damage %i thrown %i rank %i\n",
+					level.time, self->s.number, tr.entityNum, rSaberNum, rBladeNum, ps->saberInFlight,
+					ps->saberEntityNum, ps->saberMove, ps->torsoAnim, attackStr, dmg, throwScale,
+					ps->fd.forcePowerLevel[FP_SABERTHROW]);
+			}
 			if (!JAR_CampaignSafeReturn(self, &g_entities[tr.entityNum], rSaberNum))
 				WP_SaberDamageAdd( tr.entityNum, dir, tr.endpos, dmg, doDismemberment, knockbackFlags );
 
