@@ -3,7 +3,7 @@
 #include "game/b_local.h"
 #include "game/g_jar_jedi_guard.h"
 #include "game/g_jar_jedi_throw.h"
-#include "game/g_jar_lock_roles.h"
+#include "game/g_jar_jedi_lock.h"
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -900,6 +900,147 @@ static void lockRoles(void)
 	CHECK(!JAR_LockBoss(&fighter) && !JAR_LockSubboss(&fighter));
 }
 
+gentity_t g_entities[MAX_GENTITIES];
+qboolean JAR_CampaignActive(void) { return campaign; }
+qboolean BG_InSaberLock(int anim) { return anim == BOTH_BF1LOCK; }
+
+static gentity_t *lockPair(int seat)
+{
+	static gclient_t player;
+	gentity_t *self = &g_entities[MAX_CLIENTS], *other = &g_entities[seat];
+	*self = (gentity_t){0};
+	*other = (gentity_t){0};
+	client = player = (gclient_t){0};
+	brain = (gNPC_t){0};
+	self->s.number = client.ps.clientNum = MAX_CLIENTS;
+	other->s.number = player.ps.clientNum = seat;
+	other->s.eType = ET_PLAYER;
+	self->s.eType = ET_NPC;
+	self->NPC = &brain;
+	self->client = &client;
+	other->client = &player;
+	self->inuse = other->inuse = campaign = autonomous = qtrue;
+	scene = qfalse;
+	self->health = other->health = 100;
+	level.maxclients = 4;
+	level.time = 5000;
+	player.pers.connected = CON_CONNECTED;
+	client.ps.weapon = player.ps.weapon = WP_SABER;
+	client.ps.torsoAnim = player.ps.torsoAnim = BOTH_BF1LOCK;
+	client.ps.saberLockTime = player.ps.saberLockTime = level.time + 10000;
+	client.ps.saberLockFrame = player.ps.saberLockFrame = 200;
+	client.ps.saberLockEnemy = seat;
+	player.ps.saberLockEnemy = MAX_CLIENTS;
+	return self;
+}
+
+static void lockOdds(gentity_t *self, int difficulty, float chance, int role, qboolean solo)
+{
+	vmCvar_t skill = {0};
+	skill.integer = difficulty;
+	skill.value = (float)difficulty;
+	CHECK(JAR_JediPlayerLock(self) == solo);
+	for (int i = 0; i < 128; ++i) {
+		const int seed = i * 12345 + 11;
+		Rand_Init(seed);
+		const int bonus = role > 0 ? Q_irand(0, 2) : role < 0 ? Q_irand(-1, 1) : 0;
+		const int roll = Q_flrand(-4.0f, chance + bonus) >= 0.0f;
+		const int next = Q_irand(0, 30000);
+		for (int held = 0; held <= 1; ++held) {
+			usercmd_t cmd = {0};
+			cmd.buttons = BUTTON_WALKING;
+			client.buttons = held ? BUTTON_ATTACK : 0;
+			brain.attackHoldTime = level.time + 1;
+			Rand_Init(seed);
+			JAR_JediLockAttack(self, &cmd, &skill);
+			const int attack = roll && !(solo && held);
+			CHECK(cmd.buttons == (BUTTON_WALKING | (attack ? BUTTON_ATTACK : 0)));
+			CHECK(brain.attackHoldTime == (solo ? 0 : level.time + 1));
+			CHECK(Q_irand(0, 30000) == next);
+		}
+	}
+}
+
+static void lockTaps(void)
+{
+	for (int seat = 0; seat < 4; ++seat) {
+		gentity_t *self = lockPair(seat);
+		CHECK(!JAR_CampaignActor(self)); // A spawned replacement can lock too.
+		client.NPC_class = CLASS_REBORN;
+		brain.rank = RANK_CAPTAIN;
+		lockOdds(self, 2, 4.5f, 0, qtrue);
+		self->NPC_type = "alora";
+		lockOdds(self, 1, 3, -1, qtrue);
+		self->NPC_type = "alora_dual";
+		lockOdds(self, 2, 4, 1, qtrue);
+		self->NPC_type = "rosh_dark";
+		lockOdds(self, 0, 3.5f, -1, qtrue);
+		self->NPC_type = "Yoda";
+		lockOdds(self, 0, 3, 1, qtrue);
+		self->NPC_type = NULL;
+		client.NPC_class = CLASS_SHADOWTROOPER;
+		lockOdds(self, 2, 4, 0, qtrue);
+		client.NPC_class = CLASS_KYLE;
+		lockOdds(self, 1, 4.5f, 1, qtrue);
+		self->spawnflags = 1;
+		lockOdds(self, 1, 3, 1, qtrue);
+
+		// Original MP rank odds, button behavior and random stream.
+		campaign = qfalse;
+		lockOdds(self, 1, 4.5f, 0, qfalse);
+		campaign = qtrue;
+		autonomous = qfalse;
+		lockOdds(self, 1, 4.5f, 0, qfalse);
+		autonomous = qtrue;
+		brain.scriptFlags = SCF_FIRE_WEAPON;
+		lockOdds(self, 1, 4.5f, 0, qfalse);
+		brain.scriptFlags = 0;
+		g_entities[seat].r.svFlags = SVF_BOT;
+		CHECK(!JAR_JediPlayerLock(self));
+		g_entities[seat].r.svFlags = 0;
+		g_entities[seat].client->ps.saberLockEnemy = ENTITYNUM_NONE;
+		CHECK(!JAR_JediPlayerLock(self));
+	}
+	gentity_t *self = lockPair(MAX_CLIENTS + 1);
+	g_entities[MAX_CLIENTS + 1].s.eType = ET_NPC;
+	client.NPC_class = CLASS_DESANN;
+	lockOdds(self, 0, 3, 0, qfalse);
+}
+
+static void lockCadence(void)
+{
+	const int rates[] = {20, 30, 40, 60};
+	gentity_t *self = lockPair(1);
+	const int start = level.time;
+	brain.nextBStateThink = start + FRAMETIME / 2;
+	CHECK(!JAR_JediLockHeld(self)); // No press yet.
+	client.ps.saberLockHitIncrementTime = start - 1;
+	CHECK(!JAR_JediLockHeld(self)); // Last lock.
+	client.ps.saberLockHitIncrementTime = start + 1;
+	CHECK(!JAR_JediLockHeld(self));
+	client.ps.saberLockHitIncrementTime = start;
+
+	// Clear the input as a movement-only frame does. Try each possible
+	// millisecond of lateness at the initial decision.
+	for (int i = 0; i < ARRAY_LEN(rates); ++i) {
+		const int hz = rates[i];
+		for (int late = 0; late * hz < 1000; ++late) {
+			for (int interval = 50; interval <= 100; interval += 50) {
+				brain.nextBStateThink = start - late + interval;
+				int choices = 0;
+				for (int tick = 1; tick <= hz / 2 && choices < 2; ++tick) {
+					level.time = start + tick * 1000 / hz;
+					if (brain.nextBStateThink > level.time) continue;
+					brain.nextBStateThink += interval;
+					CHECK(JAR_JediLockHeld(self) == (interval == 50 && !choices));
+					++choices;
+				}
+				CHECK(choices == 2);
+			}
+		}
+	}
+}
+
 int main(void)
 {
 	throws();
@@ -914,5 +1055,7 @@ int main(void)
 	evadeJump();
 	bossGrab();
 	lockRoles();
+	lockTaps();
+	lockCadence();
 	return 0;
 }

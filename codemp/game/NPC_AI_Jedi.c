@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_jar_campaign_bosses.h"
 #include "g_jar_campaign_actors.h"
 #include "g_jar_jedi_guard.h"
+#include "g_jar_jedi_lock.h"
 #include "g_jar_jedi_throw.h"
 #include "g_jar_jedi_styles.h"
 
@@ -6032,51 +6033,9 @@ static void Jedi_Attack( void )
 		{
 			ForceThrow( NPCS.NPC, qfalse );
 		}
-		//based on my skill, hit attack button every other to every several frames in order to push enemy back
 		else
 		{
-			float chance;
-
-			if ( NPCS.NPC->client->NPC_class == CLASS_DESANN || !Q_stricmp("Yoda",NPCS.NPC->NPC_type) )
-			{
-				if ( g_npcspskill.integer )
-				{
-					chance = 4.0f;//he pushes *hard*
-				}
-				else
-				{
-					chance = 3.0f;//he pushes *hard*
-				}
-			}
-			else if ( NPCS.NPC->client->NPC_class == CLASS_TAVION )
-			{
-				chance = 2.0f+g_npcspskill.value;//from 2 to 4
-			}
-			else
-			{//the escalation in difficulty is nice, here, but cap it so it doesn't get *impossible* on hard
-				float maxChance	= (float)(RANK_LT)/2.0f+3.0f;//5?
-				if ( !g_npcspskill.value )
-				{
-					chance = (float)(NPCS.NPCInfo->rank)/2.0f;
-				}
-				else
-				{
-					chance = (float)(NPCS.NPCInfo->rank)/2.0f+1.0f;
-				}
-				if ( chance > maxChance )
-				{
-					chance = maxChance;
-				}
-			}
-		//	if ( flrand( -4.0f, chance ) >= 0.0f && !(NPC->client->ps.pm_flags&PMF_ATTACK_HELD) )
-		//	{
-		//		ucmd.buttons |= BUTTON_ATTACK;
-		//	}
-			if ( flrand( -4.0f, chance ) >= 0.0f )
-			{
-				NPCS.ucmd.buttons |= BUTTON_ATTACK;
-			}
-			//rwwFIXMEFIXME: support for PMF_ATTACK_HELD
+			JAR_JediLockAttack(NPCS.NPC, &NPCS.ucmd, &g_npcspskill);
 		}
 		NPC_UpdateAngles( qtrue, qtrue );
 		return;
