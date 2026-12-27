@@ -429,6 +429,49 @@ static void MissileSaberBlock(gentity_t *missile, const vec3_t normal)
 	event->s.legsAnim = 0;
 }
 
+// The body and saber box have different eligibility rules. Once the
+// block succeeds, use the same response and recovery for both contacts.
+static qboolean MissileSaberResponse(gentity_t *defender, gentity_t *missile, qboolean blade)
+{
+	enum { BOLT_ABSORB = 1, BOLT_DEFLECT, BOLT_REFLECT } result;
+	playerState_t *ps = &defender->client->ps;
+	const int rank = ps->fd.forcePowerLevel[FP_SABER_DEFENSE];
+	const int owner = missile->r.ownerNum;
+	const int moving = (defender->client->pers.cmd.forwardmove < 0 ? 1 : 0) |
+		(ps->velocity[2] > 0 ? 2 : 0);
+	int effective = rank;
+	if (moving)
+	{
+		--effective;
+		if (effective < 0)
+			effective = 0;
+	}
+
+	vec3_t fwd;
+	AngleVectors(ps->viewangles, fwd, NULL, NULL);
+	if (effective == FORCE_LEVEL_1)
+	{
+		result = BOLT_ABSORB;
+	}
+	else if (effective == FORCE_LEVEL_2)
+	{
+		G_DeflectMissile(defender, missile, fwd);
+		result = BOLT_DEFLECT;
+	}
+	else
+	{
+		G_ReflectMissile(defender, missile, fwd);
+		result = BOLT_REFLECT;
+	}
+	ps->saberBlockTime = effective == FORCE_LEVEL_3 ? 0 : level.time + (350 - effective * 100);
+	ps->saberEventFlags |= SEF_DEFLECTED;
+
+	if (g_debugDamage.integer > 1 && JAR_CampaignActor(defender) && JAR_MP_AutonomousNPC(defender))
+		trap->Print("Campaign bolt block %i: actor %i owner %i bolt %i rank %i moving %i effective %i saber %i result %i\n",
+			level.time, defender->s.number, owner, missile->s.number, rank, moving, effective, blade, result);
+	return result == BOLT_ABSORB;
+}
+
 /*
 ================
 G_MissileImpact
@@ -609,53 +652,10 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace ) {
 		other->client->ps.saberBlockTime < level.time &&
 		!isKnockedSaber &&
 		WP_SaberCanBlock(other, ent->r.currentOrigin, 0, 0, qtrue, 0))
-	{ //only block one projectile per 200ms (to prevent giant swarms of projectiles being blocked)
-		vec3_t fwd;
-		int otherDefLevel = other->client->ps.fd.forcePowerLevel[FP_SABER_DEFENSE];
-
+	{
 		MissileSaberBlock(ent, trace->plane.normal);
-
-		/*if (other->client->ps.velocity[2] > 0 ||
-			other->client->pers.cmd.forwardmove ||
-			other->client->pers.cmd.rightmove)
-			*/
-		if (other->client->ps.velocity[2] > 0 ||
-			other->client->pers.cmd.forwardmove < 0) //now we only do it if jumping or running backward. Should be able to full-on charge.
-		{
-			otherDefLevel -= 1;
-			if (otherDefLevel < 0)
-			{
-				otherDefLevel = 0;
-			}
-		}
-
-		AngleVectors(other->client->ps.viewangles, fwd, NULL, NULL);
-		if (otherDefLevel == FORCE_LEVEL_1)
-		{
-			//if def is only level 1, instead of deflecting the shot it should just die here
-		}
-		else if (otherDefLevel == FORCE_LEVEL_2)
-		{
-			G_DeflectMissile(other, ent, fwd);
-		}
-		else
-		{
-			G_ReflectMissile(other, ent, fwd);
-		}
-		other->client->ps.saberBlockTime = level.time + (350 - (otherDefLevel*100)); //200;
-
-		//For jedi AI
-		other->client->ps.saberEventFlags |= SEF_DEFLECTED;
-
-		if (otherDefLevel == FORCE_LEVEL_3)
-		{
-			other->client->ps.saberBlockTime = 0; //^_^
-		}
-
-		if (otherDefLevel == FORCE_LEVEL_1)
-		{
+		if (MissileSaberResponse(other, ent, qfalse))
 			goto killProj;
-		}
 		return;
 	}
 	else if ((other->r.contents & CONTENTS_LIGHTSABER) && !isKnockedSaber)
@@ -673,60 +673,13 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace ) {
 			ent->methodOfDeath != MOD_CONC &&
 			ent->methodOfDeath != MOD_CONC_ALT /*&&
 			otherOwner->client->ps.saberBlockTime < level.time*/)
-		{ //for now still deflect even if saberBlockTime >= level.time because it hit the actual saber
-			vec3_t fwd;
-			int otherDefLevel = otherOwner->client->ps.fd.forcePowerLevel[FP_SABER_DEFENSE];
-
-			//in this case, deflect it even if we can't actually block it because it hit our saber
-			//WP_SaberCanBlock(otherOwner, ent->r.currentOrigin, 0, 0, qtrue, 0);
-			if (otherOwner->client && otherOwner->client->ps.weaponTime <= 0)
-			{
+		{ // A blade hit can still deflect during the body block cooldown.
+			if (otherOwner->client->ps.weaponTime <= 0)
 				WP_SaberBlockNonRandom(otherOwner, ent->r.currentOrigin, qtrue);
-			}
 
 			MissileSaberBlock(ent, trace->plane.normal);
-
-			/*if (otherOwner->client->ps.velocity[2] > 0 ||
-				otherOwner->client->pers.cmd.forwardmove ||
-				otherOwner->client->pers.cmd.rightmove)*/
-			if (otherOwner->client->ps.velocity[2] > 0 ||
-				otherOwner->client->pers.cmd.forwardmove < 0) //now we only do it if jumping or running backward. Should be able to full-on charge.
-			{
-				otherDefLevel -= 1;
-				if (otherDefLevel < 0)
-				{
-					otherDefLevel = 0;
-				}
-			}
-
-			AngleVectors(otherOwner->client->ps.viewangles, fwd, NULL, NULL);
-
-			if (otherDefLevel == FORCE_LEVEL_1)
-			{
-				//if def is only level 1, instead of deflecting the shot it should just die here
-			}
-			else if (otherDefLevel == FORCE_LEVEL_2)
-			{
-				G_DeflectMissile(otherOwner, ent, fwd);
-			}
-			else
-			{
-				G_ReflectMissile(otherOwner, ent, fwd);
-			}
-			otherOwner->client->ps.saberBlockTime = level.time + (350 - (otherDefLevel*100));//200;
-
-			//For jedi AI
-			otherOwner->client->ps.saberEventFlags |= SEF_DEFLECTED;
-
-			if (otherDefLevel == FORCE_LEVEL_3)
-			{
-				otherOwner->client->ps.saberBlockTime = 0; //^_^
-			}
-
-			if (otherDefLevel == FORCE_LEVEL_1)
-			{
+			if (MissileSaberResponse(otherOwner, ent, qtrue))
 				goto killProj;
-			}
 			return;
 		}
 	}
