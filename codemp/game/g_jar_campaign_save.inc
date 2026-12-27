@@ -48,6 +48,25 @@ int JAR_CS_Find(const jarCampaignSave_t *save, const char *guid) {
     return -1;
 }
 
+typedef struct {
+    const char *profile, *local;
+} jarCsGuest_t;
+
+// Two guests can share a profile. Their connections survive map loads,
+// but the order in which they enter the game can change. Prefer an
+// existing local character even before the other guest enters. In a save
+// from before the duplicate joined, reserve the profile for a peer
+// without its own private ID. If both have IDs, neither should keep
+// the other from reclaiming the profile.
+static const char *JAR_CS_ReturningGuest(const jarCampaignSave_t *save, const char *profile,
+                                         const char *local, const jarCsGuest_t peers[JAR_CS_PLAYERS]) {
+    if (!JAR_CS_GuidValid(local)) return profile;
+    if (JAR_CS_Find(save,local) >= 0) return local;
+    for (int i=0; i<JAR_CS_PLAYERS; ++i)
+        if (JAR_CP_Same(peers[i].profile,profile) && !JAR_CS_GuidValid(peers[i].local)) return local;
+    return profile;
+}
+
 static int JAR_CS_Key(const char *party, int slot, char key[17]) {
     int n;
     if (!party || !party[0] || slot < 0 || slot >= JAR_CS_SLOTS) return 0;

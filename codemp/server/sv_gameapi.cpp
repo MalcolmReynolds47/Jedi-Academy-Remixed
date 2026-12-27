@@ -91,10 +91,12 @@ char *GVM_ClientConnect( int clientNum, qboolean firstTime, qboolean isBot ) {
 
 // A seat without a persistent guid can still carry its own gear through
 // map changes. This server-local value never appears in a snapshot.
-static const char *SV_CampaignGuest(int slot) {
+static const char *SV_CampaignGuest(int slotAndFlags) {
+	static_assert(MAX_CLIENTS <= JAR_GUEST_LOOKUP_ONLY, "Guest lookup flag overlaps client slots");
+	const int slot = slotAndFlags & ~JAR_GUEST_LOOKUP_ONLY;
 	if (!svs.clients || slot<0 || slot>=sv_maxclients->integer) return "";
 	client_t &client = svs.clients[slot];
-	if (!client.campaignGuest[0]) {
+	if (!client.campaignGuest[0] && !(slotAndFlags & JAR_GUEST_LOOKUP_ONLY)) {
 		byte bytes[16];
 		Com_RandomBytes(bytes,sizeof(bytes));
 		for (int i=0; i<16; ++i)

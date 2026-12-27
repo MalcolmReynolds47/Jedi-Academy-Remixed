@@ -147,6 +147,52 @@ Bytes Metadata(Save s) {
     return bytes;
 }
 
+void GuestRecords() {
+    Save s = Fixture(), loaded = {};
+    const char *profile = s.character[1].guid;
+    const char *local = s.character[2].guid;
+    jarCsGuest_t peers[JAR_CS_PLAYERS] = {};
+    for (bool seeded : {false,true}) {
+        memory.disk.clear();
+        if (seeded) s.random = {JAR_CR_MASK,73,1};
+        CHECK(JAR_CS_Write(party,0,&s,nullptr));
+        CHECK(JAR_CS_Read(party,0,&loaded,nullptr,0));
+        // Both guests present the same profile. The second has already
+        // been assigned a private record and finishes loading first.
+        for (int seat=0; seat<JAR_CS_PLAYERS; ++seat) {
+            peers[seat].profile = profile;
+            CHECK(JAR_CS_Find(&loaded,JAR_CS_ReturningGuest(&loaded,profile,local,peers)) == 2);
+            CHECK(JAR_CS_Find(&loaded,JAR_CS_ReturningGuest(&loaded,profile,"",peers)) == 1);
+            peers[seat] = {};
+        }
+        CHECK(JAR_CS_ReturningGuest(&loaded,profile,local,peers) == local);
+        CHECK(JAR_CS_ReturningGuest(&loaded,"NOGUID",local,peers) == local);
+        CHECK(JAR_CS_ReturningGuest(&loaded,profile,nullptr,peers) == profile);
+        CHECK(JAR_CS_ReturningGuest(&loaded,profile,"bad",peers) == profile);
+        // The connection's record can outlive the original profile.
+        std::swap(loaded.character[1],loaded.character[2]);
+        loaded.records = loaded.players = 2;
+        CHECK(JAR_CS_Find(&loaded,JAR_CS_ReturningGuest(&loaded,profile,local,peers)) == 1);
+        // An older save only has the public record. Reserve it while the
+        // primary guest is loading. With no collision, use the profile.
+        loaded.character[1] = s.character[1];
+        peers[3].profile = profile;
+        CHECK(JAR_CS_ReturningGuest(&loaded,profile,local,peers) == local);
+        peers[3].profile = s.character[3].guid;
+        CHECK(JAR_CS_ReturningGuest(&loaded,profile,local,peers) == profile);
+        // A peer with its own private character has no claim to the
+        // profile, even if both connections have had private IDs.
+        loaded.character[2] = s.character[3];
+        loaded.records = 3;
+        peers[3] = {profile,s.character[3].guid};
+        CHECK(JAR_CS_ReturningGuest(&loaded,profile,local,peers) == profile);
+        peers[3].local = local;
+        CHECK(JAR_CS_ReturningGuest(&loaded,profile,s.character[3].guid,peers) == s.character[3].guid);
+        peers[3] = {};
+    }
+    memory.disk.clear();
+}
+
 void ValidateFields() {
     CHECK(!JAR_CS_Present(-1) && !JAR_CS_Present(10) && !JAR_CS_Present(0));
     for (const char *name : {first, second, firstCommit, secondCommit, indexFile}) {
@@ -1057,6 +1103,7 @@ int main(int argc, char **argv) {
     return RunTests("campaign save journal and rollback", [] {
         CHECK(JAR_CS_PartySupported(1) && JAR_CS_PartySupported(2));
         CHECK(!JAR_CS_PartySupported(0) && !JAR_CS_PartySupported(3));
+        GuestRecords();
         ValidateFields();
         RandomSettings();
         Slots();

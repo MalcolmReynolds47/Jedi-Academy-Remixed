@@ -764,6 +764,11 @@ typedef enum gameExportLegacy_e {
 	GAME_GETITEMINDEXBYTAG
 } gameExportLegacy_t;
 
+// JAR_CampaignGuest normally allocates on first use. The game may also
+// probe for an existing identity without creating one. An older engine
+// rejects the flagged slot as out of range and returns an empty string.
+enum { JAR_GUEST_LOOKUP_ONLY = 1 << 16 };
+
 typedef struct gameImport_s {
 	// misc
 	void		(*Print)								( const char *msg, ... );
@@ -1113,7 +1118,7 @@ typedef struct gameImport_s {
 	qboolean (*JAR_ICARUSActive)(void);
 	int (*JAR_ICARUSSave)(void *out, int capacity);
 	qboolean (*JAR_ICARUSLoad)(const void *src, int bytes, const int *slotMap, int numSlots, qboolean validateOnly);
-	const char *(*JAR_CampaignGuest)(int slot);
+	const char *(*JAR_CampaignGuest)(int slotAndFlags);
 	void (*JAR_ICARUSHandoff)(int from, int to);
 } gameImport_t;
 

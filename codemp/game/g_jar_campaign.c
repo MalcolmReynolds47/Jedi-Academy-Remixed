@@ -439,8 +439,19 @@ static int FindMember(const char *id) {
 
 qboolean JAR_CampaignMember(int slot) {
     if (!story.active || slot < 0 || slot >= level.maxclients || story.record[slot] >= 0) return qtrue;
-    qboolean owner = trap->Cvar_VariableIntegerValue("jar_campaignHost") == slot;
+    const int host = trap->Cvar_VariableIntegerValue("jar_campaignHost");
+    const qboolean owner = host == slot;
     const char *id = owner ? organizer : level.clients[slot].pers.guid;
+    const char *local = owner ? NULL : trap->JAR_CampaignGuest(slot | JAR_GUEST_LOOKUP_ONLY);
+    if (local && *local) {
+        jarCsGuest_t peers[JAR_CS_PLAYERS] = {0};
+        for (int i=0; i<level.maxclients; ++i) {
+            if (i == slot || i == host || level.clients[i].pers.connected == CON_DISCONNECTED) continue;
+            peers[i].profile = level.clients[i].pers.guid;
+            peers[i].local = trap->JAR_CampaignGuest(i | JAR_GUEST_LOOKUP_ONLY);
+        }
+        id = JAR_CS_ReturningGuest(&story.save,id,local,peers);
+    }
     int record = FindMember(id);
     char privateId[33];
     if (!owner && (!JAR_CS_GuidValid(id) || record == -2 || !Q_stricmp(id,organizer))) {
