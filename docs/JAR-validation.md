@@ -518,9 +518,11 @@ players protection and controlled their initial positions.
 
 ### Parrying and evading a second attacker
 
-A disarmed dual wielder can still parry with the held blade. In one
-recording a parried offhand cut dealt 13 damage 25 ms later. The new
-48 ms interval rejected two repeat traces of the same blade and swing.
+After losing the primary saber, a dual wielder can still attack with
+the held blade. The opponent can parry that cut. Like solo play, this
+does not grant the attacker an ordinary parry while the primary is
+away. In one recording the blocked cut dealt 13 damage 25 ms later.
+The new 48 ms interval rejected two repeats of the same blade and swing.
 A later hit at 50 ms still landed. The other player and a flying
 primary saber keep separate contact histories.
 
