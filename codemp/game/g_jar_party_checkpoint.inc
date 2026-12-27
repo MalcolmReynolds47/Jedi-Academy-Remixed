@@ -405,6 +405,10 @@ qboolean JAR_CampaignHoldFrame(void) {
             if (Playing(n)) { AssignLead(n); break; }
     }
     if (!JAR_CampaignLeader() || story.changing) {
+        // The credits already captured the party. Keep its bounded write
+        // retries alive while the world is paused, without advancing play
+        // or competing with a requested load or map change.
+        if (!story.changing && story.loadSlot < 0 && story.finalResult.progress.ending) ExitFrame();
         JAR_SceneCancelAdvance();
         return qtrue;
     }

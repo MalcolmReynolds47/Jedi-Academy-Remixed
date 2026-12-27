@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import struct
+import time
 
 from jar_test_desktop import ensure_test_desktop, require_private_desktop
 from mp_campaign_play import Party, arena, mission
@@ -83,6 +84,12 @@ def test(args, side, retry):
             if not args.baseline:
                 assert p.log().count('Campaign final save pending.') == 1
                 assert [flags for _, flags in entry] == ([32, 36] if retry else [36, 36]), entry
+            if args.empty:
+                for client in reversed(p.clients):
+                    send(client, 'disconnect')
+                time.sleep(.3)
+                assert all(f'ClientDisconnect: {n} ' in p.log() for n in (0, 1))
+                assert 'Campaign final save recovered.' not in p.log()
         if args.baseline:
             p.pump(5)
             assert capture(root) == prior
@@ -96,16 +103,24 @@ def test(args, side, retry):
                 p.pump(.65)
                 assert capture(root) == prior
             send(p.lead, f'campaign jar_campaign_save 0 {serial}')
-        p.pump(7, 'Campaign final save recovered')
-        p.pump(.5)
-        final = rows(p, ending)
-        assert all(flags < 32 for _, flags in final)
+        if args.empty:
+            time.sleep(3)
+            assert server.proc.poll() is None
+            assert p.log().count('Campaign final save recovered.') == 1
+        else:
+            p.pump(7, 'Campaign final save recovered')
+            p.pump(.5)
+            final = rows(p, ending)
+            assert all(flags < 32 for _, flags in final)
         saved = capture(root)
         assert saved['slot-0.txt'].split() == [b'kor2', b'34', b'2']
         assert all(saved[k] == data for k, data in prior.items()
                    if k.startswith('slot-2') or k.startswith(latest[:-len('-commit.dat')]))
         assert p.log().count('Campaign exit SET_CLOSINGCREDITS') == 1
         assert p.log().count('Campaign final save recovered.') == 1
+        if args.empty:
+            return dict(ending=ending, rules=rules, frames=p.frames, disconnected=2, saved=True,
+                        flags=[f for _, f in entry], filesPreserved=True)
         send(p.lead, f'campaign jar_campaign_save 0 {final[0][0][0]}')
         p.pump(1.25)
         assert capture(root) == saved
@@ -126,14 +141,16 @@ def main():
     for name in ('game-data', 'package', 'build', 'results'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--side', choices=['light','dark'], default='light')
-    parser.add_argument('--baseline', action='store_true', help='Expect a lost save on the earlier build')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--empty', action='store_true', help='Disconnect both players before storage recovers')
+    mode.add_argument('--baseline', action='store_true', help='Expect a lost save on the earlier build')
     args = parser.parse_args()
     if not __debug__ or os.name != 'nt':
         raise RuntimeError('Requires assertions and the Windows file sharing fixture')
     require_private_desktop()
     args.results.mkdir(parents=True)
     results = []
-    for retry in ((True,) if args.baseline else (False,True)):
+    for retry in ((args.baseline,) if args.baseline or args.empty else (False, True)):
         results.append(test(args, args.side, retry))
         (args.results / 'result.json').write_text(json.dumps(results, indent=2) + '\n', encoding='utf8')
         print(args.side, results[-1], flush=True)
