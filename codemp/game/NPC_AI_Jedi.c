@@ -6498,7 +6498,7 @@ static qboolean Jedi_DuelMove(void)
 		TIMER_Set(self, "kyleTakesSaber", Q_irand(4000, 10000));
 		return qfalse;
 	}
-	if (d > 100*100 || !TIMER_Done(self, "grabEnemyDebounce") || Q_irand(0, 30) ||
+	if (d > 100*100 || !JAR_JediWantsGrab(self) ||
 		enemy->client->ps.groundEntityNum == ENTITYNUM_NONE || PM_InKnockDown(&enemy->client->ps) ||
 		fabsf(self->r.currentOrigin[2] - enemy->r.currentOrigin[2]) > 8.0f ||
 		!NPC_ClearLOS4(enemy) || !TryGrapple(self))

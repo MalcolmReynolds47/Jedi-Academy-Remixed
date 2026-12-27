@@ -551,7 +551,7 @@ static void throws(void)
 npcStatic_t NPCS;
 vmCvar_t d_JediAI;
 static int rolls, timers, cooldown, moveback, sounds;
-static qboolean unsafeJump;
+static qboolean unsafeJump, grabBusy;
 qboolean NPC_ClearLOS4(gentity_t *other) { return other == &guest; }
 qboolean InFront(vec3_t spot, vec3_t from, vec3_t angles, float threshold) { return qtrue; }
 qboolean NPC_MoveDirClear(int forward, int right, qboolean reset) { return qtrue; }
@@ -561,7 +561,10 @@ qboolean BG_SabersOff(playerState_t *ps) { return ps->saberHolstered == 2; }
 qboolean JAR_CampaignIsBoss(const gentity_t *self) { return qfalse; }
 qboolean WP_ForcePowerUsable(gentity_t *self, forcePowers_t power) { return qtrue; }
 float WP_SaberLength(gentity_t *self) { return 40; }
-qboolean TIMER_Done(gentity_t *self, const char *name) { return qtrue; }
+qboolean TIMER_Done(gentity_t *self, const char *name)
+{
+	return !grabBusy || strcmp(name, "grabEnemyDebounce");
+}
 void TIMER_Set(gentity_t *self, const char *name, int duration)
 {
 	++timers;
@@ -706,6 +709,37 @@ static void evadeJump(void)
 	CHECK(backwards > 0 && backwards < 24);
 }
 
+static void bossGrab(void)
+{
+	approach(BOTH_STAND1, 1);
+	client.NPC_class = CLASS_KYLE;
+	int attempts = 0;
+	for (int i = 0; i < 128; ++i) {
+		const int seed = i * 12345 + 11;
+		Rand_Init(seed);
+		const int first = Q_irand(0, 30);
+		const int second = Q_irand(0, 30);
+		if (!first) ++attempts;
+
+		// A queued contact and a running cooldown both defer the draw.
+		Rand_Init(seed);
+		campaign = qtrue;
+		client.ps.saberBlocked = BLOCKED_BOUNCE_MOVE;
+		CHECK(!JAR_JediWantsGrab(&actor));
+		client.ps.saberBlocked = BLOCKED_NONE;
+		grabBusy = qtrue;
+		CHECK(!JAR_JediWantsGrab(&actor));
+		grabBusy = qfalse;
+		CHECK(JAR_JediWantsGrab(&actor) == !first && Q_irand(0, 30) == second);
+
+		Rand_Init(seed);
+		campaign = qfalse;
+		client.ps.saberBlocked = BLOCKED_BOUNCE_MOVE;
+		CHECK(JAR_JediWantsGrab(&actor) == !first && Q_irand(0, 30) == second);
+	}
+	CHECK(attempts > 0 && attempts < 128);
+}
+
 int main(void)
 {
 	throws();
@@ -716,5 +750,6 @@ int main(void)
 	projection();
 	evadeSpecial();
 	evadeJump();
+	bossGrab();
 	return 0;
 }

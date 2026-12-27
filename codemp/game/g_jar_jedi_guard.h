@@ -26,6 +26,13 @@ static inline qboolean JAR_JediPendingMove(const gentity_t *self)
 	return self->client->ps.saberBlocked == BLOCKED_BOUNCE_MOVE && JAR_JediCampaignGuard(self);
 }
 
+// A new grab holsters the saber and replaces the active move. An
+// already committed grab continues in Jedi_DuelMove without this roll.
+static inline qboolean JAR_JediWantsGrab(gentity_t *self)
+{
+	return !JAR_JediPendingMove(self) && TIMER_Done(self, "grabEnemyDebounce") && !Q_irand(0, 30);
+}
+
 // Speculative parries also yield to the native bounce and broken parry.
 static inline qboolean JAR_JediPendingContact(const gentity_t *self)
 {
