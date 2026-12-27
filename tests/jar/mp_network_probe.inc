@@ -200,6 +200,13 @@ static int NetworkProbe(){
    std::cout<<"campaignpack "<<latestPlayer.ammo[AMMO_BLASTER]<<' '<<latestPlayer.ammo[AMMO_POWERCELL]<<' '
             <<latestPlayer.ammo[AMMO_THERMAL]<<' '<<latestPlayer.stats[STAT_HEALTH]<<' '<<latestPlayer.stats[STAT_ARMOR]<<' '
             <<latestPlayer.stats[STAT_WEAPONS]<<' '<<latestPlayer.stats[STAT_HOLDABLE_ITEMS]<<std::endl;
+  }else if(action=="campaigncharge"){
+   const int state=latestPlayer.weaponstate;
+   const int charge=state==WEAPON_CHARGING?1:state==WEAPON_CHARGING_ALT?2:0;
+   bool shot=false;
+   for(int event:latestPlayer.events)shot|=event==EV_FIRE_WEAPON||event==EV_ALT_FIRE;
+   std::cout<<"campaigncharge "<<latestPlayer.weapon<<' '<<charge<<' '<<latestPlayer.weaponChargeTime<<' '
+            <<int(state==WEAPON_READY)<<' '<<int(shot)<<std::endl;
   }else if(action=="campaignstats"){
    std::cout<<"campaignstats "<<latestPlayer.weapon<<' '<<latestPlayer.saberHolstered<<' '<<latestPlayer.fd.saberAnimLevel<<' '
             <<latestPlayer.fd.forcePower<<' '<<latestPlayer.persistant[PERS_SCORE]<<' '<<latestPlayer.fd.forcePowerSelected<<' '

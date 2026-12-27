@@ -42,6 +42,13 @@ def state(party):
             for n, c in enumerate(party.clients)]
 
 
+def charge(player):
+    # A free pistol shot cannot be detected by looking at ammo alone.
+    row = player[2].request('campaigncharge').split()
+    assert len(row) == 6 and row[0] == 'campaigncharge'
+    return list(map(int, row[1:]))
+
+
 def run(args):
     rules = '64:73:1' if args.mixed else None
     with mission(args, 't1_fatal', fixture=setup, sv_fps=40, d_npcfreeze=1,
@@ -50,8 +57,18 @@ def run(args):
         p.controller = 1
         equip = 'gunshot 5 0 -2100 128 624 0 0 0 50'
         fire = 'gunshot 5 1 -2100 128 624 0 0 0 50'
-        p.hold(equip, .95)
-        assert frame(p.clients[1])[0] == 5
+        guest = p.clients[1]
+        if args.charge:
+            weapon, button = (4, 2) if args.charge == 'pistol' else (12, 1)
+            p.hold(f'gunshot {weapon} 0 -2100 128 624', .95)
+            p.command = f'gunshot {weapon} {button} -2100 128 624'
+            p.pump(.28)
+            held = charge(guest)
+            assert held[:2] == [weapon, button] and held[2] > 0 and held[3:] == [0, 0], held
+            thermals = state(p)[1][2][2]
+        else:
+            p.hold(equip, .95)
+            assert frame(guest)[0] == 5
         send(p.lead, 'setviewpos 502 0 25 0')
         p.pump(12, r'Campaign exit \+ingameMissionSelect')
         p.pump(.8)
@@ -63,6 +80,13 @@ def run(args):
         original = files()
         assert original['slot-0.txt'].split() == [b't1_fatal', b'8', b'2']
         result = dict(rules=rules, checkpoints=[])
+        if args.charge:
+            # The guest is still holding the button as the results arrive.
+            released = charge(guest)
+            assert released == [weapon, 0, 0, 1, 0], (held, released)
+            assert state(p)[1][2][2] == thermals
+            result.update(held=held, released=released)
+            p.command = 'move 0 0 0'
         for stage in ('direct', 'restored'):
             if stage == 'restored':
                 server.command('set d_npcfreeze 1')
@@ -117,6 +141,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('game-data', 'build', 'package', 'results'):
         parser.add_argument('--' + key, required=True, type=Path)
+    parser.add_argument('--charge', choices=('pistol', 'thermal'), help='Hold a guest charge through the exit')
     parser.add_argument('--mixed', action='store_true', help='Use random shots, seed 73, per event')
     args = parser.parse_args()
     if not __debug__:
