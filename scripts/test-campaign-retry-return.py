@@ -4,15 +4,18 @@
 The only manual save for the original rules is in free fall on Taspir II.
 The autosave and a healthy manual save use different rules. Automatic retry
 must pause, leaving the returning host free to choose the healthy save.
+In a separate room on Korriban, let a guest drop while the host browses
+checkpoints and an automatic retry waits for the saved game to return.
 """
+from contextlib import ExitStack
 from copy import copy
 import json
 from pathlib import Path
 import re
 
 from jar_test_desktop import ensure_test_desktop
-from mp_campaign_play import Party, mission
-from mp_campaign_rules import party_items
+from mp_campaign_play import Party, arena, mission
+from mp_campaign_rules import party_items, unavailable_bank_file
 from mp_local_lab import arguments
 from mp_network_smoke import send
 
@@ -22,6 +25,7 @@ HEALTHY = '31:73:0'
 PROFILES = {0: ('jedi_hm/default', 'single_1', '4', '1'),
             1: ('jedi_tf/default', 'single_4', '3', '2')}
 PAUSED = 2
+WAITING = 3
 
 
 def wire(client):
@@ -36,7 +40,7 @@ def menu(client, expected):
     raw, actions, catch_up, roles, state = match.groups()
     fields = list(map(int, raw.split()))
     assert len(fields) == 10 and int(state or 0) == expected, line
-    if expected == PAUSED:
+    if expected in (PAUSED, WAITING):
         assert not int(catch_up), line
     return dict(serial=fields[0], decision=fields[8], actions=int(actions),
                 roles=int(roles), catch_up=int(catch_up), state=int(state or 0))
@@ -166,6 +170,69 @@ def exercise(args):
         return report
 
 
+def wait_for_checkpoint(args):
+    # Only the disposable autosave is busy. The server should keep the same
+    # decision open while the host reads the slots, even if a guest leaves.
+    with mission(branch(args, 'wait'), 'kor1', cheats=False, sv_zombietime=1,
+                 fixture=lambda mod: arena(mod, 'kor1', [])) as server:
+        p = Party(server, 2, allow_down=True)
+        p.pump(1.7)
+        items = party_items(p.clients, None)
+        original = capture(server, 0)
+        def generations(files):
+            return {k: int.from_bytes(data[12:20], 'little') for k, data in files.items()
+                    if k.endswith('-commit.dat') and data[:4] == b'JACS'}
+
+        markers = generations(original)
+        assert markers and len(set(markers.values())) == len(markers), markers
+        latest = max(markers, key=markers.get)
+        p.offset += len(p.log())
+        with ExitStack() as waiting:
+            for name in markers:
+                waiting.enter_context(unavailable_bank_file(server.mod/'campaign', name))
+            send(p.clients[1], 'kill')
+            p.pump(4, 'Campaign down player 1')
+            send(p.lead, 'kill')
+            p.pump(5, 'Campaign failed MISSIONFAILED')
+            p.pump(8, 'Campaign retry waiting for an available checkpoint')
+            p.pump(.45)
+            initial = paired(p, WAITING)
+            send(p.lead, 'campaign jar_campaign_slots')
+            p.pump(.65)
+            assert 'jar_campaign_slots received' in wire(p.lead)
+            assert 'jar_campaign_slots received' not in wire(p.clients[1])
+            send(p.clients.pop(), 'disconnect')
+            p.entering.discard(1)
+            p.frames.pop()
+            p.latest.pop(1)
+            p.pump(3, 'ClientDisconnect: 1')
+            p.pump(2.8)
+            alone = menu(p.lead, WAITING)
+            assert alone['decision'] and alone['serial'] == initial[0]['serial'], alone
+            guest = server.join('GuestBack')
+            guest[2].request('watchlife')
+            guest[2].request('arsenal')
+            p.clients.append(guest)
+            p.frames.append(0)
+            p.pump(2.2)
+            after = paired(p, WAITING)
+            assert p.log().count('Campaign retry waiting for') == 1
+            assert 'Campaign ready' not in p.log()
+
+        p.pump(22, 'Campaign ready kor1')
+        p.pump(4.6)
+        assert p.log().count('Campaign ready kor1') == 1
+        assert all(int(p.latest[i][4]) > 0 for i in range(2))
+        assert party_items(p.clients, None) == items
+        # Re-entering the level creates a fresh automatic generation.
+        current = capture(server, 0)
+        for name in (latest, latest.replace('-commit.dat', '.dat')):
+            assert current[name] == original[name], name
+        assert len(generations(current)) == 2 and max(generations(current).values()) > markers[latest]
+        return dict(waiting=initial, alone=alone, after=after, resumed=paired(p, 0),
+                    previousPreserved=True, frames=p.frames)
+
+
 if __name__ == '__main__':
     ensure_test_desktop()
     if not __debug__:
@@ -174,5 +241,6 @@ if __name__ == '__main__':
     args.players = 2
     args.results.mkdir(parents=True, exist_ok=False)
     data = exercise(args)
+    data['automatic'] = wait_for_checkpoint(args)
     (args.results / 'result.json').write_text(json.dumps(data, indent=2) + '\n', encoding='utf8')
     print(data, flush=True)

@@ -569,7 +569,7 @@ static void TestCampaignFront(menuDef_t *pause) {
     catcher = KEYCATCH_UI;
     jarCampaignMenu_t row={0};
     assert(JAR_CP_New(&row.progress));
-    row.serial=73; row.pending=-1;
+    row.serial=72; row.pending=-1;
     MissionTestRow(&row);
     assert(!MissionTestVisible("campControl"));
     before=commands;
@@ -689,12 +689,33 @@ static void TestCampaignFront(menuDef_t *pause) {
     CampaignTestRun("jarCampaignAccept","");
     assert(focused==pause && commands==before);
     row.host=1;
+    Set("ui_jarPartyRoles","61"); // Downed host, guest leading.
     MissionTestRow(&row);
     CampaignTestRun("jarCampaignControl","");
     CampaignTestRun("jarCampaignLoad","");
     CampaignTestReply();
     CampaignTestRun("jarCampaignSlot","1");
     CampaignTestRun("jarCampaignAccept","");
+    // The host can stay connected while the guest leading the mission
+    // leaves. A new party decision invalidates the old confirmation.
+    before=commands;
+    ++row.serial;
+    Set("ui_jarPartyRoles","7");
+    MissionTestRow(&row);
+    CampaignTestRun("jarCampaignAccept","");
+    assert(focused==pause && !campaign.confirm && commands==before);
+    Set("ui_jarPartyRoles","151");
+    Set("ui_jarCampaignRetry","3");
+    MissionTestRow(&row);
+    CampaignTestRun("jarCampaignControl","");
+    CampaignTestRun("jarCampaignLoad","");
+    CampaignTestReply();
+    CampaignTestRun("jarCampaignSlot","1");
+    CampaignTestRun("jarCampaignAccept","");
+    // A non-leading guest leaving keeps the same host and decision.
+    Set("ui_jarPartyRoles","7");
+    UI_JAR_Refresh();
+    assert(campaign.confirm==3 && MissionTestVisible("accept"));
     CampaignTestRun("jarCampaignAccept","");
     assert(!strcmp(command,"cmd jar_campaign_load 1\n") && focused==pause);
     Set("ui_jarCampaignRetry","");
