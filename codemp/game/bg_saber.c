@@ -1556,6 +1556,11 @@ void PM_SaberLocked( void )
 	}
 	else
 	{//something broke us out of it
+#ifdef _GAME
+		// The pose may have changed during this movement step.
+		if (JAR_ReleaseInterruptedLock(pm->ps, genemy))
+			return;
+#endif
 		PM_SaberLockBreak( genemy, qfalse, 0 );
 	}
 }

@@ -39,6 +39,25 @@ static inline const gentity_t *JAR_LiveSaberLockPartner(const gentity_t *actor)
 	return NULL;
 }
 
+// A hit can replace one torso pose while both lock clocks still match.
+// Never derive a break animation from a pain or idle animation number.
+// Legs may already be standing under a valid forced torso frame.
+static inline qboolean JAR_ReleaseInterruptedLock(playerState_t *ps, const playerState_t *other)
+{
+	if (!BG_JAR_PlayerNPCLock(ps) || other->duelInProgress ||
+		(ps->saberLockFrame && other->saberLockFrame &&
+		 BG_InSaberLock(ps->torsoAnim) && BG_InSaberLock(other->torsoAnim)) ||
+		!JAR_CampaignActive())
+		return qfalse;
+	gentity_t *actor = &g_entities[ps->clientNum];
+	const gentity_t *partner = &g_entities[ps->saberLockEnemy];
+	if (!actor->client || &actor->client->ps != ps || !partner->client || &partner->client->ps != other ||
+		!JAR_MP_AutonomousNPC(ps->clientNum < MAX_CLIENTS ? partner : actor))
+		return qfalse;
+	JAR_ReleaseSaberLock(actor->client);
+	return qtrue;
+}
+
 static inline void JAR_CheckCampaignLock(gentity_t *actor)
 {
 	const playerState_t *ps = &actor->client->ps;
@@ -47,8 +66,11 @@ static inline void JAR_CheckCampaignLock(gentity_t *actor)
 		return;
 	if (actor->s.number < MAX_CLIENTS && ps->saberLockEnemy >= 0 && ps->saberLockEnemy < MAX_CLIENTS)
 		return;
-	if (!JAR_LiveSaberLockPartner(actor))
+	const gentity_t *partner = JAR_LiveSaberLockPartner(actor);
+	if (!partner)
 		JAR_ReleaseSaberLock(actor->client);
+	else
+		JAR_ReleaseInterruptedLock(&actor->client->ps, &partner->client->ps);
 }
 
 // SP holds both animation timers for the lock. In MP the legs can already

@@ -1330,6 +1330,49 @@ static void LockPressure(gentity_t *actor)
 	*c = original;
 }
 
+static void InterruptPair(gentity_t *first, gentity_t *second)
+{
+	const playerState_t beforeFirst = first->client->ps, beforeSecond = second->client->ps;
+	for (int mode = 0; mode < 4; ++mode) {
+		playerState_t *a = &first->client->ps, *b = &second->client->ps;
+		playerState_t *hit = mode & 1 ? b : a;
+		*a = beforeFirst;
+		*b = beforeSecond;
+		if (mode < 2) {
+			hit->torsoAnim = BOTH_PAIN1;
+			hit->torsoTimer = hit->weaponTime = 315;
+		} else {
+			hit->saberLockFrame = 0;
+		}
+		VectorSet(a->velocity, 1, 2, 3);
+		VectorSet(b->velocity, 3, 2, 1);
+		const playerState_t savedA = *a, savedB = *b;
+		possessed = qtrue;
+		JAR_CheckCampaignLock(first);
+		possessed = qfalse;
+		campaign = qfalse;
+		JAR_CheckCampaignLock(first);
+		campaign = qtrue;
+		CHECK(!memcmp(a, &savedA, sizeof(*a)) && !memcmp(b, &savedB, sizeof(*b)));
+
+		// Both timers and opponents still match. Never resolve the
+		// interrupted clip as an offset into the lock break table.
+		JAR_CheckCampaignLock(first);
+		CHECK(!a->saberLockTime && !a->saberLockFrame && a->saberLockEnemy == ENTITYNUM_NONE);
+		CHECK(!memcmp(b, &savedB, sizeof(*b)));
+		JAR_CheckCampaignLock(second);
+		CHECK(!b->saberLockTime && !b->saberLockFrame && b->saberLockEnemy == ENTITYNUM_NONE);
+		CHECK(VectorCompare(a->velocity, savedA.velocity) && VectorCompare(b->velocity, savedB.velocity));
+		CHECK(a->eventSequence == savedA.eventSequence && b->eventSequence == savedB.eventSequence);
+		if (mode < 2)
+			CHECK(hit->torsoAnim == BOTH_PAIN1 && hit->weaponTime == 315 && hit->torsoTimer == 315);
+		else
+			CHECK(a->torsoAnim == BOTH_STAND1 && b->torsoAnim == BOTH_STAND1);
+	}
+	first->client->ps = beforeFirst;
+	second->client->ps = beforeSecond;
+}
+
 static void SharedLock(void)
 {
 	gentity_t *first = &g_entities[0], *other = &g_entities[1], *jedi = &g_entities[MAX_CLIENTS];
@@ -1408,6 +1451,7 @@ static void SharedLock(void)
 		// A standing lower body with expired timers permits an idle after
 		// five seconds. Preserve the forced torso frame on either fighter.
 		CHECK(JAR_KeepSaberLockPose(actor) && JAR_KeepSaberLockPose(partner));
+		InterruptPair(actor, partner);
 		a->saberLockTime = d->saberLockTime = level.time + 10000;
 		LockPressure(actor);
 		a->saberLockTime = d->saberLockTime = level.time + 25;

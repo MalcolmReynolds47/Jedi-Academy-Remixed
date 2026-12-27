@@ -275,6 +275,7 @@ static qboolean ScriptLoad(const void *data, int bytes, const int *map, int coun
 int BG_InGrappleMove(int anim) { return anim == BOTH_PLAYER_PA_1 ? 3 : 0; }
 qboolean BG_InSaberLock(int anim) { return anim == BOTH_BF1LOCK || anim == BOTH_LK_S_DL_S_L_1; }
 #include "game/g_jar_saber_lock.h"
+qboolean JAR_MP_AutonomousNPC(const gentity_t *e) { return e->NPC && e->inuse; }
 #include "game/g_jar_party_grapple.inc"
 #include "../../shared/qcommon/jar_galak_surfaces.h"
 const char *bgToggleableSurfaces[BG_NUM_TOGGLEABLE_SURFACES] = { "helmet", "head" };
@@ -713,6 +714,16 @@ static void interruptedSaberLock(void)
 	JAR_CheckCampaignLock(actor);
 	JAR_CheckCampaignLock(player);
 	CHECK(ps->saberLockFrame && foe->saberLockFrame);
+	// A live timer cannot turn an interrupted pose into a new break
+	// animation. Reuse a restored NPC in its remapped slot.
+	playerState_t intact = *foe;
+	foe->torsoAnim = BOTH_PAIN2;
+	foe->torsoTimer = foe->weaponTime = 250;
+	playerState_t current = *ps;
+	JAR_CheckCampaignLock(player);
+	CHECK(!foe->saberLockTime && !foe->saberLockFrame && foe->torsoAnim == BOTH_PAIN2);
+	CHECK(foe->weaponTime == 250 && !memcmp(ps, &current, sizeof(current)));
+	*foe = intact;
 	foe->saberLockEnemy = actor->s.number + 1;
 	playerState_t before = *foe;
 	enabled = qfalse;
