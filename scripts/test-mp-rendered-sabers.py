@@ -436,12 +436,28 @@ def locked_fight(server, players, windows, images, defend):
     server.command('set g_debugSaberLocks 1')
     if defend:
         server.command('set g_saberLockRandomNess 0')
+    # Keep the opponent idle until the server has applied the wake-up
+    # command and can respond to the next request. Without separation a
+    # hard opponent can finish the contest before the hold command.
+    if defend:
+        guest.do('notarget')
     server.command('set d_npcfreeze 0')
-    if not defend:
+    if defend:
+        time.sleep(.70)
+        cue = guest.queue('notarget')
+    else:
         windows[1].send_binding(ord('K'), hold=True)
     try:
-        guest.wait('NPC lock prediction ', 10)
+        # Watch just this game's logfile over a bounded first clash.
+        deadline = time.monotonic() + 10
+        while 'NPC lock prediction ' not in guest.text():
+            assert guest.process.poll() is None
+            if time.monotonic() >= deadline:
+                raise AssertionError('No predicted campaign lock in the guest log')
+            time.sleep(.020)
         server.command('set d_npcfreeze 1')
+        if defend:
+            guest.wait(cue, 3)
         server.command('set g_debugSaberLocks 0')
         server.command('set g_saberLocking 0')
     finally:
@@ -577,7 +593,8 @@ def verify(result):
         assert locks['grounded'] >= 10, 'No sustained, stationary lock on both clients'
         assert not (locks['early_breaks'] or locks['shoves'] or locks['held_past_expiry']), locks
         if result['require_timeout']:
-            assert locks['last'] >= locks['deadline']-200 and locks['ended'] >= locks['deadline'], locks
+            assert locks['last'] >= locks['deadline']-200, locks
+            assert locks['deadline'] <= locks['ended'] <= locks['deadline']+200, locks
         return
     if campaign:
         if result.get('strong_control'):
