@@ -196,8 +196,12 @@ static void SendMenu(int n) {
         const qboolean canRetry = row.host && n == Host() && story.resultAttempts >= STORY_RESULT_ATTEMPTS;
         actions = canRetry ? JAR_CM_RETRY_FINAL : JAR_CM_WAIT_FINAL;
     }
-    trap->SendServerCommand(n, va("jar_mission \"%s\" %d %d %d", data, actions,
-        PlayableChapter() && story.lead >= 0 && n != story.lead, PartyRoles()));
+    // Direct travel has no decision row. Tell prediction to stop on the
+    // outgoing map without advertising an equipment or mission choice.
+    const char *departing = story.opened && !JAR_CM_BetweenMissions(&row.progress, row.pending, actions)
+        ? " 1" : "";
+    trap->SendServerCommand(n, va("jar_mission \"%s\" %d %d %d%s", data, actions,
+        PlayableChapter() && story.lead >= 0 && n != story.lead, PartyRoles(), departing));
 }
 
 static void UpdateMenu(void) {
@@ -734,6 +738,7 @@ void JAR_CampaignExit(const char *target) {
     if (!story.active || story.opened || story.failure || story.changing ||
         !JAR_CP_Exit(&copy,story.current,target)) return;
     story.opened = qtrue;
+    story.shownRoster = -1; // Refresh even if every seat and action stayed the same.
     trap->Print("Campaign exit %s\n",target);
 }
 

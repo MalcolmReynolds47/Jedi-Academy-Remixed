@@ -423,6 +423,16 @@ static void MissionHUD(void)
 	Q_strncpyz(words[2], "0", MAX_QPATH);
 	assert(CG_JARMissionCommand("jar_mission"));
 	CheckMissionInput(qfalse);
+	// An automatic exit can precede travel by one or more snapshots.
+	// The ordinary form of the same row must lift the prediction mask.
+	argc = 6;
+	Q_strncpyz(words[5], "1", MAX_QPATH);
+	assert(CG_JARMissionCommand("jar_mission"));
+	CheckMissionInput(qtrue);
+	assert(!missionOpen);
+	argc = 5;
+	assert(CG_JARMissionCommand("jar_mission"));
+	CheckMissionInput(qfalse);
 	for (int i=0; i<JAR_CP_COUNT && !row.progress.selecting; ++i) assert(JAR_CP_Complete(&row.progress));
 	assert(row.progress.selecting);
 	row.host = 0;

@@ -71,6 +71,12 @@ def crossing(args):
             p.pump(1.1)
             arrived = state(p)
             party_items(p.clients, rules)
+            # Each peer gets the reliable hold on the old map, and an
+            # ordinary live row when control returns on the next one.
+            for client in p.clients:
+                wire = Path(client[2].log.name).read_text(encoding='utf8', errors='replace')
+                rows = re.findall(r'jar_mission "\d+ (\d+) [0-9 -]+" \d+ \d+ \d+( 1)?', wire)
+                assert ('8', ' 1') in rows and rows[-1] == ('9', ''), rows
             story = p.log()
             assert story.count('Campaign exit kor2') == story.count('Campaign travel kor2') == 1
             assert 'Campaign failed ' not in story and 'Campaign travel held' not in story
@@ -146,8 +152,11 @@ def run(args):
                 server.command('set d_npcfreeze 0')
                 p.pump(10.5)
             assert board(p) == (serial, complete) and state(p) == before, stage
-            for token in ('Campaign failed ', 'Campaign shot ', 'Campaign travel ', 'Kill: '):
-                assert token not in p.log()[start:], (stage, token)
+            # A deflected bolt can hit a trooper while the party is safe.
+            elapsed = p.log()[start:]
+            assert not re.search(r'Kill: \d+ [01] ', elapsed), stage
+            for token in ('Campaign failed ', 'Campaign shot player=', 'Campaign travel '):
+                assert token not in elapsed, (stage, token)
             assert files() == original
             result['checkpoints'].append(dict(stage=stage, serial=serial, players=before, frames=p.frames.copy()))
 

@@ -59,7 +59,8 @@ qboolean CG_JARMissionCommand(const char *cmd) {
         trap->Cvar_Set("ui_jarPartyRoles",va("%d",CG_JARSceneInt(4,JAR_CM_ROSTER_MAX)));
         trap->Cvar_Set("ui_jarCatchUp",CG_JARSceneInt(3,1)?"1":"0");
         const int actions = CG_JARSceneInt(2,JAR_CM_WAIT_FINAL);
-        betweenMissions = JAR_CM_BetweenMissions(&row.progress, row.pending, actions);
+        betweenMissions = JAR_CM_BetweenMissions(&row.progress, row.pending, actions) ||
+            (trap->Cmd_Argc() == 6 && CG_JARSceneInt(5,1));
         trap->Cvar_Set("ui_jarCampaignActions",va("%d",actions));
         if (!JAR_CM_Choosing(&row)) {
             missionOpen = 0;
