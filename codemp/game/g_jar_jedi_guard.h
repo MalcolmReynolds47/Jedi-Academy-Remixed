@@ -49,35 +49,6 @@ static inline qboolean JAR_JediPendingContact(const gentity_t *self)
 	return block == BLOCKED_ATK_BOUNCE || block == BLOCKED_PARRY_BROKEN || JAR_JediPendingMove(self);
 }
 
-// Match SP PM_LockedAnim for grapples, the scepter and monster holds.
-// These moves stay committed even for the highest-ranking opponent.
-static inline qboolean JAR_JediLockedPose(const playerState_t *ps)
-{
-	if (!ps->torsoTimer) return qfalse;
-	switch (ps->torsoAnim) {
-	case BOTH_KYLE_PA_1:
-	case BOTH_KYLE_PA_2:
-	case BOTH_KYLE_PA_3:
-	case BOTH_PLAYER_PA_1:
-	case BOTH_PLAYER_PA_2:
-	case BOTH_PLAYER_PA_3:
-	case BOTH_PLAYER_PA_3_FLY:
-	case BOTH_TAVION_SCEPTERGROUND:
-	case BOTH_TAVION_SWORDPOWER:
-	case BOTH_SCEPTER_START:
-	case BOTH_SCEPTER_HOLD:
-	case BOTH_SCEPTER_STOP:
-	case BOTH_GRABBED:
-	case BOTH_RELEASED:
-	case BOTH_HANG_IDLE:
-	case BOTH_HANG_ATTACK:
-	case BOTH_HANG_PAIN:
-		return qtrue;
-	default:
-		return qfalse;
-	}
-}
-
 // Both the Jedi think and the per-frame missile scan can acquire an
 // enemy. Neither should redirect a scripted or otherwise committed actor.
 static inline qboolean JAR_JediFreeToChoose(gentity_t *self)

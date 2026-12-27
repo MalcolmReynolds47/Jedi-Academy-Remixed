@@ -569,7 +569,7 @@ qboolean NPC_MoveDirClear(int forward, int right, qboolean reset)
 {
 	return ++checks != blockedProbe;
 }
-qboolean PM_InKnockDown(playerState_t *ps) { return qfalse; }
+qboolean PM_InKnockDown(playerState_t *ps) { return ps->legsAnim == BOTH_KNOCKDOWN4 && ps->legsTimer > 0; }
 qboolean BG_InRoll(playerState_t *ps, int anim) { return qfalse; }
 qboolean BG_SabersOff(playerState_t *ps) { return ps->saberHolstered == 2; }
 qboolean JAR_CampaignIsBoss(const gentity_t *self) { return qfalse; }
@@ -949,6 +949,75 @@ static gentity_t *winningPair(int seat)
 
 qboolean BG_SuperBreakWinAnim(int anim) { return anim == BOTH_LK_S_S_S_SB_1_W; }
 
+qboolean BG_SuperBreakLoseAnim(int anim) { return anim == BOTH_LK_S_S_S_SB_1_L; }
+qboolean BG_SaberLockBreakAnim(int anim) { return anim == BOTH_CWCIRCLEBREAK; }
+
+static void nextLock(void)
+{
+	static gclient_t idle;
+	for (int seat = 0; seat < 4; ++seat) {
+		gentity_t *self = winningPair(seat), *player = self->enemy;
+		gentity_t *guest = &g_entities[(seat + 1) % 4];
+		*guest = *player;
+		idle = *player->client;
+		guest->client = &idle;
+		guest->s.number = idle.ps.clientNum = (seat + 1) % 4;
+		CHECK(!JAR_WaitForLockRecovery(self, player));
+		player->client->ps.torsoTimer = 750;
+		JAR_AwardJediOpening(self, player);
+		// Spending the attacking advantage cannot immediately put
+		// the defeated player into a second lock.
+		JAR_EndJediOpening(self);
+		level.time += 2249;
+		CHECK(JAR_WaitForLockRecovery(self, player) && JAR_WaitForLockRecovery(player, self));
+		CHECK(!JAR_WaitForLockRecovery(self, guest));
+		CHECK(!JAR_WaitForLockRecovery(guest, player));
+		campaign = qfalse;
+		CHECK(!JAR_WaitForLockRecovery(player, self));
+		campaign = qtrue;
+		autonomous = qfalse;
+		CHECK(!JAR_WaitForLockRecovery(player, self));
+		autonomous = qtrue;
+		player->client->ps.duelInProgress = qtrue;
+		CHECK(!JAR_WaitForLockRecovery(player, self));
+		player->client->ps.duelInProgress = qfalse;
+		player->r.svFlags |= SVF_BOT;
+		CHECK(!JAR_WaitForLockRecovery(player, self));
+		player->r.svFlags &= ~SVF_BOT;
+		++level.time;
+		CHECK(!JAR_WaitForLockRecovery(player, self));
+
+		client.ps.torsoTimer = 1200;
+		JAR_JediLostLock(self);
+		level.time += 2699;
+		CHECK(JAR_WaitForLockRecovery(self, player) && JAR_WaitForLockRecovery(guest, self));
+		++level.time;
+		CHECK(!JAR_WaitForLockRecovery(self, player));
+		for (int i = 0; i < 2; ++i) {
+			playerState_t *ps = i ? &client.ps : &player->client->ps;
+			const int poses[] = { BOTH_KYLE_PA_1, BOTH_TAVION_SWORDPOWER, BOTH_CWCIRCLEBREAK,
+				BOTH_LK_S_S_S_SB_1_W, BOTH_LK_S_S_S_SB_1_L };
+			for (int j = 0; j < ARRAY_LEN(poses); ++j) {
+				ps->torsoAnim = poses[j];
+				ps->torsoTimer = 1;
+				CHECK(JAR_WaitForLockRecovery(self, player));
+				ps->torsoTimer = 0;
+				CHECK(!JAR_WaitForLockRecovery(self, player));
+			}
+			ps->torsoAnim = BOTH_A2_STABBACK1;
+			ps->torsoTimer = 301;
+			CHECK(JAR_WaitForLockRecovery(player, self));
+			ps->torsoTimer = 300;
+			CHECK(!JAR_WaitForLockRecovery(player, self));
+			ps->legsAnim = BOTH_KNOCKDOWN4;
+			ps->legsTimer = 1;
+			CHECK(JAR_WaitForLockRecovery(self, player));
+			ps->legsTimer = 0;
+			CHECK(!JAR_WaitForLockRecovery(self, player));
+		}
+	}
+}
+
 static void breakPose(void)
 {
 	for (int rank = RANK_CIVILIAN; rank <= RANK_CAPTAIN; ++rank) {
@@ -1256,5 +1325,6 @@ int main(void)
 	breakPose();
 	finishingOdds();
 	lostOpening();
+	nextLock();
 	return 0;
 }

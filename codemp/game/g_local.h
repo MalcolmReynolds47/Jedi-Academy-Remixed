@@ -814,6 +814,7 @@ struct gclient_s {
 	// clears this together with lastSaberStorageTime, even on saber reuse.
 	byte		lastSaberTeleportBit;
 	byte		lastSaberInFlight;
+	int			jarNextSaberLock; // player lost a campaign lock, cleared by ClientSpawn
 };
 
 //Interest points

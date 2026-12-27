@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "w_saber.h"
 #include "g_jar_campaign.h"
 #include "g_jar_lock_roles.h"
+#include "g_jar_lock_entry.h"
 #include "ai_main.h"
 #include "ghoul2/G2.h"
 
@@ -1536,6 +1537,9 @@ qboolean WP_SabersCheckLock( gentity_t *ent1, gentity_t *ent2 )
 	{
 		return qfalse;
 	}
+
+	if (JAR_WaitForLockRecovery(ent1, ent2))
+		return qfalse;
 
 	if (ent1->s.eType == ET_NPC ||
 		ent2->s.eType == ET_NPC)

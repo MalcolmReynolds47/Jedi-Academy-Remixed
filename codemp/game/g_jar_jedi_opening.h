@@ -5,7 +5,8 @@
 #include "g_jar_lock_roles.h"
 #include "g_jar_scenes.h"
 #include "g_jar_sandbox.h"
-#include "g_jar_campaign.h"
+#include "g_jar_lock_entry.h"
+#include <limits.h>
 
 // SP uses the loser's pain timer. In a party that timer would also
 // suppress other Jedi and let a later hit extend this one's opening.
@@ -17,6 +18,8 @@ static inline void JAR_AwardJediOpening(gentity_t *self, const gentity_t *loser)
 	win->life = loser->client->ps.persistant[PERS_SPAWN_COUNT];
 	win->start = level.time;
 	win->pose = Q_max(0, loser->client->ps.torsoTimer);
+	const int64_t next = (int64_t)level.time + win->pose + 500 + 1000;
+	loser->client->jarNextSaberLock = next > INT_MAX ? INT_MAX : (int)next;
 	self->client->ps.saberEventFlags |= SEF_LOCK_WON;
 }
 
@@ -63,8 +66,6 @@ static inline qboolean JAR_JediPressingWin(const gentity_t *self)
 	return win->seat ? (int64_t)level.time - win->start < (int64_t)win->pose + 500 :
 		self->enemy->painDebounceTime > level.time;
 }
-
-qboolean BG_SuperBreakWinAnim(int anim);
 
 // SP holds the finishing pose even for commanders. PMove ignores attack
 // through its last millisecond, so keep the follow-up for the next think.
