@@ -3,6 +3,7 @@
 // server-owned. Each restore reconciles a freshly initialized copy of the
 // same BSP. Never dump a gentity, NPC object, DLL or VM pointer into a file.
 #include "b_local.h"
+#include "w_saber.h"
 #include "bg_vehicles.h"
 #include "g_jar_sandbox.h"
 #include "g_jar_scenes.h"
@@ -426,6 +427,9 @@ static int JAR_CW_Record(jarCWContext_t *c, jarCWIndex_t *r, const jarCWHeader_t
 				ps->slopeRecalcTime = 0;
 			// Never charge a new party for contacts from an earlier world.
 			memset(e->NPC->jarSaberWound, 0, sizeof(e->NPC->jarSaberWound));
+			// The opening after a lock win belongs to the two fighters
+			// in that encounter, even if the saved lock has already ended.
+			ps->saberEventFlags &= ~SEF_LOCK_WON;
 			// A lock belongs to a live target epoch. Require a fresh
 			// decision after restoring, even if the slot was reused.
 			if (e->client->NPC_class == CLASS_ROCKETTROOPER && ps->weapon == WP_ROCKET_LAUNCHER &&

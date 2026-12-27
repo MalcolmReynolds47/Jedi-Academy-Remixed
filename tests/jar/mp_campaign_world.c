@@ -4,6 +4,7 @@
 #include "qcommon/q_shared.h"
 #include "game/bg_public.h"
 #include "game/b_local.h"
+#include "game/w_saber.h"
 #include "game/bg_vehicles.h"
 #include "game/g_jar_campaign_world_private.h"
 #include "game/g_jar_sandbox.h"
@@ -636,6 +637,32 @@ static void interruptedGrapple(void)
 	CHECK(client.ps.weaponTime == 370);
 }
 
+static void completedSaberLock(void)
+{
+	// The NPC won against player zero, then the party saved. On restore
+	// the player is in seat one. Keep ordinary saber events without
+	// granting an opening against whoever is in the old seat.
+	int map[] = {1, 0};
+	baseMap(8000, 0);
+	changeWorld();
+	gentity_t *actor = &g_entities[oldActor];
+	playerState_t *ps = &actor->client->ps;
+	actor->s.weapon = ps->weapon = WP_SABER;
+	ps->saberLockTime = ps->saberLockFrame = 0;
+	ps->saberEventFlags = SEF_LOCK_WON | SEF_PARRIED;
+	const int n = JAR_CW_Save(NULL, 0);
+	CHECK(n > 0);
+	unsigned char *bytes = malloc(n);
+	CHECK(bytes && JAR_CW_Save(bytes, n) == n);
+	baseMap(100, 6);
+	CHECK(JAR_CW_Restore(bytes, n, map, 2, qfalse));
+	CHECK(JAR_CW_Restore(bytes, n, map, 2, qtrue));
+	free(bytes);
+	actor = findEntity("NPC", "test_enemy");
+	CHECK(actor && actor->enemy == &g_entities[1]);
+	CHECK(actor->client->ps.saberEventFlags == SEF_PARRIED);
+}
+
 static void interruptedSaberLock(void)
 {
 	int map[] = {1, 0};
@@ -719,6 +746,7 @@ int main(void)
 	imports.JAR_ICARUSLoad = ScriptLoad;
 	bg_itemlist[1].classname = "item_shield";
 	interruptedSaberLock();
+	completedSaberLock();
 	baseMap(8000, 0);
 	changeWorld();
 	n = JAR_CW_Save(NULL, 0);
