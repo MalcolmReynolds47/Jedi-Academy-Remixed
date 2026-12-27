@@ -384,6 +384,89 @@ opposing guard still loses 51. With friendly fire enabled the ally still
 loses 61. Direct damage and the resulting mission failure and checkpoint
 recovery also ran.
 
+### Disarms, styles and interrupted locks
+
+The throw checks track the first visible drop on both clients and the
+later recall. Six short throws on the previous build placed the hilt
+163 to 169 units from the block. The revised drop starts at the last
+collision-checked position. Five observed drops started within 20 units
+of the clash. The Jedi also guarded a second player's cut while keeping
+the disarmed player as the current opponent. The loose hilt did not draw
+another dodge. These checks use a controlled duel lane.
+
+When a guest lost the primary hilt, a held left-hand cut could read
+the first player's throw state. In a native midpoint test a rank-three
+cut then dealt 3 points with the other player idle or 15 if they threw.
+The same cut now deals 10 in either case. At rank two the two results
+changed from 3 and 9 to 9 and 9. All 576 affected traces used the held
+blade's strength and 60,864 other cases kept their previous outcomes.
+
+In `test-campaign-offhand.py`, both clients saw a real disarm before
+the guest moved to a stationary target. Four matched left-hand hits in
+each of two runs used the regular attack strength, including while the
+host threw into empty space. The earlier build marked all eight as
+throws. Impact position also affects total damage. The comparison uses
+the attack classification at each hit.
+
+The single-player reference for cultists is `Jedi_AdjustSaberAnimLevel`
+in `code/game/AI_Jedi.cpp`. A native comparison included the first MP
+frame that copies the parsed stance into the session. Both versions
+started with the right style. Of 45,000 subsequent choices, 8,472
+differed from SP on the earlier build and none on the revised build.
+The discrepancies came from strong and all-style cultists. Powered
+variants still use the ordinary rank rules after the opener.
+
+In `test-campaign-jedi-styles.py` two clients compare NPC animation
+styles and swings at the same tick. All eight single-saber variants
+attacked in the test. The two strong variants previously switched to
+medium. Both now stayed strong through 328 shared combat samples each.
+On Tanaab the named strong cultist also used a fast follow-up after
+taking a hit. Both local versions of `NPC_reactions` call for this change.
+The two clients saw the same transition. The test distinguishes the
+three standard stances on known single sabers. The two-bit network field
+alone cannot identify dual and staff stances.
+
+A checkpoint stores a player pose while the saved NPC also retains its
+saber lock. Replaying a two-person checkpoint from a fresh process used
+to apply a lock break to the returning guest. The guest rose 14 units
+and moved more than 40 units from the saved point in the first quarter
+second, even without input. This also happened with the seats reversed.
+Both orders now restored the stationary player in place. The old lock
+pose also cleared with a missing or replacement guest. A separate native
+comparison covered 18 stale or reassigned partners, including two with
+a newer lock. No unrelated actor changed. All eight valid breaks and wins
+kept their outcomes.
+
+The Korriban pit exposed a separate problem in a 1.483.1 checkpoint.
+Three named fighters kept dueling below the playable floor. In six
+observations the damage counter reached 60 and all three remained alive.
+With the SP fall rule, three hits removed all three within 200 ms.
+Ordinary saber blows still respect their temporary protection. The
+exception is limited to the eight duelists on this map. Both routes
+also reached the doors through the normal fight and trooper triggers
+with party placement assistance and player protection. The repeated
+hits were a combat defect. No evidence tied them to a blocked ending.
+
+
+### Recovery at mission selection
+
+`test-campaign-debrief.py` holds the next automatic save file open as
+two players finish Yavin 2. The earlier build still resumed at three
+completions after the file became writable. With the retries, the party
+reopened mission selection with four completions on a fresh process.
+The host's manual load returned both players to three completions.
+The same result held with the host gone or both clients disconnected
+during the failed write. Those two runs kept all 19 settings at seed
+16777217. The server continued running during the retries.
+
+The native journal checks used five conditions. The first allowed an
+ordinary write. The others blocked the body or commit file or interrupted
+the verification read in two ways. After the transient fault cleared,
+reopening at the debrief rose from 144 of 720 cases to 720. All 2,904
+mission travel cases kept their outcomes. A deliberate load or confirmed
+departure supersedes the pending result. A persistent write failure
+can still leave the previous checkpoint as the latest verified save.
+
 ### Echo Base movement and checkpoints
 
 In `test-campaign-hoth.py`, `--case lifts` positions two players at the
