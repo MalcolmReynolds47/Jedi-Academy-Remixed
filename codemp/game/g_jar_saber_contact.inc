@@ -575,15 +575,15 @@ extern int bg_parryDebounce[NUM_FORCE_POWER_LEVELS];
 // Contact uses the last linked pose. For recoil only, use the direction
 // of travel at the end of the last uninterrupted cut, as measured at the
 // point along the blade that was struck. Never sweep the old path again.
-static void JAR_PreviousCutMotion(const gclient_t *defender, jarBladeContact_t *response)
+static qboolean JAR_PreviousCutMotion(const gclient_t *defender, jarBladeContact_t *response)
 {
 	if (!JAR_SaberPreviousFrame(defender) || (!response->saber && JAR_SaberReturned(defender)))
-		return;
+		return qfalse;
 	const bladeInfo_t *blade = &defender->saber[response->saber].blade[response->blade];
 	jarBladeSweep_t last;
 	if (blade->storageTime != level.previousTime || blade->trail.lastTime != level.previousTime ||
 		!JAR_BladeSweep(blade, &last, level.previousTime) || !last.travel)
-		return;
+		return qfalse;
 
 	VectorCopy(last.baseDelta, response->motion[1]);
 	if (last.arc)
@@ -595,6 +595,7 @@ static void JAR_PreviousCutMotion(const gclient_t *defender, jarBladeContact_t *
 		VectorMA(tangent, cosf(last.arc), last.tangent, tangent);
 		VectorMA(last.baseDelta, along * last.arc, tangent, response->motion[1]);
 	}
+	return qtrue;
 }
 
 static void JAR_SaberRecoil(playerState_t *ps, const jarBladeContact_t *hit, int side, qboolean broken)
@@ -700,11 +701,47 @@ static void JAR_JediContactRecovery(gentity_t *defender)
 		ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] = until;
 }
 
+// d_JediAI 2 records the two actual inputs to the response, including a
+// previous cut recovered for recoil only. Keep each clash together. Nine
+// significant digits round-trip the floats across the move thresholds.
+static void JAR_LogBladeContact(const gentity_t *attacker, const gentity_t *defender,
+	int saberNum, int bladeNum, int attack, int defense, const jarBladeContact_t *hit, qboolean recovered)
+{
+	char seats[2][768];
+	for (int i = 0; i < 2; ++i)
+	{
+		const gentity_t *actor = i ? defender : attacker;
+		const playerState_t *ps = &actor->client->ps;
+		const int saber = i ? hit->saber : saberNum, index = i ? hit->blade : bladeNum;
+		const bladeInfo_t *blade = &actor->client->saber[saber].blade[index];
+		Com_sprintf(seats[i], sizeof(seats[i]),
+			"%d:%d:%d type %d move %d>%d blocked %d recovery %d yaw %.9g origin %.9g %.9g %.9g height %d "
+			"motion %.9g %.9g %.9g axis %.9g %.9g %.9g sample %d %d length %.9g "
+			"old %.9g %.9g %.9g %.9g %.9g %.9g new %.9g %.9g %.9g %.9g %.9g %.9g",
+			actor->s.number, saber, index, actor->s.eType, i ? defense : attack, ps->saberMove,
+			ps->saberBlocked, ps->weaponTime, ps->viewangles[YAW],
+			ps->origin[0], ps->origin[1], ps->origin[2], ps->viewheight,
+			hit->motion[i][0], hit->motion[i][1], hit->motion[i][2],
+			hit->axis[i][0], hit->axis[i][1], hit->axis[i][2],
+			blade->storageTime, blade->trail.lastTime, blade->lengthMax,
+			blade->muzzlePointOld[0], blade->muzzlePointOld[1], blade->muzzlePointOld[2],
+			blade->muzzleDirOld[0], blade->muzzleDirOld[1], blade->muzzleDirOld[2],
+			blade->muzzlePoint[0], blade->muzzlePoint[1], blade->muzzlePoint[2],
+			blade->muzzleDir[0], blade->muzzleDir[1], blade->muzzleDir[2]);
+	}
+	trap->Print("Jedi blade v1 at %d prev %d t %.9g point %.9g %.9g %.9g normal %.9g %.9g %.9g "
+		"recovered %d a %s d %s\n", level.time, level.previousTime, hit->time,
+		hit->position[0], hit->position[1], hit->position[2], hit->normal[0], hit->normal[1], hit->normal[2],
+		recovered, seats[0], seats[1]);
+}
+
 static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power,
 	int saberNum, int bladeNum, const jarBladeContact_t *hit)
 {
 	playerState_t *a = &attacker->client->ps, *d = &defender->client->ps;
 	const int attack = a->saberMove, defense = d->saberMove;
+	jarBladeContact_t response;
+	qboolean recovered = qfalse;
 	if (JAR_CommittedTombCast(defender))
 	{
 		// A physical blade can turn the attack. The casting hand cannot
@@ -723,8 +760,8 @@ static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power
 		if (advantage <= 0) JAR_SaberRecoil(a, hit, 0, advantage < -1);
 		if (advantage >= 0)
 		{
-			jarBladeContact_t response = *hit;
-			if (advantage <= 1) JAR_PreviousCutMotion(defender->client, &response);
+			response = *hit;
+			if (advantage <= 1) recovered = JAR_PreviousCutMotion(defender->client, &response);
 			JAR_SaberRecoil(d, &response, 1, advantage > 1);
 		}
 		if (!advantage)
@@ -768,4 +805,7 @@ static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power
 			attacker->s.number, saberNum, bladeNum, defender->s.number, hit->saber, hit->blade,
 			level.time, hit->time, attack, a->saberMove, defense, d->saberMove,
 			a->saberBlocked, d->saberBlocked, d->weaponTime);
+	if (d_JediAI.integer >= 2)
+		JAR_LogBladeContact(attacker, defender, saberNum, bladeNum, attack, defense,
+			recovered ? &response : hit, recovered);
 }

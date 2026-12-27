@@ -1312,6 +1312,72 @@ static void Exchange(void)
 	}
 }
 
+static int logLines;
+static char contactLog[2][2048];
+
+static void LogContact(const char *format, ...)
+{
+	CHECK(logLines < ARRAY_LEN(contactLog));
+	va_list args;
+	va_start(args, format);
+	const int size = vsnprintf(contactLog[logLines], sizeof(contactLog[0]), format, args);
+	va_end(args);
+	CHECK(size > 0 && size < sizeof(contactLog[0]) && contactLog[logLines][size - 1] == '\n');
+	++logLines;
+}
+
+// Enable the extra record only on request. Replaying the same contact
+// with either level of diagnostics must preserve both players' reactions.
+static void ContactDiagnostics(gentity_t *a, gentity_t *d, const jarBladeContact_t *hit,
+	qboolean recovered, float expected)
+{
+	gameImport_t imports = {0}, *saved = trap;
+	imports.Print = LogContact;
+	trap = &imports;
+	const playerState_t startA = a->client->ps, startD = d->client->ps;
+	playerState_t afterA, afterD;
+	for (int mode = 0; mode <= 2; ++mode)
+	{
+		a->client->ps = startA;
+		d->client->ps = startD;
+		logLines = 0;
+		d_JediAI.integer = mode;
+		JAR_BeginSaberBlade(a);
+		JAR_SaberResolve(a, d, 1, 0, 0, hit);
+		CHECK(logLines == mode);
+		if (!mode)
+		{
+			afterA = a->client->ps;
+			afterD = d->client->ps;
+			continue;
+		}
+		CHECK(!memcmp(&afterA, &a->client->ps, sizeof(afterA)));
+		CHECK(!memcmp(&afterD, &d->client->ps, sizeof(afterD)));
+		CHECK(!strncmp(contactLog[0], "Jedi contact ", 13));
+	}
+	d_JediAI.integer = 0;
+	trap = saved;
+
+	int time, previous, used;
+	float fraction;
+	vec3_t point, normal;
+	CHECK(sscanf(contactLog[1], "Jedi blade v1 at %d prev %d t %f point %f %f %f normal %f %f %f recovered %d",
+		&time, &previous, &fraction, &point[0], &point[1], &point[2], &normal[0], &normal[1], &normal[2], &used) == 10);
+	CHECK(time == level.time && previous == level.previousTime && fraction == hit->time && used == recovered);
+	CHECK(VectorCompare(point, hit->position) && VectorCompare(normal, hit->normal));
+	const char *first = strstr(contactLog[1], " a 1:0:0 type ");
+	const char *second = strstr(contactLog[1], " d ");
+	CHECK(first && second && first < second && strstr(first, " motion 0 36 0 axis 1 0 0 "));
+	int entity, type, before, after;
+	CHECK(sscanf(second, " d %d:0:1 type %d move %d>%d", &entity, &type, &before, &after) == 4);
+	CHECK(entity == d->s.number && type == ET_NPC && before == startD.saberMove && after == afterD.saberMove);
+	const char *motion = strstr(second, " motion ");
+	vec3_t v, axis;
+	CHECK(motion && sscanf(motion, " motion %f %f %f axis %f %f %f",
+		&v[0], &v[1], &v[2], &axis[0], &axis[1], &axis[2]) == 6);
+	CHECK(v[0] == expected && !v[1] && v[2] == expected && VectorCompare(axis, hit->axis[1]));
+}
+
 // A player can hit the NPC before its next blade update. Only the
 // defender's recoil should use its last measured cut. Keep the earlier
 // pose fixed when testing whether and where the two blades meet.
@@ -1380,8 +1446,13 @@ static void MovingDefender(void)
 		CHECK(hit.saber == 0 && hit.blade == 1 && fabsf(hit.time - 8.0f/36) < .001f);
 		if (test != Current)
 			CHECK(VectorCompare(hit.motion[1], vec3_origin) && hit.position[0] == 20);
-		JAR_BeginSaberBlade(a);
-		JAR_SaberResolve(a, d, 1, 0, 0, &hit);
+		if (r == 0 && gap == 0 && (test == Current || test == Previous || test == Stale))
+			ContactDiagnostics(a, d, &hit, test == Previous, test == Stale ? 0 : 4);
+		else
+		{
+			JAR_BeginSaberBlade(a);
+			JAR_SaberResolve(a, d, 1, 0, 0, &hit);
+		}
 		const int rebound = test == Current || test == Previous ? LS_D1_B_ :
 			test == Rotating ? LS_D1__L : LS_B1_TL;
 		CHECK(guard->saberMove == (gap < 0 ? LS_A_TL2BR : gap > 1 ? LS_V1_TL : rebound));
