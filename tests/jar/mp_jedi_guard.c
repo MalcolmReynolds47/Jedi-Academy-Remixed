@@ -561,10 +561,14 @@ int BG_AnimLength(int index, animNumber_t anim)
 }
 
 static int rolls, timers, cooldown, moveback, sounds;
+static int checks, blockedProbe, strafe;
 static qboolean unsafeJump, grabBusy;
 qboolean NPC_ClearLOS4(gentity_t *other) { return other == &guest; }
 qboolean InFront(vec3_t spot, vec3_t from, vec3_t angles, float threshold) { return qtrue; }
-qboolean NPC_MoveDirClear(int forward, int right, qboolean reset) { return qtrue; }
+qboolean NPC_MoveDirClear(int forward, int right, qboolean reset)
+{
+	return ++checks != blockedProbe;
+}
 qboolean PM_InKnockDown(playerState_t *ps) { return qfalse; }
 qboolean BG_InRoll(playerState_t *ps, int anim) { return qfalse; }
 qboolean BG_SabersOff(playerState_t *ps) { return ps->saberHolstered == 2; }
@@ -578,6 +582,8 @@ qboolean TIMER_Done(gentity_t *self, const char *name)
 void TIMER_Set(gentity_t *self, const char *name, int duration)
 {
 	++timers;
+	if (duration > 0 && !strcmp(name, "strafeLeft")) strafe = -1;
+	if (duration > 0 && !strcmp(name, "strafeRight")) strafe = 1;
 	if (!strcmp(name, "moveback")) moveback = duration;
 	if (!strcmp(name, "specialEvasion")) cooldown = duration;
 }
@@ -641,6 +647,7 @@ static void approach(int anim, int side)
 	client.ps.saberMove = LS_PARRY_UR;
 	client.ps.saberBlocked = BLOCKED_BOUNCE_MOVE;
 	cooldown = timers = rolls = moveback = sounds = 0;
+	checks = blockedProbe = strafe = 0;
 	unsafeJump = qfalse;
 }
 
@@ -679,6 +686,61 @@ static void evadeSpecial(void)
 		approach(side < 0 ? BOTH_SPINATTACK6 : BOTH_SPINATTACK7, side);
 		CHECK(Jedi_EvadeSpecial() && NPCS.ucmd.forwardmove < 0 && !rolls);
 		CHECK(client.ps.saberMove == LS_PARRY_UR);
+	}
+}
+
+static void rearApproach(int side)
+{
+	approach(BOTH_ROLL_F, side);
+	client.ps.saberBlocked = BLOCKED_NONE;
+	client.ps.viewangles[YAW] = 0;
+	Rand_Init(172);
+}
+
+static void rollDirection(void)
+{
+	for (int side = -1; side <= 1; side += 2) {
+		rearApproach(side);
+		campaign = qfalse;
+		CHECK(Jedi_EvadeSpecial() && rolls == 1 && NPCS.ucmd.rightmove == 127 * side && checks == 1);
+		const int next = Q_irand(0, 32767);
+
+		// Check both sides in the actor's frame at different world headings.
+		for (int yaw = 0; yaw < 360; yaw += 90) {
+			rearApproach(side);
+			guestClient.ps.viewangles[YAW] = client.ps.viewangles[YAW] = yaw;
+			vec3_t forward, right;
+			AngleVectors(client.ps.viewangles, forward, right, NULL);
+			VectorScale(forward, 65, client.ps.origin);
+			VectorMA(client.ps.origin, -18 * side, right, client.ps.origin);
+			CHECK(Jedi_EvadeSpecial() && rolls == 1 && cooldown == 3000);
+			CHECK(strafe == -side && NPCS.ucmd.rightmove == strafe * 127);
+			CHECK(client.ps.legsAnim == (strafe < 0 ? BOTH_ROLL_L : BOTH_ROLL_R));
+			CHECK(DotProduct(client.ps.origin, right) * NPCS.ucmd.rightmove > 0);
+			CHECK(Q_irand(0, 32767) == next);
+		}
+
+		// Preserve the original exit if any check of the alternative fails.
+		for (int probe = 2; probe <= 6; ++probe) {
+			rearApproach(side);
+			blockedProbe = probe;
+			CHECK(Jedi_EvadeSpecial() && checks == probe && rolls == 1 && strafe == side);
+		}
+
+		for (int mode = 0; mode < 9; ++mode) {
+			rearApproach(side);
+			if (mode == 0) client.ps.viewangles[YAW] = -45 * side; // oblique
+			if (mode == 1) client.ps.viewangles[YAW] = 20 * side; // moving away
+			if (mode == 2) client.ps.origin[1] = 12 * side; // already in the lane
+			if (mode == 3) brain.scriptFlags = SCF_DONT_FIRE;
+			if (mode == 4) client.ps.fd.forceJumpCharge = 320;
+			if (mode == 5) NPCS.ucmd.upmove = 127;
+			if (mode == 6) brain.scriptFlags = SCF_NO_ACROBATICS;
+			if (mode == 7) client.ps.weaponTime = 1;
+			if (mode == 8) client.ps.fd.forcePowersActive = 1 << FP_SPEED;
+			CHECK(Jedi_EvadeSpecial() && strafe == side && checks == 1);
+			CHECK(rolls == (mode != 6 && mode != 7) && Q_irand(0, 32767) == next);
+		}
 	}
 }
 
@@ -847,6 +909,7 @@ int main(void)
 	party();
 	projection();
 	evadeSpecial();
+	rollDirection();
 	rollStabWindow();
 	evadeJump();
 	bossGrab();

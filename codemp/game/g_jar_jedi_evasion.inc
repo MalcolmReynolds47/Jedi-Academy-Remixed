@@ -16,6 +16,34 @@ static void Jedi_BackOff(int duration)
 	VectorClear(self->client->ps.moveDir);
 }
 
+// SP picks the side assuming we're facing the attacker. With a roll
+// coming from directly behind, that can carry us back into its path.
+static int Jedi_RollSide(gentity_t *self, const vec3_t toSelf, const vec3_t enemyRight, int side)
+{
+	const playerState_t *ps = &self->client->ps;
+	if (!JAR_JediCampaignGuard(self) || (ps->fd.forcePowersActive & (1 << FP_SPEED)) ||
+		NPCS.ucmd.upmove > 0 || ps->fd.forceJumpCharge ||
+		fabsf(DotProduct(toSelf, enemyRight)) < self->r.maxs[0] + 2.0f)
+		return side;
+
+	vec3_t yaw = {0, ps->viewangles[YAW], 0}, right;
+	AngleVectors(yaw, NULL, right, NULL);
+	// Keep oblique approaches and turns already carrying us away.
+	if (DotProduct(right, enemyRight) <= 0.9f || DotProduct(toSelf, right) * side >= 0)
+		return side;
+
+	// The roll arcs forward as we turn. Check the immediate step and
+	// room for a 192-unit roll. Fast turns can curl past straight ahead.
+	// NPC_MoveDirClear halves its arguments.
+	const int reach = 2 * 192;
+	const int outward = side < 0 ? reach : -reach;
+	if (!NPC_MoveDirClear(0, -side, qfalse) || !NPC_MoveDirClear(0, outward, qfalse) ||
+		!NPC_MoveDirClear(reach, 0, qfalse) || !NPC_MoveDirClear(reach, outward, qfalse) ||
+		!NPC_MoveDirClear(reach, -outward / 4, qfalse))
+		return side;
+	return -side;
+}
+
 // SP reacts to a staff or dual spin by making space. Against a forward
 // roll it sidesteps the approach or jumps over the finishing stab.
 static qboolean Jedi_EvadeSpecial(void)
@@ -71,12 +99,13 @@ static qboolean Jedi_EvadeSpecial(void)
 		vec3_t right, dir;
 		AngleVectors(yaw, NULL, right, NULL);
 		VectorSubtract(ps->origin, foe->origin, dir);
-		const int side = DotProduct(dir, right) > 0 ? -127 : 127;
+		int side = DotProduct(dir, right) > 0 ? -127 : 127;
 		if (NPC_MoveDirClear(0, side, qfalse)) {
 			const qboolean roll = !grounded && ps->weaponTime <= 0;
 			// A full roll clears saberMove and postpones PMove's contact
 			// response. Let it play before committing to a new roll.
 			if (roll && JAR_JediPendingMove(self)) return qfalse;
+			if (roll) side = Jedi_RollSide(self, dir, right, side);
 			TIMER_Set(self, "duck", Q_irand(500, 1500));
 			TIMER_Set(self, side < 0 ? "strafeLeft" : "strafeRight", Q_irand(500, 1500));
 			TIMER_Set(self, side < 0 ? "strafeRight" : "strafeLeft", -1);
