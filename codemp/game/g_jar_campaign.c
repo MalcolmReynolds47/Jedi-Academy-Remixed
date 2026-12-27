@@ -10,7 +10,7 @@
 #include "g_jar_campaign_world.h"
 #include "g_jar_offline_party.h"
 
-enum { STORY_OBJECTIVES = 64, STORY_KEYS = 32, STORY_SETUP_MS = 350, STORY_FINAL_ATTEMPTS = 4 };
+enum { STORY_OBJECTIVES = 64, STORY_KEYS = 32, STORY_SETUP_MS = 350 };
 enum { RECOVERY_NONE, RECOVERY_RETRY, RECOVERY_EARLIER, RECOVERY_START, RECOVERY_RESUME, RECOVERY_LOAD, RECOVERY_WORKER };
 typedef struct {
     char name[MAX_QPATH];
@@ -36,11 +36,11 @@ typedef struct {
     int recovery, earlyUntil;
     qboolean earlyFailure, arrivalValid, retryUncertain, recoveredSelection, managed;
     jarCampaignSave_t arrival;
-    // Freeze the two-route finale at the moment credits start. Players
-    // can leave or rejoin while the autosave is temporarily unavailable.
-    jarCampaignSave_t finalResult;
-    char finalStamp[JAR_CS_STAMP];
-    int finalNext, finalAttempts;
+    // Freeze a debrief or either finale before players leave, rejoin or
+    // change equipment while the autosave is temporarily unavailable.
+    jarCampaignSave_t result;
+    char resultStamp[JAR_CS_STAMP];
+    int resultNext, resultAttempts;
     char party[17], status[MAX_QPATH];
     char autoPin[JAR_CS_STAMP];
     jarCampaignSave_t save;
@@ -136,6 +136,8 @@ static void AssignLead(int slot) {
 
 static void UpdateMenu(void);
 static void Failure(const char *reason);
+static void RememberCheckpoint(int slot, const jarCampaignSave_t *save, qboolean uncertain);
+#include "g_jar_campaign_result.inc"
 #include "g_jar_party.inc"
 
 // The client uses a separate bit to hide file operations from a substitute.
@@ -181,8 +183,8 @@ static void SendMenu(int n) {
     int actions = story.actions;
     if (row.host && n != Host()) actions |= JAR_CM_SUBSTITUTE;
     if (row.host && n == Host() && level.maxclients > 1 && (actions & 8)) actions |= 16;
-    if (story.finalResult.progress.ending) {
-        const qboolean canRetry = row.host && n == Host() && story.finalAttempts >= STORY_FINAL_ATTEMPTS;
+    if (story.result.progress.ending) {
+        const qboolean canRetry = row.host && n == Host() && story.resultAttempts >= STORY_RESULT_ATTEMPTS;
         actions = canRetry ? JAR_CM_RETRY_FINAL : JAR_CM_WAIT_FINAL;
     }
     trap->SendServerCommand(n, va("jar_mission \"%s\" %d %d %d", data, actions,
@@ -643,53 +645,6 @@ static void QueueMap(int slot, int mode, const jarCampaignSave_t *selected, cons
     trap->SendConsoleCommand(EXEC_APPEND,va("map %s\n",name));
 }
 
-static jarCampaignWriteResult_t WritePartySave(int slot, jarCampaignSave_t *next, const void *world,
-                                                const jarCampaignSave_t *expected) {
-    const jarCampaignSave_t *retry = slot == story.retrySlot ? &story.save : NULL;
-    char *stamp = next == &story.finalResult ? story.finalStamp : NULL;
-    const jarCampaignWriteResult_t result = JAR_CS_WriteTracked(story.party,slot,next,world,expected,
-                                                               story.autoPin,retry,stamp);
-    if (result == JAR_CS_WRITE_UNCERTAIN) {
-        // A complete marker may already be on disk. Do not change live
-        // rules, advertise success or spend another bank on a blind retry.
-        if (slot == story.retrySlot) story.retryUncertain = qtrue;
-        // A failed autosave can pin the last confirmed bank while the
-        // current retry target is a different, manual slot.
-        RememberCheckpoint(story.retrySlot,&story.save,story.retryUncertain);
-        trap->Print("Campaign could not confirm the save in slot %i.\n",slot);
-        trap->SendServerCommand(-1,"print \"Could not verify the new save. Check the slot before loading it.\n\"");
-    } else if (result == JAR_CS_WRITE_VERIFIED) {
-        RememberCheckpoint(slot,next,qfalse);
-    }
-    return result;
-}
-
-static void AdoptProgress(const jarCampaignSave_t *next) {
-    story.retryUncertain = qfalse;
-    if (next->indexPending) JAR_CS_RefreshIndex(story.party,0);
-    // Keep the retry slot paired with this verified generation, including
-    // the debrief autosave made after loading or writing a manual slot.
-    story.save = *next;
-    story.retrySlot = 0;
-}
-
-static qboolean SaveFinalResult(void) {
-    jarCampaignSave_t *result = &story.finalResult;
-    if (!result->progress.ending) return qfalse;
-    story.finalNext = level.time + 1000;
-    ++story.finalAttempts;
-    if (*story.finalStamp) {
-        // The marker might already be complete. Subsequent attempts
-        // only recheck it, even if somebody else has since joined.
-        if (!JAR_CS_ConfirmEnding(story.party,story.finalStamp,result)) return qfalse;
-        *story.autoPin = 0;
-        RememberCheckpoint(0,result,qfalse);
-    } else if (WritePartySave(0,result,NULL,NULL) != JAR_CS_WRITE_VERIFIED) return qfalse;
-    AdoptProgress(result);
-    result->progress.ending = 0;
-    return qtrue;
-}
-
 static qboolean SaveProgress(int destination, qboolean arrival) {
     jarCampaignSave_t next = story.save;
     qboolean captured[JAR_CS_RECORDS] = {qfalse};
@@ -710,10 +665,8 @@ static qboolean SaveProgress(int destination, qboolean arrival) {
             if (!captured[r] && !JAR_LoadoutTransition(&next.character[r],destination)) return qfalse;
     }
     next.worldVersion = next.worldBytes = 0;
-    if (next.progress.ending) {
-        story.finalResult = next;
-        return SaveFinalResult();
-    }
+    if (destination < 0 && !arrival && (next.progress.selecting || next.progress.ending))
+        return SaveResult(&next);
     const jarCampaignSave_t *expected = arrival && !story.retrySlot && story.save.generation ? &story.save : NULL;
     if (WritePartySave(0,&next,NULL,expected) != JAR_CS_WRITE_VERIFIED) return qfalse;
     AdoptProgress(&next);
@@ -753,9 +706,12 @@ static void Debrief(void) {
         story.save.progress = copy;
         JAR_LoadoutProgress(&copy);
         if (!SaveProgress(-1,qfalse)) {
-            if (story.finalResult.progress.ending) {
+            if (story.result.progress.ending) {
                 trap->Print("Campaign final save pending.\n");
                 trap->SendServerCommand(-1,"print \"The final save is pending. Please stay connected.\n\"");
+            } else if (story.result.progress.selecting) {
+                trap->Print("Campaign debrief save pending.\n");
+                trap->SendServerCommand(-1,"print \"The mission save is pending. Retrying automatically.\n\"");
             } else trap->SendServerCommand(-1,"print \"The mission result could not be saved.\n\"");
         }
     } else {
@@ -773,19 +729,6 @@ void JAR_CampaignExit(const char *target) {
 }
 
 static void ExitFrame(void) {
-    if (story.finalResult.progress.ending) {
-        if (level.time >= story.finalNext && story.finalAttempts < STORY_FINAL_ATTEMPTS) {
-            if (SaveFinalResult()) {
-                trap->Print("Campaign final save recovered.\n");
-                trap->SendServerCommand(-1,"cp \"Campaign result saved.\"");
-                UpdateMenu();
-            } else if (story.finalAttempts == STORY_FINAL_ATTEMPTS) {
-                UpdateMenu();
-                trap->SendServerCommand(-1,"print \"The campaign result could not be verified.\n\"");
-            }
-        }
-        return;
-    }
     const jarCampaignMap_t *here = JAR_CP_Map(story.current);
     if (story.departure >= 0) {
         // Keep commit and save in one frame so a slot cannot change owners
@@ -795,7 +738,10 @@ static void ExitFrame(void) {
     }
     if (story.gear >= 0) {
         int destination = story.gear;
-        if (!PartySize() || !JAR_LoadoutCommit(destination,level.time >= story.gearDeadline)) return;
+        if (!PartySize() || !JAR_LoadoutCommit(destination,level.time >= story.gearDeadline)) {
+            RetryResult();
+            return;
+        }
         story.gear = -1;
         if (destination == story.current) {
             JAR_LoadoutSaveChoices(&story.save,destination);
@@ -803,6 +749,7 @@ static void ExitFrame(void) {
         } else Depart(destination);
         return;
     }
+    RetryResult();
     if (!story.opened || story.save.progress.selecting || story.save.progress.ending || story.pending >= 0) return;
     if (here->flags & (JAR_CP_SABER_STYLE|JAR_CP_NEW_SABER)) Prepare(story.current);
     else if (here->next >= 0 && here->exitTarget[0]!='+') Prepare(here->next);
@@ -970,10 +917,10 @@ qboolean JAR_CampaignCommand(gentity_t *ent, const char *cmd) {
     } else if (!Q_stricmp(cmd,"jar_campaign_save") && trap->Argc()==3) {
         // The owner can request one more attempt for this exact result.
         // Run it on the next eligible frame, using the frozen roster.
-        if (Number(1)==0 && Number(2)==story.serial && story.finalResult.progress.ending &&
-            story.finalAttempts >= STORY_FINAL_ATTEMPTS && story.save.progress.ending &&
+        if (Number(1)==0 && Number(2)==story.serial && story.result.progress.ending &&
+            story.resultAttempts >= STORY_RESULT_ATTEMPTS && story.save.progress.ending &&
             !story.changing && !story.restoring && story.loadSlot < 0) {
-            story.finalAttempts = STORY_FINAL_ATTEMPTS-1;
+            story.resultAttempts = STORY_RESULT_ATTEMPTS-1;
             UpdateMenu();
         }
     } else if (!Q_stricmp(cmd,"jar_campaign_save") && trap->Argc()==2) {

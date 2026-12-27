@@ -408,10 +408,9 @@ qboolean JAR_CampaignHoldFrame(void) {
             if (Playing(n)) { AssignLead(n); break; }
     }
     if (!JAR_CampaignLeader() || story.changing) {
-        // The credits already captured the party. Keep its bounded write
-        // retries alive while the world is paused, without advancing play
-        // or competing with a requested load or map change.
-        if (!story.changing && story.loadSlot < 0 && story.finalResult.progress.ending) ExitFrame();
+        // Retry only an already captured result. Never advance equipment
+        // selection or travel while the party is absent.
+        RetryResult();
         JAR_SceneCancelAdvance();
         return qtrue;
     }

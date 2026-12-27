@@ -903,11 +903,164 @@ void KeepConfirmedAuto() {
     }
 }
 
+namespace ResultTests {
+using qboolean = bool;
+constexpr bool qtrue = true, qfalse = false;
+struct {
+    const char *party;
+    int retrySlot, loadSlot, resultAttempts, resultNext;
+    bool retryUncertain, changing;
+    char autoPin[JAR_CS_STAMP], resultStamp[JAR_CS_STAMP];
+    Save save, result;
+} story;
+struct { int time; } level;
+struct Console {
+    void Print(const char *, ...) {}
+    void SendServerCommand(int, const char *) {}
+} console;
+Console *trap = &console;
+jar::host::CampaignCheckpoints worker;
+
+void RememberCheckpoint(int slot, const Save *s, bool uncertain) {
+    char text[sizeof(worker.bank[0])];
+    JAR_CS_WorkerSelection(text,sizeof(text),story.party,slot,s,story.autoPin,uncertain);
+    worker.active = jar::host::StageCheckpoint(worker,text);
+}
+
+void UpdateMenu() { CHECK(false); } // Retrying must not invalidate a mission choice.
+#include "../../codemp/game/g_jar_campaign_result.inc"
+
+void CheckWorker(int slot, const Save &expected) {
+    using namespace jar::host;
+    Settings launch = {};
+    launch.campaign = true;
+    launch.capacity = 4;
+    std::memcpy(launch.party,party,sizeof(party));
+    char map[MapBytes] = "yavin1";
+    CampaignRestore resume = {};
+    CHECK(RestoreCampaign(worker,launch,map,resume) && launch.load && launch.slot==slot);
+    CHECK(!std::strcmp(map,JAR_CP_MapName(expected.progress.current)));
+    Save reopened = {};
+    int changed = 0;
+    CHECK(JAR_CS_ReadQueued(party,slot,resume.stamp,"",0,&reopened,nullptr,0,&changed));
+    CHECK(!changed && reopened.generation==expected.generation && reopened.sealCRC==expected.sealCRC);
+    CHECK(Metadata(reopened)==Metadata(expected));
+}
+
+void DebriefRecovery() {
+    enum Outcome { Recover, Blocked, Travel, Declined };
+    struct Fault { const char *file; MemoryFS::Fault error; int hits; };
+    const Fault faults[] = {
+        {second,MemoryFS::Full,1}, {secondCommit,MemoryFS::Full,1},
+        {secondCommit,MemoryFS::Unavailable,2}, {secondCommit,MemoryFS::IncompleteRead,2}
+    };
+    for (int slot : {0,2}) for (const auto &fault : faults)
+    for (auto outcome : {Recover,Blocked,Travel,Declined}) {
+        story = {};
+        worker = {};
+        story.party = party;
+        story.loadSlot = -1;
+        story.retrySlot = slot;
+        level.time = 500;
+        Save before = Fixture();
+        const auto guest = before.character[2];
+        before.character[2] = {};
+        before.players = before.records = 2;
+        before.random = {JAR_CR_MASK,73,1};
+        before.nextShot = 51;
+        for (int i=0; i<3; ++i) CHECK(JAR_CP_Complete(&before.progress));
+        CHECK(before.progress.current==JAR_CP_YAVIN2);
+        const unsigned char world[] = {1,2,3};
+        before.worldVersion = JAR_CS_PARTY_FORMAT;
+        before.worldBytes = sizeof(world);
+        CHECK(JAR_CS_Write(party,0,&before,world));
+        if (slot) CHECK(JAR_CS_Write(party,slot,&before,world));
+        RememberCheckpoint(slot,&before,false);
+        const Disk original = memory.disk;
+        story.save = before;
+        CHECK(JAR_CP_Complete(&story.save.progress) && story.save.progress.selecting);
+        Save result = story.save;
+        result.worldVersion = result.worldBytes = 0;
+        auto fail = [&] { memory.Fail(fault.file,fault.error,fault.hits); };
+        fail();
+        CHECK(!SaveResult(&result) && memory.fault==MemoryFS::None);
+        const Disk pending = memory.disk;
+        CheckWorker(slot,before);
+
+        // Simulate an outgoing profile export and a new member occupying
+        // the seat. Neither should change the frozen two-player save.
+        story.save.character[1].armor = 65;
+        story.save.character[story.save.records++] = guest;
+        ++story.save.nextShot;
+        level.time += 999;
+        RetryResult();
+        ++level.time;
+        story.loadSlot = 2;
+        RetryResult();
+        story.loadSlot = -1;
+        story.changing = true;
+        RetryResult();
+        story.changing = false;
+        CHECK(story.resultAttempts==1 && memory.disk==pending);
+
+        if (outcome==Declined) {
+            // The host chose a mission before the first retry, but the
+            // body is still locked. Return to the same pending decision.
+            Save next = result;
+            CHECK(JAR_CP_Choose(&next.progress,JAR_CP_T1_RAIL));
+            memory.Fail(second,MemoryFS::Full);
+            CHECK(WritePartySave(0,&next,nullptr,nullptr)==JAR_CS_WRITE_FAILED);
+            CHECK(memory.disk==pending && story.result.progress.selecting);
+        }
+        if (outcome==Recover || outcome==Declined) {
+            RetryResult();
+            CHECK(story.resultAttempts==2 && !story.retrySlot && !story.retryUncertain && !*story.autoPin);
+            CHECK(!story.result.progress.selecting && !story.save.worldBytes && story.save.generation==2);
+            CHECK(JAR_CS_Find(&story.save,guest.guid)==2 && story.save.character[1].armor==65 && story.save.nextShot==52);
+            Save saved = {};
+            CHECK(JAR_CS_Read(party,0,&saved,nullptr,0) && Metadata(saved)==Metadata(result));
+            CHECK(saved.sealCRC==story.save.sealCRC && memory.Text(indexFile)=="yavin2 4 2\n");
+            if (fault.error!=MemoryFS::Full) {
+                CHECK(memory.disk.at(second)==pending.at(second));
+                CHECK(memory.disk.at(secondCommit)==pending.at(secondCommit));
+            }
+            CheckWorker(0,saved);
+        } else if (outcome==Blocked) {
+            for (int i=1; i<4; ++i) {
+                fail();
+                RetryResult();
+                CHECK(memory.fault==MemoryFS::None && memory.disk==pending);
+                level.time += 1000;
+            }
+            RetryResult();
+            CHECK(story.resultAttempts==4 && memory.disk==pending);
+            CheckWorker(slot,before);
+        } else {
+            // A departure can also lose marker readback. Do not let the
+            // older debrief retry spend its bank, even on an empty server.
+            Save next = result;
+            CHECK(JAR_CP_Choose(&next.progress,JAR_CP_T1_RAIL));
+            const bool uncertain = fault.error==MemoryFS::Full;
+            if (uncertain) memory.Fail(secondCommit,MemoryFS::Unavailable,2);
+            CHECK(WritePartySave(0,&next,nullptr,nullptr)==
+                  (uncertain ? JAR_CS_WRITE_UNCERTAIN : JAR_CS_WRITE_VERIFIED));
+            const Disk travel = memory.disk;
+            RetryResult();
+            CHECK(memory.disk==travel && !story.result.progress.selecting);
+            CheckWorker(uncertain ? slot : 0,uncertain ? before : next);
+        }
+        for (const auto &file : original)
+            if (file.first!=indexFile) CHECK(memory.disk.at(file.first)==file.second);
+        memory.disk.clear();
+    }
+}
+} // namespace ResultTests
+
 void FinalReadback(Save ending) {
     const Disk route = memory.disk;
     for (auto fault : {MemoryFS::Unavailable, MemoryFS::IncompleteRead}) {
         memory.disk.clear();
-        Save before = ending, pending = ending, out = {};
+        Save before = ending, pending = ending, out = ending;
         before.progress.ending = 0;
         before.progress.completed &= ~JAR_CP_Bit(JAR_CP_KOR2);
         CHECK(JAR_CS_Write(party,0,&before,nullptr));
@@ -916,12 +1069,12 @@ void FinalReadback(Save ending) {
         CHECK(JAR_CS_WriteTracked(party,0,&pending,nullptr,nullptr,pin,&before,stamp)==JAR_CS_WRITE_UNCERTAIN);
         const Disk both = memory.disk;
         CHECK(*pin && *stamp && memory.fault==MemoryFS::None);
-        CHECK(!JAR_CS_ConfirmEnding(party,pin,&out));
+        CHECK(!JAR_CS_ConfirmResult(party,pin,&out));
         // An unreadable marker must not promote the earlier unfinished
         // campaign. Once available it must verify without a new write.
         memory.Fail(secondCommit,fault,2);
-        CHECK(!JAR_CS_ConfirmEnding(party,stamp,&out));
-        CHECK(JAR_CS_ConfirmEnding(party,stamp,&out));
+        CHECK(!JAR_CS_ConfirmResult(party,stamp,&out));
+        CHECK(JAR_CS_ConfirmResult(party,stamp,&out));
         CHECK(out.indexPending && out.generation==2 && Metadata(out)==Metadata(ending));
         CHECK(memory.disk==both && JAR_CS_RefreshIndex(party,0));
         CHECK(memory.Text(indexFile)==std::string("kor2 ")+std::to_string(JAR_CP_Count(&ending.progress))+" 4\n");
@@ -931,7 +1084,7 @@ void FinalReadback(Save ending) {
         memory.disk.erase(second);
         pending.character[0].armor = 10;
         CHECK(JAR_CS_Write(party,0,&pending,nullptr) && pending.generation==2);
-        CHECK(!JAR_CS_ConfirmEnding(party,stamp,&out));
+        CHECK(!JAR_CS_ConfirmResult(party,stamp,&out));
     }
     memory.disk = route;
 }
@@ -1326,6 +1479,7 @@ int main(int argc, char **argv) {
         ManualRetryFallback();
         OrphanedBody();
         KeepConfirmedAuto();
+        ResultTests::DebriefRecovery();
         Route();
         ActiveRetryBank();
         RecoveredAutoAfterManual();

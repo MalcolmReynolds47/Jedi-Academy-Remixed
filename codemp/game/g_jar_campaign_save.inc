@@ -718,17 +718,19 @@ static jarCampaignWriteResult_t JAR_CS_WriteAfter(const char *party, int slot, j
     return JAR_CS_WriteTracked(party,slot,s,world,expected,autoPin,retry,NULL);
 }
 
-// A final marker can become readable after the original commit returned.
-// Only adopt the exact outcome if it now opens as the current autosave.
-// Do not write another generation or mistake an older victory for this one.
-static int JAR_CS_ConfirmEnding(const char *party, const char *stamp, jarCampaignSave_t *ending) {
+// A debrief or finale marker can become readable after the original
+// commit returned. Confirm only that exact result as the current autosave.
+static int JAR_CS_ConfirmResult(const char *party, const char *stamp, jarCampaignSave_t *result) {
     jarCampaignSave_t found;
     char actual[JAR_CS_STAMP];
-    if (!stamp || !*stamp || !JAR_CS_Read(party,0,&found,NULL,0) ||
-        found.worldBytes || !found.progress.ending) return 0;
+    if (!stamp || !*stamp || !JAR_CS_Read(party,0,&found,NULL,0) || found.worldBytes ||
+        (!found.progress.ending && !found.progress.selecting) ||
+        found.progress.current != result->progress.current ||
+        found.progress.ending != result->progress.ending ||
+        found.progress.selecting != result->progress.selecting) return 0;
     JAR_CS_Stamp(actual,found.generation,found.sealCRC);
     if (strcmp(stamp,actual)) return 0;
-    *ending = found;
+    *result = found;
     return 1;
 }
 
