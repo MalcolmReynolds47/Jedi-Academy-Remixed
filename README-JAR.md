@@ -8,6 +8,19 @@ select **Campaign → Host co-op**. Friends use **Join co-op** with the same
 build. See the [campaign guide](docs/JAR-campaign.md) for party saves,
 equipment and revivals. The installed guide is in JediAcademyRemixedMP.
 
+## Optional co-op randomizer
+
+Choose **Campaign → Host co-op**. Leave **Randomizer** off for normal play.
+Turn it on for a seeded mix of enemy squads, pickups and bonus weapons,
+or choose **Randomizer settings** to customize any of 19 options. Your
+party's checkpoint remembers the rules. Use a new party name to try a
+different campaign without replacing your current automatic checkpoint.
+
+Everyone should run the same version. Guests can check the seed and
+rules in the pause menu. The host can change them by restarting the
+mission. See the [campaign guide](docs/JAR-campaign.md#optional-co-op-randomizer)
+for the two roll modes, eligible missions and save behavior.
+
 ## Multiplayer Gel Painter and Portal Gun
 
 **Q → Tools → Gel** equips the Gel Painter. Aim at a solid map surface.

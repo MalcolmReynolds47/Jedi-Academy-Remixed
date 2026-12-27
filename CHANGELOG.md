@@ -1,3 +1,11 @@
+# JA:R 1.484.0
+
+- **Campaign → Host co-op** now offers an optional randomizer. It is off by default. Choose a preset or mix 19 options for enemies, supplies, weapons, sound, view and movement. The host sets the seed and rules. Guests can inspect them, and a checkpoint restores them.
+- Saber rebounds and parries now follow the direction and timing of blade contact in the multiplayer campaign. Jedi can respond to a second attacker, defend with a remaining saber and dodge a roll stab from behind.
+- Tap Attack during a saber lock with a Jedi. A single press no longer queues a string of pushes. The loser gets time to recover before another lock. Restoring a save during a lock releases the fighters in place.
+- Co-op checkpoints preserve equipment across seat changes and load the effects for carried weapons. If a pickup changes into a gun you already own, you can collect it for ammo.
+- Campaign duelists who fall into the Korriban pit stop fighting. The game retries failed automatic saves at mission selection and keeps the campaign completion record at the credits.
+
 # JA:R 1.483.1
 
 - Named actors in campaign cutscenes now enter in time for their first orders at server rates such as 30 Hz. This fixes a stall when the pipe breaks in Bast Castle.
