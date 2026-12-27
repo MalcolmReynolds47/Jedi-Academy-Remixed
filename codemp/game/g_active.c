@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "g_nav.h"
 #include "g_jar_campaign.h"
+#include "g_jar_saber_lock.h"
 #include "g_jar_campaign_actors.h"
 #include "g_jar_script_jump.h"
 #include "g_jar_scenes.h"
@@ -3176,6 +3177,7 @@ void ClientThink_real( gentity_t *ent ) {
 	pmove.baseEnt = (bgEntity_t *)g_entities;
 	pmove.entSize = sizeof(gentity_t);
 
+	JAR_CheckCampaignLock(ent);
 	if (ent->client->ps.saberLockTime > level.time)
 	{
 		gentity_t *blockOpp = &g_entities[ent->client->ps.saberLockEnemy];

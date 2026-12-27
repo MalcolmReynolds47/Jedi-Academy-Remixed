@@ -192,6 +192,9 @@ static void RejoinBody(gentity_t *e, const partyBody_t *p) {
     ps->torsoTimer = p->torsoTime;
     ps->legsTimer = p->legsTime;
     ReleasePartyGrapple(e->client);
+    // The personal bookmark stores animations but no half of a saber lock.
+    if (BG_InSaberLock(ps->torsoAnim) || BG_InSaberLock(ps->legsAnim))
+        JAR_ReleaseSaberLock(e->client);
     e->count = p->count;
     e->flags |= p->flags & (FL_UNDYING|FL_NOTARGET|FL_DONT_SHOOT);
     trap->LinkEntity((sharedEntity_t *)e);

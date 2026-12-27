@@ -3,6 +3,7 @@
 // decisions and never supplies a map path, script name or another player's ID.
 #include "g_local.h"
 #include "g_jar_campaign.h"
+#include "g_jar_saber_lock.h"
 #include "anims.h"
 #include "jar_campaign_menu.h"
 #include "g_jar_campaign_save.inc"

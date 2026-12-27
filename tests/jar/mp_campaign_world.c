@@ -272,6 +272,8 @@ static qboolean ScriptLoad(const void *data, int bytes, const int *map, int coun
 // The deterministic world fixture has no movement module.
 #include "game/anims.h"
 int BG_InGrappleMove(int anim) { return anim == BOTH_PLAYER_PA_1 ? 3 : 0; }
+qboolean BG_InSaberLock(int anim) { return anim == BOTH_BF1LOCK || anim == BOTH_LK_S_DL_S_L_1; }
+#include "game/g_jar_saber_lock.h"
 #include "game/g_jar_party_grapple.inc"
 #include "../../shared/qcommon/jar_galak_surfaces.h"
 const char *bgToggleableSurfaces[BG_NUM_TOGGLEABLE_SURFACES] = { "helmet", "head" };
@@ -634,6 +636,72 @@ static void interruptedGrapple(void)
 	CHECK(client.ps.weaponTime == 370);
 }
 
+static void interruptedSaberLock(void)
+{
+	int map[] = {1, 0};
+	baseMap(8000, 0);
+	changeWorld();
+	gentity_t *actor = &g_entities[oldActor];
+	playerState_t *ps = &actor->client->ps;
+	actor->s.weapon = ps->weapon = WP_SABER;
+	ps->weaponstate = WEAPON_FIRING;
+	ps->saberLockTime = level.time + 9800;
+	ps->saberLockEnemy = 0;
+	ps->saberLockFrame = 3113;
+	ps->saberLockHits = 2;
+	ps->saberLockHitCheckTime = level.time;
+	ps->legsAnim = ps->torsoAnim = BOTH_BF1LOCK;
+	ps->legsTimer = ps->torsoTimer = ps->weaponTime = 720;
+	int n = JAR_CW_Save(NULL, 0);
+	CHECK(n > 0);
+	unsigned char *bytes = malloc(n);
+	CHECK(bytes && JAR_CW_Save(bytes, n) == n);
+	baseMap(100, 6);
+	CHECK(JAR_CW_Restore(bytes, n, map, 2, qtrue));
+	free(bytes);
+	actor = findEntity("NPC", "test_enemy");
+	CHECK(actor && actor->enemy == &g_entities[1]);
+	ps = &actor->client->ps;
+	CHECK(ps->saberLockEnemy == ENTITYNUM_NONE && !ps->saberLockTime && !ps->saberLockFrame);
+	CHECK(!ps->saberLockHits && !ps->saberLockHitCheckTime && !ps->weaponTime);
+	CHECK(ps->weaponstate == WEAPON_READY && ps->saberMove == LS_READY);
+	CHECK(ps->legsAnim == BOTH_STAND1 && ps->torsoAnim == BOTH_STAND1);
+	CHECK(!ps->legsTimer && !ps->torsoTimer && ps->velocity[1] == -160);
+	CHECK(!actor->s.forceFrame && actor->s.saberMove == LS_READY);
+
+	// A valid pair can continue to push. A stale side may never break
+	// another fight, even when the new partner has the same deadline.
+	gentity_t *player = &g_entities[0];
+	player->health = 100;
+	player->client->pers.connected = CON_CONNECTED;
+	playerState_t *foe = &player->client->ps;
+	ps->saberLockTime = foe->saberLockTime = level.time + 5000;
+	ps->saberLockFrame = foe->saberLockFrame = 3000;
+	ps->saberLockEnemy = 0;
+	foe->saberLockEnemy = actor->s.number;
+	foe->legsAnim = foe->torsoAnim = ps->legsAnim = ps->torsoAnim = BOTH_LK_S_DL_S_L_1;
+	JAR_CheckCampaignLock(actor);
+	JAR_CheckCampaignLock(player);
+	CHECK(ps->saberLockFrame && foe->saberLockFrame);
+	foe->saberLockEnemy = actor->s.number + 1;
+	playerState_t before = *foe;
+	enabled = qfalse;
+	JAR_CheckCampaignLock(actor);
+	CHECK(ps->saberLockFrame == 3000);
+	enabled = qtrue;
+	JAR_CheckCampaignLock(actor);
+	CHECK(!ps->saberLockFrame && !ps->saberLockTime && ps->torsoAnim == BOTH_STAND1);
+	CHECK(!memcmp(foe, &before, sizeof(before)));
+
+	// Preserve a real pain animation that has superseded one track.
+	foe->saberLockEnemy = ENTITYNUM_NONE;
+	foe->torsoAnim = BOTH_PAIN2;
+	foe->torsoTimer = foe->weaponTime = 250;
+	JAR_CheckCampaignLock(player);
+	CHECK(!foe->saberLockTime && !foe->saberLockFrame && foe->legsAnim == BOTH_STAND1);
+	CHECK(foe->torsoAnim == BOTH_PAIN2 && foe->weaponTime == 250 && foe->torsoTimer == 250);
+}
+
 int main(void)
 {
 	interruptedGrapple();
@@ -650,6 +718,7 @@ int main(void)
 	imports.JAR_ICARUSSave = ScriptSave;
 	imports.JAR_ICARUSLoad = ScriptLoad;
 	bg_itemlist[1].classname = "item_shield";
+	interruptedSaberLock();
 	baseMap(8000, 0);
 	changeWorld();
 	n = JAR_CW_Save(NULL, 0);

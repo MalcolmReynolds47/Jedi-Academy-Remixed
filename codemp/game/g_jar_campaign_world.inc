@@ -439,6 +439,16 @@ static int JAR_CW_Record(jarCWContext_t *c, jarCWIndex_t *r, const jarCWHeader_t
 			NPC_RestoreSurfaces(e);
 			e->client->ps.clientNum = e->s.clientNum = e->s.number;
 			e->s.m_iVehicleNum = e->client->ps.m_iVehicleNum;
+			// Only two NPC records can carry both sides of a lock. Neither a
+			// returning player nor a substitute inherits that interaction.
+			if ((ps->saberLockTime || ps->saberLockFrame) &&
+				(ps->saberLockEnemy < MAX_CLIENTS || ps->saberLockEnemy >= ENTITYNUM_WORLD)) {
+				JAR_ReleaseSaberLock(e->client);
+				e->s.torsoAnim = ps->torsoAnim;
+				e->s.legsAnim = ps->legsAnim;
+				e->s.saberMove = ps->saberMove;
+				e->s.forceFrame = 0;
+			}
 			e->s.saberInFlight = qfalse;
 			e->s.saberEntityNum = e->client->ps.saberEntityNum;
 			if (e->m_pVehicle) {
