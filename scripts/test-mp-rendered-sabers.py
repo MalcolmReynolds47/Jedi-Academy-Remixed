@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Optional private two-renderer saber trial on the campaign and FFA contact fixture.
 
+Use --modes lock to force the first clash into a lock, freeze the NPC and
+compare both demos with the guest's predicted commands. Use --require-timeout
+to test idle expiry. A fast server win will fail that extra coverage check.
+
 Run via the shared playtest lock. The server, both profiles and their maps are
 disposable. Keep screenshots, demos and console evidence in a fresh results path.
 """
@@ -350,7 +354,100 @@ def exchange(players, windows, images, label, attacking, seconds):
         time.sleep(seconds/2)
 
 
-def fight(server, players, campaign, loss, seconds, lane):
+LOCK_CMD = re.compile(
+    r'NPC lock prediction (\d+): cmd (\d+) enemy (\d+) frame (\d+) other (\d+) until (\d+)'
+    r' result (\d+) expires (\d+) velocity (-?\S+) (-?\S+) (-?\S+) jump (\d+)')
+
+
+def lock_track(reader, demo, seat):
+    output = subprocess.check_output([str(reader), '--lock-demo', str(demo)], text=True, timeout=30)
+    frames = {}
+    for line in output.splitlines():
+        tick, cmd, slot, enemy, pose, until, *rest = line.split()
+        assert int(slot) == seat
+        actors = dict(tuple(map(int, other.split(','))) for other in rest[6:])
+        assert len(rest) >= 6
+        frames[int(tick)] = dict(cmd=int(cmd), enemy=int(enemy), pose=int(pose), until=int(until),
+                                 v=list(map(float, rest[3:6])), actors=actors)
+    return frames
+
+
+def lock_report(reader, folder):
+    spectator, fighter = [lock_track(reader, next(folder.glob(f'{name}-duel.dm_*')), seat)
+                          for seat, name in enumerate(('Control', 'Guest'))]
+    text = (folder / 'Guest-console.log').read_text(encoding='utf8', errors='replace')
+    text = text.split('DUEL_BEGIN', 1)[1].split('DUEL_END', 1)[0]
+    commands = LOCK_CMD.findall(text)
+    assert commands and len(commands) == text.count('NPC lock prediction '), 'No complete lock predictions'
+    live = {t: row for t, row in fighter.items() if row['pose'] and row['until'] > t and row['enemy'] >= 32}
+    paired, grounded = [], []
+    for t in sorted(live.keys() & spectator.keys()):
+        row = live[t]
+        npc = row['enemy']
+        if not row['actors'].get(npc):
+            continue
+        observed = spectator[t]['actors']
+        if observed.get(1) == row['pose'] and observed.get(npc) == row['actors'][npc]:
+            paired.append(t)
+            # Lock placement on the ground can still produce sub-unit
+            # vertical motion. A draw propels the player in the XY plane.
+            if math.hypot(*row['v'][:2]) < 1 and abs(row['v'][2]) < 35:
+                grounded.append(t)
+    lost, stale, early, timed, stuck, jump = set(), set(), set(), set(), set(), {}
+    for raw in commands:
+        snap, cmd, enemy, pose, other, until, result, expires = map(int, raw[:8])
+        if snap not in live or live[snap]['until'] != until:
+            continue
+        assert enemy == live[snap]['enemy'] and pose
+        vel = list(map(float, raw[8:11]))
+        if cmd < until:
+            early.add((snap, cmd))
+            if not other:
+                stale.add((snap, cmd))
+            if not result or expires != until:
+                lost.add((snap, cmd))
+        else:
+            timed.add((snap, cmd))
+            if result or expires:
+                stuck.add((snap, cmd))
+        if int(raw[11]) or (vel[2] >= 100 and math.hypot(*vel[:2]) >= 100):
+            jump[snap, cmd] = (snap, cmd, vel)
+    assert len(paired) >= 10 and len(early) >= 10, (len(paired), len(early), len(commands))
+    # A valid win can interrupt the contest early. For a timeout trial,
+    # require a paired observation near the deadline and a subsequent
+    # acknowledged release. A missing demo tail cannot count as success.
+    deadline = live[paired[-1]]['until']
+    ended = next((t for t in sorted(fighter) if t > paired[-1]
+                  and not fighter[t]['pose'] and not fighter[t]['until']), None)
+    assert ended is not None, 'No observed server release'
+    return dict(snapshots=len(live), paired=len(paired), grounded=len(grounded), first=paired[0],
+                last=paired[-1], deadline=deadline, ended=ended, held_past_expiry=len(stuck),
+                predictions=len(commands), early=len(early), old_partner=len(stale), expires=len(timed),
+                early_breaks=len(lost), shoves=len(jump), examples=list(jump.values())[:4])
+
+
+def locked_fight(server, players, windows, images):
+    guest = players[1]
+    # Start a lock on contact. Hold the NPC after the first observed
+    # prediction. A server-side win can still complete before the hold.
+    server.command('set g_saberLockFactor 20')
+    server.command('set g_saberLocking 1')
+    server.command('set g_debugSaberLocks 1')
+    server.command('set d_npcfreeze 0')
+    windows[1].send_binding(ord('K'), hold=True)
+    try:
+        guest.wait('NPC lock prediction ', 10)
+        server.command('set d_npcfreeze 1')
+        server.command('set g_debugSaberLocks 0')
+        server.command('set g_saberLocking 0')
+    finally:
+        release(windows[1])
+    exchange(players, windows, images, 'held', [], 9)
+    exchange(players, windows, images, 'released', [], 3)
+
+
+
+def fight(server, players, campaign, loss, seconds, lane, nudge=None):
     owner, guest = players
     windows = [ContextWindow(p) for p in players]
     images = {p.name: {} for p in players}
@@ -378,8 +475,22 @@ def fight(server, players, campaign, loss, seconds, lane):
         window.cvar('cg_noPredict', 0)
         window.cvar('cg_debugEvents', 1)
         window.cvar('net_dropsim', loss if seat else 0)
-        p.do('echo DUEL_BEGIN', 'cg_showMiss 2')
+        if nudge is not None and seat:
+            p.do(f'cl_timeNudge {nudge}')
+            window.cvar('cl_timeNudge', nudge)
+        p.do('echo DUEL_BEGIN', 'cg_showMiss 2' if nudge is None else 'cg_showMiss 3')
 
+    if nudge is None:
+        free_fight(server, players, windows, images, campaign, seconds, lane)
+    else:
+        locked_fight(server, players, windows, images)
+    for p in players:
+        p.do('wait 15', 'cg_showMiss 0', 'echo DUEL_END', 'net_dropsim 0', 'stoprecord')
+    return images
+
+
+def free_fight(server, players, windows, images, campaign, seconds, lane):
+    guest = players[1]
     if campaign:
         server.command('set d_npcfreeze 0')
     exchange(players, windows, images, 'defend', [] if campaign else [0], seconds)
@@ -403,9 +514,6 @@ def fight(server, players, campaign, loss, seconds, lane):
         exchange(players, windows, images, 'guard', [], seconds)
     else:
         exchange(players, windows, images, 'clash', [0, 1], seconds)
-    for p in players:
-        p.do('wait 15', 'cg_showMiss 0', 'echo DUEL_END', 'net_dropsim 0', 'stoprecord')
-    return images
 
 
 def review(server, clients, players, images, campaign, loss):
@@ -457,6 +565,13 @@ def verify(result):
             assert not info['firing'], 'Observer attacked'
     if result['guest_loss_percent']:
         assert result['clients']['Guest']['console']['dropped'], 'Guest loss was not observed'
+    if 'locks' in result:
+        locks = result['locks']
+        assert locks['grounded'] >= 10, 'No sustained, stationary lock on both clients'
+        assert not (locks['early_breaks'] or locks['shoves'] or locks['held_past_expiry']), locks
+        if result['require_timeout']:
+            assert locks['last'] >= locks['deadline']-200 and locks['ended'] >= locks['deadline'], locks
+        return
     if campaign:
         if result.get('strong_control'):
             direction = result['blades']['directional']
@@ -478,10 +593,12 @@ def verify(result):
 def run(args, mode, rate):
     trial = copy(args)
     trial.results = args.results / f'{mode}-{rate}'
-    campaign = mode == 'campaign'
+    campaign = mode in ('campaign', 'lock')
+    lane = args.guard_lane or mode == 'lock'
+    nudge = args.nudge if mode == 'lock' else None
     # Vjun supplies the guest with stock rank-two saber defense.
-    level = ('vjun1' if args.guard_lane else 'hoth3') if campaign else SECTION_MAP
-    prepare = partial(rendered_arena, level=level, campaign=campaign, lane=args.guard_lane,
+    level = ('vjun1' if lane else 'hoth3') if campaign else SECTION_MAP
+    prepare = partial(rendered_arena, level=level, campaign=campaign, lane=lane,
                       fast_opponent=args.fast_opponent)
     if campaign:
         match = mission(trial, level, fixture=prepare, d_npcfreeze=1, g_npcspskill=2, sv_fps=rate)
@@ -511,12 +628,18 @@ def run(args, mode, rate):
             client.wait('SDL audio driver is "dummy".', 5)
             client.wait(f'CM_LoadMap( maps/{level}.bsp', 5)
         check_session(server, level, players, campaign)
-        images = fight(server, players, campaign, args.guest_loss, args.seconds, args.guard_lane)
+        images = fight(server, players, campaign, args.guest_loss, args.seconds, lane, nudge)
         check_session(server, level, players, campaign)
     result = review(server, clients, players, images, campaign, args.guest_loss)
+    if mode == 'lock':
+        reader = clients.build.resolve() / 'jar_mp_snapshot_tests.exe'
+        result['locks'] = lock_report(reader, clients.results)
+        result.update(nudge=nudge, require_timeout=args.require_timeout)
+        print('Lock predictions', result['locks'], flush=True)
+        (trial.results / 'result.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf8')
     if campaign and args.strong_control:
         result['strong_control'] = True
-    if args.compare_demos:
+    if args.compare_demos and mode != 'lock':
         reader = clients.build.resolve() / 'jar_mp_snapshot_tests.exe'
         result['blades'] = compare_blades(reader, clients.results, result)
         (trial.results / 'result.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf8')
@@ -529,7 +652,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('game-data', 'package', 'build', 'results'):
         parser.add_argument('--' + name, type=Path, required=True)
-    parser.add_argument('--modes', nargs='+', choices=('campaign', 'ffa'), default=['campaign', 'ffa'])
+    parser.add_argument('--modes', nargs='+', choices=('campaign', 'ffa', 'lock'), default=['campaign', 'ffa'])
     parser.add_argument('--rates', nargs='+', choices=(20, 30, 40, 60), type=int, default=[40])
     parser.add_argument('--seconds', type=int, choices=range(3, 16), default=5, help='Seconds per exchange')
     parser.add_argument('--compare-demos', action='store_true',
@@ -541,7 +664,19 @@ def main():
     parser.add_argument('--strong-control', action='store_true',
                         help='Check directional guards against the master with --guard-lane --compare-demos')
     parser.add_argument('--guest-loss', type=int, choices=(0, 5), default=0, help='Guest net_dropsim percentage')
+    parser.add_argument('--nudge', type=int, choices=range(31), default=None,
+                        help='Guest cl_timeNudge in lock mode only (default 0)')
+    parser.add_argument('--require-timeout', action='store_true',
+                        help='Require a lock to survive until timeout, excluding early server wins')
     args = parser.parse_args()
+    if 'lock' not in args.modes and (args.nudge is not None or args.require_timeout):
+        parser.error('--nudge and --require-timeout need lock mode')
+    if args.nudge is None:
+        args.nudge = 0
+    if 'lock' in args.modes and (args.fast_opponent or args.strong_control):
+        parser.error('Run the fencer and master controls separately from the lock trial')
+    if set(args.modes) == {'lock'} and args.compare_demos:
+        parser.error('Lock mode already compares the two lock recordings')
     if args.strong_control and (not args.guard_lane or not args.compare_demos or
                                 'campaign' not in args.modes or args.fast_opponent):
         parser.error('--strong-control requires a campaign guard lane with demo comparison and no fast opponent')
