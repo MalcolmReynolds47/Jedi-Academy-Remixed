@@ -18,6 +18,11 @@ typedef struct {
 
 enum { JAR_CM_ROW_BYTES = 96 };
 
+// File operations require the organizer even when a guest leads the story.
+// The two final states are exclusive of ordinary in-mission actions.
+enum { JAR_CM_SUBSTITUTE = 4, JAR_CM_RETRY_FINAL = 32,
+       JAR_CM_WAIT_FINAL = JAR_CM_RETRY_FINAL | JAR_CM_SUBSTITUTE };
+
 // Four bits per visible seat. Names come from the existing player records.
 enum {
     JAR_CM_PRESENT = 1, JAR_CM_LEAD = 2, JAR_CM_OWNER = 4, JAR_CM_DOWN = 8,

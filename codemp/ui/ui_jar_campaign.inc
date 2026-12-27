@@ -183,7 +183,7 @@ static int CampaignAllowed(void) {
     Value("ui_jarCampaignActions",flags,sizeof(flags));
     if (flags[0]>='1' && flags[0]<='3' && flags[1]>='0' && flags[1]<='9' && !flags[2]) {
         const int mask = 10*(flags[0]-'0') + flags[1]-'0';
-        return mask <= 31 ? mask : 0;
+        return mask <= 31 || mask == JAR_CM_RETRY_FINAL || mask == JAR_CM_WAIT_FINAL ? mask : 0;
     }
     return flags[0]>='0' && flags[0]<='9' && !flags[1] ? flags[0]-'0' : 0;
 }

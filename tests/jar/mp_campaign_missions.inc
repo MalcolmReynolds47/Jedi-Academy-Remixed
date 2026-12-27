@@ -281,7 +281,34 @@ static void TestCampaignMissions(menuDef_t *pause) {
             assert(MissionTestVisible("leave") && !MissionTestVisible("accept"));
             assert(!strcmp(Menu_FindItemByName(focused,"leave")->action,"close all ; open jarMPDisconnect ;"));
         }
-        Run("jarMissionAccept",""); assert(commands == prior+2);
+        const int beforeRetry = prior+2+(side-1); // One retry per completed route.
+        Run("jarMissionAccept",""); Run("jarMissionRetryFinal","");
+        assert(commands == beforeRetry && !MissionTestVisible("retryFinal"));
+        for (int role=0; role<3; ++role) {
+            // A guest and a substitute leader can see the pending result,
+            // but only the organizer can retry it.
+            row.host = role != 0;
+            ++row.serial;
+            Set("ui_jarCampaignActions", role==2 ? "32" : "36");
+            focused = pause;
+            MissionTestRow(&row);
+            MissionTestLayout();
+            assert(MissionTestVisible("leave") && MissionTestVisible("retryFinal") == (role==2));
+            assert(strstr(mission.status,"Final save pending"));
+            Run("jarMissionRetryFinal","");
+            assert(commands == beforeRetry + (role==2));
+            if (role==2) {
+                assert(!strcmp(command,va("cmd jar_campaign_save 0 %d\n",row.serial)));
+                Set("ui_jarCampaignActions","36");
+                Run("jarMissionRetryFinal","");
+                assert(commands == beforeRetry+1);
+            }
+        }
+        Set("ui_jarCampaignActions","0");
+        ++row.serial;
+        focused = pause;
+        MissionTestRow(&row);
+        assert(!MissionTestVisible("retryFinal") && !strstr(mission.status,"pending"));
     }
     Set("ui_jarMission", "");
     UI_JAR_Refresh();

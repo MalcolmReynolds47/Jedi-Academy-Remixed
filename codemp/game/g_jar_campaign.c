@@ -9,7 +9,7 @@
 #include "g_jar_campaign_world.h"
 #include "g_jar_offline_party.h"
 
-enum { STORY_OBJECTIVES = 64, STORY_KEYS = 32, STORY_SETUP_MS = 350 };
+enum { STORY_OBJECTIVES = 64, STORY_KEYS = 32, STORY_SETUP_MS = 350, STORY_FINAL_ATTEMPTS = 4 };
 enum { RECOVERY_NONE, RECOVERY_RETRY, RECOVERY_EARLIER, RECOVERY_START, RECOVERY_RESUME, RECOVERY_LOAD, RECOVERY_WORKER };
 typedef struct {
     char name[MAX_QPATH];
@@ -178,8 +178,10 @@ static void SendMenu(int n) {
     jarCampaignMenu_t row = Menu(n);
     if (!Playing(n) || !JAR_CM_Format(data, sizeof(data), &row)) return;
     int actions = story.actions;
-    if (row.host && n != Host()) actions |= 4;
+    if (row.host && n != Host()) actions |= JAR_CM_SUBSTITUTE;
     if (row.host && n == Host() && level.maxclients > 1 && (actions & 8)) actions |= 16;
+    if (story.finalResult.progress.ending && story.finalAttempts >= STORY_FINAL_ATTEMPTS)
+        actions = row.host && n == Host() ? JAR_CM_RETRY_FINAL : JAR_CM_WAIT_FINAL;
     trap->SendServerCommand(n, va("jar_mission \"%s\" %d %d %d", data, actions,
         PlayableChapter() && story.lead >= 0 && n != story.lead, PartyRoles()));
 }
@@ -769,12 +771,13 @@ void JAR_CampaignExit(const char *target) {
 
 static void ExitFrame(void) {
     if (story.finalResult.progress.ending) {
-        if (level.time >= story.finalNext && story.finalAttempts < 4) {
+        if (level.time >= story.finalNext && story.finalAttempts < STORY_FINAL_ATTEMPTS) {
             if (SaveFinalResult()) {
                 trap->Print("Campaign final save recovered.\n");
                 trap->SendServerCommand(-1,"cp \"Campaign result saved.\"");
                 UpdateMenu();
-            } else if (story.finalAttempts == 4) {
+            } else if (story.finalAttempts == STORY_FINAL_ATTEMPTS) {
+                UpdateMenu();
                 trap->SendServerCommand(-1,"print \"The campaign result could not be verified.\n\"");
             }
         }
@@ -961,6 +964,13 @@ qboolean JAR_CampaignCommand(gentity_t *ent, const char *cmd) {
             story.nextSlots = level.time+400;
             SendSlots(n);
         }
+    } else if (!Q_stricmp(cmd,"jar_campaign_save") && trap->Argc()==3) {
+        // The owner can request one more attempt for this exact result.
+        // Run it on the next eligible frame, using the frozen roster.
+        if (Number(1)==0 && Number(2)==story.serial && story.finalResult.progress.ending &&
+            story.finalAttempts >= STORY_FINAL_ATTEMPTS && story.save.progress.ending &&
+            !story.changing && !story.restoring && story.loadSlot < 0)
+            story.finalAttempts = STORY_FINAL_ATTEMPTS-1;
     } else if (!Q_stricmp(cmd,"jar_campaign_save") && trap->Argc()==2) {
         int slot = Number(1);
         if (slot<=0 || slot>=JAR_CS_SLOTS || !story.started || story.changing || story.restoring ||

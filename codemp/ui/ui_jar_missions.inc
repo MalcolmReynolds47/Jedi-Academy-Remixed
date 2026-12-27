@@ -289,6 +289,8 @@ static void MissionContent(int id) {
     MissionWrap(body);
 }
 
+static int CampaignAllowed(void);
+
 static void MissionPaint(menuDef_t *m) {
     static const char *const rank[] = {"Campaign", "Initiate", "Apprentice", "Jedi Knight"};
     const jarCampaignProgress_t *p = &mission.row.progress;
@@ -343,12 +345,15 @@ static void MissionPaint(menuDef_t *m) {
     VisibleControl(m, "story", story != 0);
     VisibleControl(m, "listen", *mission.voice && !mission.sent && mission.tab != MISSION_VOICE);
     VisibleControl(m, "brief", mission.tab == MISSION_VOICE && !mission.sent);
+    const int endingActions = p->ending ? CampaignAllowed() : 0;
+    VisibleControl(m, "retryFinal", mission.row.host && endingActions == JAR_CM_RETRY_FINAL);
     VisibleControl(m, "leave", p->ending != 0);
     VisibleControl(m, "accept", deciding && !mission.sent && (summary || canChoose));
     MissionText(m, "accept", summary ? (p->selecting ? "View missions" : "View destination") :
                 academy ? "Return to Academy" : p->selecting ? "Start mission" : "Continue", .71f);
     const char *status = "";
     if (mission.sent) status = "Waiting for the server...";
+    else if (endingActions & JAR_CM_RETRY_FINAL) status = "Final save pending. Stay connected.";
     else if (p->ending) status = "The party reached the end of the campaign.";
     else if (deciding && !mission.row.host) status = "Waiting for the leader to choose.";
     else if (p->selecting && JAR_CP_TierCount(p, p->tier) == JAR_CP_REQUIRED)
@@ -395,6 +400,7 @@ static void MissionBuild(void) {
     Scale(Add(m, "listen", "Listen", 318,440,96,32,"uiScript jarMissionListen ;"), .66f);
     Scale(Add(m, "brief", "Briefing", 318,440,96,32,"uiScript jarMissionBrief ;"), .63f);
     Add(m, "accept", "", 422,440,186,32,"uiScript jarMissionAccept ;");
+    Scale(Add(m, "retryFinal", "Retry saving", 228,440,186,32,"uiScript jarMissionRetryFinal ;"), .71f);
     Scale(Add(m, "leave", "Disconnect...", 422,440,186,32,"close all ; open jarMPDisconnect ;"), .71f);
     m->onESC = String_Alloc("uiScript jarMissionBack ;");
     Menu_PostParse(m);
@@ -581,7 +587,12 @@ static qboolean MissionActions(const char *name, char **args) {
         }
         return qtrue;
     }
-    if (p->ending) return qtrue;
+    if (p->ending) {
+        if (!Q_stricmp(name,"jarMissionRetryFinal") && mission.row.host && !mission.dirty &&
+            CampaignAllowed() == JAR_CM_RETRY_FINAL)
+            trap->Cmd_ExecuteText(EXEC_INSERT, va("cmd jar_campaign_save 0 %d\n",mission.row.serial));
+        return qtrue;
+    }
     if (!Q_stricmp(name, "jarMissionPick")) {
         const char *arg;
         if (!p->selecting || !String_Parse(args, &arg) || arg[0] < '0' || arg[0] > '5' || arg[1]) return qtrue;
