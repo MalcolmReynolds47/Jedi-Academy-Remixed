@@ -395,6 +395,28 @@ int JAR_LoadoutNextStyle(gentity_t *ent, int current)
 	return current;
 }
 
+// A continuation keeps earned and bonus guns when the organizer turns
+// the arsenal off. A teammate can see a projectile before seeing its
+// shooter. Publish the extra guns even when this map has no such pickups.
+static void JAR_LO_RegisterCarriedGuns(const jarCampaignCharacter_t *p)
+{
+	if (level.maxclients < 2 || (!JAR_LO_KeepVitals(jarLoadoutMap) && jarLoadoutMap != JAR_CP_KOR1))
+		return;
+	char items[MAX_ITEMS+1] = {0};
+	qboolean changed = qfalse;
+	for (int i=0; i<JAR_LO_GUNS; ++i) {
+		const int gun = jarMissionWeapons[i].id;
+		if (gun == p->missionGear[0] || gun == p->missionGear[1] || !(p->weapons & (1u<<gun)))
+			continue;
+		if (!*items) trap->GetConfigstring(CS_ITEMS,items,sizeof(items));
+		gitem_t *item = BG_FindItemForWeapon((weapon_t)gun);
+		if (items[item-bg_itemlist] == '1') continue;
+		RegisterItem(item);
+		changed = qtrue;
+	}
+	if (changed) SaveRegisteredItems();
+}
+
 void JAR_LoadoutSpawn(gentity_t *ent)
 {
 	const int slot = ent->s.number;
@@ -413,6 +435,7 @@ void JAR_LoadoutSpawn(gentity_t *ent)
 	ent->health = ps->stats[STAT_HEALTH] = s->spawned || p->health <= 0 ? 100 : p->health;
 	ps->stats[STAT_ARMOR] = s->spawned ? 100 : p->armor;
 	ps->stats[STAT_WEAPONS] = (int)p->weapons;
+	if (!ent->NPC && !(ent->r.svFlags & SVF_BOT)) JAR_LO_RegisterCarriedGuns(p);
 	ps->stats[STAT_HOLDABLE_ITEMS] = (int)p->holdables;
 	ps->stats[STAT_HOLDABLE_ITEM] = 0;
 	for (int i=1; i<HI_NUM_HOLDABLE; ++i) {

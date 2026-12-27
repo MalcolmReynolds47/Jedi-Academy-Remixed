@@ -15,7 +15,7 @@ static gameImport_t api;
 gameImport_t *trap = &api;
 level_locals_t level;
 gentity_t g_entities[MAX_GENTITIES];
-gitem_t bg_itemlist[HI_NUM_HOLDABLE];
+gitem_t bg_itemlist[HI_NUM_HOLDABLE+WP_NUM_WEAPONS];
 static gclient_t localClients[4];
 static int campaign, count, sent[4];
 static char command[256], reply[4][300];
@@ -25,6 +25,37 @@ qboolean WP_UseFirstValidSaberStyle(saberInfo_t *a,saberInfo_t *b,int holstered,
 #include "game/g_jar_campaign_loadout.inc"
 
 qboolean JAR_CampaignActive(void) { return campaign ? qtrue : qfalse; }
+
+// Give the gun items indices distinct from both their IDs and the holdables.
+static unsigned registeredGuns;
+static int tableReads, announcements;
+
+gitem_t *BG_FindItemForWeapon(weapon_t weapon)
+{
+	REQUIRE(JAR_LO_Weapon(weapon,0,3)>=0);
+	gitem_t *item = &bg_itemlist[HI_NUM_HOLDABLE+weapon];
+	item->giTag = weapon;
+	return item;
+}
+
+static void ItemTable(int index,char *text,int size)
+{
+	++tableReads;
+	REQUIRE(index == CS_ITEMS && size > ARRAY_LEN(bg_itemlist));
+	memset(text,'0',ARRAY_LEN(bg_itemlist));
+	text[ARRAY_LEN(bg_itemlist)] = 0;
+	for (int i=1; i<WP_EMPLACED_GUN; ++i)
+		if (registeredGuns & (1u<<i)) text[HI_NUM_HOLDABLE+i] = '1';
+}
+
+void RegisterItem(gitem_t *item)
+{
+	REQUIRE(item == &bg_itemlist[HI_NUM_HOLDABLE+item->giTag]);
+	REQUIRE(!(registeredGuns & (1u<<item->giTag)));
+	registeredGuns |= 1u<<item->giTag;
+}
+
+void SaveRegisteredItems(void) { ++announcements; }
 
 static int bonusDestination = -1;
 static uint32_t bonus;
@@ -160,6 +191,7 @@ static void Send(int n,const char *data)
 static void Init(int map, int members)
 {
 	campaign = 1;
+	registeredGuns = tableReads = announcements = 0;
 	memset(g_entities,0,sizeof(g_entities[0])*4);
 	memset(localClients,0,sizeof(localClients));
 	memset(sent,0,sizeof(sent));
@@ -874,6 +906,73 @@ static void BonusGear(void)
 	bonus = 0;
 }
 
+static void CarriedGunMedia(void)
+{
+	const int chain[] = {JAR_CP_HOTH3,JAR_CP_VJUN2,JAR_CP_VJUN3,JAR_CP_TASPIR2,JAR_CP_KOR1,JAR_CP_KOR2};
+	const jarCampaignRandom_t roll = {JAR_CR_DEFAULT,73,0}, off = {0};
+	for (int i=0; i<ARRAY_LEN(chain); ++i) for (int seat=0; seat<2; ++seat) {
+		Init(chain[i],2);
+		jarCampaignSave_t entry = {0};
+		jarCampaignCharacter_t *p = &entry.character[0];
+		entry.progress.current = chain[i];
+		entry.records = entry.players = 1;
+		entry.random = roll;
+		bonus = (1u<<WP_CONCUSSION)|(1u<<WP_DEMP2)|(1u<<WP_ROCKET_LAUNCHER);
+		JAR_LO_Enter(p,chain[i],1);
+		p->ammo[AMMO_ROCKETS] = 1;
+		JAR_LoadoutRestartArsenal(&entry,&off);
+		const unsigned retained = bonus;
+		bonus = 0;
+		REQUIRE((p->weapons & retained) == retained);
+		// The map already carries the ion rifle. An ordinary late character
+		// needs no new models, even if they join before the returning member.
+		registeredGuns = 1u<<WP_DEMP2;
+		Join(1-seat);
+		REQUIRE(!tableReads && !announcements && registeredGuns == (1u<<WP_DEMP2));
+		for (int n=0; n<2; ++n) {
+			REQUIRE(JAR_LoadoutImport(seat,p));
+			Join(seat);
+			REQUIRE(registeredGuns == retained && announcements == 1);
+			const playerState_t *ps = &localClients[seat].ps;
+			REQUIRE((unsigned)ps->stats[STAT_WEAPONS] == p->weapons && ps->ammo[AMMO_ROCKETS] == 1);
+		}
+	}
+
+	// The same inventory needs no extra lookup on a fresh chapter, in
+	// solo play, on a bot or outside the campaign.
+	bonus = 1u<<WP_REPEATER;
+	Init(JAR_CP_TASPIR1,2);
+	Join(0);
+	REQUIRE(!tableReads && !registeredGuns && !announcements);
+	Init(JAR_CP_KOR1,1);
+	level.maxclients = 1;
+	Join(0);
+	REQUIRE(!tableReads && !registeredGuns && !announcements);
+	Init(JAR_CP_KOR1,2);
+	g_entities[0].r.svFlags |= SVF_BOT;
+	Join(0);
+	REQUIRE(!tableReads && !registeredGuns && !announcements);
+	campaign = 0;
+	JAR_LoadoutSpawn(&g_entities[1]);
+	REQUIRE(!tableReads && !registeredGuns && !announcements);
+
+	// A custom kit does not turn its selected guns into extra pickups.
+	bonus = 0;
+	Init(JAR_CP_KOR1,2);
+	jarCampaignCharacter_t custom = {0};
+	custom.missionGear[0] = WP_FLECHETTE;
+	custom.missionGear[1] = WP_CONCUSSION;
+	custom.missionGear[2] = WP_TRIP_MINE;
+	JAR_LO_Enter(&custom,JAR_CP_KOR1,1);
+	REQUIRE(JAR_LoadoutImport(1,&custom));
+	Join(1);
+	REQUIRE(!tableReads && !registeredGuns && !announcements);
+	custom.weapons |= 1u<<WP_BOWCASTER;
+	REQUIRE(JAR_LoadoutImport(1,&custom));
+	Join(1);
+	REQUIRE(registeredGuns == (1u<<WP_BOWCASTER) && announcements == 1);
+}
+
 static void RestartArsenal(void)
 {
 	const jarCampaignRandom_t rules[] = {
@@ -959,6 +1058,7 @@ int main(void)
 {
 	api.Cvar_VariableIntegerValue=OfferServerId;
 	api.GetUserinfo=GetUserinfo;
+	api.GetConfigstring=ItemTable;
 	api.SendServerCommand=Send;
 	api.Argv=Argv;
 	api.Argc=Argc;
@@ -969,6 +1069,7 @@ int main(void)
 	profile[3]="\\model\\jedi_tf/default\\saber1\\single\\color1\\4";
 	RuleMatrix();
 	BonusGear();
+	CarriedGunMedia();
 	RestartArsenal();
 	ReloadOffers();
 	Party();
