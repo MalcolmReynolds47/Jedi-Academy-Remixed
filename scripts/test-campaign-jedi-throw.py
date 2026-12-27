@@ -28,7 +28,7 @@ def setup(mod):
     (folder / 'throw_guard.npc').write_text(
         'throw_guard\n{\nplayerModel reborn\nclass CLASS_DESANN\nrank ltjg\n'
         'playerTeam TEAM_ENEMY\nenemyTeam TEAM_PLAYER\nweapon WP_SABER\n'
-        'saber Desann\nhealth 300\nFP_SABER_OFFENSE 3\nFP_SABER_DEFENSE 1\n'
+        'saber Reborn\nsaberStyle 4\nhealth 300\nFP_SABER_OFFENSE 3\nFP_SABER_DEFENSE 1\n'
         'FP_SABERTHROW 3\nwalkSpeed 0\nrunSpeed 0\nvisrange 1024\n}\n', encoding='ascii')
     actor = '"NPC_type" "throw_guard" "NPC_targetname" "watch"'
     arena(mod, 'hoth3', [('spawner', actor, 2200, 0)])
@@ -71,6 +71,75 @@ def audit(text, npc):
     return hits, actual
 
 
+def approach(party, seat):
+    # setviewpos adds a forward impulse. Measure the resting distance instead
+    # of assuming the same command causes the same travel on both clients.
+    send(party.clients[1-seat], 'setviewpos 600 180 25 0')
+    party.pump(.35)  # Vacate the old target's spot before swapping seats.
+    launch = 1885
+    for _ in range(3):
+        send(party.clients[seat], f'setviewpos {launch} 0 25 0')
+        party.pump(.75)
+        distances = [round(math.dist(player_origin(party.latest[i]), (2200, 0, 24))) for i in range(2)]
+        if 192 <= distances[seat] <= 217 and distances[1-seat] > 1100:
+            return distances
+        launch += distances[seat] - 205
+    raise AssertionError(('Could not reach throw range', seat, distances))
+
+
+def observe(party, peer, npc, victim):
+    weapon, _, rows = frame(party.clients[peer])
+    actor, = [r for r in rows if r[0] == 'npc' and not int(r[14]) & 258]
+    assert int(actor[1]) == npc and actor[2] == '3' and weapon == 4, (actor, weapon)
+    state = party.clients[peer][2].request('saberstate').split()
+    assert state[0] == 'saberstate' and int(state[3]) == peer, state
+    events = [r.split(',') for r in state[10].split(';')]
+    # Observe EV_SABER_HIT with the same owner and victim on each client.
+    impacts = [int(r[1]) for r in events if r[0] == 'hit' and int(r[2]) == npc and int(r[3]) == victim]
+    return dict(tick=int(state[1]), hp=int(party.latest[peer][4]), position=player_origin(party.latest[peer]),
+                npcPosition=list(map(float, actor[5:8])), torso=int(actor[13]), holster=int(actor[15]),
+                alt=bool(int(actor[14]) & 1024), angles=list(map(float, actor[16:18])), impacts=impacts)
+
+
+def watch(party, stage):
+    # The NPC picks its own target and attack. Record both client views even
+    # on a miss so we can separate bad aim from no attack or a focus change.
+    seat = stage['target']
+    npc = stage['npc']
+    start = time.monotonic()
+    # Pump during the rcon cooldown so the first network event is retained.
+    check_focus = max(start, party.server.last_command + .62)
+    acquired = struck = None
+    seen = [set(), set()]
+    while time.monotonic() < start + 30:
+        if time.monotonic() >= check_focus:
+            row, = re.findall(r'NPC (\d+) target (-?\d+).*?weapon 3 origin (-?\d+) (-?\d+) (-?\d+)',
+                              party.server.command('jar_squad'))
+            actor, focus, x, y, z = map(int, row)
+            assert actor == npc, (row, npc)
+            stage['focus'].append([int(party.latest[0][1]), focus, x, y, z])
+            if focus == seat and acquired is None:
+                acquired = time.monotonic()
+            check_focus = time.monotonic() + .7
+        party.pump(.06)
+        peers = [observe(party, i, npc, seat) for i in range(2)]
+        stage['samples'].append(peers)
+        for i, peer in enumerate(peers):
+            seen[i].update(peer['impacts'])
+        if struck is None and re.search(
+                rf'Campaign saber \d+: actor {npc} victim {seat} .*?motion throw .*?outbound 1 .*?source hilt',
+                party.log()):
+            struck = time.monotonic()
+        if struck is not None and acquired is not None and seen[0] & seen[1] and time.monotonic() >= struck + .45:
+            stage['impacts'] = sorted(seen[0] & seen[1])
+            return
+        if time.monotonic() >= (acquired or start) + 15:
+            break
+    raise AssertionError(('Inconclusive throw', seat, stage['focus'], 'hit events', seen,
+                          'alt samples', sum(rows[0]['alt'] for rows in stage['samples']),
+                          'torso animations', sorted({rows[0]['torso'] for rows in stage['samples']})))
+
+
 def check(args):
     if not __debug__:
         raise RuntimeError('Throw checks require Python assertions')
@@ -81,48 +150,32 @@ def check(args):
         for seat, client in enumerate(party.clients):
             # Use the standard pistol without firing. No god mode or
             # player saber blocks to obscure the native damage records.
+            client[2].request('saberstate')
             party.controller = seat
             party.hold('gunshot 4 0 2200 0 40', .8)
             assert frame(client)[0] == 4 and int(party.latest[seat][2]) == seat
-        stages = []
-        for seat, launch in ((1, 1830), (0, 1790)):
-            send(party.clients[1-seat], 'setviewpos 600 180 25 0')
-            send(party.clients[seat], 'setviewpos 1930 0 25 0')
-            party.pump(.75)
-            if not stages:
+        report = dict(stages=[])
+        for seat in (1, 0):
+            # The Reborn blade leaves over 100 units beyond the NPC's reach
+            # here. Draw aggro inside 220 and stay within the initial 500 ms
+            # of an ordinary tap throw. Don't retreat past the auto-return.
+            distances = approach(party, seat)
+            npc, = [int(r[1]) for r in frame(party.clients[seat])[2] if r[0] == 'npc']
+            stage = dict(npc=npc, target=seat, distances=distances, focus=[], samples=[])
+            report['stages'].append(stage)
+            if seat == 1:
                 server.command('set d_npcfreeze 0')
-            # Cross the patrol threshold first. Withdraw to throw range
-            # only after the server has independently chosen this opponent.
-            deadline = time.monotonic() + 15
-            while time.monotonic() < deadline:
-                party.pump(.55)
-                row, = re.findall(r'NPC (\d+) target (-?\d+).*?weapon 3 origin (-?\d+) (-?\d+) (-?\d+)',
-                                  server.command('jar_squad'))
-                npc, focus, x, y, z = map(int, row)
-                if focus == seat:
-                    break
-            else:
-                raise AssertionError(('Failed to acquire', seat, row))
-            assert not stages or npc == stages[0]['npc']
-            send(party.clients[seat], f'setviewpos {launch} 0 25 0')
-            party.pump(.75)
-            distances = [round(math.dist(player_origin(party.latest[i]), (x, y, z))) for i in range(2)]
-            assert 215 < distances[seat] < 360 and distances[1-seat] > 1100, distances
-            for client in party.clients:
-                weapon, _, entities = frame(client)
-                visible, = [int(r[1]) for r in entities if r[0] == 'npc' and not int(r[14]) & 258]
-                assert visible == npc and weapon == 4, (npc, visible, weapon)
-            pattern = rf'Campaign saber \d+: actor {npc} victim {seat} .*?motion throw .*?outbound 1 .*?source hilt'
-            party.pump(16, pattern)
-            party.pump(.45)
-            hits, actual = audit(party.log(), npc)
-            assert any(h['seat'] == seat and h['wound'] for h in hits), hits
-            assert any(h['seat'] == seat and h['source'] == 'hilt' and h['outbound'] for h in hits), hits
-            stages.append(dict(npc=npc, target=seat, distances=distances, frames=party.frames.copy(),
-                               health=[int(party.latest[i][4]) for i in range(2)]))
-            (server.results / 'jedi-throw.json').write_text(
-                json.dumps(dict(stages=stages, hits=hits, damage=actual), indent=2) + '\n', encoding='utf8')
-            print(stages[-1], hits, flush=True)
+            try:
+                watch(party, stage)
+                assert npc == report['stages'][0]['npc']
+                hits, actual = audit(party.log(), npc)
+                assert any(h['seat'] == seat and h['wound'] for h in hits), hits
+                assert any(h['seat'] == seat and h['source'] == 'hilt' and h['outbound'] for h in hits), hits
+                report.update(hits=hits, damage=actual)
+                stage.update(frames=party.frames.copy(), health=[int(party.latest[i][4]) for i in range(2)])
+                print('Target', seat, 'distances', distances, 'shared events', stage['impacts'], hits, flush=True)
+            finally:
+                (server.results / 'jedi-throw.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf8')
         assert 'MOD_TELEFRAG' not in party.log() and not party.entering
         assert all(b > a + 20 for a, b in zip(initial, party.frames)), party.frames
         shared = {(h['seat'], h['window']) for h in hits if h['source'] == 'blade'} & {
