@@ -106,7 +106,7 @@ class ContextWindow:
         marker = 'TEST_BINDING_READY'
         replace_watch(watch, f'echo {marker}\n')
         try:
-            self.wait_text(offset, marker)
+            self.wait_text(offset, marker, resume_watch=True)
         finally:
             replace_watch(watch, contents)
         offset = len(self.client.text())
@@ -120,11 +120,19 @@ class ContextWindow:
         self.wait_text(offset, ' : jarselection ')
         self.cvar('jar_mpMenuOpen', 1)
 
-    def wait_text(self, offset, marker):
+    def wait_text(self, offset, marker, *, resume_watch=False):
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
-            if marker in self.client.text()[offset:]:
+            pending = self.client.text()[offset:]
+            if marker in pending:
                 return
+            # Windows can briefly deny the engine's read across replace().
+            # Restart only the failed poll, once, while the file contains
+            # just the ready marker. Never repeat the requested game input.
+            if resume_watch and "couldn't exec watch.cfg" in pending:
+                resume_watch = False
+                self.key(VK_F8, True)
+                self.key(VK_F8, False)
             time.sleep(.05)
         raise AssertionError((self.client.name, marker, self.client.text()[offset:][-1200:]))
 
