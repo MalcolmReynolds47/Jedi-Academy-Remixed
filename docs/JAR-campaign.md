@@ -67,6 +67,8 @@ profile to keep your character if your seat changes. Give each player
 a distinct profile. Two people who share one can keep their own equipment
 across a restart while connected. Once both disconnect, the game may
 have no way to tell them apart. A checkpoint resumes the shot sequence.
+An empty gun stays in your inventory. You can switch away from it or
+use fresh ammo as soon as you pick it up.
 
 Use the same updated build on every computer, including the host.
 If you play alone, use **Host co-op** to keep movement changes, edit
@@ -143,7 +145,10 @@ still restores the entry loadout and shot sequence with the same rules.
   five seconds.
 - Hold **Use** next to a downed teammate for 1.25 seconds to revive them at
   50 health. With a survivor still up, the downed player can regroup at
-  25 health after 20 seconds. A party wipe restarts from a checkpoint.
+  25 health after 20 seconds. If you start a rescue before that deadline,
+  keep holding **Use** to finish it. If you let go or disconnect after
+  the deadline, the downed player regroups.
+  A party wipe restarts from a checkpoint.
 
 ## How fights adapt
 
@@ -185,7 +190,8 @@ can press back more often. Be ready to defend after a loss. The winner
 can strike again as the loser recovers. Saber droids can parry and
 strike without entering a lock.
 
-A lock ends if either fighter leaves. You can save during a lock.
+A lock ends if either fighter leaves or falls off a ledge. A normal
+step down can keep the blades locked. You can save during a lock.
 Loading that checkpoint releases both fighters without pushing your
 character away from the saved position.
 
@@ -229,7 +235,10 @@ If the whole party falls again within three seconds of an automatic retry,
 the game tries the previous copy of that checkpoint, when available. After
 a manual save it can also try an automatic checkpoint on the same mission
 and story branch. If there is no safe retry, automatic attempts pause.
-The host can restart the mission or load another save from **Campaign**.
+Check **Campaign** for the retry status, even if you just rejoined. The
+host can load another save or choose **Restart mission** when available.
+If a checkpoint is temporarily unavailable, the party can also wait for
+the game to retry it automatically.
 
 Save while in control of your character. If anyone falls, revive them or
 wait for them to regroup. The automatic checkpoint waits for everyone to

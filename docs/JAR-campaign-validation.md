@@ -1,5 +1,38 @@
 # Solo and co-op campaign verification
 
+## Co-op recovery after 1.484.1
+
+On December 27, 2026, a development build ran on one Windows computer.
+Two or three automated clients used separate profiles. The staged
+1.484.1 build provided the comparison.
+
+- In a test room, a guest fought a Reborn Master. The host removed a floor
+  panel during a natural saber lock. On the earlier build the falling guest
+  went from descending at 320 units per second to rising at 150. In the
+  revised fight the Master fell and both blades released within one 50 ms
+  snapshot. A later airborne kick still dealt damage. Native movement tests
+  covered falls by either or both fighters, steps and both command orders.
+- A rescue started 19.15 seconds after the player fell. The earlier build
+  regrouped them at 25 health. Holding Use through the deadline now
+  revives them at 50. Letting go or disconnecting after the deadline
+  still gives the ordinary regroup.
+- On Taspir II, a positioning command set up a fatal save over a pit.
+  The host missed the pause after a second wipe, rejoined and received
+  the same recovery notice as the guest. Loading a healthy slot restored
+  seed 73. Both manual saves stayed intact. On Korriban, the guest left
+  while the host had the checkpoint list. An automatic retry resumed when
+  the save became available and kept the previous generation intact.
+- With Fixed seed 74, a guest collected a randomized bowcaster and used
+  300 power cells. Rejoining with 295 cells and again with zero preserved
+  the count. The host saved and reloaded alone. The guest returned with
+  zero, switched to the saber, collected another bowcaster for ammo and
+  fired. The host kept all 300 cells.
+- With cheats off, a Classic host and a Rend2 guest recorded ten thermal
+  detonator throws. Both demos showed the guest automatically drawing a
+  disruptor. The guest was ready to fire 1,300 ms after the last projectile
+  first appeared, compared with 1,775 ms on 1.484.1. The guest fired a
+  follow-up shot on both builds.
+
 ## JA:R 1.408.0
 
 The Windows release passed the following checks on one computer. See
@@ -121,6 +154,9 @@ profiles, with results stored separately.
 | `test-campaign-kit-return.py --play` | Equipment, Academy promotions, player departure and return |
 | `test-campaign-restart.py --players 4 --reconnect` | Failure recovery and mission restarts with four players |
 | `test-campaign-revival.py --players 4` | Block a manual overwrite while a player is down. Check interrupted rescues, a full revive, timed regroup and health after reloading |
+| `test-campaign-revive-leave.py` | Drop the rescuer, the downed player or the last survivor. Check replacement helpers and the regroup deadline |
+| `test-campaign-retry-return.py` | Return as host after retries pause, then drop a guest while browsing checkpoints during an automatic retry |
+| `test-campaign-empty-return.py` | Spend all the ammo from a randomized pickup. Rejoin directly and after a host-only save and reload, switch weapons and refill |
 | `test-mp-managed-campaign.py` | Party selection, saved games and an independent server |
 
 Some mission tests use developer commands for travel or protection
