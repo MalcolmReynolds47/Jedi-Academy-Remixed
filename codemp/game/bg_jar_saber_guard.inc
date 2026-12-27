@@ -8,7 +8,9 @@ static qboolean PM_PredictCampaignLock(playerState_t *ps)
 {
 #ifdef _CGAME
 	if (BG_JAR_PlayerNPCLock(ps) && PM_CampaignSaberPlayer(ps)) {
-		if (ps->saberLockFrame && BG_InSaberLock(ps->torsoAnim))
+		if (BG_JAR_FallingFromLock(ps))
+			BG_JAR_ReleaseSaberLock(ps);
+		else if (ps->saberLockFrame && BG_InSaberLock(ps->torsoAnim))
 			ps->torsoTimer = ps->weaponTime = 0;
 		return qtrue;
 	}

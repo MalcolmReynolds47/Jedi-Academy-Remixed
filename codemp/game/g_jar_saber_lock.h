@@ -44,16 +44,21 @@ static inline const gentity_t *JAR_LiveSaberLockPartner(const gentity_t *actor)
 // Legs may already be standing under a valid forced torso frame.
 static inline qboolean JAR_ReleaseInterruptedLock(playerState_t *ps, const playerState_t *other)
 {
-	if (!BG_JAR_PlayerNPCLock(ps) || other->duelInProgress ||
-		(ps->saberLockFrame && other->saberLockFrame &&
-		 BG_InSaberLock(ps->torsoAnim) && BG_InSaberLock(other->torsoAnim)) ||
-		!JAR_CampaignActive())
+	if (!BG_JAR_PlayerNPCLock(ps) || other->duelInProgress || !JAR_CampaignActive())
+		return qfalse;
+	const qboolean paired = ps->saberLockFrame && other->saberLockFrame &&
+		BG_InSaberLock(ps->torsoAnim) && BG_InSaberLock(other->torsoAnim);
+	if (paired && !BG_JAR_FallingFromLock(ps) && !BG_JAR_FallingFromLock(other))
 		return qfalse;
 	gentity_t *actor = &g_entities[ps->clientNum];
 	const gentity_t *partner = &g_entities[ps->saberLockEnemy];
 	if (!actor->client || &actor->client->ps != ps || !partner->client || &partner->client->ps != other ||
 		!JAR_MP_AutonomousNPC(ps->clientNum < MAX_CLIENTS ? partner : actor))
 		return qfalse;
+	// A floor can vanish while both torso poses are still locked. Release
+	// the verified pair together before the distance check launches them.
+	if (paired && JAR_LiveSaberLockPartner(actor) == partner)
+		JAR_ReleaseSaberLock(partner->client);
 	JAR_ReleaseSaberLock(actor->client);
 	return qtrue;
 }

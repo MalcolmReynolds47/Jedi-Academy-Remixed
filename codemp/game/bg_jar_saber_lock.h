@@ -40,6 +40,16 @@ static inline qboolean BG_JAR_LockEnded(const playerState_t *ps, int commandTime
 		(ps->saberLockTime <= commandTime && BG_JAR_PlayerNPCLock(ps));
 }
 
+// A lock starts grounded with zero velocity. Use the fall speed after
+// movement so prediction needs neither the opponent nor a new clock.
+// Allow a normal step down and one unit for rounded movement velocities.
+static inline qboolean BG_JAR_FallingFromLock(const playerState_t *ps)
+{
+	const float speed = -ps->velocity[2];
+	return ps->groundEntityNum == ENTITYNUM_NONE && speed > 0 && ps->gravity > 0 &&
+		speed * speed > 2.0f * ps->gravity * (STEPSIZE + 1);
+}
+
 // Release only this fighter. Preserve any pain or other animation that
 // already interrupted one of the two tracks.
 static inline void BG_JAR_ReleaseSaberLock(playerState_t *ps)

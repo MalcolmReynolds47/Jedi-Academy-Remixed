@@ -1407,6 +1407,12 @@ void PM_SaberLocked( void )
 	{
 		return;
 	}
+#ifdef _GAME
+	// Movement can remove support or change a pose after the pre-move
+	// lock check. Resolve either interruption before a draw or a win.
+	if (JAR_ReleaseInterruptedLock(pm->ps, genemy))
+		return;
+#endif
 	/*if ( ( (pm->ps->torsoAnim) == BOTH_BF2LOCK ||
 			(pm->ps->torsoAnim) == BOTH_BF1LOCK ||
 			(pm->ps->torsoAnim) == BOTH_CWCIRCLELOCK ||
@@ -1570,11 +1576,6 @@ void PM_SaberLocked( void )
 	}
 	else
 	{//something broke us out of it
-#ifdef _GAME
-		// The pose may have changed during this movement step.
-		if (JAR_ReleaseInterruptedLock(pm->ps, genemy))
-			return;
-#endif
 		PM_SaberLockBreak( genemy, qfalse, 0 );
 	}
 }

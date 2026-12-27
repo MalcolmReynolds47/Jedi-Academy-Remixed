@@ -248,6 +248,25 @@ static void LockPrediction(void)
 		CHECK(ps.torsoAnim == BOTH_STAND1 && ps.legsAnim == BOTH_STAND1 && !ps.legsTimer);
 		CHECK(!ps.eventSequence && VectorCompare(ps.velocity, lock.velocity));
 
+		// A normal step and a rising fighter keep their pose. A real
+		// fall releases locally, even with no predicted NPC available.
+		for (int gravity = 400; gravity <= 1200; gravity += 400) {
+			ps = lock;
+			ps.gravity = gravity;
+			ps.groundEntityNum = ENTITYNUM_NONE;
+			ps.velocity[2] = -sqrtf(2.0f * gravity * STEPSIZE);
+			CHECK(PM_PredictCampaignLock(&ps) && ps.saberLockFrame);
+			ps.velocity[2] = 300;
+			CHECK(PM_PredictCampaignLock(&ps) && ps.saberLockFrame);
+			ps.velocity[2] = -300;
+			ps.groundEntityNum = ENTITYNUM_WORLD;
+			CHECK(PM_PredictCampaignLock(&ps) && ps.saberLockFrame);
+			ps.groundEntityNum = ENTITYNUM_NONE;
+			CHECK(PM_PredictCampaignLock(&ps));
+			CHECK(!ps.saberLockTime && !ps.saberLockFrame && ps.saberMove == LS_READY);
+			CHECK(ps.velocity[2] == -300 && ps.velocity[1] == 32 && !ps.eventSequence);
+		}
+
 		ps = lock;
 		ps.torsoAnim = BOTH_PAIN2;
 		CHECK(PM_PredictCampaignLock(&ps));
@@ -1366,6 +1385,33 @@ static void LockPressure(gentity_t *actor)
 static void InterruptPair(gentity_t *first, gentity_t *second)
 {
 	const playerState_t beforeFirst = first->client->ps, beforeSecond = second->client->ps;
+	for (int i = 0; i < 2; ++i) {
+		playerState_t *a = &first->client->ps, *b = &second->client->ps;
+		playerState_t *falling = i ? b : a;
+		*a = beforeFirst;
+		*b = beforeSecond;
+		falling->groundEntityNum = ENTITYNUM_NONE;
+		falling->gravity = 800;
+		falling->velocity[2] = -160;
+		JAR_CheckCampaignLock(first);
+		CHECK(a->saberLockFrame && b->saberLockFrame);
+		falling->velocity[2] = -200;
+		const playerState_t startA = *a, startB = *b;
+		campaign = qfalse;
+		JAR_CheckCampaignLock(first);
+		campaign = qtrue;
+		possessed = qtrue;
+		JAR_CheckCampaignLock(first);
+		possessed = qfalse;
+		CHECK(!memcmp(a, &startA, sizeof(*a)) && !memcmp(b, &startB, sizeof(*b)));
+
+		// This also runs right after physics, before any lock advances.
+		CHECK(JAR_ReleaseInterruptedLock(a, b));
+		CHECK(!a->saberLockTime && !b->saberLockTime && !a->saberLockFrame && !b->saberLockFrame);
+		CHECK(a->saberLockEnemy == ENTITYNUM_NONE && b->saberLockEnemy == ENTITYNUM_NONE);
+		CHECK(VectorCompare(a->velocity, startA.velocity) && VectorCompare(b->velocity, startB.velocity));
+		CHECK(a->eventSequence == startA.eventSequence && b->eventSequence == startB.eventSequence);
+	}
 	for (int mode = 0; mode < 4; ++mode) {
 		playerState_t *a = &first->client->ps, *b = &second->client->ps;
 		playerState_t *hit = mode & 1 ? b : a;
