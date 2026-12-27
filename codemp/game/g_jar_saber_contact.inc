@@ -776,26 +776,8 @@ static void JAR_JediContactRecovery(gentity_t *defender)
 {
 	playerState_t *ps = &defender->client->ps;
 	if (ps->saberMove != LS_READY || ps->saberBlocked != BLOCKED_NONE ||
-		!JAR_JediCampaignGuard(defender) || ps->pm_type != PM_NORMAL ||
-		(defender->r.svFlags & SVF_ICARUS_FREEZE) ||
-		(defender->NPC->scriptFlags & SCF_LOCKED_ENEMY) ||
-		defender->NPC->tempBehavior != BS_DEFAULT ||
-		(defender->NPC->behaviorState != BS_DEFAULT && defender->NPC->behaviorState != BS_FOLLOW_LEADER) ||
-		JAR_JediLockedPose(ps) || trap->ICARUS_IsRunning(defender->s.number))
+		!JAR_JediCanTimeGuard(defender))
 		return;
-
-	switch (defender->client->NPC_class)
-	{
-	case CLASS_JEDI: case CLASS_REBORN: case CLASS_SHADOWTROOPER:
-	case CLASS_KYLE: case CLASS_LUKE: case CLASS_TAVION: case CLASS_DESANN:
-		break;
-	default:
-		return;
-	}
-	static const taskID_t controls[] = { TID_MOVE_NAV, TID_ANGLE_FACE, TID_BSTATE, TID_SHOOT,
-		TID_ANIM_LOWER, TID_ANIM_UPPER, TID_ANIM_BOTH };
-	for (int i = 0; i < ARRAY_LEN(controls); ++i)
-		if (trap->ICARUS_TaskIDPending((sharedEntity_t *)defender, controls[i])) return;
 
 	const int until = level.time + JAR_JediGuardTime(defender, EVASION_PARRY, g_npcspskill.integer);
 	if (ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] < until)

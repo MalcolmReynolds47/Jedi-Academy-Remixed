@@ -2,7 +2,8 @@
 // Run both sides of the MP contact handoff without a renderer. The poses
 // stand in for Ghoul2 bolt samples. Use the native move mapping and math.
 #ifdef _GAME
-#include "game/g_local.h"
+#include "game/b_local.h"
+#include "game/g_jar_jedi_guard.h"
 #include "game/g_jar_campaign.h"
 #include "game/g_jar_saber_lock.h"
 #else
@@ -25,7 +26,7 @@ static void Print(const char *message, ...) {}
 void (*Com_Error)(int, const char *, ...) = Error;
 void (*Com_Printf)(const char *, ...) = Print;
 static int reactionClip;
-saberInfo_t *BG_MySaber(int client, int saber) { CHECK(reactionClip && client == 1); return NULL; }
+saberInfo_t *BG_MySaber(int client, int saber) { CHECK(reactionClip && (client == 1 || client == MAX_CLIENTS)); return NULL; }
 qboolean PM_RunningAnim(int anim) { CHECK(reactionClip == anim); return qfalse; }
 qboolean PM_WalkingAnim(int anim) { CHECK(reactionClip == anim); return qfalse; }
 
@@ -2097,6 +2098,62 @@ static void OffhandParries(void)
 	d_saberSPStyleDamage.integer = 0;
 }
 
+static void RepeatJediParry(void)
+{
+	// On the first ready command the torso can still display the last
+	// guard with no time left. Another player's cut selects it again.
+	static animation_t clips[MAX_TOTALANIMATIONS];
+	static gameImport_t imports;
+	trap = &imports;
+	imports.ICARUS_IsRunning = ScriptRunning;
+	imports.ICARUS_TaskIDPending = TaskPending;
+	gentity_t *d = &g_entities[MAX_CLIENTS];
+	enum { LIVE, CONTROLLED, SCRIPT, PENDING, SCENE, UNAUTHORED, LOCK, FLIGHT,
+		OTHER_WEAPON, BUSY, NOT_QUEUED, OTHER_ACTOR, LEGACY, COUNT };
+	for (int style = SS_DUAL; style <= SS_STAFF; ++style)
+	for (int test = 0; test < COUNT; ++test) {
+		memset(d, 0, sizeof(*d));
+		memset(&npc, 0, sizeof(npc));
+		memset(&clients[1], 0, sizeof(clients[1]));
+		d->s.number = MAX_CLIENTS;
+		d->s.eType = ET_NPC;
+		d->health = 100;
+		d->inuse = qtrue;
+		d->client = &clients[1];
+		d->NPC = &npc;
+		d->client->NPC_class = CLASS_REBORN;
+		playerState_t *ps = &d->client->ps;
+		ps->clientNum = d->s.number;
+		ps->weapon = test == OTHER_WEAPON ? WP_BLASTER : WP_SABER;
+		ps->fd.saberAnimLevel = style;
+		ps->saberBlocked = test == NOT_QUEUED ? BLOCKED_NONE : BLOCKED_BOUNCE_MOVE;
+		ps->saberMove = LS_PARRY_UP;
+		ps->saberLockTime = test == LOCK ? level.time + 1 : 0;
+		ps->saberInFlight = test == FLIGHT;
+		if (test == BUSY) npc.scriptFlags = SCF_DONT_FIRE;
+		authored = test != UNAUTHORED;
+		possessed = test == CONTROLLED;
+		scripted = test == SCRIPT;
+		pendingTask = test == PENDING ? TID_ANIM_UPPER : -1;
+		scene = test == SCENE;
+		campaign = test != LEGACY;
+		ps->torsoAnim = reactionClip = style == SS_DUAL ? BOTH_P6_S6_T_ : BOTH_P7_S7_T_;
+		clips[reactionClip].numFrames = 2;
+		clips[reactionClip].frameLerp = 50;
+		playerState_t copy = *ps;
+		if (test == OTHER_ACTOR) ps = &copy;
+		qboolean restart = PM_RestartSaberContact(ps, ps->saberMove, reactionClip);
+		CHECK(restart == (test == LIVE));
+		if (restart) {
+			BG_SetAnim(ps, clips, SETANIM_TORSO, reactionClip,
+				SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_HOLDLESS | SETANIM_FLAG_RESTART);
+			CHECK(ps->torsoFlip && ps->torsoTimer == 49);
+		}
+	}
+	reactionClip = 0;
+	campaign = qtrue;
+}
+
 static void JediRecovery(void)
 {
 	static gameImport_t imports;
@@ -2230,6 +2287,7 @@ int main(void)
 	Exchange();
 	MovingDefender();
 	JediRecovery();
+	RepeatJediParry();
 	SimultaneousCuts();
 	OffhandParries();
 	CommittedCasts();

@@ -20,6 +20,34 @@ static inline qboolean JAR_JediCampaignGuard(const gentity_t *self)
 		!JAR_SceneActive();
 }
 
+// Both the server contact and its later movement command can meet a
+// scripted actor. Never retime a cast, a cinematic or a directed task.
+static inline qboolean JAR_JediCanTimeGuard(gentity_t *defender)
+{
+	const playerState_t *ps = &defender->client->ps;
+	if (!JAR_JediCampaignGuard(defender) || ps->pm_type != PM_NORMAL ||
+		(defender->r.svFlags & SVF_ICARUS_FREEZE) ||
+		(defender->NPC->scriptFlags & SCF_LOCKED_ENEMY) ||
+		defender->NPC->tempBehavior != BS_DEFAULT ||
+		(defender->NPC->behaviorState != BS_DEFAULT && defender->NPC->behaviorState != BS_FOLLOW_LEADER) ||
+		JAR_JediLockedPose(ps) || trap->ICARUS_IsRunning(defender->s.number))
+		return qfalse;
+
+	switch (defender->client->NPC_class)
+	{
+	case CLASS_JEDI: case CLASS_REBORN: case CLASS_SHADOWTROOPER:
+	case CLASS_KYLE: case CLASS_LUKE: case CLASS_TAVION: case CLASS_DESANN:
+		break;
+	default:
+		return qfalse;
+	}
+	static const taskID_t controls[] = { TID_MOVE_NAV, TID_ANGLE_FACE, TID_BSTATE, TID_SHOOT,
+		TID_ANIM_LOWER, TID_ANIM_UPPER, TID_ANIM_BOTH };
+	for (int i = 0; i < ARRAY_LEN(controls); ++i)
+		if (trap->ICARUS_TaskIDPending((sharedEntity_t *)defender, controls[i])) return qfalse;
+	return qtrue;
+}
+
 // SP plays the Force jump cue at takeoff. A campaign trajectory
 // check can still reject the landing or lose the charge before launch.
 static inline void JAR_JediJumpPreviewSound(gentity_t *self)

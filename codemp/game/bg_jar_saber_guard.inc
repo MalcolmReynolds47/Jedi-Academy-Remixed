@@ -70,15 +70,39 @@ static qboolean PM_CampaignChainDone(const playerState_t *ps, const saberInfo_t 
 	return count > (angle == 180 ? 1 : 2);
 }
 
+#ifdef _GAME
+// NPCs are simulated only on the server. The request must still belong
+// to the live actor that will play it, including on a reused entity slot.
+static gentity_t *PM_CampaignJediParry(const playerState_t *ps)
+{
+	if (ps->clientNum < MAX_CLIENTS || ps->clientNum >= ENTITYNUM_WORLD ||
+		ps->saberBlocked != BLOCKED_BOUNCE_MOVE || !PM_SaberInParry(ps->saberMove) ||
+		ps->duelInProgress || ps->saberInFlight || ps->saberLockTime > level.time)
+		return NULL;
+	gentity_t *actor = &g_entities[ps->clientNum];
+	if (actor->s.eType != ET_NPC || !actor->client || &actor->client->ps != ps ||
+		!JAR_JediCanTimeGuard(actor))
+		return NULL;
+	return actor;
+}
+#endif
+
 // The server can queue the same reaction just as the previous one ends.
 // Like SP, compare the actual clip after the style offset. Without a
 // restart BG_SetAnim skips a matching part even when its timer expired.
 static qboolean PM_RestartSaberContact(const playerState_t *ps, int move, int anim)
 {
-	return (ps->saberBlocked == BLOCKED_BOUNCE_MOVE || ps->saberBlocked == BLOCKED_PARRY_BROKEN) &&
-		move == ps->saberMove && move >= LS_B1_BR && move <= LS_PARRY_LL &&
-		(ps->torsoAnim == anim || ps->legsAnim == anim) && !ps->duelInProgress &&
-		PM_CampaignSaberPlayer(ps);
+	if ((ps->saberBlocked != BLOCKED_BOUNCE_MOVE && ps->saberBlocked != BLOCKED_PARRY_BROKEN) ||
+		move != ps->saberMove || move < LS_B1_BR || move > LS_PARRY_LL ||
+		(ps->torsoAnim != anim && ps->legsAnim != anim) || ps->duelInProgress)
+		return qfalse;
+#ifdef _GAME
+	// A second cut can select the expired dual or staff guard on the
+	// very command that follows a return to ready.
+	if (ps->clientNum >= MAX_CLIENTS)
+		return PM_CampaignJediParry(ps) != NULL;
+#endif
+	return PM_CampaignSaberPlayer(ps);
 }
 
 // For a physical player parry the server has already selected both the
