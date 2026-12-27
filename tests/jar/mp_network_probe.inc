@@ -228,6 +228,12 @@ static int NetworkProbe(){
   }else if(action=="arsenal"){
    inspectArsenal = true;
    std::cout << "arsenal " << latestPlayer.weapon << ' ' << latestPlayer.stats[STAT_WEAPONS] << ' ' << (arsenalFrame.empty()?"-":arsenalFrame) << std::endl;
+  }else if(action=="saberlock"){
+   std::cout<<"saberlock "<<snapshotTime<<' '<<latestPlayer.commandTime<<' '<<latestPlayer.clientNum<<' '
+            <<latestPlayer.saberLockTime<<' '<<latestPlayer.saberLockFrame<<' '<<latestPlayer.saberLockEnemy<<' '
+            <<latestPlayer.legsAnim<<' '<<latestPlayer.torsoAnim<<' '<<latestPlayer.forceHandExtend;
+   for(float component:latestPlayer.velocity)std::cout<<' '<<component;
+   std::cout<<std::endl;
   }else if(action=="saberstate"){
    inspectSabers = true;
    std::cout<<"saberstate "<<snapshotTime<<' '<<latestPlayer.commandTime<<' '<<latestPlayer.clientNum<<' '
