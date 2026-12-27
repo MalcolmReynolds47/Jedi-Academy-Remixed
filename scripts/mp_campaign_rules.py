@@ -19,6 +19,18 @@ def party_items(clients, expected):
     return items
 
 
+def include_weapon_items(items, masks):
+    # CS_ITEMS indexes the MP item table, not the weapon enum. Co-op
+    # preloads the carried kit independently of the map pickups.
+    indices = {5: 25, 6: 26, 7: 27, 8: 28, 9: 29, 10: 30, 11: 31,
+               12: 35, 13: 36, 14: 37, 15: 23}
+    expected = list(items)
+    for weapon, item in indices.items():
+        if any(mask & (1 << weapon) for mask in masks):
+            expected[item] = '1'
+    return ''.join(expected)
+
+
 @contextmanager
 def unavailable_bank_file(root, name):
     """Hold one disposable Windows campaign file open without sharing."""

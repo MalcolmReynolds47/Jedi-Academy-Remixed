@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import time
 
+from mp_campaign_rules import include_weapon_items
 from mp_network_smoke import OOB, section_map_data, send
 from mp_scenario_server import scenario
 
@@ -128,7 +129,7 @@ class KorribanRemix:
         self.fixed = {}
         self.checks = []
 
-    def check(self, party, name, stage, *, slot=None, places=None):
+    def check(self, party, name, stage, *, slot=None, places=None, pending_weapons=0):
         if self.rules is None:
             return
         # Keep the gameplay script's cue window independent. A repeated
@@ -171,6 +172,13 @@ class KorribanRemix:
                 assert choice in ('item_shield_sm_instant', 'item_shield_lrg_instant', 'item_medpak_instant'), choice
             if mode == 0:
                 assert self.fixed.setdefault(source, choice) == choice, (stage, ordinal, choice)
+        if pending_weapons:
+            # Only the absent guest's carried weapons may be missing.
+            # The host's whole kit must be registered on the solo spawn.
+            assert name == 'kor2' and count == 1 and places == 2
+            held = int(party.clients[0][2].request('campaignpack').split()[6])
+            assert include_weapon_items(items, [held]) == items, (stage, held, items)
+            items = include_weapon_items(items, [pending_weapons])
         state = (items, sorted(rolls))
         assert self.baseline.setdefault(name, state) == state, (stage, state)
         self.checks.append(dict(map=name, stage=stage, players=count, rules=rules, pickups=len(rolls),

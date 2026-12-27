@@ -13,7 +13,7 @@ from pathlib import Path
 
 from jar_test_desktop import ensure_test_desktop
 from mp_campaign_play import CAMPAIGN_VERSION, Party, mission
-from mp_campaign_rules import party_items, remix_setting
+from mp_campaign_rules import include_weapon_items, party_items, remix_setting
 from mp_network_smoke import OOB, send
 from mp_scenario_server import scenario
 
@@ -37,17 +37,8 @@ def weapon_masks(clients):
 
 
 def upgrade_items(previous, current, masks):
-    # CS_ITEMS indexes the MP item table, not the weapon enum. Only
-    # co-op preloads the carried kit independently of the map pickups.
-    # Require every previous bit and only the expected new ones.
-    indices = {5: 25, 6: 26, 7: 27, 8: 28, 9: 29, 10: 30, 11: 31,
-               12: 35, 13: 36, 14: 37, 15: 23}
-    expected = list(previous)
-    if len(masks) > 1:
-        for weapon, item in indices.items():
-            if any(mask & (1 << weapon) for mask in masks):
-                expected[item] = '1'
-    assert current == ''.join(expected), (previous, current, masks)
+    expected = include_weapon_items(previous, masks) if len(masks) > 1 else previous
+    assert current == expected, (previous, current, masks)
     return [i for i, flag in enumerate(previous) if current[i] != flag]
 
 

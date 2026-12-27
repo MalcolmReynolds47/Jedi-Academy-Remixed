@@ -14,6 +14,7 @@ import time
 
 from jar_test_desktop import ensure_test_desktop
 from mp_campaign_play import KorribanRemix, Party, blade_vectors, mission
+from mp_campaign_rules import party_items
 from mp_network_smoke import player_origin, send
 
 
@@ -362,7 +363,9 @@ class Duel(Party):
 
 def play(args, side):
     dark = side == 'dark'
-    remix = KorribanRemix(args.remix)
+    # Check the full table even for a late join with randomization off.
+    remix = KorribanRemix(args.remix or ('0:0:0' if args.late_guest else None))
+    pending_weapons = 0
     manual = {}
     if args.cold_resume:
         initial = copy(args)
@@ -374,6 +377,9 @@ def play(args, side):
             remix.check(first, 'kor2', 'warmup', slot=1)
             if args.late_guest:
                 guest_gear = first.guest_gear()
+                pending_weapons = guest_gear['weapons']
+                expected = None if remix.rules.startswith('0:') else remix.rules
+                full_items = party_items(first.clients, expected)
             cast = re.search(r'Campaign scepter (beam fired|slam landed)', first.log())[1]
             manual = {p.name: p.read_bytes() for p in (server.mod / 'campaign').glob('slot-1*')}
             assert set(manual) == {'slot-1.txt', 'slot-1-a.dat', 'slot-1-a-commit.dat', 'slot-1-a-entry.dat'}
@@ -389,7 +395,7 @@ def play(args, side):
         if args.vectors:
             server.command('set d_JediAI 2')
         duel = Duel(server, 1 if args.late_guest else args.players, profiles=args.cold_resume)
-        remix.check(duel, 'kor2', 'entry', places=args.players)
+        remix.check(duel, 'kor2', 'entry', places=args.players, pending_weapons=pending_weapons)
         branch = side[0] + 's'
         for attempt in range(1, args.attempts+1):
             if attempt == 1 and not args.cold_resume:
@@ -403,11 +409,14 @@ def play(args, side):
                     assert duel.log().count('Campaign scepter ' + cast) == 1
                     assert not re.search('Campaign scepter (?:beam|slam) started', duel.log())
                     assert all((server.mod / 'campaign' / k).read_bytes() == v for k, v in manual.items())
-            remix.check(duel, 'kor2', f'scepter-{attempt}', slot=1, places=args.players)
+            remix.check(duel, 'kor2', f'scepter-{attempt}', slot=1, places=args.players,
+                        pending_weapons=pending_weapons)
             if args.late_guest and attempt == 1:
+                before = party_items(duel.clients, expected)
                 joined = duel.rejoin_tomb(branch, guest_gear)
-                if args.remix is None:
-                    assert joined['rules'] == '-', joined
+                assert party_items(duel.clients, expected) == full_items
+                joined['preloaded'] = [i for i, flag in enumerate(before) if flag != full_items[i]]
+                pending_weapons = 0
             if args.styles:
                 assert duel.styles() == args.styles, ('scepter', attempt, duel.styles())
             print(side, 'attempt', attempt, 'styles', duel.styles(), flush=True)
