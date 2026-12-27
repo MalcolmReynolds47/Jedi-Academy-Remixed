@@ -575,6 +575,70 @@ check timing and pose agreement. They do not estimate win rates.
   mismatches in 91,860 commands. Free-for-all retained 18 in 91,860
   across the same four fast-style traces as the baseline.
 
+### Follow-up on saber defense and NPC decisions
+
+The comparison used the local solo NPC definitions, `Jedi_AttackDecide`
+in `code/game/AI_Jedi.cpp` and the parry handling in `code/game/bg_pmove.cpp`.
+The multiplayer campaign keeps the SP distinction between the Reborn
+lieutenant on Hoth and dual Alora on Taspir. The latter shares the quick
+follow-up with Shadowtroopers. A staff or a second hilt keeps its moveset.
+
+* In 7,693 native movement cases, 430 repeated guards had lost their
+  remaining pose time. Those guards now restart. The other 7,263 cases
+  matched the earlier output. In a separate test of guards and redirects,
+  6,888 of 9,720 simulated attacks could start too early. All 9,720
+  now finish the weapon delay on the first eligible command. The blade
+  animation and Force defense use their own timers. These tests supply
+  contact points and attack inputs directly.
+* In four assisted fights at 40 Hz, a visible cut followed a parry
+  within 150 ms in 37 of 69 samples, up from 6 of 68. The experiments
+  used a Master with one saber, two sabers or a staff, and dual Alora.
+  These are recorded decisions in scripted encounters.
+* Across eleven updated fights at 20, 30, 40 and 60 Hz, 193 rebounds
+  and 81 guards agreed with the solo direction rules given the same
+  motion and eye position. At 6,137 shared timestamps both clients
+  reported the same NPC move and clip. Nine short reactions were missing
+  from one or both streams during simulated packet loss. The other 265
+  were visible on both clients within 50 ms.
+* In `test-campaign-jedi-styles.py`, a late player triggered a second
+  Master or Shadowtrooper. Both seats checked the opening style and
+  the restored fighters after entity numbers changed. In a separate
+  assisted four-player run on retail Taspir I, the Master pursued the
+  party onto the landing. All four clients saw the reinforcement use
+  strong style. The earlier build had shown fast on all four.
+
+### Between missions
+
+Run `test-campaign-mission-wait.py` with two local clients. The default
+test presses Attack at mission selection, then lets the troopers fire.
+It loads the result, chooses the train mission, accepts equipment
+and fires again on the new map. Use `--mixed` for randomized shots and
+`--charge pistol` or `--charge thermal` to hold a charge through the exit.
+
+* In paired Bakura, Yavin training and credits fixtures, the earlier
+  server allowed five player deaths across three combat trials and 24
+  extra seeded shots across four open or restored result screens.
+  The repeated trials had neither event. The original slots were
+  unchanged while waiting. The earlier build also traveled successfully
+  after reloading the result.
+* A charged thermal cost an extra detonator at the exit. A pistol could
+  fire without spending ammo. The revised tests check the fire event
+  and remaining ammo, then confirm ordinary fire on the next level.
+* A native game and client replay covered 3,900 result transitions.
+  It recorded 2,340 unintended shots and 5,856 repeated empty-weapon
+  events before cancellation, then zero of each. The 48,900 ordinary
+  controls matched, including FFA, private duels, duel and power duel.
+  The direct-exit signal matched on both sides in 8,775 command cases.
+  A client can still predict input before it receives the update.
+* Run `--crossing light` or `--crossing dark` for direct Korriban travel.
+  The fixture uses a single trigger with an exit and a lethal target.
+  A hit before the exit sent the guest to the tomb with 25 health and
+  no armor. Moving it after the exit previously produced the same loss.
+  It now preserves the original 100 health and 100 armor on both routes.
+  Both clients received the exit state and cleared it on the new map.
+  These timing cases use small test maps. The retail finale uses a
+  separate campaign run.
+
 ## Multiplayer Korriban FFA
 
 The MP server admits the exact retail BSP and shared stock child records.

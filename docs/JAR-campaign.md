@@ -163,10 +163,17 @@ through contact. A turning cut can catch the guard between snapshots.
 Heavy attacks can still break a weak defense. Jedi can parry a second
 attacker while pursuing the first. A dropped saber no longer draws
 their guard. A blade flying back to its owner can still be a threat.
-If you throw or lose one of two sabers, you can still cut and parry
-with the other. A Jedi can see that swing and turn a blade toward it.
-Watch the direction of a roll. A Jedi facing away from a roll stab
-may dodge to the side if there is room to land.
+If your primary saber is away, you can still cut with a second saber.
+An opponent can parry that swing. Your own regular parry needs the
+primary saber back in hand. Watch the direction of a roll. A Jedi facing
+away from a roll stab may dodge to the side if there is room to land.
+
+Watch for a quick return cut from a Reborn Master, a Shadowtrooper or
+Alora with two sabers. They can attack as they turn aside a nearby
+player's swing. Alora fights differently with one saber on Hoth.
+Repeated guards now restart the defensive motion on dual and staff
+fighters. The length of the pose alone won't tell you when it is safe
+to attack again.
 
 When blades lock with a Jedi, **tap Attack**. Release between presses.
 Holding the button won't repeat a push. Stronger opponents
@@ -235,6 +242,13 @@ both copies of each checkpoint and keeps a verified copy during the party's
 arrival. If the server cannot save the next mission, it holds the transition.
 Check the host has free disk space and access to its save folder, then
 select the mission again.
+
+Once the game accepts the exit, the party is protected from further
+hits on that map. You can still chat and make equipment and mission
+choices. Attacks and movement resume in the next playable mission.
+A shot charging as the mission ends is canceled. Ammo already spent
+building the charge stays spent. This also applies when you return to
+mission selection or the credits from a save.
 
 When mission selection opens, the server tries to save the completed
 mission. If a write fails, it tries up to three more times at one-second
