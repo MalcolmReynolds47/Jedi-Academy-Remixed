@@ -236,7 +236,7 @@ static qboolean JAR_ResetBladeTrail(bladeInfo_t *blade, const vec3_t end, qboole
 	return qtrue;
 }
 
-static qboolean JAR_BladeSweep(const bladeInfo_t *blade, jarBladeSweep_t *sweep)
+static qboolean JAR_BladeSweep(const bladeInfo_t *blade, jarBladeSweep_t *sweep, int sampleTime)
 {
 	if (blade->lengthMax <= 0 || blade->storageTime <= 0 || blade->storageTime > level.time ||
 		level.time - blade->storageTime > 100 || VectorLengthSquared(blade->muzzleDir) < 0.5f)
@@ -249,7 +249,7 @@ static qboolean JAR_BladeSweep(const bladeInfo_t *blade, jarBladeSweep_t *sweep)
 	sweep->arc = 0;
 	VectorCopy(current, sweep->direction);
 	VectorCopy(blade->muzzlePoint, sweep->base);
-	if (blade->storageTime == level.time && blade->trail.lastTime > 0 &&
+	if (blade->storageTime == sampleTime && blade->trail.lastTime > 0 &&
 		blade->trail.lastTime <= level.time && level.time - blade->trail.lastTime <= 100 &&
 		VectorLengthSquared(blade->muzzleDirOld) >= 0.5f &&
 		DistanceSquared(blade->muzzlePointOld, blade->muzzlePoint) <= 64.0f * 64.0f)
@@ -378,7 +378,7 @@ static qboolean JAR_BladeContactRange(const bladeInfo_t *blade, const gclient_t 
 	// An earlier attacker may see the old linked saber box before a
 	// relocated defender has supplied its next pose.
 	if (defender->lastSaberTeleportBit != (defender->ps.eFlags & EF_TELEPORT_BIT)) return qfalse;
-	if (!JAR_BladeSweep(blade, &pair[0])) return qfalse;
+	if (!JAR_BladeSweep(blade, &pair[0], level.time)) return qfalse;
 	hit->time = 2;
 	for (int s = 0; s < MAX_SABERS; ++s)
 	{
@@ -391,7 +391,7 @@ static qboolean JAR_BladeContactRange(const bladeInfo_t *blade, const gclient_t 
 			const bladeInfo_t *guard = &saber->blade[b];
 			const qboolean lastPose = guard->storageTime == level.previousTime && JAR_SaberPreviousFrame(defender);
 			if ((!s && JAR_SaberReturned(defender)) || (guard->storageTime != level.time && !lastPose) ||
-				!JAR_BladeSweep(guard, &pair[1]))
+				!JAR_BladeSweep(guard, &pair[1], level.time))
 			{
 				clear = qfalse;
 				continue;
@@ -571,6 +571,32 @@ static int JAR_SaberGuard(const playerState_t *ps, const vec3_t point)
 
 extern int bg_parryDebounce[NUM_FORCE_POWER_LEVELS];
 
+// A player can reach a swinging NPC before that NPC updates its blade.
+// Contact uses the last linked pose. For recoil only, use the direction
+// of travel at the end of the last uninterrupted cut, as measured at the
+// point along the blade that was struck. Never sweep the old path again.
+static void JAR_PreviousCutMotion(const gclient_t *defender, jarBladeContact_t *response)
+{
+	if (!JAR_SaberPreviousFrame(defender) || (!response->saber && JAR_SaberReturned(defender)))
+		return;
+	const bladeInfo_t *blade = &defender->saber[response->saber].blade[response->blade];
+	jarBladeSweep_t last;
+	if (blade->storageTime != level.previousTime || blade->trail.lastTime != level.previousTime ||
+		!JAR_BladeSweep(blade, &last, level.previousTime) || !last.travel)
+		return;
+
+	VectorCopy(last.baseDelta, response->motion[1]);
+	if (last.arc)
+	{
+		vec3_t offset, tangent;
+		VectorSubtract(response->position, blade->muzzlePoint, offset);
+		const float along = fminf(last.length, fmaxf(0, DotProduct(offset, response->axis[1])));
+		VectorScale(last.direction, -sinf(last.arc), tangent);
+		VectorMA(tangent, cosf(last.arc), last.tangent, tangent);
+		VectorMA(last.baseDelta, along * last.arc, tangent, response->motion[1]);
+	}
+}
+
 static void JAR_SaberRecoil(playerState_t *ps, const jarBladeContact_t *hit, int side, qboolean broken)
 {
 	ps->saberMove = broken ? BG_BrokenParryForAttack(ps->saberMove) :
@@ -695,7 +721,12 @@ static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power
 		const int advantage = first + a->fd.forcePowerLevel[FP_SABER_OFFENSE] -
 			(second + d->fd.forcePowerLevel[FP_SABER_OFFENSE]);
 		if (advantage <= 0) JAR_SaberRecoil(a, hit, 0, advantage < -1);
-		if (advantage >= 0) JAR_SaberRecoil(d, hit, 1, advantage > 1);
+		if (advantage >= 0)
+		{
+			jarBladeContact_t response = *hit;
+			if (advantage <= 1) JAR_PreviousCutMotion(defender->client, &response);
+			JAR_SaberRecoil(d, &response, 1, advantage > 1);
+		}
 		if (!advantage)
 		{
 			a->saberEventFlags |= SEF_DEFLECTED;

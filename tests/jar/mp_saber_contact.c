@@ -1312,6 +1312,85 @@ static void Exchange(void)
 	}
 }
 
+// A player can hit the NPC before its next blade update. Only the
+// defender's recoil should use its last measured cut. Keep the earlier
+// pose fixed when testing whether and where the two blades meet.
+static void MovingDefender(void)
+{
+	gentity_t *a = &g_entities[1], *d = &g_entities[MAX_CLIENTS];
+	const int previous = level.previousTime;
+	const int rates[] = {20, 30, 40, 60};
+	enum { Current, Previous, Rotating, Still, Stale, NoAxis, Displaced, Reversed, Cases };
+	numVictims = 0;
+	otherPower = 1;
+	g_npcspskill.integer = 1;
+	saberMoveData[LS_A_TL2BR].startQuad = Q_TL;
+	for (int r = 0; r < ARRAY_LEN(rates); ++r)
+	for (int test = 0; test < Cases; ++test)
+	for (int gap = -1; gap <= 2; ++gap)
+	{
+		level.previousTime = level.time - 1000 / rates[r];
+		memset(a, 0, sizeof(*a));
+		memset(d, 0, sizeof(*d));
+		memset(clients, 0, sizeof(clients));
+		memset(&npc, 0, sizeof(npc));
+		a->s.number = 1;
+		a->s.eType = ET_PLAYER;
+		a->client = &clients[0];
+		d->s.number = MAX_CLIENTS;
+		d->s.eType = ET_NPC;
+		d->client = &clients[1];
+		d->NPC = &npc;
+		a->health = d->health = 100;
+		playerState_t *attack = &a->client->ps, *guard = &d->client->ps;
+		attack->weapon = guard->weapon = WP_SABER;
+		attack->saberEntityNum = 90;
+		guard->saberEntityNum = 91;
+		attack->weaponstate = guard->weaponstate = WEAPON_FIRING;
+		attack->saberMove = guard->saberMove = LS_A_TL2BR;
+		attack->fd.forcePowerLevel[FP_SABER_OFFENSE] = 1 + gap;
+		guard->fd.forcePowerLevel[FP_SABER_OFFENSE] = 1;
+		bladeInfo_t *cut = &a->client->saber[0].blade[0];
+		Blade(cut, 0, -18, 18, 20, 1, 0, 0);
+		cut->trail.lastTime = level.previousTime;
+		saberInfo_t *staff = &d->client->saber[0];
+		staff->model[0] = 's';
+		staff->numBlades = 2;
+		Blade(&staff->blade[0], 20, 32, 32, 0, 0, 0, 1);
+		bladeInfo_t *blade = &staff->blade[1];
+		Blade(blade, 20, 0, 0, 0, 0, 0, 1);
+		const int sample = test == Current ? level.time : level.previousTime;
+		d->client->lastSaberStorageTime = sample;
+		blade->storageTime = blade->trail.lastTime = sample;
+		staff->blade[0].storageTime = sample;
+		if (test == Current)
+			VectorSet(blade->muzzlePoint, 24, 0, 4);
+		else if (test == Rotating)
+			VectorSet(blade->muzzleDirOld, -.2f, .2f, sqrtf(.92f));
+		else if (test != Still)
+			VectorSet(blade->muzzlePointOld, 16, 0, -4);
+		if (test == Stale) --blade->trail.lastTime;
+		if (test == NoAxis) VectorClear(blade->muzzleDirOld);
+		if (test == Displaced) blade->muzzlePointOld[0] -= 80;
+		if (test == Reversed) blade->muzzleDirOld[2] = -1;
+
+		CHECK(JAR_SaberExchange(a, d, 1));
+		jarBladeContact_t hit = {0};
+		CHECK(JAR_BladeContact(cut, d->client, &hit));
+		CHECK(hit.saber == 0 && hit.blade == 1 && fabsf(hit.time - 8.0f/36) < .001f);
+		if (test != Current)
+			CHECK(VectorCompare(hit.motion[1], vec3_origin) && hit.position[0] == 20);
+		JAR_BeginSaberBlade(a);
+		JAR_SaberResolve(a, d, 1, 0, 0, &hit);
+		const int rebound = test == Current || test == Previous ? LS_D1_B_ :
+			test == Rotating ? LS_D1__L : LS_B1_TL;
+		CHECK(guard->saberMove == (gap < 0 ? LS_A_TL2BR : gap > 1 ? LS_V1_TL : rebound));
+		CHECK(guard->saberBlocked == (gap < 0 ? BLOCKED_NONE : BLOCKED_BOUNCE_MOVE));
+		CHECK(attack->saberMove == (gap > 0 ? LS_A_TL2BR : LS_B1_TL));
+	}
+	level.previousTime = previous;
+}
+
 // Two opponents reach the same stationary blade before the defender's
 // next Pmove. Each sweep has already put a body hit in its own queue.
 static void SimultaneousCuts(void)
@@ -1507,6 +1586,7 @@ int main(void)
 	Directions();
 	BladeBarriers();
 	Exchange();
+	MovingDefender();
 	JediRecovery();
 	SimultaneousCuts();
 	CommittedCasts();
