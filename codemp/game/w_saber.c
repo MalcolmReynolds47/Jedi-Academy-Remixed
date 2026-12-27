@@ -4295,7 +4295,7 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 			{//the longer the trace, the more damage it does
 				// Resolve campaign blade volumes before computing damage.
 				// A retry must use the body's actual hit fraction.
-				if (guard && JAR_SaberExchange(self, guard, attackStr))
+				if (guard && JAR_SaberExchange(self, guard, attackStr, rSaberNum))
 				{
 					campaignContact = castContact || JAR_BladeContact(&self->client->saber[rSaberNum].blade[rBladeNum], guard->client, &contact);
 					if (!campaignContact && (!contact.passedGuard ||

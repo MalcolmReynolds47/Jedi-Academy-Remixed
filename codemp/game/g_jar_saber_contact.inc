@@ -196,11 +196,14 @@ static qboolean JAR_CampaignLockContact(const gentity_t *first, const gentity_t 
 	return JAR_CampaignLockHeld(first) || JAR_CampaignLockHeld(second);
 }
 
-static qboolean JAR_SaberFighter(const gentity_t *actor)
+static qboolean JAR_CommittedTombCast(gentity_t *actor);
+
+static qboolean JAR_SaberFighter(const gentity_t *actor, qboolean heldOffhand)
 {
 	playerState_t *ps = &actor->client->ps;
-	if (actor->health <= 0 || ps->weapon != WP_SABER || ps->saberInFlight ||
-		!ps->saberEntityNum || ps->saberLockTime >= level.time || ps->duelInProgress ||
+	if (actor->health <= 0 || ps->weapon != WP_SABER ||
+		(!heldOffhand && (ps->saberInFlight || !ps->saberEntityNum)) ||
+		ps->saberLockTime >= level.time || ps->duelInProgress ||
 		ps->weaponstate == WEAPON_DROPPING || ps->weaponstate == WEAPON_RAISING ||
 		ps->m_iVehicleNum || ps->forceHandExtend != HANDEXTEND_NONE ||
 		PM_InKnockDown(ps) || BG_InRoll(ps, ps->legsAnim) ||
@@ -212,17 +215,20 @@ static qboolean JAR_SaberFighter(const gentity_t *actor)
 	return actor->s.eType == ET_PLAYER && actor->s.number < level.maxclients;
 }
 
-static qboolean JAR_SaberExchange(gentity_t *attacker, gentity_t *defender, int power)
+static qboolean JAR_SaberExchange(gentity_t *attacker, gentity_t *defender, int power, int saberNum)
 {
 	const playerState_t *guard = &defender->client->ps;
+	const qboolean primaryAway = attacker->client->ps.saberInFlight;
 	if ((attacker->s.eType != ET_NPC && defender->s.eType != ET_NPC) ||
 		!JAR_CampaignActive() || JAR_SceneActive() || power < FORCE_LEVEL_1 ||
 		!BG_SaberInAttackPure(attacker->client->ps.saberMove) || !SaberAttacking(attacker) ||
-		!JAR_SaberFighter(attacker) || !JAR_SaberFighter(defender) ||
+		(primaryAway && (!JAR_HeldCampaignOffhand(attacker, saberNum, defender, ENTITYNUM_NONE) ||
+			JAR_CommittedTombCast(defender))) ||
+		!JAR_SaberFighter(attacker, primaryAway) || !JAR_SaberFighter(defender, qfalse) ||
 		BG_SabersOff(&defender->client->ps))
 		return qfalse;
 	if (BG_SaberInAttackPure(guard->saberMove))
-		return SaberAttacking(defender);
+		return !primaryAway && SaberAttacking(defender);
 
 	// Another cut can arrive before Pmove plays the first parry. Test
 	// its own sweep against the blade, with the same limits as ready.
@@ -795,6 +801,7 @@ static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power
 {
 	playerState_t *a = &attacker->client->ps, *d = &defender->client->ps;
 	const int attack = a->saberMove, defense = d->saberMove;
+	const qboolean offhandParry = saberNum == 1 && a->saberInFlight;
 	jarBladeContact_t response;
 	qboolean recovered = qfalse;
 	if (JAR_CommittedTombCast(defender))
@@ -833,8 +840,10 @@ static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power
 		// cut's damage. Keep that handoff for both campaign roles.
 		const qboolean queued = d->saberBlocked == BLOCKED_BOUNCE_MOVE;
 		const qboolean covering = defense == guard && d->weaponTime > 0;
-		const qboolean counter = !queued && covering && rank >= FORCE_LEVEL_3;
-		JAR_SaberRecoil(a, hit, 0, counter);
+		// SP still lets the defender parry a held left blade when the
+		// primary is away. Only the defender reacts to that contact.
+		const qboolean counter = !offhandParry && !queued && covering && rank >= FORCE_LEVEL_3;
+		if (!offhandParry) JAR_SaberRecoil(a, hit, 0, counter);
 		d->saberEventFlags |= SEF_PARRIED;
 		if (counter)
 		{
@@ -853,7 +862,7 @@ static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power
 				d->weaponTime = bg_parryDebounce[rank >= 0 && rank <= FORCE_LEVEL_3 ? rank : 0];
 		}
 	}
-	if (a->saberBlocked == BLOCKED_BOUNCE_MOVE)
+	if (offhandParry || a->saberBlocked == BLOCKED_BOUNCE_MOVE)
 		JAR_CancelParriedDamage(attacker, defender);
 	if (d_JediAI.integer)
 		trap->Print("Jedi contact %d:%d:%d vs %d:%d:%d at %d t %.3f moves %d>%d %d>%d blocked %d %d recovery %d\n",

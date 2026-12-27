@@ -1170,9 +1170,9 @@ static void UncoveredBody(gentity_t *a, gentity_t *d)
 	trace_t tr = {0};
 	tr.entityNum = d->client->ps.saberEntityNum;
 	tr.fraction = .5f;
-	CHECK(JAR_SaberTraceOwner(&tr) == d && JAR_SaberExchange(a, d, 1));
+	CHECK(JAR_SaberTraceOwner(&tr) == d && JAR_SaberExchange(a, d, 1, 0));
 	campaign = qfalse;
-	CHECK(!JAR_SaberExchange(a, d, 1));
+	CHECK(!JAR_SaberExchange(a, d, 1, 0));
 	campaign = qtrue;
 
 	// The cut crosses an empty corner of a diagonal blade's box.
@@ -1396,7 +1396,7 @@ static void CommittedCasts(void)
 		{
 			attack->saberMove = LS_A_TL2BR;
 			attack->saberBlocked = BLOCKED_NONE;
-			CHECK(JAR_SaberExchange(a, d, power));
+			CHECK(JAR_SaberExchange(a, d, power, 0));
 			numVictims = 0;
 			JAR_BeginSaberBlade(a);
 			numVictims = 1;
@@ -1412,7 +1412,7 @@ static void CommittedCasts(void)
 	authored = qfalse;
 	attack->saberMove = LS_A_TL2BR;
 	attack->saberBlocked = BLOCKED_NONE;
-	CHECK(JAR_SaberExchange(a, d, 1));
+	CHECK(JAR_SaberExchange(a, d, 1, 0));
 	JAR_SaberResolve(a, d, 1, 0, 0, &hit);
 	CHECK(guard->saberBlocked == BLOCKED_BOUNCE_MOVE && PM_SaberInParry(guard->saberMove));
 	authored = qtrue;
@@ -1440,34 +1440,34 @@ static void Exchange(void)
 	attack->saberMove = LS_A_TL2BR;
 	guard->saberMove = LS_READY;
 	guard->fd.forcePowerLevel[FP_SABER_DEFENSE] = 3;
-	CHECK(JAR_SaberExchange(a,d,2));
+	CHECK(JAR_SaberExchange(a,d,2, 0));
 	UncoveredBody(a,d);
-	CHECK(!JAR_SaberExchange(a,d,3));
+	CHECK(!JAR_SaberExchange(a,d,3, 0));
 	campaign = qfalse;
-	CHECK(!JAR_SaberExchange(a,d,1));
+	CHECK(!JAR_SaberExchange(a,d,1, 0));
 	campaign = qtrue;
 	scene = qtrue;
-	CHECK(!JAR_SaberExchange(a,d,1));
+	CHECK(!JAR_SaberExchange(a,d,1, 0));
 	scene = qfalse;
 	possessed = qtrue;
-	CHECK(!JAR_SaberExchange(a,d,1));
+	CHECK(!JAR_SaberExchange(a,d,1, 0));
 	possessed = qfalse;
 	a->s.eType = ET_PLAYER;
 	a->s.number = 0;
-	CHECK(!JAR_SaberExchange(a,d,1));
+	CHECK(!JAR_SaberExchange(a,d,1, 0));
 	a->s.eType = ET_NPC;
 	a->s.number = MAX_CLIENTS;
 	guard->saberInFlight = 1;
-	CHECK(!JAR_SaberExchange(a,d,1));
+	CHECK(!JAR_SaberExchange(a,d,1, 0));
 	guard->saberInFlight = 0;
 	guard->saberLockTime = level.time+1;
-	CHECK(!JAR_SaberExchange(a,d,1));
+	CHECK(!JAR_SaberExchange(a,d,1, 0));
 	guard->saberLockTime = 0;
 	guard->legsAnim = BOTH_KNOCKDOWN1;
-	CHECK(!JAR_SaberExchange(a,d,1));
+	CHECK(!JAR_SaberExchange(a,d,1, 0));
 	guard->legsAnim = BOTH_STAND1;
 	attack->saberMove = LS_A_LUNGE;
-	CHECK(!JAR_SaberExchange(a,d,1));
+	CHECK(!JAR_SaberExchange(a,d,1, 0));
 	attack->saberMove = LS_A_TL2BR;
 	jarBladeContact_t hit = {0};
 	VectorSet(hit.axis[0], 1, 0, 0);
@@ -1493,7 +1493,7 @@ static void Exchange(void)
 	CHECK(!JAR_JediPendingMove(d)); // A player keeps ordinary MP bolt reactions.
 	CHECK(guard->weaponTime == 50 && (guard->saberEventFlags & SEF_PARRIED));
 	CHECK(!guard->fd.forcePowerDebounce[FP_SABER_DEFENSE]);
-	CHECK(!JAR_SaberExchange(a,d,1));
+	CHECK(!JAR_SaberExchange(a,d,1, 0));
 	// A trained defender already covering that side can knock the cut away.
 	attack->saberMove = LS_A_TL2BR;
 	attack->saberBlocked = guard->saberBlocked = BLOCKED_NONE;
@@ -1528,7 +1528,7 @@ static void Exchange(void)
 		otherPower = 2;
 		attack->fd.forcePowerLevel[FP_SABER_OFFENSE] = gap > 0 ? gap : 0;
 		guard->fd.forcePowerLevel[FP_SABER_OFFENSE] = gap < 0 ? -gap : 0;
-		CHECK(JAR_SaberExchange(a,d,2));
+		CHECK(JAR_SaberExchange(a,d,2, 0));
 		numVictims = 0;
 		JAR_BeginSaberBlade(a);
 		numVictims = 1;
@@ -1668,7 +1668,7 @@ static void MovingDefender(void)
 		if (test == Displaced) blade->muzzlePointOld[0] -= 80;
 		if (test == Reversed) blade->muzzleDirOld[2] = -1;
 
-		CHECK(JAR_SaberExchange(a, d, 1));
+		CHECK(JAR_SaberExchange(a, d, 1, 0));
 		jarBladeContact_t hit = {0};
 		CHECK(JAR_BladeContact(cut, d->client, &hit));
 		CHECK(hit.saber == 0 && hit.blade == 1 && fabsf(hit.time - 8.0f/36) < .001f);
@@ -1749,16 +1749,16 @@ static void SimultaneousCuts(void)
 			jarBladeContact_t hit;
 			CHECK(JAR_BladeContact(blade, d->client, &hit));
 			CHECK(JAR_SaberGuard(guard, hit.position) == (side > 0 ? LS_PARRY_UR : LS_PARRY_UL));
-			CHECK(JAR_SaberExchange(a, d, 1));
-			CHECK(JAR_SaberExchange(a, d, 2) == (rank >= 2));
-			CHECK(!JAR_SaberExchange(a, d, 3));
+			CHECK(JAR_SaberExchange(a, d, 1, 0));
+			CHECK(JAR_SaberExchange(a, d, 2, 0) == (rank >= 2));
+			CHECK(!JAR_SaberExchange(a, d, 3, 0));
 			if (n)
 			{
 				guard->saberBlocked = BLOCKED_PARRY_BROKEN;
-				CHECK(!JAR_SaberExchange(a, d, 1));
+				CHECK(!JAR_SaberExchange(a, d, 1, 0));
 				guard->saberBlocked = BLOCKED_BOUNCE_MOVE;
 				guard->saberMove = LS_K1_T_;
-				CHECK(!JAR_SaberExchange(a, d, 1));
+				CHECK(!JAR_SaberExchange(a, d, 1, 0));
 				guard->saberMove = LS_PARRY_UR;
 			}
 			numVictims = 0;
@@ -1776,6 +1776,118 @@ static void SimultaneousCuts(void)
 			CHECK((deadline > level.time) == jedi && guard->fd.forcePowerDebounce[FP_SABER_DEFENSE] == deadline);
 		}
 	}
+}
+
+// The blade in the left hand can still be parried while the right
+// hilt is away. SP clears that blade's damage without playing a
+// deflection, breaking a parry or recalling the missing hilt.
+static void OffhandParries(void)
+{
+	static gameImport_t imports;
+	trap = &imports;
+	trap->ICARUS_IsRunning = ScriptRunning;
+	trap->ICARUS_TaskIDPending = TaskPending;
+	memset(&npc, 0, sizeof(npc));
+	d_saberSPStyleDamage.integer = 1;
+	for (int jedi = 0; jedi < 2; ++jedi)
+	for (int loose = 0; loose < 2; ++loose)
+	for (int side = -1; side <= 1; side += 2)
+	for (int mode = 0; mode < 3; ++mode)
+	for (int power = 1; power <= 2; ++power)
+	{
+		memset(clients, 0, sizeof(clients));
+		gentity_t *player = &g_entities[1], *enemy = &g_entities[MAX_CLIENTS];
+		memset(player, 0, sizeof(*player));
+		memset(enemy, 0, sizeof(*enemy));
+		player->s.number = 1;
+		player->s.eType = ET_PLAYER;
+		player->client = &clients[0];
+		enemy->s.number = MAX_CLIENTS;
+		enemy->s.eType = ET_NPC;
+		enemy->client = &clients[1];
+		enemy->client->playerTeam = NPCTEAM_ENEMY;
+		enemy->client->NPC_class = CLASS_JEDI;
+		enemy->NPC = &npc;
+		gentity_t *a = jedi ? player : enemy, *d = jedi ? enemy : player;
+		a->health = d->health = 100;
+		playerState_t *cut = &a->client->ps, *guard = &d->client->ps;
+		cut->clientNum = a->s.number;
+		guard->clientNum = d->s.number;
+		cut->weapon = guard->weapon = WP_SABER;
+		cut->saberMove = LS_A_TL2BR;
+		cut->weaponstate = WEAPON_FIRING;
+		cut->saberInFlight = qtrue;
+		cut->saberEntityNum = loose ? 0 : 90;
+		guard->saberEntityNum = 91;
+		guard->fd.forcePowerLevel[FP_SABER_DEFENSE] = 3;
+		guard->viewheight = 26;
+		guard->origin[0] = 16;
+		a->client->saber[1].model[0] = d->client->saber[0].model[0] = 's';
+		a->client->saber[1].numBlades = d->client->saber[0].numBlades = 1;
+		bladeInfo_t *blade = &a->client->saber[1].blade[0];
+		Blade(blade, 0, -12*side, 12*side, 12, 1, 0, 0);
+		Blade(&d->client->saber[0].blade[0], 32, 0, 0, 0, 0, 0, 1);
+		jarBladeContact_t hit;
+		CHECK(JAR_BladeContact(blade, d->client, &hit));
+		const int direction = side > 0 ? LS_PARRY_UR : LS_PARRY_UL;
+		CHECK(JAR_SaberGuard(guard, hit.position) == direction);
+		guard->saberMove = LS_A_TL2BR;
+		guard->weaponstate = WEAPON_FIRING;
+		CHECK(!JAR_SaberExchange(a, d, power, 1));
+		guard->weaponstate = WEAPON_READY;
+		guard->saberMove = LS_READY;
+		CHECK(!JAR_SaberExchange(a, d, power, 0));
+		CHECK(!JAR_SaberExchange(a, d, 3, 1));
+		campaign = qfalse;
+		CHECK(!JAR_SaberExchange(a, d, power, 1));
+		campaign = qtrue;
+		// These cases keep their original multiplayer handling.
+		authored = qfalse;
+		CHECK(!JAR_SaberExchange(a, d, power, 1));
+		authored = qtrue;
+		player->r.svFlags |= SVF_BOT;
+		CHECK(!JAR_SaberExchange(a, d, power, 1));
+		player->r.svFlags &= ~SVF_BOT;
+		g_saberRealisticCombat.integer = 1;
+		CHECK(!JAR_SaberExchange(a, d, power, 1));
+		g_saberRealisticCombat.integer = 0;
+		cut->saberHolstered = 1;
+		CHECK(!JAR_SaberExchange(a, d, power, 1));
+		cut->saberHolstered = 0;
+		cut->brokenLimbs = (1 << BROKENLIMB_LARM);
+		CHECK(!JAR_SaberExchange(a, d, power, 1));
+		cut->brokenLimbs = 0;
+		guard->saberInFlight = qtrue;
+		CHECK(!JAR_SaberExchange(a, d, power, 1));
+		guard->saberInFlight = qfalse;
+		if (mode == 1)
+		{
+			guard->saberMove = direction;
+			guard->weaponTime = 130;
+		}
+		else if (mode == 2)
+		{
+			guard->saberMove = LS_PARRY_UP;
+			guard->saberBlocked = BLOCKED_BOUNCE_MOVE;
+		}
+		CHECK(JAR_SaberExchange(a, d, power, 1));
+		numVictims = 0;
+		JAR_BeginSaberBlade(a);
+		numVictims = 1;
+		victimEntityNum[0] = d->s.number;
+		victimHitEffectDone[0] = qfalse;
+		totalDmg[0] = 12;
+		JAR_SaberResolve(a, d, power, 1, 0, &hit);
+		CHECK(victimEntityNum[0] == ENTITYNUM_NONE);
+		CHECK(cut->saberMove == LS_A_TL2BR && !cut->saberBlocked && !cut->saberEventFlags);
+		CHECK(cut->saberInFlight && cut->saberEntityNum == (loose ? 0 : 90));
+		CHECK(guard->saberEventFlags == SEF_PARRIED);
+		CHECK(guard->saberMove == (mode == 2 ? LS_PARRY_UP : direction));
+		CHECK(guard->saberBlocked == (mode == 1 ? BLOCKED_NONE : BLOCKED_BOUNCE_MOVE));
+		if (mode == 1) CHECK(guard->weaponTime == 130);
+	}
+	numVictims = 0;
+	d_saberSPStyleDamage.integer = 0;
 }
 
 static void JediRecovery(void)
@@ -1839,14 +1951,14 @@ static void JediRecovery(void)
 		pendingTask = test == NAVIGATING ? TID_MOVE_NAV : -1;
 
 		campaign = qfalse;
-		CHECK(!JAR_SaberExchange(a, d, 1));
+		CHECK(!JAR_SaberExchange(a, d, 1, 0));
 		campaign = qtrue;
 
 		if (test == FIRST)
 		{
 			// A bolt that arrived first keeps the usual projectile pose.
 			guard->saberBlocked = BLOCKED_UPPER_RIGHT_PROJ;
-			CHECK(!JAR_JediPendingMove(d) && !JAR_SaberExchange(a, d, 1));
+			CHECK(!JAR_JediPendingMove(d) && !JAR_SaberExchange(a, d, 1, 0));
 			guard->saberBlocked = BLOCKED_NONE;
 			CHECK(!JAR_JediPendingMove(d));
 		}
@@ -1861,7 +1973,7 @@ static void JediRecovery(void)
 		}
 		const int next = Q_irand(0, 32767);
 		Rand_Init(1225);
-		CHECK(JAR_SaberExchange(a, d, 1));
+		CHECK(JAR_SaberExchange(a, d, 1, 0));
 		JAR_BeginSaberBlade(a);
 		JAR_SaberResolve(a, d, 1, 0, 0, &hit);
 		CHECK(guard->saberBlocked == BLOCKED_BOUNCE_MOVE);
@@ -1912,6 +2024,7 @@ int main(void)
 	MovingDefender();
 	JediRecovery();
 	SimultaneousCuts();
+	OffhandParries();
 	CommittedCasts();
 	SharedLock();
 #else
