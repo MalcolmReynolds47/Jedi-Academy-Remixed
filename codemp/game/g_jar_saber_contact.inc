@@ -85,6 +85,39 @@ static qboolean JAR_HeldCampaignOffhand(const gentity_t *actor, int saberNum,
 	return !player->NPC && !(player->r.svFlags & SVF_BOT) && JAR_CampaignSaberTarget(npc, player);
 }
 
+// SP samples saber damage every FRAMETIME/2. Count three 16 ms
+// frames at 60 Hz as one sample, just as for an incoming wound.
+enum { JAR_SABER_SAMPLE_MS = 48 };
+
+static jarOffhandParry_t *JAR_OffhandRecord(gentity_t *actor, gentity_t *victim)
+{
+	if (actor->NPC)
+		return &actor->NPC->jarSaberWound[victim->s.number].parries[1];
+	return &victim->NPC->jarSaberWound[actor->s.number].parries[0];
+}
+
+static qboolean JAR_SameOffhandCut(const jarOffhandParry_t *record,
+	const gclient_t *attacker, const gclient_t *victim)
+{
+	const playerState_t *ps = &attacker->ps;
+	return record->blades && record->move == ps->saberMove && record->flip == ps->torsoFlip &&
+		record->start >= attacker->respawnTime && record->start >= victim->respawnTime &&
+		(unsigned)level.time - (unsigned)record->start < JAR_SABER_SAMPLE_MS;
+}
+
+// A left hand parry does not interrupt the cut. A faster MP tick
+// can otherwise retrace the very same swing through the defender.
+// Keep other targets, blades and the flying hilt independent.
+static qboolean JAR_OffhandCovered(gentity_t *actor, gentity_t *victim, int saber, int blade)
+{
+	if (saber != 1 || !actor->client->ps.saberInFlight ||
+		!JAR_HeldCampaignOffhand(actor, saber, victim, ENTITYNUM_NONE))
+		return qfalse;
+	const jarOffhandParry_t *record = JAR_OffhandRecord(actor, victim);
+	return (record->blades & (1u << blade)) &&
+		JAR_SameOffhandCut(record, actor->client, victim->client);
+}
+
 // SP's non-spinning return can touch a player without wounding them.
 // Decide per hilt, before the primary and the held left blade are summed.
 static qboolean JAR_CampaignSafeReturn(const gentity_t *actor, const gentity_t *victim, int saberNum)
@@ -154,7 +187,7 @@ static int JAR_CampaignSaberWound(gentity_t *actor, const gentity_t *victim, int
 
 	if (!npc->jarSaberWound[seat].used ||
 		npc->jarSaberWound[seat].start < victim->client->respawnTime ||
-		(unsigned)level.time - (unsigned)npc->jarSaberWound[seat].start >= 48u)
+		(unsigned)level.time - (unsigned)npc->jarSaberWound[seat].start >= JAR_SABER_SAMPLE_MS)
 	{
 		npc->jarSaberWound[seat].start = level.time;
 		npc->jarSaberWound[seat].used = 0;
@@ -861,6 +894,19 @@ static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power
 			if (defender->s.eType == ET_PLAYER)
 				d->weaponTime = bg_parryDebounce[rank >= 0 && rank <= FORCE_LEVEL_3 ? rank : 0];
 		}
+	}
+	if (offhandParry)
+	{
+		// JAR_SaberExchange verified the live campaign actor and player.
+		jarOffhandParry_t *record = JAR_OffhandRecord(attacker, defender);
+		if (!JAR_SameOffhandCut(record, attacker->client, defender->client))
+		{
+			record->start = level.time;
+			record->move = a->saberMove;
+			record->flip = a->torsoFlip;
+			record->blades = 0;
+		}
+		record->blades |= 1u << bladeNum;
 	}
 	if (offhandParry || a->saberBlocked == BLOCKED_BOUNCE_MOVE)
 		JAR_CancelParriedDamage(attacker, defender);

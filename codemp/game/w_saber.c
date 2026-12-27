@@ -4721,6 +4721,13 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 		}
 		if (JAR_SaberObstructed(self, rSaberNum, &tr, NULL))
 			return qfalse;
+		if (JAR_OffhandCovered(self, &g_entities[tr.entityNum], rSaberNum, rBladeNum))
+		{
+			if (g_debugDamage.integer > 1)
+				trap->Print("Campaign parried cut %i: actor %i victim %i blade %i move %i\n",
+					level.time, self->s.number, tr.entityNum, rBladeNum, self->client->ps.saberMove);
+			return qfalse;
+		}
 		self->client->ps.saberIdleWound = level.time + g_saberDmgDelay_Idle.integer;
 
 		didHit = qtrue;

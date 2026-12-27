@@ -131,6 +131,12 @@ typedef struct gNPCstats_e
 //	so far the only things I've got to cope with are a bunch of gentity_t*'s, but tell me if any more get added -slc
 //
 
+// One solo damage sample for a held left blade. Never serialized.
+typedef struct {
+	int start;
+	byte move, flip, blades;
+} jarOffhandParry_t;
+
 #define	MAX_ENEMY_POS_LAG	2400
 #define	ENEMY_POS_LAG_INTERVAL	100
 #define	ENEMY_POS_LAG_STEPS	(MAX_ENEMY_POS_LAG/ENEMY_POS_LAG_INTERVAL)
@@ -319,7 +325,10 @@ typedef struct
 	int			ffireFadeDebounce;
 
 	// Server-only campaign wounds. Reset on spawn and world restore.
-	struct { int start, used; } jarSaberWound[MAX_CLIENTS];
+	struct {
+		int start, used;
+		jarOffhandParry_t parries[2]; // player cutting, NPC cutting
+	} jarSaberWound[MAX_CLIENTS];
 } gNPC_t;
 
 void G_SquadPathsInit(void);

@@ -1885,6 +1885,41 @@ static void OffhandParries(void)
 		CHECK(guard->saberMove == (mode == 2 ? LS_PARRY_UP : direction));
 		CHECK(guard->saberBlocked == (mode == 1 ? BLOCKED_NONE : BLOCKED_BOUNCE_MOVE));
 		if (mode == 1) CHECK(guard->weaponTime == 130);
+
+		// The held cut has no recoil. Its intermediate samples can
+		// still reach the defender before the next solo damage tick.
+		const int start = level.time;
+		for (int dt = 0; dt <= 50; ++dt)
+		{
+			level.time = start + dt;
+			CHECK(JAR_OffhandCovered(a, d, 1, 0) == (dt < 48));
+			CHECK(!JAR_OffhandCovered(a, d, 0, 0));
+			CHECK(!JAR_OffhandCovered(a, d, 1, 1));
+			CHECK(!JAR_OffhandCovered(d, a, 1, 0));
+		}
+		level.time = start + 25;
+		cut->saberMove = LS_A_T2B;
+		CHECK(!JAR_OffhandCovered(a, d, 1, 0));
+		cut->saberMove = LS_A_TL2BR;
+		cut->torsoFlip = qtrue;
+		CHECK(!JAR_OffhandCovered(a, d, 1, 0));
+		cut->torsoFlip = qfalse;
+		cut->saberInFlight = qfalse;
+		CHECK(!JAR_OffhandCovered(a, d, 1, 0));
+		cut->saberInFlight = qtrue;
+		player->client->respawnTime = level.time;
+		CHECK(!JAR_OffhandCovered(a, d, 1, 0));
+		player->client->respawnTime = 0;
+		player->s.number = 2;
+		CHECK(!JAR_OffhandCovered(a, d, 1, 0));
+		player->s.number = 1;
+		campaign = qfalse;
+		CHECK(!JAR_OffhandCovered(a, d, 1, 0));
+		campaign = qtrue;
+		CHECK(JAR_OffhandCovered(a, d, 1, 0));
+		memset(npc.jarSaberWound, 0, sizeof(npc.jarSaberWound));
+		CHECK(!JAR_OffhandCovered(a, d, 1, 0));
+		level.time = start;
 	}
 	numVictims = 0;
 	d_saberSPStyleDamage.integer = 0;
