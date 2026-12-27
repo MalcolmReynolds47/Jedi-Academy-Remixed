@@ -1,7 +1,14 @@
+# JA:R 1.484.1
+
+- Campaign Jedi now finish repeated parries with the right recovery time for their rank and stance. Shadowtroopers, Reborn Masters and dual-saber Alora can counter a nearby player straight out of a parry. A Master joining a fight starts in the intended style.
+- Some single-saber Reborn step into reach before their opening cut. They check the floor and obstacles and leave room for another player already in the fight.
+- After the party reaches a mission exit, stray hits can no longer drain health or armor for the next level. The protection also applies while choosing a mission or equipment and after loading a result.
+- Leaving a mission with a charged pistol or thermal detonator no longer releases the shot during the results screen. Empty weapons stop repeating the out-of-ammo warning there.
+
 # JA:R 1.484.0
 
 - **Campaign → Host co-op** now offers an optional randomizer. It is off by default. Choose a preset or mix 19 options for enemies, supplies, weapons, sound, view and movement. The host sets the seed and rules. Guests can inspect them, and a checkpoint restores them.
-- Saber rebounds and parries now follow the direction and timing of blade contact in the multiplayer campaign. Jedi can respond to a second attacker, defend with a remaining saber and dodge a roll stab from behind.
+- Saber rebounds and parries now follow the direction and timing of blade contact in the multiplayer campaign. Jedi can respond to a second attacker, parry a cut from a disarmed opponent's remaining saber and dodge a roll stab from behind.
 - Tap Attack during a saber lock with a Jedi. A single press no longer queues a string of pushes. The loser gets time to recover before another lock. Restoring a save during a lock releases the fighters in place.
 - Co-op checkpoints preserve equipment across seat changes and load the effects for carried weapons. If a pickup changes into a gun you already own, you can collect it for ammo.
 - Campaign duelists who fall into the Korriban pit stop fighting. The game retries failed automatic saves at mission selection and keeps the campaign completion record at the credits.
