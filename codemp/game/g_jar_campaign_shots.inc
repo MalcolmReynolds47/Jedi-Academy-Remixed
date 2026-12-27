@@ -57,6 +57,41 @@ static const char *CampaignShotSource(int weapon, qboolean alt)
 	}
 }
 
+// A missile can outlive its shooter. During a disconnect or reconnect
+// Playing() no longer identifies the shooter as a teammate. Require an
+// actual player weapon here, never just a damage credit to a vacant slot.
+qboolean JAR_CampaignDepartedShot(const gentity_t *target, const gentity_t *attacker,
+	const gentity_t *shot, int mod, qboolean splash)
+{
+	if (!attacker || !attacker->client || attacker->client->pers.connected == CON_CONNECTED ||
+		attacker->NPC || (attacker->r.svFlags & SVF_BOT) || !target || target == attacker ||
+		!shot || !shot->inuse || shot->client || !shot->parent || shot->jarShooterSource)
+		return qfalse;
+
+	// Reflections change the direct hit owner. Radius damage instead credits
+	// the original parent, after impact converts the missile into an event.
+	const int owner = shot->r.ownerNum;
+	if (owner < 0 || owner >= level.maxclients || attacker != &g_entities[owner] ||
+		(shot->s.eType != ET_MISSILE && !(splash && shot->s.eType == ET_GENERAL && shot->freeAfterEvent)) ||
+		(splash ? (shot->parent != attacker || mod != shot->splashMethodOfDeath) : mod != shot->methodOfDeath) ||
+		JAR_CampaignRecord(target) < 0)
+		return qfalse;
+
+	switch (shot->s.weapon) {
+	case WP_BRYAR_PISTOL: return mod == MOD_BRYAR_PISTOL || mod == MOD_BRYAR_PISTOL_ALT;
+	case WP_BLASTER: return mod == MOD_BLASTER;
+	case WP_BOWCASTER: return mod == MOD_BOWCASTER;
+	case WP_REPEATER: return mod == MOD_REPEATER || mod == MOD_REPEATER_ALT || mod == MOD_REPEATER_ALT_SPLASH;
+	case WP_DEMP2: return mod == MOD_DEMP2;
+	case WP_FLECHETTE: return mod == MOD_FLECHETTE || mod == MOD_FLECHETTE_ALT_SPLASH;
+	case WP_ROCKET_LAUNCHER: return mod == MOD_ROCKET || mod == MOD_ROCKET_SPLASH ||
+		mod == MOD_ROCKET_HOMING || mod == MOD_ROCKET_HOMING_SPLASH;
+	case WP_THERMAL: return mod == MOD_THERMAL || mod == MOD_THERMAL_SPLASH;
+	case WP_CONCUSSION: return mod == MOD_CONC;
+	default: return qfalse;
+	}
+}
+
 static unsigned CampaignShotGCD(unsigned a, unsigned b)
 {
 	while (b) {

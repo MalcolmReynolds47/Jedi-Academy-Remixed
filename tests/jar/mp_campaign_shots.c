@@ -9,7 +9,8 @@ static gameImport_t imports;
 gameImport_t *trap = &imports;
 gitem_t bg_itemlist[WP_NUM_WEAPONS];
 int bg_numItems = WP_NUM_WEAPONS;
-static gentity_t players[2];
+gentity_t g_entities[MAX_GENTITIES];
+static gentity_t *const players = g_entities;
 static gclient_t clients[2];
 static jarCampaignRandom_t settings;
 static unsigned registered, disabled;
@@ -19,6 +20,14 @@ static qboolean campaign, waiting, restoring, scene, controlled, full;
 
 const jarCampaignRandom_t *JAR_CampaignRandom(void) { return campaign ? &settings : NULL; }
 const char *JAR_CampaignMapName(void) { return mission; }
+int JAR_CampaignRecord(const gentity_t *player)
+{
+	if (!campaign || !player || !player->inuse || player->s.number < 0 ||
+		player->s.number >= level.maxclients || player != &players[player->s.number] ||
+		!player->client || player->client->pers.connected != CON_CONNECTED)
+		return -1;
+	return player->s.number;
+}
 uint32_t JAR_CampaignNextShot(void) { assert(settings.mode); return sequence++; }
 qboolean JAR_CampaignWaiting(void) { return waiting; }
 qboolean JAR_CampaignRestoring(void) { return restoring; }
@@ -186,6 +195,59 @@ static void RerollShots(void)
 	disabled = 0;
 }
 
+static void DepartedShots(void)
+{
+	gentity_t *shot = &g_entities[MAX_CLIENTS], *npc = shot + 1;
+	shot->inuse = qtrue;
+	for (int seat = 0; seat < 2; ++seat) {
+		gentity_t *owner = &players[seat], *target = &players[1-seat];
+		shot->parent = owner;
+		shot->r.ownerNum = seat;
+		shot->s.eType = ET_MISSILE;
+		shot->s.weapon = WP_BLASTER;
+		shot->methodOfDeath = MOD_BLASTER;
+		// A connected pair still uses the normal campaign protection.
+		assert(!JAR_CampaignDepartedShot(target, owner, shot, MOD_BLASTER, qfalse));
+		owner->inuse = qfalse;
+		owner->client->pers.connected = CON_DISCONNECTED;
+		assert(JAR_CampaignDepartedShot(target, owner, shot, MOD_BLASTER, qfalse));
+		assert(!JAR_CampaignDepartedShot(target, owner, NULL, MOD_BLASTER, qfalse));
+		assert(!JAR_CampaignDepartedShot(target, owner, shot, MOD_TELEFRAG, qfalse));
+		assert(!JAR_CampaignDepartedShot(owner, owner, shot, MOD_BLASTER, qfalse));
+		assert(!JAR_CampaignDepartedShot(npc, owner, shot, MOD_BLASTER, qfalse));
+		shot->jarShooterSource = 1;
+		assert(!JAR_CampaignDepartedShot(target, owner, shot, MOD_BLASTER, qfalse));
+		shot->jarShooterSource = 0;
+		owner->r.svFlags = SVF_BOT;
+		assert(!JAR_CampaignDepartedShot(target, owner, shot, MOD_BLASTER, qfalse));
+		owner->r.svFlags = 0;
+
+		owner->inuse = qtrue;
+		owner->client->pers.connected = CON_CONNECTING;
+		shot->s.weapon = WP_REPEATER;
+		shot->methodOfDeath = MOD_REPEATER;
+		shot->r.ownerNum = MAX_CLIENTS+1;
+		assert(!JAR_CampaignDepartedShot(target, owner, shot, MOD_REPEATER, qfalse));
+		shot->r.ownerNum = seat;
+		shot->parent = npc;
+		assert(JAR_CampaignDepartedShot(target, owner, shot, MOD_REPEATER, qfalse));
+
+		shot->s.weapon = WP_ROCKET_LAUNCHER;
+		shot->splashMethodOfDeath = MOD_ROCKET_SPLASH;
+		shot->s.eType = ET_GENERAL;
+		shot->freeAfterEvent = qtrue;
+		assert(!JAR_CampaignDepartedShot(target, owner, shot, MOD_ROCKET_SPLASH, qtrue));
+		shot->parent = owner;
+		assert(JAR_CampaignDepartedShot(target, owner, shot, MOD_ROCKET_SPLASH, qtrue));
+		campaign = qfalse;
+		assert(!JAR_CampaignDepartedShot(target, owner, shot, MOD_ROCKET_SPLASH, qtrue));
+		campaign = qtrue;
+		shot->freeAfterEvent = qfalse;
+		assert(!JAR_CampaignDepartedShot(target, owner, shot, MOD_ROCKET_SPLASH, qtrue));
+		owner->client->pers.connected = CON_CONNECTED;
+	}
+}
+
 int main(void)
 {
 	imports.Cvar_VariableIntegerValue = CvarInt;
@@ -213,6 +275,7 @@ int main(void)
 	campaign = qtrue;
 	Prepare("t1_fatal", JAR_CR_DEFAULT, 73, 1);
 	assert(!registered && !Fire(0, WP_BLASTER, qfalse));
+	DepartedShots();
 	ProtectedShots();
 	FixedShots();
 	RerollShots();
