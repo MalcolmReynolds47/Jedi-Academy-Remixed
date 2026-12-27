@@ -4,7 +4,6 @@
 static qboolean PM_CampaignSaberRules(void)
 {
 #ifdef _GAME
-	extern qboolean JAR_CampaignActive(void);
 	return JAR_CampaignActive();
 #elif defined(_CGAME)
 	return cgs.gametype == GT_FFA && !strcmp(CG_ConfigString(CS_GAME_VERSION), JAR_COOP_GAME_VERSION);

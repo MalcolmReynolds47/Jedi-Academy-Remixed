@@ -2,7 +2,6 @@
 extern void G_UcmdMoveForDir(gentity_t *self, usercmd_t *cmd, vec3_t direction);
 
 extern qboolean NPC_FindEnemy(qboolean checkAlerts);
-extern qboolean PM_InKnockDown(playerState_t *ps);
 
 #include "g_jar_infantry.h"
 #include "g_jar_navigation.h"

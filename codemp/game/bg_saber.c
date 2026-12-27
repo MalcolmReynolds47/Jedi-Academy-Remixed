@@ -27,7 +27,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "w_saber.h"
 
 #if defined(_GAME)
-	#include "g_local.h" // for cvars
+	#include "b_local.h" // for server cvars and NPC_ValidEnemyFor
+	#include "g_jar_campaign.h"
 #elif defined(_CGAME)
 	#include "cgame/cg_local.h" // for configstrings
 #endif
@@ -2056,7 +2057,6 @@ static qboolean PM_CheckEnemyPresence( int dir, float radius )
 			// Prediction for human players is unchanged. On the server
 			// a duelist must find enemies on both sides for a double cut.
 			if (pm->ps->clientNum >= MAX_CLIENTS && pm->ps->clientNum < ENTITYNUM_WORLD) {
-				extern qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *ent);
 				gentity_t *self = &g_entities[pm->ps->clientNum];
 				if (JAR_MP_AutonomousNPC(self) && pm->ps == &self->client->ps)
 					return NPC_ValidEnemyFor(self, &g_entities[tr.entityNum]);

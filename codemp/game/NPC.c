@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // NPC.cpp - generic functions
 //
 #include "b_local.h"
+#include "bg_local.h"
 #include "g_jar_campaign_actors.h"
 #include "g_jar_sandbox.h"
 #include "g_jar_scenes.h"
