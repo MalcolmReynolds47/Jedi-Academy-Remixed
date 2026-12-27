@@ -99,6 +99,9 @@ still restores the entry loadout and shot sequence with the same rules.
   pickups, keys, named items and scripted actors keep their mission roles.
   Bonus arsenal adds up to three distinct gun choices where the mission
   allows guns. Some may already be in your kit. The prison starts unarmed.
+  If a regular pickup turns into a gun you already have, you can collect
+  it for ammo when you have room. Your teammates can take it when it
+  respawns.
 - **Bolts and beams** changes eligible shots while keeping the weapon in
   your hands and its usual ammo cost. Explosives, placed charges, alternate
   ion pulses, vehicles and emplaced guns keep their normal functions.
@@ -160,12 +163,20 @@ through contact. A turning cut can catch the guard between snapshots.
 Heavy attacks can still break a weak defense. Jedi can parry a second
 attacker while pursuing the first. A dropped saber no longer draws
 their guard. A blade flying back to its owner can still be a threat.
-If you lose one of two sabers, you can still cut with the other.
-A Jedi can see that swing and turn a blade toward it.
+If you throw or lose one of two sabers, you can still cut and parry
+with the other. A Jedi can see that swing and turn a blade toward it.
+Watch the direction of a roll. A Jedi facing away from a roll stab
+may dodge to the side if there is room to land.
 
-A saber lock with a Jedi ends if either fighter leaves. You can save
-during a lock. Loading that checkpoint releases the lock without
-pushing your character away from the saved position.
+When blades lock with a Jedi, **tap Attack**. Release between presses.
+Holding the button won't repeat a push. Stronger opponents
+can press back more often. Be ready to defend after a loss. The winner
+can strike again as the loser recovers. Saber droids can parry and
+strike without entering a lock.
+
+A lock ends if either fighter leaves. You can save during a lock.
+Loading that checkpoint releases both fighters without pushing your
+character away from the saved position.
 
 Troopers who turn to fight different players split into separate squads
 and regroup when their targets change.
