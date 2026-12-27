@@ -669,6 +669,73 @@ static void approach(int anim, int side)
 	unsafeJump = qfalse;
 }
 
+static qboolean runningScript;
+static int pendingTask = -1;
+static qboolean scriptRunning(int entity) { return runningScript; }
+static qboolean taskPending(sharedEntity_t *entity, int task) { return task == pendingTask; }
+
+static void parryCounter(void)
+{
+	imports.ICARUS_IsRunning = scriptRunning;
+	imports.ICARUS_TaskIDPending = taskPending;
+	approach(BOTH_STAND1, 0);
+	client.playerTeam = NPCTEAM_ENEMY;
+	client.ps.saberEntityNum = 300;
+	client.saber[0].model[0] = 's';
+	client.saber[0].numBlades = 1;
+	CHECK(!JAR_JediQuickCounter(&actor, 0)); // The pending blade contact has priority.
+	client.ps.saberBlocked = BLOCKED_NONE;
+	CHECK(JAR_JediQuickCounter(&actor, 63));
+	CHECK(!JAR_JediQuickCounter(&actor, 64));
+	CHECK(JAR_JediCanSwitchToFast(&actor));
+	client.saber[0].numBlades = 2;
+	CHECK(JAR_JediQuickCounter(&actor, -5) && !JAR_JediCanSwitchToFast(&actor));
+	client.saber[0].numBlades = 1;
+	client.saber[0].stylesForbidden = 1 << SS_FAST;
+	CHECK(!JAR_JediCanSwitchToFast(&actor));
+	client.saber[0].stylesForbidden = 0;
+	client.NPC_class = CLASS_REBORN;
+	actor.NPC_type = "alora";
+	CHECK(!JAR_JediQuickCounter(&actor, 5));
+	actor.NPC_type = "ALORA_DUAL";
+	client.saber[1].model[0] = 's';
+	CHECK(JAR_JediQuickCounter(&actor, 5) && !JAR_JediCanSwitchToFast(&actor));
+#define DEFER(field, value) do { field = value; CHECK(!JAR_JediQuickCounter(&actor, 0)); field = 0; } while (0)
+	DEFER(client.ps.saberBlocked, BLOCKED_PARRY_BROKEN);
+	DEFER(client.ps.saberBlocked, BLOCKED_TOP);
+	DEFER(client.ps.saberInFlight, qtrue);
+	DEFER(client.ps.saberHolstered, 1);
+	DEFER(client.ps.forceHandExtend, HANDEXTEND_FORCEPUSH);
+	DEFER(client.ps.weaponstate, WEAPON_DROPPING);
+	DEFER(client.ps.weaponstate, WEAPON_RAISING);
+	DEFER(client.ps.duelInProgress, qtrue);
+	DEFER(client.ps.saberLockTime, level.time + 1);
+	DEFER(client.ps.legsAnim, BOTH_KNOCKDOWN4);
+	client.ps.torsoTimer = 300;
+	DEFER(client.ps.torsoAnim, BOTH_CWCIRCLEBREAK);
+	DEFER(guestClient.ps.duelInProgress, qtrue);
+	DEFER(guestClient.ps.saberLockTime, level.time + 1);
+	DEFER(guestClient.ps.pm_type, PM_SPECTATOR);
+	DEFER(guest.r.svFlags, SVF_BOT);
+	DEFER(guest.s.eFlags, EF_NODRAW);
+	DEFER(guest.flags, FL_DONT_SHOOT);
+	DEFER(brain.charmedTime, level.time + 1);
+	DEFER(brain.scriptFlags, SCF_LOCKED_ENEMY);
+	DEFER(brain.scriptFlags, SCF_DONT_FIRE);
+	DEFER(runningScript, qtrue);
+	DEFER(scene, qtrue);
+	DEFER(inactive, &guest);
+	DEFER(friendly, &guest);
+#undef DEFER
+	pendingTask = TID_ANIM_UPPER;
+	CHECK(!JAR_JediQuickCounter(&actor, 0));
+	pendingTask = -1;
+	CHECK(JAR_JediQuickCounter(&actor, 0));
+	campaign = qfalse;
+	CHECK(!JAR_JediQuickCounter(&actor, 0));
+	campaign = qtrue;
+}
+
 static void evadeSpecial(void)
 {
 	for (int side = -1; side <= 1; side += 2) {
@@ -1402,6 +1469,7 @@ int main(void)
 	direction();
 	party();
 	projection();
+	parryCounter();
 	evadeSpecial();
 	rollDirection();
 	rollStabWindow();

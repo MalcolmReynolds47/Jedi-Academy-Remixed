@@ -290,6 +290,34 @@ static inline qboolean JAR_JediFastGuard(const gentity_t *self)
 		(self->NPC_type && !Q_stricmp(self->NPC_type, "alora_dual"));
 }
 
+// SP Jedi_AttackDecide lets the shadowtroopers and dual Alora attack
+// straight out of a parry or knockaway. In a party the blade we just
+// turned aside can belong to someone other than our current target.
+static inline qboolean JAR_JediQuickCounter(gentity_t *self, int enemyDistance)
+{
+	const playerState_t *ps = &self->client->ps;
+	const gentity_t *enemy = self->enemy;
+	if (enemyDistance >= 64 || ps->saberBlocked != BLOCKED_NONE ||
+		(self->client->NPC_class != CLASS_SHADOWTROOPER && self->client->NPC_class != CLASS_REBORN) ||
+		!JAR_JediFastGuard(self) || !JAR_JediCanTimeGuard(self) ||
+		self->client->playerTeam != NPCTEAM_ENEMY || self->NPC->charmedTime > level.time ||
+		!ps->saberEntityNum || ps->saberInFlight || ps->saberHolstered || ps->forceHandExtend != HANDEXTEND_NONE ||
+		ps->weaponstate == WEAPON_RAISING || ps->weaponstate == WEAPON_DROPPING ||
+		JAR_JediCommittedPose(&self->client->ps) || ps->saberLockTime > level.time || ps->duelInProgress ||
+		!NPC_PlayerInPlay(enemy) || (enemy->r.svFlags & SVF_BOT) || (enemy->flags & FL_DONT_SHOOT) ||
+		(enemy->s.eFlags & EF_NODRAW) || !NPC_ValidEnemyFor(self, enemy))
+		return qfalse;
+	const playerState_t *foe = &enemy->client->ps;
+	return foe->pm_type == PM_NORMAL && !foe->duelInProgress && foe->saberLockTime <= level.time;
+}
+
+static inline qboolean JAR_JediCanSwitchToFast(const gentity_t *self)
+{
+	const saberInfo_t *saber = &self->client->saber[0];
+	return saber->model[0] && saber->numBlades == 1 && !self->client->saber[1].model[0] &&
+		!(saber->saberFlags & SFL_TWO_HANDED) && !(saber->stylesForbidden & (1 << SS_FAST));
+}
+
 // Timers can be expired or held indefinitely. The slowest ordinary guard
 // takes 1600 ms (a civilian jump parry on easy). Leave room for a longer
 // dodge animation without passing a sentinel or huge range to Q_irand.

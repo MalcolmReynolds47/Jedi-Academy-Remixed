@@ -4596,18 +4596,28 @@ static qboolean Jedi_AttackDecide( int enemy_dist )
 		}
 	}
 
-	if ( NPCS.NPC->client->NPC_class == CLASS_TAVION ||
-		( NPCS.NPC->client->NPC_class == CLASS_REBORN && NPCS.NPCInfo->rank == RANK_LT_JG ) ||
-		( NPCS.NPC->client->NPC_class == CLASS_JEDI && NPCS.NPCInfo->rank == RANK_COMMANDER ) )
-	{//tavion, fencers, jedi trainer are all good at following up a parry with an attack
-		if ( ( PM_SaberInParry( NPCS.NPC->client->ps.saberMove ) || PM_SaberInKnockaway( NPCS.NPC->client->ps.saberMove ) )
-			&& NPCS.NPC->client->ps.saberBlocked != BLOCKED_PARRY_BROKEN )
-		{//try to attack straight from a parry
-			NPCS.NPC->client->ps.weaponTime = NPCS.NPCInfo->shotTime = NPCS.NPC->attackDebounceTime = 0;
-			//NPC->client->ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + 500;
-			NPCS.NPC->client->ps.saberBlocked = BLOCKED_NONE;
-			Jedi_AdjustSaberAnimLevel( NPCS.NPC, FORCE_LEVEL_1 );//try to follow-up with a quick attack
-			WeaponThink( qtrue );
+	playerState_t *ps = &NPCS.NPC->client->ps;
+	if ( (PM_SaberInParry(ps->saberMove) || PM_SaberInKnockaway(ps->saberMove)) &&
+		ps->saberBlocked != BLOCKED_PARRY_BROKEN )
+	{
+		const int kind = NPCS.NPC->client->NPC_class;
+		const qboolean fencer = kind == CLASS_TAVION ||
+			(kind == CLASS_REBORN && NPCS.NPCInfo->rank == RANK_LT_JG) ||
+			(kind == CLASS_JEDI && NPCS.NPCInfo->rank == RANK_COMMANDER);
+		if (fencer || JAR_JediQuickCounter(NPCS.NPC, enemy_dist))
+		{
+			const int delay = ps->weaponTime;
+			ps->weaponTime = NPCS.NPCInfo->shotTime = NPCS.NPC->attackDebounceTime = 0;
+			ps->saberBlocked = BLOCKED_NONE;
+			// Keep the original MP choices. The additional campaign roles
+			// can also carry two hilts or a staff, which keep their stance.
+			if (fencer || JAR_JediCanSwitchToFast(NPCS.NPC))
+				Jedi_AdjustSaberAnimLevel(NPCS.NPC, SS_FAST);
+			WeaponThink(qtrue);
+			if (!fencer && d_JediAI.integer >= 2)
+				trap->Print("(%d) Jedi counter %d against %d move %d delay %d attack %d\n", level.time,
+					NPCS.NPC->s.number, NPCS.NPC->enemy->s.number, ps->saberMove, delay,
+					(NPCS.ucmd.buttons & BUTTON_ATTACK) != 0);
 			return qtrue;
 		}
 	}
