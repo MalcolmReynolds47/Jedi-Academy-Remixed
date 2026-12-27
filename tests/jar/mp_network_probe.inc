@@ -74,7 +74,7 @@ static int NetworkProbe(){
  bool inspectSabers = false;
  bool inspectGaze = false;
  bool inspectMounts = false;
- bool inspectArsenal = false, includeDeaths = false;
+ bool inspectArsenal = false, inspectImpacts = false, includeDeaths = false;
  std::string music,pakNames,pakSums,campaignRules,registeredItems,gameVersion;
  std::array<std::string,MAX_SUB_BSP> bspModels;
  std::array<std::string,MAX_SOUNDS> sounds;
@@ -222,6 +222,9 @@ static int NetworkProbe(){
   }else if(action=="gaze"){
    inspectGaze = true;
    std::cout<<"gaze "<<(gazeFrame.empty()?"-":gazeFrame)<<std::endl;
+  }else if(action=="impacts"){
+   inspectImpacts = inspectArsenal = true;
+   std::cout<<"impacts"<<std::endl;
   }else if(action=="arsenal"){
    inspectArsenal = true;
    std::cout << "arsenal " << latestPlayer.weapon << ' ' << latestPlayer.stats[STAT_WEAPONS] << ' ' << (arsenalFrame.empty()?"-":arsenalFrame) << std::endl;
@@ -630,14 +633,21 @@ static int NetworkProbe(){
        const bool tie=current.modelindex>0 && current.modelindex<MAX_MODELS &&
         models[current.modelindex]=="models/map_objects/ships/tie_fighter.md3" && !(current.eFlags&EF_NODRAW);
        const bool shield=current.eType==ET_SPECIAL && current.modelindex==HI_SHIELD;
-       const char *kind = shield?"shield":panel?"panel":tie?"tie":current.eType==ET_PLAYER?"player":current.eType==ET_NPC?"npc":current.eType==ET_MISSILE?"missile":
+       // The missile keeps its entity number when it becomes the impact
+       // event. Match the recipient even after the shooter disconnects.
+       const int hit = current.event & ~EV_EVENT_BITS;
+       const bool impact=inspectImpacts && current.eType==ET_GENERAL &&
+        (hit==EV_MISSILE_HIT || hit==EV_MISSILE_MISS || hit==EV_MISSILE_MISS_METAL);
+       const char *kind = impact?"impact":shield?"shield":panel?"panel":tie?"tie":current.eType==ET_PLAYER?"player":current.eType==ET_NPC?"npc":current.eType==ET_MISSILE?"missile":
         current.eType==ET_ITEM?"item":current.eType==ET_EVENTS+EV_DISRUPTOR_MAIN_SHOT?"beam":
         current.eType==ET_EVENTS+EV_DISRUPTOR_SNIPER_SHOT?"sniper":NULL;
        if(kind) {
         if(!arsenalFrame.empty())arsenalFrame+=';';
         arsenalFrame+=std::string(kind)+','+std::to_string(index)+','+std::to_string(current.weapon)+','+std::to_string(current.pos.trType)+','+std::to_string(current.modelindex);
         for(float coord:current.pos.trBase)arsenalFrame+=','+std::to_string(coord);
-        if(shield) {
+        if(impact) {
+         arsenalFrame+=','+std::to_string(hit==EV_MISSILE_HIT?current.otherEntityNum:-1);
+        }else if(shield) {
          // CreateShield packs the facing, height and spans into time2.
          // ShieldPain sets trickedentindex while the field flickers.
          arsenalFrame+=','+std::to_string(current.owner)+','+std::to_string(current.time2)+','+std::to_string(current.solid);
