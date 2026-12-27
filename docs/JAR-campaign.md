@@ -160,6 +160,13 @@ through contact. A turning cut can catch the guard between snapshots.
 Heavy attacks can still break a weak defense. Jedi can parry a second
 attacker while pursuing the first. A dropped saber no longer draws
 their guard. A blade flying back to its owner can still be a threat.
+If you lose one of two sabers, you can still cut with the other.
+A Jedi can see that swing and turn a blade toward it.
+
+A saber lock with a Jedi ends if either fighter leaves. You can save
+during a lock. Loading that checkpoint releases the lock without
+pushing your character away from the saved position.
+
 Troopers who turn to fight different players split into separate squads
 and regroup when their targets change.
 
@@ -217,6 +224,12 @@ both copies of each checkpoint and keeps a verified copy during the party's
 arrival. If the server cannot save the next mission, it holds the transition.
 Check the host has free disk space and access to its save folder, then
 select the mission again.
+
+When mission selection opens, the server tries to save the completed
+mission. If a write fails, it tries up to three more times at one-second
+intervals. Leave the server running for those attempts. You can still
+choose your next mission. If saving stays blocked, the last verified
+checkpoint may put you back before the mission ended.
 
 ### Finishing the campaign
 
