@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_jar_campaign_actors.h"
 #include "g_jar_jedi_guard.h"
 #include "g_jar_jedi_throw.h"
+#include "g_jar_jedi_styles.h"
 
 extern qboolean BG_SabersOff( playerState_t *ps );
 
@@ -1381,6 +1382,8 @@ static void Jedi_AdjustSaberAnimLevel( gentity_t *self, int newLevel )
 	{
 		return;
 	}
+	if ( JAR_JediCampaignStyle(self, newLevel, qfalse) )
+		return;
 	//FIXME: each NPC shold have a unique pattern of behavior for the order in which they
 	if ( self->client->NPC_class == CLASS_TAVION )
 	{//special attacks

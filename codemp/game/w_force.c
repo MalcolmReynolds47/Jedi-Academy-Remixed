@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "b_local.h"
 #include "g_jar_campaign_loadout.h"
+#include "g_jar_jedi_styles.h"
 #include "g_jar_campaign_puzzles.h"
 #include "w_saber.h"
 #include "ai_main.h"
@@ -172,10 +173,13 @@ void WP_InitForcePowers( gentity_t *ent ) {
 	if ( !ent || !ent->client )
 		return;
 
-	ent->client->ps.fd.saberAnimLevel = ent->client->sess.saberLevel;
+	// NPC_ParseParms has already applied the authored starting stance.
+	if ( !JAR_JediCampaignStyle(ent, ent->client->ps.fd.saberAnimLevel, qtrue) ) {
+		ent->client->ps.fd.saberAnimLevel = ent->client->sess.saberLevel;
 
-	if ( ent->client->ps.fd.saberAnimLevel < FORCE_LEVEL_1 || ent->client->ps.fd.saberAnimLevel > FORCE_LEVEL_3 )
-		ent->client->ps.fd.saberAnimLevel = FORCE_LEVEL_1;
+		if ( ent->client->ps.fd.saberAnimLevel < FORCE_LEVEL_1 || ent->client->ps.fd.saberAnimLevel > FORCE_LEVEL_3 )
+			ent->client->ps.fd.saberAnimLevel = FORCE_LEVEL_1;
+	}
 
 	// so that the client configstring is already modified with this when we need it
 	if ( !speedLoopSound )
