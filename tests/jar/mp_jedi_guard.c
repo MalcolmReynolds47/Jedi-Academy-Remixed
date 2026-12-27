@@ -178,6 +178,39 @@ static void party(void)
 		swing->weaponTime = 200;
 		CHECK(JAR_JediOtherSwing(&actor, other));
 		CHECK(!JAR_JediOtherSwing(&actor, primary));
+		// A disarmed second player can still swing the left-hand saber.
+		swing->saberInFlight = qtrue;
+		swing->fd.saberAnimLevel = SS_DUAL;
+		swing->saberMove = LS_A_T2B;
+		other->client->saber[1].model[0] = 'x';
+		CHECK(!JAR_JediOtherSwing(&actor, other));
+		other->client->saberKnockedTime = level.time + 3000;
+		for (int move = LS_A_TL2BR; move <= LS_A_T2B; ++move) {
+			swing->saberMove = move;
+			CHECK(JAR_JediOtherSwing(&actor, other));
+		}
+		swing->saberEntityNum = MAX_CLIENTS + 1;
+		CHECK(!JAR_JediOtherSwing(&actor, other)); // Recall or a real throw.
+		swing->saberEntityNum = 0;
+		swing->saberMove = LS_READY;
+		CHECK(!JAR_JediOtherSwing(&actor, other));
+		swing->saberMove = LS_A_T2B;
+		swing->saberHolstered = 1;
+		CHECK(!JAR_JediOtherSwing(&actor, other));
+		swing->saberHolstered = 0;
+		swing->brokenLimbs = 1 << BROKENLIMB_LARM;
+		CHECK(!JAR_JediOtherSwing(&actor, other));
+		swing->brokenLimbs = 0;
+		swing->fd.saberAnimLevel = SS_STAFF;
+		CHECK(!JAR_JediOtherSwing(&actor, other));
+		swing->fd.saberAnimLevel = SS_DUAL;
+		other->client->saber[1].model[0] = 0;
+		CHECK(!JAR_JediOtherSwing(&actor, other));
+		swing->fd.saberAnimLevel = SS_NONE;
+		swing->saberMove = LS_NONE;
+		other->client->saberKnockedTime = 0;
+		swing->saberInFlight = qfalse;
+
 		inactive = other;
 		CHECK(!JAR_JediOtherSwing(&actor, other));
 		inactive = NULL;

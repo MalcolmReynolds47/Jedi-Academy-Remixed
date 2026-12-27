@@ -147,8 +147,16 @@ static inline qboolean JAR_JediOtherSwing(const gentity_t *self, const gentity_t
 		!NPC_ValidEnemyFor(self, other))
 		return qfalse;
 	const playerState_t *foe = &other->client->ps;
-	if (foe->weapon != WP_SABER || !JAR_JediFiring(foe) ||
-		foe->saberInFlight || foe->saberLockTime > level.time)
+	if (foe->weapon != WP_SABER || !JAR_JediFiring(foe) || foe->saberLockTime > level.time)
+		return qfalse;
+
+	// Losing the right hilt still permits a dual wielder to cut with
+	// the left. Admit only ordinary swings while the primary is down.
+	// Jedi_FindSaberSwing skips that hilt and checks the other blade.
+	if (foe->saberInFlight && (foe->saberEntityNum || other->client->saberKnockedTime <= 0 ||
+		foe->fd.saberAnimLevel != SS_DUAL || foe->saberHolstered ||
+		(foe->brokenLimbs & (1 << BROKENLIMB_LARM)) || !other->client->saber[1].model[0] ||
+		foe->saberMove < LS_A_TL2BR || foe->saberMove > LS_A_T2B))
 		return qfalse;
 
 	// Within reach and inside a 120 degree field of view. A player
