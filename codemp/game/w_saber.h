@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #pragma once
 
 #define STAFF_KICK_RANGE 16
+#define SABER_ROLL_STAB_DAMAGE_TIME 400
 #define ARMOR_EFFECT_TIME	500
 
 //saberEventFlags

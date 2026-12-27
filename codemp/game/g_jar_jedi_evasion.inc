@@ -39,6 +39,15 @@ static qboolean Jedi_EvadeSpecial(void)
 		((other->client->pers.cmd.buttons & BUTTON_ATTACK) || (foe->eFlags & EF_FIRING))))
 		return qfalse;
 
+	// The roll-stab pose outlasts its damaging frames. Other damage
+	// modes can still hit during recovery, as can a spinning saber.
+	if (stab && d_saberSPStyleDamage.integer && !g_saberRealisticCombat.integer &&
+		!foe->saberInFlight && foe->torsoTimer >= 0 && JAR_JediCampaignGuard(self) &&
+		other->localAnimIndex >= 0 && other->localAnimIndex < MAX_ANIM_FILES &&
+		bgAllAnims[other->localAnimIndex].anims &&
+		BG_AnimLength(other->localAnimIndex, BOTH_ROLL_STAB) - foe->torsoTimer > SABER_ROLL_STAB_DAMAGE_TIME)
+		return qfalse;
+
 	const float reach = (self->r.maxs[0] + other->r.maxs[0]) * 1.5f + WP_SaberLength(other) + 24;
 	const float distance = DistanceSquared(ps->origin, foe->origin);
 	vec3_t yaw = {0, foe->viewangles[YAW], 0};

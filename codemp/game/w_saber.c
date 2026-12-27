@@ -3517,7 +3517,7 @@ static QINLINE int G_PowerLevelForSaberAnim( gentity_t *ent, int saberNum, qbool
 			{//someone else hit my saber, not asking for damage level, but defense strength
 				return FORCE_LEVEL_1;
 			}
-			if ( animTimeElapsed > 400 )
+			if ( animTimeElapsed > SABER_ROLL_STAB_DAMAGE_TIME )
 			{//end of anim
 				return FORCE_LEVEL_0;
 			}

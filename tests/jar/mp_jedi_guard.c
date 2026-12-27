@@ -549,7 +549,16 @@ static void throws(void)
 
 // Exercise the server's decision with a visible attacker and clear floor.
 npcStatic_t NPCS;
-vmCvar_t d_JediAI;
+vmCvar_t d_JediAI, d_saberSPStyleDamage, g_saberRealisticCombat;
+bgLoadedAnim_t bgAllAnims[MAX_ANIM_FILES];
+static animation_t stabAnimations[MAX_TOTALANIMATIONS];
+
+int BG_AnimLength(int index, animNumber_t anim)
+{
+	CHECK(index == 0 && bgAllAnims[index].anims == stabAnimations && anim == BOTH_ROLL_STAB);
+	return stabAnimations[anim].numFrames * abs(stabAnimations[anim].frameLerp);
+}
+
 static int rolls, timers, cooldown, moveback, sounds;
 static qboolean unsafeJump, grabBusy;
 qboolean NPC_ClearLOS4(gentity_t *other) { return other == &guest; }
@@ -615,7 +624,13 @@ static void approach(int anim, int side)
 	guest.client = &guestClient;
 	guestClient.pers.cmd.buttons = BUTTON_ATTACK;
 	guestClient.ps.torsoAnim = guestClient.ps.legsAnim = anim;
-	guestClient.ps.torsoTimer = guestClient.ps.legsTimer = 225;
+	guestClient.ps.torsoTimer = guestClient.ps.legsTimer = anim == BOTH_ROLL_STAB ? 600 : 225;
+	if (anim == BOTH_ROLL_STAB) guestClient.ps.saberMove = LS_ROLL_STAB;
+	bgAllAnims[0].anims = stabAnimations;
+	stabAnimations[BOTH_ROLL_STAB].numFrames = 18;
+	stabAnimations[BOTH_ROLL_STAB].frameLerp = 50;
+	d_saberSPStyleDamage.integer = 1;
+	g_saberRealisticCombat.integer = 0;
 	guestClient.ps.weapon = client.ps.weapon = WP_SABER;
 	guest.r.maxs[0] = actor.r.maxs[0] = 15;
 	client.NPC_class = CLASS_SHADOWTROOPER;
@@ -663,6 +678,48 @@ static void evadeSpecial(void)
 		approach(side < 0 ? BOTH_SPINATTACK6 : BOTH_SPINATTACK7, side);
 		CHECK(Jedi_EvadeSpecial() && NPCS.ucmd.forwardmove < 0 && !rolls);
 		CHECK(client.ps.saberMove == LS_PARRY_UR);
+	}
+}
+
+static void rollStabWindow(void)
+{
+	for (int grounded = 0; grounded <= 1; ++grounded) {
+		for (int elapsed = 399; elapsed <= 401; ++elapsed) {
+			approach(BOTH_ROLL_STAB, 1);
+			guestClient.ps.torsoTimer = 900 - elapsed;
+			if (grounded) brain.scriptFlags = SCF_NO_ACROBATICS;
+			CHECK(Jedi_EvadeSpecial() == (elapsed <= 400));
+			if (elapsed > 400)
+				CHECK(!timers && !NPCS.ucmd.upmove && !NPCS.ucmd.rightmove);
+			else if (grounded)
+				CHECK(!rolls && NPCS.ucmd.rightmove && cooldown == 3000);
+			else
+				CHECK(NPCS.ucmd.upmove > 0 && cooldown == 2000);
+		}
+	}
+
+	// PMove can return to ready while the old torso pose is still visible.
+	approach(BOTH_ROLL_STAB, 1);
+	guestClient.ps.torsoTimer = 0;
+	guestClient.ps.saberMove = LS_READY;
+	CHECK(!Jedi_EvadeSpecial() && !timers);
+
+	// Other animation sets need their own elapsed time, not a fixed timer.
+	approach(BOTH_ROLL_STAB, 1);
+	stabAnimations[BOTH_ROLL_STAB].numFrames = 22;
+	CHECK(!Jedi_EvadeSpecial());
+	bgAllAnims[0].anims = NULL;
+	CHECK(Jedi_EvadeSpecial());
+
+	// Alternate damage rules and ordinary MP keep their original response.
+	for (int mode = 0; mode < 4; ++mode) {
+		approach(BOTH_ROLL_STAB, 1);
+		guestClient.ps.torsoTimer = 200;
+		if (mode == 0) campaign = qfalse;
+		if (mode == 1) d_saberSPStyleDamage.integer = 0;
+		if (mode == 2) g_saberRealisticCombat.integer = 1;
+		if (mode == 3) guestClient.ps.saberInFlight = qtrue;
+		CHECK(Jedi_EvadeSpecial() && NPCS.ucmd.upmove > 0);
 	}
 }
 
@@ -759,6 +816,7 @@ int main(void)
 	party();
 	projection();
 	evadeSpecial();
+	rollStabWindow();
 	evadeJump();
 	bossGrab();
 	return 0;
