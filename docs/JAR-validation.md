@@ -606,6 +606,22 @@ follow-up with Shadowtroopers. A staff or a second hilt keeps its moveset.
   assisted four-player run on retail Taspir I, the Master pursued the
   party onto the landing. All four clients saw the reinforcement use
   strong style. The earlier build had shown fast on all four.
+* The native contact tests check both sides of the solo guard cutoffs.
+  MP formerly selected a top guard at the nearest floats above 0.1
+  and 0.3. Comparing against the original double literals fixes both.
+  Calculating the eye height first also keeps a defender on the correct
+  side of the 5 and 22 unit height boundaries. These are constructed
+  cases. The server still estimates the eye from origin and view height.
+* The solo range check excludes projected gaps between 32 and 64 units.
+  In co-op, a stationary single-saber Reborn at moderate aggression can
+  take a checked step before starting a cut there. A script, active
+  counter, approach or nearby teammate takes precedence. In two-client
+  tests starting about 123 units apart, three of four open-floor runs
+  used this step. The first cut began 363 to 400 ms after the step, at
+  91 to 95 units. The fourth retained a different opening. The step
+  never triggered across a gap, at either movement barrier or with
+  the other player already close. These checks used a small test arena
+  and automatic inputs. They measure when the swing started.
 
 ### Between missions
 
