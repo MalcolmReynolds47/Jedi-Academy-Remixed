@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Shared by the server and client prediction. A new client can still
-// join an older campaign server that only uses the animation clock.
-static qboolean PM_CampaignSaberRules(void)
-{
-#ifdef _GAME
-	return JAR_CampaignActive();
-#elif defined(_CGAME)
-	return cgs.gametype == GT_FFA && !strcmp(CG_ConfigString(CS_GAME_VERSION), JAR_COOP_GAME_VERSION);
-#else
-	return qfalse;
-#endif
-}
+#include "bg_jar_saber_lock.h"
 
-static qboolean PM_CampaignSaberPlayer(const playerState_t *ps)
+// Prediction can start with nextSnap's player and the previous NPC pose.
+// Only the server knows both lock timers and attack counts. Replaying a
+// draw against a stale or absent opponent would shove both fighters.
+static qboolean PM_PredictCampaignLock(playerState_t *ps)
 {
-	return ps->clientNum < MAX_CLIENTS && PM_CampaignSaberRules();
+#ifdef _CGAME
+	if (BG_JAR_PlayerNPCLock(ps) && PM_CampaignSaberPlayer(ps)) {
+		if (ps->saberLockFrame && BG_InSaberLock(ps->torsoAnim))
+			ps->torsoTimer = ps->weaponTime = 0;
+		return qtrue;
+	}
+#endif
+	return qfalse;
 }
 
 // Preserve the sequence across multiple choices within one movement step.

@@ -2,7 +2,7 @@
 #ifndef G_JAR_SABER_LOCK_H
 #define G_JAR_SABER_LOCK_H
 
-#include "anims.h"
+#include "bg_jar_saber_lock.h"
 
 // A normal lock break acts on both fighters and can shove them or award
 // a win. With just one half left, release that fighter in place. Keep
@@ -14,22 +14,7 @@ static inline void JAR_ReleaseSaberLock(gclient_t *client)
 		client->renderInfo.lookTarget = ENTITYNUM_NONE;
 		client->renderInfo.lookTargetClearTime = 0;
 	}
-	ps->saberLockTime = ps->saberLockFrame = ps->saberLockHits = 0;
-	ps->saberLockEnemy = ENTITYNUM_NONE;
-	ps->saberLockHitCheckTime = ps->saberLockHitIncrementTime = 0;
-	ps->saberLockAdvance = qfalse;
-	if (BG_InSaberLock(ps->torsoAnim)) {
-		ps->torsoAnim = BOTH_STAND1;
-		ps->torsoTimer = ps->weaponTime = 0;
-		ps->weaponstate = WEAPON_READY;
-		ps->saberMove = LS_READY;
-		ps->saberBlocking = BLK_NO;
-		ps->saberBlocked = BLOCKED_NONE;
-	}
-	if (BG_InSaberLock(ps->legsAnim)) {
-		ps->legsAnim = BOTH_STAND1;
-		ps->legsTimer = 0;
-	}
+	BG_JAR_ReleaseSaberLock(ps);
 }
 
 // Only the server has both lock timers. A different opponent can be
@@ -47,6 +32,7 @@ static inline void JAR_CheckCampaignLock(gentity_t *actor)
 			return;
 		if (other != actor && other->inuse && other->client && other->health > 0 &&
 			actor->health > 0 && ps->saberLockTime > level.time &&
+			!BG_JAR_LockEnded(ps, actor->client->pers.cmd.serverTime) &&
 			(partner >= MAX_CLIENTS || other->client->pers.connected == CON_CONNECTED) &&
 			other->client->ps.saberLockEnemy == actor->s.number &&
 			other->client->ps.saberLockTime == ps->saberLockTime)

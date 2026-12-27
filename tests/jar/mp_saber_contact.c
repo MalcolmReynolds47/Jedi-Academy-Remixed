@@ -4,6 +4,7 @@
 #ifdef _GAME
 #include "game/g_local.h"
 #include "game/g_jar_campaign.h"
+#include "game/g_jar_saber_lock.h"
 #else
 #include "cgame/cg_local.h"
 #endif
@@ -212,6 +213,80 @@ static void Predictions(void)
 	olderServer = qfalse;
 #endif
 }
+
+#ifdef _CGAME
+static void LockPrediction(void)
+{
+	const int clips[] = { BOTH_BF1LOCK, BOTH_LK_S_DL_S_L_1 };
+	for (int seat = 0; seat < 2; ++seat)
+	for (int n = 0; n < ARRAY_LEN(clips); ++n)
+	{
+		playerState_t lock = {0};
+		lock.clientNum = seat;
+		lock.saberLockEnemy = MAX_CLIENTS;
+		lock.saberLockTime = 5000;
+		lock.saberLockFrame = 235;
+		lock.saberLockAdvance = qtrue;
+		lock.torsoAnim = lock.legsAnim = clips[n];
+		lock.torsoTimer = lock.legsTimer = lock.weaponTime = 720;
+		lock.velocity[1] = 32;
+
+		// Only the acknowledged local state is available here. The NPC
+		// pose can be missing, from a different frame or from a reused slot.
+		playerState_t ps = lock, expected = lock;
+		expected.torsoTimer = expected.weaponTime = 0;
+		for (int replay = 0; replay < 2; ++replay)
+		{
+			PM_ExpireCampaignLock(&ps, 4999);
+			CHECK(PM_PredictCampaignLock(&ps));
+			CHECK(!memcmp(&ps, &expected, sizeof(ps)));
+		}
+		PM_ExpireCampaignLock(&ps, 5000);
+		CHECK(!ps.saberLockTime && !ps.saberLockFrame && !ps.saberLockAdvance);
+		CHECK(ps.saberLockEnemy == ENTITYNUM_NONE && ps.saberMove == LS_READY);
+		CHECK(ps.torsoAnim == BOTH_STAND1 && ps.legsAnim == BOTH_STAND1 && !ps.legsTimer);
+		CHECK(!ps.eventSequence && VectorCompare(ps.velocity, lock.velocity));
+
+		ps = lock;
+		ps.torsoAnim = BOTH_PAIN2;
+		CHECK(PM_PredictCampaignLock(&ps));
+		PM_ExpireCampaignLock(&ps, 5066);
+		CHECK(ps.torsoAnim == BOTH_PAIN2 && ps.torsoTimer == 720 && ps.weaponTime == 720);
+		CHECK(!ps.saberLockTime && ps.legsAnim == BOTH_STAND1);
+
+		// A missing pose can arrive later. A missing entity number cannot.
+		for (int id = ENTITYNUM_WORLD; id <= ENTITYNUM_NONE; ++id)
+		{
+			ps = lock;
+			ps.saberLockEnemy = id;
+			PM_ExpireCampaignLock(&ps, 4999);
+			CHECK(!ps.saberLockFrame && !ps.saberLockTime && !ps.eventSequence);
+		}
+		ps = lock;
+		ps.saberLockTime = 0;
+		PM_ExpireCampaignLock(&ps, 5000);
+		CHECK(!ps.saberLockFrame && ps.saberLockEnemy == ENTITYNUM_NONE);
+
+		enum { PRACTICE, OLD_HOST, PVP, DUEL, DUEL_MODE };
+		for (int mode = PRACTICE; mode <= DUEL_MODE; ++mode)
+		{
+			ps = lock;
+			campaign = mode != PRACTICE;
+			olderServer = mode == OLD_HOST;
+			cgs.gametype = mode == DUEL_MODE ? GT_DUEL : GT_FFA;
+			ps.duelInProgress = mode == DUEL;
+			if (mode == PVP) ps.saberLockEnemy = 1 - seat;
+			expected = ps;
+			CHECK(!PM_PredictCampaignLock(&ps));
+			PM_ExpireCampaignLock(&ps, 5000);
+			CHECK(!memcmp(&ps, &expected, sizeof(ps)));
+		}
+		campaign = qtrue;
+		olderServer = qfalse;
+		cgs.gametype = GT_FFA;
+	}
+}
+#endif
 
 static void RepeatedReactions(void)
 {
@@ -1162,6 +1237,9 @@ static void SharedLock(void)
 		actor->s.eType = actor == jedi ? ET_NPC : ET_PLAYER;
 		actor->inuse = qtrue;
 		actor->client = &clients[i];
+		actor->client->ps.clientNum = actor->s.number;
+		actor->client->pers.connected = CON_CONNECTED;
+		actor->health = 100;
 	}
 	jedi->NPC = &npc;
 	playerState_t *a = &first->client->ps, *d = &jedi->client->ps;
@@ -1190,6 +1268,38 @@ static void SharedLock(void)
 	CHECK(!JAR_CampaignLockContact(first, other));
 	a->duelInProgress = other->client->ps.duelInProgress = qtrue;
 	CHECK(!JAR_CampaignLockContact(first, other));
+	a->duelInProgress = other->client->ps.duelInProgress = qfalse;
+	first->client->pers.cmd.serverTime = a->saberLockTime;
+	JAR_CheckCampaignLock(first);
+	CHECK(a->saberLockTime && a->saberLockEnemy == other->s.number);
+
+	// Either actor can reach the command deadline one server tick early.
+	// The first release cannot shove or otherwise modify the partner.
+	for (int n = 0; n < 2; ++n)
+	{
+		gentity_t *actor = n ? jedi : first, *partner = n ? first : jedi;
+		a->saberLockEnemy = jedi->s.number;
+		d->saberLockEnemy = first->s.number;
+		a->saberLockTime = d->saberLockTime = level.time + 25;
+		a->saberLockFrame = d->saberLockFrame = 235;
+		a->torsoAnim = d->torsoAnim = BOTH_BF1LOCK;
+		actor->client->pers.cmd.serverTime = level.time + 24;
+		partner->client->pers.cmd.serverTime = level.time;
+		JAR_CheckCampaignLock(actor);
+		CHECK(a->saberLockFrame && d->saberLockFrame);
+		CHECK(!PM_PredictCampaignLock(&actor->client->ps));
+		playerState_t before = partner->client->ps;
+		++actor->client->pers.cmd.serverTime;
+		campaign = qfalse;
+		JAR_CheckCampaignLock(actor);
+		CHECK(a->saberLockFrame && d->saberLockFrame);
+		campaign = qtrue;
+		JAR_CheckCampaignLock(actor);
+		CHECK(!actor->client->ps.saberLockFrame && actor->client->ps.torsoAnim == BOTH_STAND1);
+		CHECK(!memcmp(&partner->client->ps, &before, sizeof(before)));
+		JAR_CheckCampaignLock(partner);
+		CHECK(!partner->client->ps.saberLockFrame && partner->client->ps.torsoAnim == BOTH_STAND1);
+	}
 }
 
 static void CommittedCasts(void)
@@ -1757,6 +1867,7 @@ int main(void)
 	SharedLock();
 #else
 	cgs.gametype = GT_FFA;
+	LockPrediction();
 #endif
 	SaberClocks();
 	LongChains();

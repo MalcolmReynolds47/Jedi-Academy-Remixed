@@ -2892,7 +2892,8 @@ void PM_WeaponLightsaber(void)
  	if ( pm->ps->saberLockTime > pm->cmd.serverTime )
 	{
 		pm->ps->saberMove = LS_NONE;
-		PM_SaberLocked();
+		if (!PM_PredictCampaignLock(pm->ps))
+			PM_SaberLocked();
 		return;
 	}
 	else
