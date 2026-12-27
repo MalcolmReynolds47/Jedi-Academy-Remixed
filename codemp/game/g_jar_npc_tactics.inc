@@ -7,7 +7,7 @@ extern qboolean NPC_FindEnemy(qboolean checkAlerts);
 #include "g_jar_navigation.h"
 #include "jar_mp_context.h"
 
-static qboolean NPC_SafeTacticalStep(const vec3_t direction, trace_t *obstacle)
+static qboolean NPC_CheckTacticalStep(const vec3_t direction, trace_t *obstacle, int mask)
 {
 	const gentity_t *npc = NPCS.NPC;
 	vec3_t mins, end, ground, sample;
@@ -16,7 +16,7 @@ static qboolean NPC_SafeTacticalStep(const vec3_t direction, trace_t *obstacle)
 	mins[2] += 18.0f; // Native step height.
 	VectorMA(npc->r.currentOrigin, 64.0f, direction, end);
 	trap->Trace(obstacle, npc->r.currentOrigin, mins, npc->r.maxs, end,
-	            npc->s.number, npc->clipmask, qfalse, 0, 0);
+	            npc->s.number, mask, qfalse, 0, 0);
 	if (obstacle->startsolid || obstacle->allsolid || obstacle->fraction < 1.0f)
 		return qfalse;
 
@@ -33,11 +33,32 @@ static qboolean NPC_SafeTacticalStep(const vec3_t direction, trace_t *obstacle)
 	return qtrue;
 }
 
+static qboolean NPC_SafeTacticalStep(const vec3_t direction, trace_t *obstacle)
+{
+	return NPC_CheckTacticalStep(direction, obstacle, NPCS.NPC->clipmask);
+}
+
 static void NPC_TacticalWalk(vec3_t direction)
 {
 	NPCS.NPCInfo->combatMove = qtrue;
 	NPCS.client->ps.speed = NPCS.NPCInfo->stats.runSpeed;
 	G_UcmdMoveForDir(NPCS.NPC, &NPCS.ucmd, direction);
+}
+
+// Take a single combat step without adopting a new goal, turning around
+// cover or starting another movement timer. A blocked step changes nothing.
+qboolean NPC_TryStepToward(const vec3_t target)
+{
+	vec3_t direction;
+	VectorSubtract(target, NPCS.NPC->r.currentOrigin, direction);
+	if (fabsf(direction[2]) > STEPSIZE)
+		return qfalse;
+	direction[2] = 0;
+	trace_t step;
+	if (!VectorNormalize(direction) || !NPC_CheckTacticalStep(direction, &step, NPCS.NPC->clipmask | CONTENTS_BOTCLIP))
+		return qfalse;
+	NPC_TacticalWalk(direction);
+	return qtrue;
 }
 
 static qboolean NPC_FollowAlongWall(const vec3_t heading, const trace_t *wall)

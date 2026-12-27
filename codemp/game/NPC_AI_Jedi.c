@@ -4640,6 +4640,14 @@ static qboolean Jedi_AttackDecide( int enemy_dist )
 
 	if ( !(NPCS.ucmd.buttons&BUTTON_ATTACK) && !(NPCS.ucmd.buttons&BUTTON_ALT_ATTACK) )
 	{//not already attacking
+		if (JAR_JediOpeningStep(NPCS.NPC, &NPCS.ucmd, enemy_dist) &&
+			NPC_TryStepToward(NPCS.NPC->enemy->r.currentOrigin))
+		{
+			if (d_JediAI.integer >= 2)
+				trap->Print("(%d) Jedi %d steps into reach against %d gap %d\n",
+					level.time, NPCS.NPC->s.number, NPCS.NPC->enemy->s.number, enemy_dist);
+			return qfalse;
+		}
 		//Try to attack
 		WeaponThink( qtrue );
 	}

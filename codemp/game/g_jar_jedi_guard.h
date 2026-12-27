@@ -290,16 +290,11 @@ static inline qboolean JAR_JediFastGuard(const gentity_t *self)
 		(self->NPC_type && !Q_stricmp(self->NPC_type, "alora_dual"));
 }
 
-// SP Jedi_AttackDecide lets the shadowtroopers and dual Alora attack
-// straight out of a parry or knockaway. In a party the blade we just
-// turned aside can belong to someone other than our current target.
-static inline qboolean JAR_JediQuickCounter(gentity_t *self, int enemyDistance)
+static inline qboolean JAR_JediFreeToFightPlayer(gentity_t *self)
 {
 	const playerState_t *ps = &self->client->ps;
 	const gentity_t *enemy = self->enemy;
-	if (enemyDistance >= 64 || ps->saberBlocked != BLOCKED_NONE ||
-		(self->client->NPC_class != CLASS_SHADOWTROOPER && self->client->NPC_class != CLASS_REBORN) ||
-		!JAR_JediFastGuard(self) || !JAR_JediCanTimeGuard(self) ||
+	if (ps->saberBlocked != BLOCKED_NONE || !JAR_JediCanTimeGuard(self) ||
 		self->client->playerTeam != NPCTEAM_ENEMY || self->NPC->charmedTime > level.time ||
 		!ps->saberEntityNum || ps->saberInFlight || ps->saberHolstered || ps->forceHandExtend != HANDEXTEND_NONE ||
 		ps->weaponstate == WEAPON_RAISING || ps->weaponstate == WEAPON_DROPPING ||
@@ -309,6 +304,73 @@ static inline qboolean JAR_JediQuickCounter(gentity_t *self, int enemyDistance)
 		return qfalse;
 	const playerState_t *foe = &enemy->client->ps;
 	return foe->pm_type == PM_NORMAL && !foe->duelInProgress && foe->saberLockTime <= level.time;
+}
+
+// SP Jedi_AttackDecide lets the shadowtroopers and dual Alora attack
+// straight out of a parry or knockaway. In a party the blade we just
+// turned aside can belong to someone other than our current target.
+static inline qboolean JAR_JediQuickCounter(gentity_t *self, int enemyDistance)
+{
+	const int kind = self->client->NPC_class;
+	return enemyDistance < 64 && (kind == CLASS_SHADOWTROOPER || kind == CLASS_REBORN) &&
+		JAR_JediFastGuard(self) && JAR_JediFreeToFightPlayer(self);
+}
+
+// SP Jedi_SetEnemyInfo excludes a predicted gap over 32 and under 64.
+// Only adjust an ordinary opening at rest. Preserve approaches, combos,
+// counters and the higher ranks' chance to turn an attack into a kata.
+static inline qboolean JAR_JediOpeningStep(gentity_t *self, const usercmd_t *cmd, int gap)
+{
+	const playerState_t *ps = &self->client->ps;
+	const gNPC_t *info = self->NPC;
+	if (gap <= 32 || gap >= 64 || self->client->NPC_class != CLASS_REBORN ||
+		!info || info->rank >= RANK_LT || ps->saberMove != LS_READY || ps->weaponTime ||
+		cmd->forwardmove || cmd->rightmove || cmd->upmove || VectorLengthSquared(ps->velocity) ||
+		ps->groundEntityNum == ENTITYNUM_NONE || ps->fd.forceJumpCharge || (ps->saberEventFlags & SEF_LOCK_WON))
+		return qfalse;
+
+	// At aggression 4 or 5 Jedi_CombatDistance holds position. Keep every
+	// other range decision, including a retreat or an active Force attack.
+	const int orders = SCF_CROUCHED | SCF_LEAN_LEFT | SCF_LEAN_RIGHT | SCF_ALT_FIRE | SCF_IGNORE_ALERTS;
+	const int attacks = BUTTON_ATTACK | BUTTON_ALT_ATTACK | BUTTON_FORCEGRIP | BUTTON_FORCE_DRAIN | BUTTON_FORCE_LIGHTNING;
+	if (info->stats.aggression < 4 || info->stats.aggression > 5 || info->stats.runSpeed <= 0 ||
+		info->behaviorState != BS_DEFAULT || (info->aiFlags & NPCAI_BLOCKED) ||
+		(info->goalEntity && info->goalEntity != self->enemy) || !(info->scriptFlags & SCF_CHASE_ENEMIES) ||
+		(info->scriptFlags & orders) || self->behaviorSet[BSET_ATTACK] || self->painDebounceTime > level.time ||
+		info->shotTime > level.time || info->attackHoldTime > level.time || (cmd->buttons & attacks) ||
+		(ps->fd.forcePowersActive & ((1<<FP_DRAIN) | (1<<FP_GRIP) | (1<<FP_HEAL) | (1<<FP_LIGHTNING))) ||
+		!JAR_JediFreeToFightPlayer(self))
+		return qfalse;
+
+	const gentity_t *enemy = self->enemy;
+	const playerState_t *foe = &enemy->client->ps;
+	const saberInfo_t *saber = &self->client->saber[0];
+	if (foe->weapon != WP_SABER || !foe->saberEntityNum || foe->saberHolstered || foe->saberInFlight ||
+		foe->groundEntityNum == ENTITYNUM_NONE || foe->m_iVehicleNum || foe->forceHandExtend != HANDEXTEND_NONE ||
+		JAR_JediCommittedPose(&enemy->client->ps) || saber->numBlades != 1 || self->client->saber[1].model[0])
+		return qfalse;
+
+	// MP predicts 300 ms ahead. A retreating player might still be in
+	// reach right now. Use at least the solo fighter's 16-unit radius.
+	vec3_t delta;
+	VectorSubtract(enemy->r.currentOrigin, self->r.currentOrigin, delta);
+	const float reach = saber->blade[0].lengthMax + fmaxf(16, self->r.maxs[0]) * 1.5f + 16 + 32;
+	if (VectorLengthSquared(delta) <= reach * reach || DotProduct(delta, foe->velocity) < 0)
+		return qfalse;
+
+	// Movement timers have already run. Do not override a reserved pause.
+	static const char *const timers[] = { "movenone", "movecenter", "strafeLeft", "strafeRight", "duck" };
+	for (int i = 0; i < ARRAY_LEN(timers); ++i)
+		if (!TIMER_Done(self, timers[i])) return qfalse;
+
+	// Another member of the party may be in position to meet this cut.
+	for (int i = 0; i < level.maxclients; ++i) {
+		const gentity_t *other = &g_entities[i];
+		if (other != enemy && NPC_PlayerInPlay(other) &&
+			DistanceSquared(other->r.currentOrigin, self->r.currentOrigin) <= 160 * 160)
+			return qfalse;
+	}
+	return qtrue;
 }
 
 static inline qboolean JAR_JediCanSwitchToFast(const gentity_t *self)

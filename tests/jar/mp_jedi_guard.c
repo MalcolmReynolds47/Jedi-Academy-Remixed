@@ -593,8 +593,10 @@ qboolean BG_SabersOff(playerState_t *ps) { return ps->saberHolstered == 2; }
 qboolean JAR_CampaignIsBoss(const gentity_t *self) { return qfalse; }
 qboolean WP_ForcePowerUsable(gentity_t *self, forcePowers_t power) { return qtrue; }
 float WP_SaberLength(gentity_t *self) { return 40; }
+static const char *heldTimer;
 qboolean TIMER_Done(gentity_t *self, const char *name)
 {
+	if (heldTimer && !strcmp(heldTimer, name)) return qfalse;
 	return !grabBusy || strcmp(name, "grabEnemyDebounce");
 }
 void TIMER_Set(gentity_t *self, const char *name, int duration)
@@ -734,6 +736,104 @@ static void parryCounter(void)
 	campaign = qfalse;
 	CHECK(!JAR_JediQuickCounter(&actor, 0));
 	campaign = qtrue;
+}
+
+static void openingDistance(void)
+{
+	approach(BOTH_STAND1, 0);
+	client.playerTeam = NPCTEAM_ENEMY;
+	client.NPC_class = CLASS_REBORN;
+	brain.rank = RANK_LT_JG;
+	brain.stats.aggression = 4;
+	brain.stats.runSpeed = 200;
+	brain.scriptFlags = SCF_CHASE_ENEMIES;
+	client.ps.saberMove = LS_READY;
+	client.ps.saberBlocked = BLOCKED_NONE;
+	client.ps.saberEntityNum = 300;
+	client.saber[0].numBlades = 1;
+	client.saber[0].model[0] = 's';
+	guestClient.ps.saberEntityNum = 301;
+	guestClient.ps.groundEntityNum = ENTITYNUM_WORLD;
+	level.maxclients = 2;
+	g_entities[1] = guest;
+	g_entities[1].s.number = 1;
+	actor.enemy = &g_entities[1];
+	g_entities[0].r.currentOrigin[0] = 200;
+	usercmd_t cmd = {0};
+	// Same 300 ms prediction and integer gap as Jedi_AttackDecide.
+	for (int length = 32; length <= 48; length += 8) {
+		client.saber[0].blade[0].lengthMax = length;
+		for (int distance = 50; distance <= 200; ++distance) {
+			actor.enemy->r.currentOrigin[0] = distance;
+			for (int speed = -80; speed <= 80; speed += 40) {
+				guestClient.ps.velocity[0] = speed;
+				const int gap = (int)(distance + 0.3f * speed - (length + 15 * 1.5f + 16));
+				const qboolean wait = speed >= 0 && distance > length + 72 && gap > 32 && gap < 64;
+				CHECK(JAR_JediOpeningStep(&actor, &cmd, gap) == wait);
+				client.ps.velocity[0] = 120;
+				CHECK(!JAR_JediOpeningStep(&actor, &cmd, gap));
+				client.ps.velocity[0] = 0;
+			}
+		}
+	}
+	guestClient.ps.velocity[0] = 0;
+	actor.enemy->r.currentOrigin[0] = 123;
+	client.saber[0].blade[0].lengthMax = 32;
+#define STEP() JAR_JediOpeningStep(&actor, &cmd, 52)
+	CHECK(STEP());
+#define KEEP(field, value, restore) do { field = value; CHECK(!STEP()); field = restore; CHECK(STEP()); } while (0)
+	KEEP(cmd.forwardmove, 127, 0);
+	KEEP(cmd.rightmove, -127, 0);
+	KEEP(cmd.upmove, 127, 0);
+	KEEP(client.ps.saberMove, LS_PARRY_UR, LS_READY);
+	KEEP(client.ps.saberMove, LS_A_T2B, LS_READY);
+	KEEP(client.ps.saberBlocked, BLOCKED_TOP, BLOCKED_NONE);
+	KEEP(client.ps.saberEventFlags, SEF_LOCK_WON, 0);
+	KEEP(client.ps.weaponTime, 150, 0);
+	KEEP(client.ps.fd.forceJumpCharge, 40, 0);
+	KEEP(client.ps.groundEntityNum, ENTITYNUM_NONE, ENTITYNUM_WORLD);
+	KEEP(client.saber[0].numBlades, 2, 1);
+	KEEP(client.saber[1].model[0], 's', 0);
+	KEEP(guestClient.ps.weapon, WP_BLASTER, WP_SABER);
+	KEEP(guestClient.ps.saberInFlight, qtrue, qfalse);
+	KEEP(guestClient.ps.saberHolstered, 2, 0);
+	KEEP(guestClient.ps.groundEntityNum, ENTITYNUM_NONE, ENTITYNUM_WORLD);
+	KEEP(guestClient.ps.duelInProgress, qtrue, qfalse);
+	KEEP(guestClient.ps.legsAnim, BOTH_KNOCKDOWN4, BOTH_STAND1);
+	KEEP(guestClient.ps.forceHandExtend, HANDEXTEND_FORCEPUSH, HANDEXTEND_NONE);
+	KEEP(brain.rank, RANK_LT, RANK_LT_JG);
+	KEEP(brain.stats.aggression, 6, 4);
+	KEEP(brain.stats.aggression, 3, 4);
+	KEEP(brain.stats.runSpeed, 0, 200);
+	KEEP(brain.behaviorState, BS_FOLLOW_LEADER, BS_DEFAULT);
+	KEEP(brain.goalEntity, &g_entities[0], NULL);
+	KEEP(brain.aiFlags, NPCAI_BLOCKED, 0);
+	KEEP(brain.shotTime, level.time + 1, 0);
+	KEEP(cmd.buttons, BUTTON_FORCEGRIP, 0);
+	KEEP(client.ps.fd.forcePowersActive, 1 << FP_DRAIN, 0);
+	KEEP(client.ps.fd.forcePowersActive, 1 << FP_HEAL, 0);
+	KEEP(heldTimer, "movenone", NULL);
+	KEEP(heldTimer, "strafeRight", NULL);
+	KEEP(heldTimer, "duck", NULL);
+	KEEP(brain.attackHoldTime, level.time + 1, 0);
+	KEEP(actor.behaviorSet[BSET_ATTACK], "test", NULL);
+	KEEP(brain.scriptFlags, 0, SCF_CHASE_ENEMIES);
+	KEEP(brain.scriptFlags, SCF_CHASE_ENEMIES | SCF_LOCKED_ENEMY, SCF_CHASE_ENEMIES);
+	KEEP(runningScript, qtrue, qfalse);
+	KEEP(scene, qtrue, qfalse);
+	KEEP(client.playerTeam, NPCTEAM_PLAYER, NPCTEAM_ENEMY);
+	KEEP(autonomous, qfalse, qtrue);
+	KEEP(campaign, qfalse, qtrue);
+	KEEP(g_entities[0].r.currentOrigin[0], 160, 200);
+#undef KEEP
+	g_entities[0].r.currentOrigin[0] = 40;
+	inactive = &g_entities[0];
+	CHECK(STEP());
+	inactive = NULL;
+	CHECK(!STEP());
+#undef STEP
+	memset(&g_entities[0], 0, 2 * sizeof(g_entities[0]));
+	level.maxclients = 0;
 }
 
 static void evadeSpecial(void)
@@ -1470,6 +1570,7 @@ int main(void)
 	party();
 	projection();
 	parryCounter();
+	openingDistance();
 	evadeSpecial();
 	rollDirection();
 	rollStabWindow();
