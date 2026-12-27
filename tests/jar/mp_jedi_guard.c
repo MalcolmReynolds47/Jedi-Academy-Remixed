@@ -2,6 +2,7 @@
 // Exercise the server's campaign guard decisions without loading the game.
 #include "game/b_local.h"
 #include "game/g_jar_jedi_guard.h"
+#include "game/g_jar_jedi_throw.h"
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -356,8 +357,75 @@ static void recovery(void)
 	}
 }
 
+void saberFirstThrown(gentity_t *hilt) { (void)hilt; }
+// Give the two test callbacks distinct bodies even under linker folding.
+static void returning(gentity_t *hilt) { hilt->s.saberInFlight = qfalse; }
+
+static void throws(void)
+{
+	static gentity_t entities[MAX_CLIENTS + 1];
+	gentity_t *owner = &entities[1], *hilt = &entities[MAX_CLIENTS];
+	static gclient_t thrower;
+	owner->s.number = 1;
+	owner->client = &thrower;
+	owner->inuse = qtrue;
+	thrower.ps.saberInFlight = qtrue;
+	thrower.ps.saberEntityNum = MAX_CLIENTS;
+	thrower.ps.saberEntityState = SES_LEAVING;
+	hilt->r.ownerNum = 1;
+	hilt->parent = owner;
+	hilt->s.eType = ET_GENERAL;
+	hilt->s.weapon = WP_SABER;
+	hilt->inuse = hilt->s.saberInFlight = qtrue;
+	hilt->think = saberFirstThrown;
+	CHECK(JAR_JediOutboundSaber(owner, entities));
+
+	// Same network state on impact, including a damaging spin on return.
+	thrower.ps.saberEntityState = SES_RETURNING;
+	hilt->think = returning;
+	CHECK(!JAR_JediOutboundSaber(owner, entities));
+	hilt->s.saberInFlight = qfalse;
+	CHECK(!JAR_JediOutboundSaber(owner, entities));
+	hilt->think = saberFirstThrown;
+	CHECK(!JAR_JediOutboundSaber(owner, entities));
+	hilt->s.saberInFlight = qtrue;
+	hilt->s.eType = ET_MISSILE;
+	CHECK(!JAR_JediOutboundSaber(owner, entities));
+	hilt->s.eType = ET_GENERAL;
+	hilt->s.weapon = WP_BLASTER;
+	CHECK(!JAR_JediOutboundSaber(owner, entities));
+	hilt->s.weapon = WP_SABER;
+	hilt->parent = &entities[0];
+	CHECK(!JAR_JediOutboundSaber(owner, entities));
+	hilt->parent = owner;
+	hilt->r.ownerNum = 0;
+	CHECK(!JAR_JediOutboundSaber(owner, entities));
+	hilt->r.ownerNum = 1;
+	hilt->inuse = qfalse;
+	CHECK(!JAR_JediOutboundSaber(owner, entities));
+	hilt->inuse = qtrue;
+	thrower.ps.saberInFlight = qfalse;
+	CHECK(!JAR_JediOutboundSaber(owner, entities));
+	thrower.ps.saberInFlight = qtrue;
+	CHECK(JAR_JediOutboundSaber(owner, entities));
+	const int badSlots[] = {-1, 0, MAX_CLIENTS - 1, ENTITYNUM_WORLD, ENTITYNUM_NONE};
+	for (int i = 0; i < ARRAY_LEN(badSlots); ++i) {
+		thrower.ps.saberEntityNum = badSlots[i];
+		CHECK(!JAR_JediOutboundSaber(owner, entities));
+	}
+
+	CHECK(JAR_JediThrowBand(32, -1) == 0);
+	CHECK(JAR_JediThrowBand(32, 0) == 0);
+	CHECK(JAR_JediThrowBand(32, 0.5f) == 0);
+	CHECK(JAR_JediThrowBand(99.99f, 0.5001f) == 100);
+	CHECK(JAR_JediThrowBand(100, 1) == 200);
+	CHECK(JAR_JediThrowBand(199.99f, 1) == 200);
+	CHECK(JAR_JediThrowBand(200, 1) == 0);
+}
+
 int main(void)
 {
+	throws();
 	eligibility();
 	recovery();
 	direction();

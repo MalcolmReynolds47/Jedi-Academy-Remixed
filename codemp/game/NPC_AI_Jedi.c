@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_jar_campaign_bosses.h"
 #include "g_jar_campaign_actors.h"
 #include "g_jar_jedi_guard.h"
+#include "g_jar_jedi_throw.h"
 
 extern qboolean BG_SabersOff( playerState_t *ps );
 
@@ -1667,7 +1668,8 @@ static void Jedi_CombatDistance( int enemy_dist )
 			Jedi_Advance();
 		}
 		if ( NPCS.NPC->client->ps.weapon == WP_SABER //using saber
-			&& NPCS.NPC->client->ps.saberEntityState == SES_LEAVING  //not returning yet
+			&& (JAR_JediCampaignGuard(NPCS.NPC) ? JAR_JediOutboundSaber(NPCS.NPC, g_entities) :
+				NPCS.NPC->client->ps.saberEntityState == SES_LEAVING)
 			&& NPCS.NPC->client->ps.fd.forcePowerLevel[FP_SABERTHROW] > FORCE_LEVEL_1 //2nd or 3rd level lightsaber
 			&& !(NPCS.NPC->client->ps.fd.forcePowersActive&(1 << FP_SPEED))
 			&& !(NPCS.NPC->client->ps.saberEventFlags&SEF_INWATER) )//saber not in water
@@ -3601,8 +3603,10 @@ static void Jedi_EvasionSaber( vec3_t enemy_movedir, float enemy_dist, vec3_t en
 		evasionChance = 50;
 	}
 
-	if ( NPCS.NPC->enemy->client->ps.saberInFlight && NPCS.NPC->enemy->client->ps.saberEntityNum != ENTITYNUM_NONE && NPCS.NPC->enemy->client->ps.saberEntityState != SES_RETURNING )
-	{//enemy is shooting lightning
+	if ( NPCS.NPC->enemy->client->ps.saberInFlight && NPCS.NPC->enemy->client->ps.saberEntityNum != ENTITYNUM_NONE &&
+		(JAR_JediCampaignGuard(NPCS.NPC) ? JAR_JediOutboundSaber(NPCS.NPC->enemy, g_entities) :
+			NPCS.NPC->enemy->client->ps.saberEntityState != SES_RETURNING) )
+	{//outgoing throw
 		enemy_attacking = qtrue;
 		throwing_saber = qtrue;
 	}
@@ -3655,17 +3659,15 @@ static void Jedi_EvasionSaber( vec3_t enemy_movedir, float enemy_dist, vec3_t en
 						//Com_Printf( "(%d) raise agg - enemy threw saber\n", level.time );
 						Jedi_Aggression( NPCS.NPC, 1 );
 					}
-					if ( DotProduct( saberMoveDir, saberDir2Me ) > 0.5 )
-					{//it's heading towards me
-						if ( saberDist < 100 )
-						{//it's close
-							whichDefense = Q_irand( 3, 6 );
-						}
-						else if ( saberDist < 200 )
-						{//got some time, yet, try pushing
-							whichDefense = Q_irand( 0, 8 );
-						}
-					}
+					const int band = JAR_JediThrowBand(saberDist, DotProduct(saberMoveDir, saberDir2Me));
+					if (band == 100)
+						whichDefense = Q_irand(3, 6);
+					else if (band == 200)
+						whichDefense = Q_irand(0, 8);
+					if (g_debugDamage.integer > 1 && JAR_JediCampaignGuard(NPCS.NPC))
+						trap->Print("Campaign throw defense %i: actor %i owner %i blade %i distance %i band %i roll %i\n",
+							level.time, NPCS.NPC->s.number, NPCS.NPC->enemy->s.number,
+							saber->s.number, (int)saberDist, band, whichDefense);
 				}
 				if ( whichDefense )
 				{//already chose one
