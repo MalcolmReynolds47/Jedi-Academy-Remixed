@@ -489,6 +489,90 @@ checkpoint resumed. At maximum speed and minimum gravity the separate
 `test-campaign-sabers.py --maps hoth3` run completed the automated duel,
 played the exit dialogue and loaded the academy once.
 
+### Continuing a co-op campaign on December 27, 2026
+
+These tests used local automated clients. The Korriban finale used
+assisted fights and real mission scripts. The duel fixtures gave the
+players protection and controlled their initial positions.
+
+* Run `test-campaign-korriban.py` with `--players 2 --cold-resume --late-guest` to
+  restore the scepter fight with the host alone. After the beam fired,
+  the guest joined with the saved strong style and ammo. Boss health
+  went from 400 to 540. Dark side with randomization off reached the
+  credits on the first attempt. Light side with all 19 options, seed 0
+  and per-event rolls took two wipes and a third attempt. Both records
+  showed all 34 missions complete after reloading. The clients supplied
+  54,551 snapshots across those two tests.
+* In 30 checkpoint upgrades from 1.483.1, 22 needed extra weapon
+  registrations. The server added 36 in total. All 120 original files
+  stayed byte-identical. On Hoth, both the classic and Rend2 clients
+  loaded the rocket and thermal models with the carried kit. Two
+  separate flights showed the rocket body and trail on the receiving
+  client without seeing the firing event.
+* Across 256 seeds and both roll modes, 25,547 of 44,779 replacement
+  guns previously refused a player who owned the gun with no ammo.
+  All became eligible for refills. On the train, a shield
+  became a pistol at seed 73. Only the guest who collected it went
+  from 298 to 300. Both clients saw it return after 4,975 ms. The
+  ordinary pistol and the weapon-stay control kept their behavior.
+
+### Parrying and evading a second attacker
+
+A disarmed dual wielder can still parry with the held blade. In one
+recording a parried offhand cut dealt 13 damage 25 ms later. The new
+48 ms interval rejected two repeat traces of the same blade and swing.
+A later hit at 50 ms still landed. The other player and a flying
+primary saber keep separate contact histories.
+
+A rising Jedi with defense rank one used to aim a blocked bolt back
+at the shooter even after movement reduced effective defense to zero.
+The same shot now stops at the guard. Paired trials included stationary
+blocks and higher ranks. Of 2,700 cases with a pending saber parry,
+780 would have traded it for a bolt response. The original guard now
+survives those cases. Bolts still resolve on the server.
+
+In four offset approaches from behind, a Jedi rolled across the line of
+an incoming stab four times before the change and zero times afterward.
+The head-on control took the same path. The defender checks the floor
+before changing sides. A separate roll stab with 374 ms left no longer
+provoked a jump after its damage window. In native tests the Force jump
+cue played on 2,304 takeoffs, with no cue on 2,880 rejected and 576
+canceled jumps.
+
+### Holding and breaking a saber lock
+
+Run `test-campaign-lock-result.py` at `--rate 20` or `--rate 40`.
+It enables forced contact for the approach, turns it off on the first
+observed lock and compares the result poses on both clients. Use
+`--tap` to press and release every 100 ms and `--hold-after` to attack
+through recovery. The guest won both tapping runs. The Jedi won all
+four runs without taps, including one superbreak. Those six results
+check timing and pose agreement. They do not estimate win rates.
+
+* Replaying 4,512,000 input decisions exercised rank, difficulty, boss
+  roles and button timing. Another 1,966,080 ordinary MP decisions
+  stayed on the original path. Both winner directions matched the solo
+  finishing rule across 27,648 paired outcomes.
+* Interrupted locks produced 4,032 unintended shoves before the change
+  and zero afterward. All 12,096 controls stayed the same. The ordinary
+  break kept the weapon timer aligned with the pose in all 29,304
+  native checks. Superbreaks keep their separate rules.
+* In a live loss the Jedi left a 500 ms pose after 100 ms and cut again
+  at 250 ms. Repeating the approach after the fix showed the whole
+  pose and the next cut at 1,150 ms. A second lock had also started as
+  early as 350 ms into a 750 ms knockdown. No second lock began during
+  the three seconds recorded after each of six corrected breaks.
+* A standard saber droid and a training droid each put the guest into
+  a one-tick lock without showing a matching pose. Neither rig has a
+  lock animation. Eight encounters with a higher lock chance recorded
+  242 paired contact observations and no locks after excluding droids.
+* Two rendered 30 Hz trials dropped 22 and 24 snapshots. The guest
+  stayed grounded through both timeouts without predicting a shove.
+  Reconstructed guest poses produced 123,750 matching predictions
+  after release. In the long-combo comparison, campaign had zero
+  mismatches in 91,860 commands. Free-for-all retained 18 in 91,860
+  across the same four fast-style traces as the baseline.
+
 ## Multiplayer Korriban FFA
 
 The MP server admits the exact retail BSP and shared stock child records.
