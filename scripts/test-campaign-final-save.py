@@ -14,7 +14,7 @@ import struct
 import time
 
 from jar_test_desktop import ensure_test_desktop, require_private_desktop
-from mp_campaign_play import Party, arena, mission
+from mp_campaign_play import Party, exit_arena, mission
 from mp_campaign_rules import party_items, unavailable_bank_file
 from mp_network_smoke import send
 
@@ -28,13 +28,7 @@ def credits(mod):
     folder.mkdir(exist_ok=True)
     (folder / 'end_trial.ibi').write_bytes(script)
     runner = '{ "classname" "target_scriptrunner" "targetname" "go" "usescript" "end_trial" }'
-    arena(mod, 'kor2', [], extra_entities=[runner], hurt_brush=(400, -96, 0, 700, 96, 128))
-    bsp = mod / 'maps/kor2.bsp'
-    data = bsp.read_bytes()
-    original = b'"trigger_hurt" "model" "*1" "dmg" "9999" "spawnflags" "12"'
-    trigger = b'"trigger_once" "model" "*1" "target" "go"'
-    assert data.count(original) == 1 and len(trigger) <= len(original)
-    bsp.write_bytes(data.replace(original, trigger.ljust(len(original))))
+    exit_arena(mod, 'kor2', runner)
 
 
 def rows(p, ending):

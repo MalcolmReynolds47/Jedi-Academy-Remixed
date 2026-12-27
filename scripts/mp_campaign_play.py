@@ -83,6 +83,17 @@ def arena(mod, name, actors, *, wall=False, extra_entities=(), wall_height=220, 
                                       hurt_brush=hurt_brush, hurt_flags=hurt_flags))
 
 
+def exit_arena(mod, name, target, enemies=()):
+    """Make the single brush on the east side fire target 'go' once."""
+    arena(mod, name, enemies, extra_entities=[target], hurt_brush=(400, -96, 0, 700, 96, 128))
+    bsp = mod / 'maps' / f'{name}.bsp'
+    data = bsp.read_bytes()
+    old = b'"trigger_hurt" "model" "*1" "dmg" "9999" "spawnflags" "12"'
+    new = b'"trigger_once" "model" "*1" "target" "go"'
+    assert data.count(old) == 1 and len(new) <= len(old)
+    bsp.write_bytes(data.replace(old, new.ljust(len(old))))
+
+
 def mission(args, name, *, dark=False, fixture=None, remix=None, **settings):
     def prepare(mod):
         for source in args.package.glob('*.pk3'):

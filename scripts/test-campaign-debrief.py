@@ -9,7 +9,7 @@ import re
 import time
 
 from jar_test_desktop import ensure_test_desktop, require_private_desktop
-from mp_campaign_play import Party, arena, mission
+from mp_campaign_play import Party, exit_arena, mission
 from mp_campaign_rules import party_items, remix_setting, unavailable_bank_file
 from mp_network_smoke import send
 
@@ -25,13 +25,7 @@ GUEST = {1: ('kyle/default', 'single_1', '4', '2')}
 def training(mod):
     change = ('{ "classname" "target_level_change" "targetname" "go" '
               '"mapname" "+ingameGotoTier" }')
-    arena(mod, 'yavin2', [], extra_entities=[change], hurt_brush=(400, -96, 0, 700, 96, 128))
-    bsp = mod / 'maps/yavin2.bsp'
-    data = bsp.read_bytes()
-    old = b'"trigger_hurt" "model" "*1" "dmg" "9999" "spawnflags" "12"'
-    new = b'"trigger_once" "model" "*1" "target" "go"'
-    assert data.count(old) == 1 and len(new) <= len(old)
-    bsp.write_bytes(data.replace(old, new.ljust(len(old))))
+    exit_arena(mod, 'yavin2', change)
 
 
 def capture(root):
