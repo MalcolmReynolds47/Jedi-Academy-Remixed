@@ -5,5 +5,6 @@
 qboolean JAR_CampaignIsBoss(const gentity_t *actor);
 void JAR_CampaignBossInit(gentity_t *actor);
 qboolean JAR_CampaignBossProtected(const gentity_t *actor);
+qboolean JAR_CampaignPitFighter(const gentity_t *actor, const gentity_t *hazard, int flags, int mod);
 qboolean JAR_CampaignUndyingHit(gentity_t *actor);
 #endif

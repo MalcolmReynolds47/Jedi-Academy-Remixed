@@ -5435,7 +5435,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 				TIMER_Set(targ, "nocloak", Q_irand(3000, 10000));
 		}
 
-		if ( (targ->flags&FL_UNDYING) )
+		if ( (targ->flags&FL_UNDYING) && !JAR_CampaignPitFighter(targ, inflictor, dflags, mod) )
 		{//take damage down to 1, but never die
 			if ( targ->health < 1 )
 			{

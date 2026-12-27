@@ -1,8 +1,30 @@
 // SPDX-License-Identifier: GPL-2.0-only
+#include "g_jar_campaign.h"
+
 // Only the named map actors use the story handoff at the last hit point.
 // Their combat moves also work on autonomous versions of the same NPCs.
 enum { JAR_TOMB_SCEPTER = 1, JAR_TOMB_SWORD };
 enum { JAR_TOMB_HEAL_MS = 4050, JAR_TOMB_GUARD_MS = JAR_TOMB_HEAL_MS + 10000 };
+
+// The two groups dueling above the pit are temporarily undying to
+// ordinary attacks. SP's unprotected fall still kills a fighter who goes
+// over the edge. Never bypass the final opponents' scripted last hit.
+qboolean JAR_CampaignPitFighter(const gentity_t *actor, const gentity_t *hazard, int flags, int mod)
+{
+	static const char *const fighters[] = {
+		"jedi_new1", "jedi_new2", "jedi_new3", "bad_guy_new2",
+		"bad_guy_new1", "bad_guy_2", "jedi_1", "bad_guy_1"
+	};
+	if (mod != MOD_FALLING || !(flags & DAMAGE_NO_PROTECTION) ||
+		!hazard || !hazard->inuse || !VALIDSTRING(hazard->classname) ||
+		Q_stricmp(hazard->classname, "trigger_hurt") ||
+		!JAR_CampaignActor(actor) || !JAR_MP_AutonomousNPC(actor) ||
+		Q_stricmp(JAR_CampaignMapName(), "kor2") || JAR_CampaignIsBoss(actor))
+		return qfalse;
+	for (int i = 0; i < ARRAY_LEN(fighters); ++i)
+		if (JAR_BossName(actor, fighters[i])) return qtrue;
+	return qfalse;
+}
 
 static int JAR_TombRole(const gentity_t *actor)
 {

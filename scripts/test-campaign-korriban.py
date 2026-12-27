@@ -47,6 +47,24 @@ def stair_approach(seat, origin, target=None):
     return 14112 + (seat * 2 - 3) * 29, -1100
 
 
+def check_pit_falls(text, players):
+    # The map removes some duelists later. Until then a fighter thrown
+    # into the pit must not continue fighting through lethal damage.
+    # Ignore players, who can legitimately respawn, and reset on load.
+    falls = 0
+    for section in text.split('Campaign ready kor2,'):
+        recent = {}
+        for tick, actor in re.findall(r'(\d+): client:(\d+) health:\d+ damage:7777 armor:', section):
+            tick, actor = int(tick), int(actor)
+            if actor < players:
+                continue
+            falls += 1
+            hits = recent.setdefault(actor, [])
+            hits.append(tick)
+            assert len(hits) < 3 or tick - hits[-3] > 1000, ('repeated pit damage', actor, hits[-3:])
+    return falls
+
+
 def saber_wounds(text, players):
     # These are the totals presented to G_Damage. Armor, hit location and
     # party size can still affect the amount taken from a player's health.
@@ -382,6 +400,7 @@ def play(args, side):
             text = (server.mod / 'qconsole.log').read_text(encoding='utf8', errors='replace')
             if args.trace_fights:
                 report['saberWounds'] = saber_wounds(text, args.players)
+                report['pitFalls'] = check_pit_falls(text, args.players)
             if args.vectors:
                 report['vectors'] = blade_vectors(text)
         if args.styles:
