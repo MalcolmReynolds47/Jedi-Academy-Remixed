@@ -1,3 +1,10 @@
+# JA:R 1.484.2
+
+- Falling off a ledge during a co-op saber lock now releases the blades without launching either fighter into the air. Stepping over uneven ground keeps the lock intact.
+- If you start reviving a teammate before the automatic regroup, keep holding Use to finish the rescue. They return with 50 health even if the timer expires during the revive.
+- A returning host now sees the recovery instructions when the party is waiting for a checkpoint. A guest can leave during checkpoint selection without interrupting the host's recovery.
+- Switching away from an empty weapon in co-op no longer adds a second delay before you can fire. Randomized weapons keep their remaining ammo when you rejoin.
+
 # JA:R 1.484.1
 
 - Campaign Jedi now finish repeated parries with the right recovery time for their rank and stance. Shadowtroopers, Reborn Masters and dual-saber Alora can counter a nearby player straight out of a parry. A Master joining a fight starts in the intended style.
