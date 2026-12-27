@@ -1307,7 +1307,26 @@ void CG_PredictPlayerState( void ) {
 			}
 		}
 
+		// Server demos cannot show a client predicting a draw or a shove
+		// during a live NPC lock. Pair each replayed command with its
+		// authoritative starting snapshot when verbose diagnostics are on.
+		const qboolean traceLock = cg_showMiss.integer > 2 && cg_pmove.ps->saberLockFrame &&
+			cg_pmove.ps->saberLockEnemy >= MAX_CLIENTS &&
+			cg_pmove.ps->saberLockEnemy < ENTITYNUM_WORLD;
+		const int enemy = cg_pmove.ps->saberLockEnemy;
+		const int frame = cg_pmove.ps->saberLockFrame, until = cg_pmove.ps->saberLockTime;
+		const int events = cg_pmove.ps->eventSequence;
 		Pmove (&cg_pmove);
+		if (traceLock)
+		{
+			const playerState_t *ps = cg_pmove.ps;
+			const int other = cg_entities[enemy].currentState.forceFrame;
+			trap->Print("NPC lock prediction %i: cmd %i enemy %i frame %i other %i until %i"
+				" result %i expires %i velocity %.1f %.1f %.1f jump %i\n", cg.physicsTime,
+				ps->commandTime, enemy, frame, other, until, ps->saberLockFrame, ps->saberLockTime,
+				ps->velocity[0], ps->velocity[1], ps->velocity[2],
+				ps->eventSequence != events && ps->events[(ps->eventSequence-1) & (MAX_PS_EVENTS-1)] == EV_JUMP);
+		}
 
 		centity_t *teleportVehicle = NULL;
 		if (CG_Piloting(cg.predictedPlayerState.m_iVehicleNum) &&

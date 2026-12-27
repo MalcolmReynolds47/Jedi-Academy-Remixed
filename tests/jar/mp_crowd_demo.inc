@@ -30,7 +30,7 @@ static void DemoGameState(msg_t *msg) {
 #include "../../codemp/game/jar_mp_portalgun.h"
 #include "../../codemp/game/jar_mp_gel.h"
 
-enum class DemoView { PortalTravel, GelMotion, Crowd, Rider, Vehicle, Timing, Delivery, FieldCost, IdleNpc, Throw, PlayerGrip, PropGrip, Alert, ActorCombat, Respawn, Saber };
+enum class DemoView { PortalTravel, GelMotion, Crowd, Rider, Vehicle, Timing, Delivery, FieldCost, IdleNpc, Throw, PlayerGrip, PropGrip, Alert, ActorCombat, Respawn, Saber, SaberLock };
 
 static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
     clSnapshot_t frame{};
@@ -116,6 +116,19 @@ static void DemoCrowdFrame(msg_t *msg, int sequence, DemoView view) {
             const auto &e = cl.parseEntities[(frame.parseEntitiesNum + i) & (MAX_PARSE_ENTITIES - 1)];
             if (e.eType == ET_GENERAL && e.generic1 == 250)
                 printf(" %d", e.number);
+        }
+        puts("");
+        return;
+    }
+    if (view == DemoView::SaberLock) {
+        const auto &p = frame.ps;
+        printf("%d %d %d %d %d %d %.9g %.9g %.9g %.9g %.9g %.9g", frame.serverTime,
+               p.commandTime, p.clientNum, p.saberLockEnemy, p.saberLockFrame, p.saberLockTime,
+               p.origin[0], p.origin[1], p.origin[2], p.velocity[0], p.velocity[1], p.velocity[2]);
+        for (int i = 0; i < frame.numEntities; ++i) {
+            const auto &e = cl.parseEntities[(frame.parseEntitiesNum + i) & (MAX_PARSE_ENTITIES - 1)];
+            if ((e.eType == ET_PLAYER && e.number != p.clientNum) || e.eType == ET_NPC)
+                printf(" %d,%d", e.number, e.forceFrame);
         }
         puts("");
         return;
