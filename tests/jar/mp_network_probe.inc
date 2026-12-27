@@ -483,6 +483,13 @@ static int NetworkProbe(){
       if(!strncmp(text,"jarstatus ",10))std::cerr<<text<<std::endl;
       if(!strncmp(text,"jar_skipvote ",13))std::cerr<<text<<std::endl;
       if(!strncmp(text,"jar_mission \"",13)||!strncmp(text,"jar_loadout \"",13))std::cerr<<text<<std::endl;
+      // Observe rescue and retry prompts without recording general chat or slot contents.
+      if(!strcmp(text,"cp \"Hold USE to revive your teammate.\"")||
+         !strcmp(text,"cp \"Reviving teammate...\"")||
+         !strcmp(text,"cp \"Repeated failure. The host can restart the mission or load another save from Campaign.\"")||
+         !strcmp(text,"cp \"Repeated failure. The host can load another save from Campaign.\""))
+       std::cerr<<text<<std::endl;
+      if(!strncmp(text,"jar_campaign_slots ",19))std::cerr<<"jar_campaign_slots received"<<std::endl;
       if(!strcmp(text,"cp \"Forward crossing\""))++forwardCrossings;
       if(!strcmp(text,"cp \"Reverse crossing\""))++reverseCrossings;
       if(!strcmp(text,"cp \"Searchlight detected you\""))++searchlightNotices;
