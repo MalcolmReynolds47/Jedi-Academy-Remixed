@@ -128,11 +128,15 @@ static inline qboolean JAR_JediCanGuardOthers(const gentity_t *self)
 		return qfalse;
 	const playerState_t *ps = &self->client->ps;
 	const playerState_t *foe = &self->enemy->client->ps;
+	// MP leaves saberInFlight set after a disarm. A dropped hilt has no
+	// blade and cannot hit this Jedi. On recall, DownedSaberThink restores
+	// the slot before the saber can deal damage or draw a guard again.
+	const qboolean loose = !foe->saberEntityNum && self->enemy->client->saberKnockedTime > 0;
 	return !ps->saberInFlight && ps->saberHolstered < 2 && ps->saberBlocked == BLOCKED_NONE &&
 		ps->forceHandExtend == HANDEXTEND_NONE && ps->saberLockTime <= level.time &&
 		ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] <= level.time &&
 		!((ps->saberEventFlags & SEF_LOCK_WON) && self->enemy->painDebounceTime > level.time) &&
-		!foe->saberInFlight && foe->saberLockTime <= level.time &&
+		(!foe->saberInFlight || loose) && foe->saberLockTime <= level.time &&
 		(foe->weapon == WP_SABER || !JAR_JediFiring(foe)) &&
 		!(foe->fd.forcePowersActive & ((1 << FP_LIGHTNING) | (1 << FP_GRIP) | (1 << FP_DRAIN)));
 }

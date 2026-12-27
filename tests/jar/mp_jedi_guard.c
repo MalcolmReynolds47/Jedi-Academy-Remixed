@@ -142,6 +142,18 @@ static void party(void)
 		foe->weapon = WP_SABER;
 		foe->saberInFlight = qtrue;
 		CHECK(!JAR_JediCanGuardOthers(&actor));
+		const int knocked[] = { 0, level.time-1, level.time, level.time+3000 };
+		for (int j = 0; j < ARRAY_LEN(knocked); ++j) {
+			primary->client->saberKnockedTime = knocked[j];
+			foe->saberEntityNum = MAX_CLIENTS+1;
+			CHECK(!JAR_JediCanGuardOthers(&actor)); // Real throw or active recall.
+			foe->saberEntityNum = 0;
+			CHECK(JAR_JediCanGuardOthers(&actor) == (primary->client->saberKnockedTime > 0));
+			foe->fd.forcePowersActive = 1 << FP_GRIP;
+			CHECK(!JAR_JediCanGuardOthers(&actor));
+			foe->fd.forcePowersActive = 0;
+		}
+		primary->client->saberKnockedTime = 0;
 		foe->saberInFlight = qfalse;
 		foe->saberLockTime = level.time + 1;
 		CHECK(!JAR_JediCanGuardOthers(&actor));
