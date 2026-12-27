@@ -202,8 +202,9 @@ static void boltTargets(gentity_t *self)
     bolts[0].s.weapon = WP_SABER;
     assert(!JAR_JediTrackBolt(self, bolts, 150, 256, &(jarJediBolt_t){0}));
     assert(!JAR_JediLooseHilt(self, bolts));
-    for (int dead = 0; dead <= 1; ++dead) {
-        bolts[0].think = dead ? DeadSaberThink : DownedSaberThink;
+    void (*const loose[])(gentity_t *) = {DownedSaberThink, DeadSaberThink, G_FreeEntity};
+    for (int i = 0; i < ARRAY_LEN(loose); ++i) {
+        bolts[0].think = loose[i];
         bolts[0].s.pos.trType = TR_GRAVITY;
         assert(JAR_JediLooseHilt(self, bolts));
         bolts[0].s.pos.trType = TR_STATIONARY;

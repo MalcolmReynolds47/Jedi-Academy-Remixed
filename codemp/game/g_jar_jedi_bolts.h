@@ -22,7 +22,8 @@ void DeadSaberThink(gentity_t *saberent);
 static inline qboolean JAR_JediLooseHilt(const gentity_t *self, const gentity_t *shot)
 {
 	return shot->s.eType == ET_MISSILE && shot->s.weapon == WP_SABER &&
-		(shot->think == DownedSaberThink || shot->think == DeadSaberThink) &&
+		// Expired debris stays linked until its next think frees it.
+		(shot->think == DownedSaberThink || shot->think == DeadSaberThink || shot->think == G_FreeEntity) &&
 		JAR_CampaignActor(self) && JAR_MP_AutonomousNPC(self);
 }
 
