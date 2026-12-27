@@ -12,14 +12,21 @@
 // suppress other Jedi and let a later hit extend this one's opening.
 static inline void JAR_AwardJediOpening(gentity_t *self, const gentity_t *loser)
 {
+	// A second player can meet the blade while this Jedi is chasing
+	// someone else. Only the actual opponent needs time to recover.
+	const int pose = Q_max(0, loser->client->ps.torsoTimer);
+	const int64_t next = (int64_t)level.time + pose + 500 + 1000;
+	loser->client->jarNextSaberLock = next > INT_MAX ? INT_MAX : (int)next;
+	if (self->enemy != loser) {
+		JAR_EndJediOpening(self);
+		return;
+	}
 	jarJediOpening_t *win = &self->NPC->jarOpening;
 	win->seat = loser->s.number + 1;
 	win->entered = loser->client->pers.enterTime;
 	win->life = loser->client->ps.persistant[PERS_SPAWN_COUNT];
 	win->start = level.time;
-	win->pose = Q_max(0, loser->client->ps.torsoTimer);
-	const int64_t next = (int64_t)level.time + win->pose + 500 + 1000;
-	loser->client->jarNextSaberLock = next > INT_MAX ? INT_MAX : (int)next;
+	win->pose = pose;
 	self->client->ps.saberEventFlags |= SEF_LOCK_WON;
 }
 

@@ -1269,10 +1269,10 @@ void PM_SaberLockBreak( playerState_t *genemy, qboolean victory, int strength )
 		// independently of the MP knockdown and disarm branch.
 		if (winner)
 		{
-			JAR_AwardJediOpening(winner, winner->enemy);
+			JAR_AwardJediOpening(winner, &g_entities[pm->ps->saberLockEnemy]);
 			if (d_JediAI.integer)
 				trap->Print("(%d) Lock win %d against %d, pose %d, super %d\n", level.time,
-					winner->s.number, winner->enemy->s.number, winner->NPC->jarOpening.pose, superBreak);
+					winner->s.number, pm->ps->saberLockEnemy, genemy->torsoTimer, superBreak);
 		}
 #endif
 	}

@@ -1107,6 +1107,38 @@ static void finishingOdds(void)
 	}
 }
 
+static void collateralLock(void)
+{
+	static gclient_t host;
+	for (int a = 0; a < 4; ++a) {
+		for (int b = 0; b < 4; ++b) {
+			if (a == b) continue;
+			gentity_t *self = winningPair(a);
+			gentity_t *other = self->enemy;
+			gentity_t *target = &g_entities[b];
+			*target = *other;
+			host = *other->client;
+			target->client = &host;
+			target->s.number = host.ps.clientNum = b;
+			host.ps.saberLockTime = host.ps.saberLockFrame = 0;
+			self->enemy = target;
+			// Decide recovery from the actual pair. No follow-up on
+			// the player who was never in the lock.
+			CHECK(JAR_JediLockDuelist(&client.ps, &other->client->ps, qtrue) == self);
+			CHECK(!JAR_JediLockDuelist(&client.ps, &host.ps, qtrue));
+			other->client->ps.torsoTimer = 750;
+			JAR_AwardJediOpening(self, other);
+			CHECK(JAR_WaitForLockRecovery(other, self));
+			CHECK(!JAR_WaitForLockRecovery(target, self));
+			CHECK(other->client->jarNextSaberLock == level.time + 2250 && !host.jarNextSaberLock);
+			CHECK(self->enemy == target && !JAR_JediWonLock(self) && !brain.jarOpening.seat);
+			CHECK(client.ps.saberEventFlags == SEF_PARRIED);
+			self->enemy = other;
+			CHECK(!JAR_JediWonLock(self));
+		}
+	}
+}
+
 static void lockOpening(void)
 {
 	for (int seat = 0; seat < 4; ++seat) {
@@ -1117,7 +1149,10 @@ static void lockOpening(void)
 		CHECK(!JAR_JediLockDuelist(foe, &client.ps, qtrue));
 		CHECK(!JAR_JediLockDuelist(&client.ps, &client.ps, qtrue));
 		self->enemy = NULL;
-		CHECK(!JAR_JediLockDuelist(&client.ps, foe, qtrue));
+		CHECK(JAR_JediLockDuelist(&client.ps, foe, qtrue) == self);
+		JAR_AwardJediOpening(self, other);
+		CHECK(other->client->jarNextSaberLock == level.time + 1500);
+		CHECK(!JAR_JediWonLock(self) && !brain.jarOpening.seat);
 		self->enemy = other;
 		CHECK(JAR_JediLockDuelist(&client.ps, foe, qtrue) == self);
 		CHECK(!client.ps.saberLockHits);
@@ -1337,5 +1372,6 @@ int main(void)
 	finishingOdds();
 	lostOpening();
 	nextLock();
+	collateralLock();
 	return 0;
 }

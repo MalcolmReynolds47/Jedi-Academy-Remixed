@@ -30,10 +30,10 @@ static inline gentity_t *JAR_JediLockDuelist(const playerState_t *ps,
 	if (!victory || ps->clientNum < MAX_CLIENTS || !BG_JAR_PlayerNPCLock(ps))
 		return NULL;
 	gentity_t *self = &g_entities[ps->clientNum];
+	const gentity_t *player = &g_entities[ps->saberLockEnemy];
 	if (!self->NPC || !self->client || &self->client->ps != ps || !JAR_JediPlayerLock(self) ||
-		self->enemy != &g_entities[ps->saberLockEnemy] || !NPC_PlayerInPlay(self->enemy) ||
-		&self->enemy->client->ps != other || !NPC_ValidEnemyFor(self, self->enemy) ||
-		!JAR_JediFreeAfterLock(self))
+		!NPC_PlayerInPlay(player) || &player->client->ps != other ||
+		!NPC_ValidEnemyFor(self, player) || !JAR_JediFreeAfterLock(self))
 		return NULL;
 	return self;
 }
