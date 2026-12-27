@@ -32,6 +32,25 @@ def check_version(clients, expected=CAMPAIGN_VERSION):
         assert advertised == f'gameversion {expected}', (client[0], advertised, expected)
 
 
+def weapon_masks(clients):
+    return [int(c[2].request('campaignpack').split()[6]) & 0xffff for c in clients]
+
+
+def upgrade_items(previous, current, masks):
+    # CS_ITEMS indexes the MP item table, not the weapon enum. Only
+    # co-op preloads the carried kit independently of the map pickups.
+    # Require every previous bit and only the expected new ones.
+    indices = {5: 25, 6: 26, 7: 27, 8: 28, 9: 29, 10: 30, 11: 31,
+               12: 35, 13: 36, 14: 37, 15: 23}
+    expected = list(previous)
+    if len(masks) > 1:
+        for weapon, item in indices.items():
+            if any(mask & (1 << weapon) for mask in masks):
+                expected[item] = '1'
+    assert current == ''.join(expected), (previous, current, masks)
+    return [i for i, flag in enumerate(previous) if current[i] != flag]
+
+
 def previous_party(args, name, size):
     previous = copy(args)
     previous.build = args.previous_build
@@ -44,13 +63,14 @@ def previous_party(args, name, size):
         p = Party(server, size, appearances={i: profile(i) for i in range(size)})
         check_version(p.clients, 'basejka-1')
         items = party_items(p.clients, None)
+        weapons = weapon_masks(p.clients)
         send(p.lead, 'campaign jar_campaign_save 4')
         p.pump(12, rf'Campaign checkpoint saved 4, (\d+) bytes, {size} players')
         saved = {f.name: f.read_bytes() for f in (server.mod / 'campaign').glob('slot-4*')}
         assert set(saved) == {'slot-4.txt', 'slot-4-a.dat', 'slot-4-a-commit.dat', 'slot-4-a-entry.dat'}
         ready = re.search(rf'Campaign ready {name}, {size} places, (\d+) complete', p.log())
         assert ready and min(p.frames) > 0
-        return saved, dict(items=items, frames=p.frames, complete=int(ready[1]),
+        return saved, dict(items=items, weapons=weapons, frames=p.frames, complete=int(ready[1]),
                            manual={k: hashlib.sha256(v).hexdigest() for k, v in saved.items()})
 
 
@@ -175,7 +195,9 @@ def exercise(args, name, size):
         check_version(clients.values())
         initial_items = party_items(clients.values(), args.remix)
         if previous:
-            assert initial_items == previous['items'], name
+            weapons = weapon_masks(clients.values())
+            assert weapons == previous['weapons'][::-1], (name, weapons, previous['weapons'])
+            previous['preloaded'] = upgrade_items(previous['items'], initial_items, weapons)
         if args.test_retry:
             # Only the test profile is touched. Make the inactive journal
             # file read-only, leaving the valid automatic save in place.
