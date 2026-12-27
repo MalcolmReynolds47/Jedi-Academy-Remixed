@@ -116,6 +116,50 @@ static void boltTrace(trace_t *tr, const vec3_t start, const vec3_t mins, const 
     }
 }
 
+// The body and the blade share the post-block choice. Rank 1 still
+// absorbs while backing up or rising, even with effective defense 0.
+static void boltDefense(gentity_t *self)
+{
+    int *rank = &self->client->ps.fd.forcePowerLevel[FP_SABER_DEFENSE];
+    const int saved = *rank;
+    for (int i = FORCE_LEVEL_0; i <= FORCE_LEVEL_3; ++i) {
+        *rank = i;
+        assert(JAR_JediAbsorbBolt(self, i) == (i == FORCE_LEVEL_1));
+        const int moving = i > 0 ? i - 1 : 0;
+        assert(JAR_JediAbsorbBolt(self, moving) == (i == FORCE_LEVEL_1 || i == FORCE_LEVEL_2));
+        assert(*rank == i);
+    }
+    *rank = FORCE_LEVEL_1;
+    autonomous = qfalse;
+    assert(!JAR_JediAbsorbBolt(self, 0));
+    autonomous = qtrue;
+    campaign = qfalse;
+    assert(!JAR_JediAbsorbBolt(self, 0));
+    campaign = qtrue;
+    self->health = 0;
+    assert(!JAR_JediAbsorbBolt(self, 0));
+    self->health = 100;
+    self->client->ps.weapon = WP_BLASTER;
+    assert(!JAR_JediAbsorbBolt(self, 0));
+    self->client->ps.weapon = WP_SABER;
+    *rank = saved;
+
+    for (int seat = 0; seat < 2; ++seat) {
+        gentity_t *player = &g_entities[seat];
+        playerState_t *ps = &player->client->ps;
+        const int weapon = ps->weapon, defense = ps->fd.forcePowerLevel[FP_SABER_DEFENSE];
+        const int flags = player->r.svFlags;
+        if (seat) player->r.svFlags |= SVF_BOT;
+        ps->weapon = WP_SABER;
+        ps->fd.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_1;
+        assert(!JAR_JediAbsorbBolt(player, 0));
+        assert(JAR_JediAbsorbBolt(player, 1));
+        ps->weapon = weapon;
+        ps->fd.forcePowerLevel[FP_SABER_DEFENSE] = defense;
+        player->r.svFlags = flags;
+    }
+}
+
 static void boltTargets(gentity_t *self)
 {
     static gentity_t bolts[2];
@@ -451,6 +495,7 @@ static void reconsider(void)
             VectorSet(player->r.currentOrigin, 120, 0, 0);
         }
         if (a == 0 && b == 1) {
+            boltDefense(self);
             boltTargets(self);
             returningSabers(self);
             beamTargets(self);

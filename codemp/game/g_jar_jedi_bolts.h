@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Server-side anticipation and shooter recognition. Normal weapon code
-// still resolves each hit.
+// Server-side bolt anticipation, shooter recognition and saber defense.
 #pragma once
 
 #include "b_local.h"
@@ -85,6 +84,17 @@ static inline qboolean JAR_JediReturnMisses(gentity_t *self, const gentity_t *ow
 		fmaxf(0.0f, -DotProduct(ps->velocity, nearest)) +
 		fmaxf(0.0f, DotProduct(self->client->ps.velocity, nearest));
 	return gap > reach + drift * (distance + reach) / 500.0f;
+}
+
+// A retreat or rising jump lowers effective defense. Do not promote a
+// campaign novice from absorption to an aimed return when it reaches zero.
+// Preserve the longer cooldown and MP's physical blade rule at native rank 0.
+static inline qboolean JAR_JediAbsorbBolt(const gentity_t *self, int effective)
+{
+	return effective == FORCE_LEVEL_1 || (effective == FORCE_LEVEL_0 &&
+		self->client->ps.fd.forcePowerLevel[FP_SABER_DEFENSE] == FORCE_LEVEL_1 &&
+		self->health > 0 && self->client->ps.weapon == WP_SABER &&
+		JAR_CampaignActor(self) && JAR_MP_AutonomousNPC(self));
 }
 
 // Return true when this is a party bolt and the normal distance-only

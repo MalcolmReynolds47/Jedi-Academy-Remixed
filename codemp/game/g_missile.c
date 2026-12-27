@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "jar_mp_emplaced.h"
 #include "jar_mp_crystal_crate.h"
 #include "g_jar_campaign_actors.h"
+#include "g_jar_jedi_bolts.h"
 #include "w_saber.h"
 #include "qcommon/q_shared.h"
 
@@ -449,7 +450,7 @@ static qboolean MissileSaberResponse(gentity_t *defender, gentity_t *missile, qb
 
 	vec3_t fwd;
 	AngleVectors(ps->viewangles, fwd, NULL, NULL);
-	if (effective == FORCE_LEVEL_1)
+	if (JAR_JediAbsorbBolt(defender, effective))
 	{
 		result = BOLT_ABSORB;
 	}
