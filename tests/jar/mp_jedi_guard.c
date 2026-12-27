@@ -550,7 +550,8 @@ static void throws(void)
 // Exercise the server's decision with a visible attacker and clear floor.
 npcStatic_t NPCS;
 vmCvar_t d_JediAI;
-static int rolls, timers, cooldown;
+static int rolls, timers, cooldown, moveback, sounds;
+static qboolean unsafeJump;
 qboolean NPC_ClearLOS4(gentity_t *other) { return other == &guest; }
 qboolean InFront(vec3_t spot, vec3_t from, vec3_t angles, float threshold) { return qtrue; }
 qboolean NPC_MoveDirClear(int forward, int right, qboolean reset) { return qtrue; }
@@ -564,6 +565,7 @@ qboolean TIMER_Done(gentity_t *self, const char *name) { return qtrue; }
 void TIMER_Set(gentity_t *self, const char *name, int duration)
 {
 	++timers;
+	if (!strcmp(name, "moveback")) moveback = duration;
 	if (!strcmp(name, "specialEvasion")) cooldown = duration;
 }
 void NPC_SetAnim(gentity_t *self, int parts, int anim, int flags)
@@ -575,7 +577,18 @@ void G_AddEvent(gentity_t *self, int event, int parm)
 	CHECK(event == EV_ROLL);
 	++rolls;
 }
-static void Jedi_CheckJumps(void) {}
+void WP_ForceJumpSound(gentity_t *self) { ++sounds; }
+static void Jedi_CheckJumps(qboolean deferSound)
+{
+	if (client.ps.fd.forceJumpCharge) {
+		if (!deferSound) WP_ForceJumpSound(&actor);
+		if (client.ps.velocity[2] < -30) client.ps.velocity[2] = -30;
+	}
+	if (unsafeJump) {
+		client.ps.fd.forceJumpCharge = 0;
+		NPCS.ucmd.upmove = 0;
+	}
+}
 
 #include "game/g_jar_jedi_evasion.inc"
 
@@ -608,7 +621,8 @@ static void approach(int anim, int side)
 	VectorSet(client.ps.origin, 65, side * 18, 0);
 	client.ps.saberMove = LS_PARRY_UR;
 	client.ps.saberBlocked = BLOCKED_BOUNCE_MOVE;
-	cooldown = timers = rolls = 0;
+	cooldown = timers = rolls = moveback = sounds = 0;
+	unsafeJump = qfalse;
 }
 
 static void evadeSpecial(void)
@@ -649,6 +663,49 @@ static void evadeSpecial(void)
 	}
 }
 
+static void jumpApproach(int seed)
+{
+	approach(BOTH_ROLL_STAB, 1);
+	client.ps.saberBlocked = BLOCKED_NONE;
+	client.ps.saberMove = LS_READY;
+	client.ps.fd.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_1;
+	client.ps.velocity[2] = -60;
+	client.ps.moveDir[1] = 1;
+	NPCS.ucmd.rightmove = 64;
+	NPCS.ucmd.buttons = BUTTON_WALKING;
+	Rand_Init(seed * 12345 + 11);
+}
+
+static void evadeJump(void)
+{
+	int backwards = 0;
+	for (int seed = 0; seed < 24; ++seed) {
+		// A safe landing keeps the original retreat, cooldown and RNG.
+		jumpApproach(seed);
+		campaign = qfalse;
+		CHECK(Jedi_EvadeSpecial() && cooldown == 3000 && sounds == 1);
+		const int duration = moveback, count = timers, next = Q_irand(0, 32767);
+		const usercmd_t accepted = NPCS.ucmd;
+		if (moveback) ++backwards;
+
+		jumpApproach(seed);
+		CHECK(Jedi_EvadeSpecial() && cooldown == 3000 && sounds == 1);
+		CHECK(client.ps.fd.forceJumpCharge == 320 && client.ps.velocity[2] == -30);
+		CHECK(!client.ps.moveDir[1] && NPCS.ucmd.forwardmove == accepted.forwardmove);
+		CHECK(NPCS.ucmd.buttons == accepted.buttons && !NPCS.ucmd.rightmove && !NPCS.ucmd.upmove);
+		CHECK(moveback == duration && timers == count && Q_irand(0, 32767) == next);
+
+		jumpApproach(seed);
+		unsafeJump = qtrue;
+		CHECK(!Jedi_EvadeSpecial());
+		CHECK(!sounds && !timers && !client.ps.fd.forceJumpCharge && !NPCS.ucmd.upmove);
+		CHECK(!NPCS.ucmd.forwardmove && NPCS.ucmd.rightmove == 64 && NPCS.ucmd.buttons == BUTTON_WALKING);
+		CHECK(client.ps.velocity[2] == -60 && client.ps.moveDir[1] == 1);
+		CHECK(Q_irand(0, 32767) == next);
+	}
+	CHECK(backwards > 0 && backwards < 24);
+}
+
 int main(void)
 {
 	throws();
@@ -658,5 +715,6 @@ int main(void)
 	party();
 	projection();
 	evadeSpecial();
+	evadeJump();
 	return 0;
 }

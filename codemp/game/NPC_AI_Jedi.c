@@ -89,9 +89,6 @@ extern qboolean PM_InKnockDown( playerState_t *ps );
 extern qboolean BG_InRoll( playerState_t *ps, int anim );
 extern qboolean BG_CrouchAnim( int anim );
 
-
-extern int WP_GetVelocityForForceJump( gentity_t *self, vec3_t jumpVel, usercmd_t *ucmd );
-
 extern void G_TestLine(vec3_t start, vec3_t end, int color, int time);
 
 static void Jedi_Aggression( gentity_t *self, int change );
@@ -5271,7 +5268,7 @@ static void Jedi_CheckEnemyMovement( float enemy_dist )
 	//		If enemy doing back-attack and we're behind him keep running forward toward his back, don't strafe
 }
 
-static void Jedi_CheckJumps( void )
+static void Jedi_CheckJumps(qboolean deferSound)
 {
 	vec3_t	jumpVel;
 	trace_t	trace;
@@ -5292,6 +5289,7 @@ static void Jedi_CheckJumps( void )
 	if ( NPCS.NPC->client->ps.fd.forceJumpCharge )
 	{
 		//Com_Printf( "(%d) force jump\n", level.time );
+		if (!deferSound) WP_ForceJumpSound(NPCS.NPC);
 		WP_GetVelocityForForceJump( NPCS.NPC, jumpVel, &NPCS.ucmd );
 	}
 	else if ( NPCS.ucmd.upmove > 0 )
@@ -5559,7 +5557,7 @@ static void Jedi_Combat( void )
 	//Check for certain enemy special moves
 	Jedi_CheckEnemyMovement( enemy_dist );
 	//Make sure that we don't jump off ledges over long drops
-	Jedi_CheckJumps();
+	Jedi_CheckJumps(qfalse);
 	//Just make sure we don't strafe into walls or off cliffs
 	if ( !NPC_MoveDirClear( NPCS.ucmd.forwardmove, NPCS.ucmd.rightmove, qtrue ) )
 	{//uh-oh, we are going to fall or hit something

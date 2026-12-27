@@ -2234,6 +2234,12 @@ void ForceJumpCharge( gentity_t *self, usercmd_t *ucmd )
 	//trap->Print("%f\n", self->client->ps.fd.forceJumpCharge);
 }
 
+void WP_ForceJumpSound(gentity_t *self)
+{
+	G_MuteTrackedSound(self, TRACK_CHANNEL_1);
+	G_PreDefSound(self->client->ps.origin, PDSOUND_FORCEJUMP);
+}
+
 static int WP_JumpVelocity(gentity_t *self, vec3_t jumpVel, usercmd_t *ucmd, qboolean recovery)
 {
 	float pushFwd = 0, pushRt = 0;
@@ -2279,10 +2285,6 @@ static int WP_JumpVelocity(gentity_t *self, vec3_t jumpVel, usercmd_t *ucmd, qbo
 			pushRt = -100;
 		}
 	}
-
-	G_MuteTrackedSound(self, TRACK_CHANNEL_1);
-
-	G_PreDefSound(self->client->ps.origin, PDSOUND_FORCEJUMP);
 
 	if (!recovery && self->client->ps.fd.forceJumpCharge < JUMP_VELOCITY+40)
 	{ //give him at least a tiny boost from just a tap
@@ -2355,6 +2357,7 @@ qboolean ForceJump(gentity_t *self, usercmd_t *ucmd, qboolean recovery)
 
 	if (recovery)
 		self->client->ps.fd.forceJumpCharge = 280;
+	WP_ForceJumpSound(self);
 	WP_JumpVelocity(self, jumpVel, ucmd, recovery);
 
 	//FIXME: sound effect

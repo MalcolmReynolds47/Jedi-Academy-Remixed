@@ -87,18 +87,39 @@ static qboolean Jedi_EvadeSpecial(void)
 		}
 		if (grounded) return qfalse;
 	}
+
+	// A clear step behind the Jedi does not guarantee a safe landing.
+	// Defer the campaign retreat until the full trajectory is checked.
+	const qboolean defer = JAR_JediCampaignGuard(self);
+	const usercmd_t previous = NPCS.ucmd;
+	const float vertical = ps->velocity[2];
+	int retreat = 0;
 	NPCS.ucmd.forwardmove = NPCS.ucmd.rightmove = NPCS.ucmd.upmove = 0;
-	VectorClear(ps->moveDir);
+	if (!defer) VectorClear(ps->moveDir);
 	if (ps->fd.forcePowerLevel[FP_LEVITATION] && WP_ForcePowerUsable(self, FP_LEVITATION) &&
 		(expert || Q_irand(-3, self->NPC->rank) > RANK_CREWMAN)) {
-		if (Q_irand(0, 2) && NPC_MoveDirClear(-127, 0, qfalse))
-			Jedi_BackOff(Q_irand(500, 1000));
+		if (Q_irand(0, 2) && NPC_MoveDirClear(-127, 0, qfalse)) {
+			retreat = Q_irand(500, 1000);
+			if (defer) NPCS.ucmd.forwardmove = -127;
+			else Jedi_BackOff(retreat);
+		}
 		ps->fd.forceJumpCharge = 320;
 	} else {
 		NPCS.ucmd.upmove = 127;
 	}
-	Jedi_CheckJumps();
-	if (!ps->fd.forceJumpCharge && NPCS.ucmd.upmove <= 0) return qfalse;
+	Jedi_CheckJumps(defer);
+	if (!ps->fd.forceJumpCharge && NPCS.ucmd.upmove <= 0) {
+		if (defer) {
+			NPCS.ucmd = previous;
+			ps->velocity[2] = vertical; // Force jump calculation clamps falls.
+		}
+		return qfalse;
+	}
+	if (defer) {
+		if (retreat) Jedi_BackOff(retreat);
+		else VectorClear(ps->moveDir);
+		if (ps->fd.forceJumpCharge) WP_ForceJumpSound(self);
+	}
 	TIMER_Set(self, "specialEvasion", ps->fd.forceJumpCharge ? 3000 : 2000);
 	if (d_JediAI.integer) trap->Print("Jedi evasion %d roll jump\n", self->s.number);
 	return qtrue;
