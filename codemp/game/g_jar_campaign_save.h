@@ -2,6 +2,7 @@
 #ifndef G_JAR_CAMPAIGN_SAVE_H
 #define G_JAR_CAMPAIGN_SAVE_H
 
+#include "jar_campaign_limits.h"
 #include "jar_campaign_progression.h"
 #include "jar_campaign_random.h"
 
@@ -10,7 +11,6 @@ enum {
     JAR_CS_PARTY_BODIES = 1, // Original party envelope with connected players
     JAR_CS_PARTY_FORMAT = 2, // Also stores the personal state of absent members
     JAR_CS_SLOTS = 10,       // 0 auto, 1..9 manual
-    JAR_CS_PLAYERS = 4,      // Simultaneous party members
     JAR_CS_RECORDS = 16,     // Returning members keep their own loadouts
     JAR_CS_WORLD_MAX = 16 * 1024 * 1024,
     JAR_CS_FORCE = 18,

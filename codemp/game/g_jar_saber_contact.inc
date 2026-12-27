@@ -54,10 +54,15 @@ static qboolean JAR_SaberAllies(const gentity_t *first, const gentity_t *second)
 	return first->s.eType == ET_NPC ? !JAR_TurnedJedi(first, second) : !JAR_TurnedJedi(second, first);
 }
 
+static qboolean JAR_SaberPartySeat(int seat)
+{
+	return seat >= 0 && seat < JAR_CS_PLAYERS && seat < level.maxclients;
+}
+
 static qboolean JAR_CampaignSaberTarget(const gentity_t *actor, const gentity_t *victim)
 {
 	return actor->s.eType == ET_NPC && victim->s.eType == ET_PLAYER && victim->client &&
-		victim->s.number >= 0 && victim->s.number < level.maxclients &&
+		JAR_SaberPartySeat(victim->s.number) &&
 		JAR_CampaignActor(actor) && JAR_MP_AutonomousNPC(actor) && !actor->NPC->droidCombat &&
 		(actor->client->playerTeam == NPCTEAM_ENEMY || JAR_TurnedJedi(actor, victim)) &&
 		d_saberSPStyleDamage.integer && !g_saberRealisticCombat.integer;
@@ -91,9 +96,11 @@ enum { JAR_SABER_SAMPLE_MS = 48 };
 
 static jarOffhandParry_t *JAR_OffhandRecord(gentity_t *actor, gentity_t *victim)
 {
-	if (actor->NPC)
-		return &actor->NPC->jarSaberWound[victim->s.number].parries[1];
-	return &victim->NPC->jarSaberWound[actor->s.number].parries[0];
+	const int seat = actor->NPC ? victim->s.number : actor->s.number;
+	gNPC_t *npc = actor->NPC ? actor->NPC : victim->NPC;
+	if (!npc || !JAR_SaberPartySeat(seat))
+		return NULL;
+	return &npc->jarSaberWound[seat].parries[actor->NPC ? 1 : 0];
 }
 
 static qboolean JAR_SameOffhandCut(const jarOffhandParry_t *record,
@@ -114,7 +121,7 @@ static qboolean JAR_OffhandCovered(gentity_t *actor, gentity_t *victim, int sabe
 		!JAR_HeldCampaignOffhand(actor, saber, victim, ENTITYNUM_NONE))
 		return qfalse;
 	const jarOffhandParry_t *record = JAR_OffhandRecord(actor, victim);
-	return (record->blades & (1u << blade)) &&
+	return record && (record->blades & (1u << blade)) &&
 		JAR_SameOffhandCut(record, actor->client, victim->client);
 }
 
@@ -895,10 +902,9 @@ static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power
 				d->weaponTime = bg_parryDebounce[rank >= 0 && rank <= FORCE_LEVEL_3 ? rank : 0];
 		}
 	}
-	if (offhandParry)
+	jarOffhandParry_t *record = offhandParry ? JAR_OffhandRecord(attacker, defender) : NULL;
+	if (record)
 	{
-		// JAR_SaberExchange verified the live campaign actor and player.
-		jarOffhandParry_t *record = JAR_OffhandRecord(attacker, defender);
 		if (!JAR_SameOffhandCut(record, attacker->client, defender->client))
 		{
 			record->start = level.time;

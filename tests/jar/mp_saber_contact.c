@@ -545,6 +545,25 @@ static void SaberWounds(void)
 	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 7);
 	target->client->respawnTime = 0;
 
+	// Check both limits independently. A seat outside the campaign or
+	// the live server keeps ordinary damage and spends no wound budget.
+	CHECK(ARRAY_LEN(npc.jarSaberWound) == JAR_CS_PLAYERS);
+	const int capacity = level.maxclients;
+	level.maxclients = MAX_CLIENTS;
+	for (int seat = -1; seat < MAX_CLIENTS; ++seat)
+	{
+		if (seat >= 0 && seat < JAR_CS_PLAYERS) continue;
+		target->s.number = seat;
+		CHECK(JAR_CampaignSaberWound(actor, target, 80) == 80);
+	}
+	target->s.number = JAR_CS_PLAYERS - 1;
+	level.maxclients = JAR_CS_PLAYERS - 1;
+	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 80);
+	level.maxclients = capacity;
+	CHECK(JAR_CampaignSaberWound(actor, target, 80) == 7);
+	target->s.number = 1;
+	CHECK(!JAR_CampaignSaberWound(actor, target, 80));
+
 	// Each control hits the already exhausted slot, with damage intact.
 	for (int i = 0; i < ARRAY_LEN(finishers); ++i)
 	{
@@ -1789,6 +1808,7 @@ static void OffhandParries(void)
 	trap->ICARUS_TaskIDPending = TaskPending;
 	memset(&npc, 0, sizeof(npc));
 	d_saberSPStyleDamage.integer = 1;
+	for (int seat = 0; seat < JAR_CS_PLAYERS; ++seat)
 	for (int jedi = 0; jedi < 2; ++jedi)
 	for (int loose = 0; loose < 2; ++loose)
 	for (int side = -1; side <= 1; side += 2)
@@ -1796,10 +1816,10 @@ static void OffhandParries(void)
 	for (int power = 1; power <= 2; ++power)
 	{
 		memset(clients, 0, sizeof(clients));
-		gentity_t *player = &g_entities[1], *enemy = &g_entities[MAX_CLIENTS];
+		gentity_t *player = &g_entities[seat], *enemy = &g_entities[MAX_CLIENTS];
 		memset(player, 0, sizeof(*player));
 		memset(enemy, 0, sizeof(*enemy));
-		player->s.number = 1;
+		player->s.number = seat;
 		player->s.eType = ET_PLAYER;
 		player->client = &clients[0];
 		enemy->s.number = MAX_CLIENTS;
@@ -1910,9 +1930,20 @@ static void OffhandParries(void)
 		player->client->respawnTime = level.time;
 		CHECK(!JAR_OffhandCovered(a, d, 1, 0));
 		player->client->respawnTime = 0;
-		player->s.number = 2;
+		player->s.number = (seat + 1) % JAR_CS_PLAYERS;
 		CHECK(!JAR_OffhandCovered(a, d, 1, 0));
-		player->s.number = 1;
+		const int capacity = level.maxclients;
+		level.maxclients = MAX_CLIENTS;
+		const int outside[] = {-1, JAR_CS_PLAYERS, MAX_CLIENTS - 1};
+		for (int i = 0; i < ARRAY_LEN(outside); ++i)
+		{
+			player->s.number = outside[i];
+			CHECK(!JAR_SaberExchange(a, d, power, 1));
+			CHECK(!JAR_OffhandRecord(a, d));
+			CHECK(!JAR_OffhandCovered(a, d, 1, 0));
+		}
+		level.maxclients = capacity;
+		player->s.number = seat;
 		campaign = qfalse;
 		CHECK(!JAR_OffhandCovered(a, d, 1, 0));
 		campaign = qtrue;
@@ -2041,7 +2072,7 @@ static void JediRecovery(void)
 int main(void)
 {
 #ifdef _GAME
-	level.maxclients = 4;
+	level.maxclients = JAR_CS_PLAYERS;
 	level.time = 1000;
 	SaberDrops();
 	SaberWounds();

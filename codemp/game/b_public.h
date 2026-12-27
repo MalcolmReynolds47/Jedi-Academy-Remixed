@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #pragma once
 
 #include "ai.h"
+#include "jar_campaign_limits.h"
 
 #define NPCAI_CHECK_WEAPON		0x00000001
 #define NPCAI_BURST_WEAPON		0x00000002
@@ -328,7 +329,7 @@ typedef struct
 	struct {
 		int start, used;
 		jarOffhandParry_t parries[2]; // player cutting, NPC cutting
-	} jarSaberWound[MAX_CLIENTS];
+	} jarSaberWound[JAR_CS_PLAYERS];
 } gNPC_t;
 
 void G_SquadPathsInit(void);
