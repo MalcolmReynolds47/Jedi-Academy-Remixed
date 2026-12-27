@@ -12,7 +12,8 @@ from mp_network_smoke import send
 
 
 # The same rocket comes from a regular pickup or a seeded mission bonus.
-CASES = {'off': (None, 0), 'remix': ('16:73:0', 0), 'friendly': ('16:73:0', 1)}
+CASES = {'off': (None, 0), 'remix': ('16:73:0', 0), 'friendly': ('16:73:0', 1),
+         'departed': ('16:73:0', 0), 'departed-friendly': ('16:73:0', 1)}
 MISSION = 't1_sour'
 BLASTER, ROCKET = 5, 11
 REBEL, TROOPER = 36, 44
@@ -29,7 +30,7 @@ def setup(mod):
     arena(mod, MISSION, actors, wall=True, extra_entities=[pickup])
 
 
-def observe(party, rules):
+def observe(party, rules, expected=2):
     report = party.server.command('jar_squad')
     rows = re.findall(r'NPC (\d+) target -?\d+ action \w+ squad \d+ rank \d+ '
                       r'health (\d+)/\d+ weapon \d+ origin (-?\d+) (-?\d+) (-?\d+)', report)
@@ -43,13 +44,15 @@ def observe(party, rules):
                 if r[0] == 'npc' and not int(r[14]) & (2 | 256)}
         assert set(cast) == {REBEL, TROOPER} and set(cast.values()) == set(health), (cast, health)
         seen.append(cast)
-    assert seen[0] == seen[1], seen
+    assert len(seen) == expected and all(cast == seen[0] for cast in seen), seen
     return dict(ally=health[seen[0][REBEL]], guard=health[seen[0][TROOPER]])
 
 
-def splash(party):
+def splash(party, leave):
     # The guest fires once at the empty space between them. Both clients
     # must see the same in-flight rocket, and the guard must take damage.
+    if leave:
+        assert party.lead[2].request('impacts') == 'impacts'
     party.controller = 1
     party.hold('gunshot 11 0 1024 0 40', 1)
     assert frame(party.clients[1])[0] == ROCKET
@@ -58,8 +61,35 @@ def splash(party):
     missiles = [{int(r[1]) for r in frame(c)[2] if r[0] == 'missile' and int(r[2]) == ROCKET}
                 for c in party.clients]
     assert len(missiles[0]) == 1 and missiles[0] == missiles[1], missiles
-    party.pump(1.35)
     party.controller = 0
+    if not leave:
+        party.pump(1.35)
+        return None
+
+    # Require a snapshot with the same rocket and no guest before impact.
+    number, = missiles[0]
+    assert any(r[:2] == ['player', '1'] for r in frame(party.lead)[2])
+    launch = int(party.latest[0][1])
+    send(party.clients[1], 'disconnect')
+    party.clients.pop()
+    departed = None
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        party.pump(.024)
+        tick = int(party.latest[0][1])
+        rows = frame(party.lead)[2]
+        visible = any(r[:2] == ['player', '1'] for r in rows)
+        rocket = [r for r in rows if r[1:3] == [str(number), str(ROCKET)]]
+        if not visible and departed is None and any(r[0] == 'missile' for r in rocket):
+            departed = tick
+        impacts = [r for r in rocket if r[0] == 'impact']
+        if impacts:
+            impact, = impacts
+            assert not visible and departed is not None and launch < departed < tick
+            assert int(impact[8]) == -1, impact
+            party.pump(.35)
+            return dict(launch=launch, departed=departed, hit=tick, impact=impact)
+    raise AssertionError(('No rocket impact', number, departed))
 
 
 def shoot(party, trigger, duration):
@@ -79,18 +109,25 @@ def run(args, case):
         p.pump(.9)
         assert frame(p.clients[1])[1] & (1 << ROCKET)
         initial = observe(p, rules)
-        send(p.lead, 'campaign jar_campaign_save 2')
-        p.pump(10, 'Campaign checkpoint saved 2,')
-        p.pump(.35)
+        leave = case.startswith('departed')
+        if not leave:
+            send(p.lead, 'campaign jar_campaign_save 2')
+            p.pump(10, 'Campaign checkpoint saved 2,')
+            p.pump(.35)
         p.offset += len(p.log())
-        splash(p)
-        after = observe(p, rules)
+        flight = splash(p, leave)
+        after = observe(p, rules, 1 if leave else 2)
         print(case, 'before', initial, 'after wall impact', after, flush=True)
         assert 0 < after['guard'] < initial['guard'], (case, initial, after)
         if args.baseline or friendly:
             assert 0 < after['ally'] < initial['ally'], (case, initial, after)
         else:
             assert after['ally'] == initial['ally'], (case, initial, after)
+
+        if leave:
+            assert flight and min(p.frames) > 20 and 'Campaign failed' not in p.log()
+            return dict(rules=rules, friendlyFire=friendly, before=initial, splash=after,
+                        flight=flight, snapshots=p.frames)
 
         # Direct fire must still hurt, and an authored death must still
         # fail the mission once and send the party to its saved checkpoint.

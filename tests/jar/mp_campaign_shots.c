@@ -28,6 +28,10 @@ int JAR_CampaignRecord(const gentity_t *player)
 		return -1;
 	return player->s.number;
 }
+qboolean JAR_CampaignProtectAllySplash(const gentity_t *target, int mod)
+{
+	return campaign && target == &g_entities[MAX_CLIENTS+1] && mod == MOD_ROCKET_SPLASH;
+}
 uint32_t JAR_CampaignNextShot(void) { assert(settings.mode); return sequence++; }
 qboolean JAR_CampaignWaiting(void) { return waiting; }
 qboolean JAR_CampaignRestoring(void) { return restoring; }
@@ -237,9 +241,15 @@ static void DepartedShots(void)
 		shot->s.eType = ET_GENERAL;
 		shot->freeAfterEvent = qtrue;
 		assert(!JAR_CampaignDepartedShot(target, owner, shot, MOD_ROCKET_SPLASH, qtrue));
+		assert(!JAR_CampaignDepartedShot(npc, owner, shot, MOD_ROCKET_SPLASH, qtrue));
 		shot->parent = owner;
 		assert(JAR_CampaignDepartedShot(target, owner, shot, MOD_ROCKET_SPLASH, qtrue));
+		assert(JAR_CampaignDepartedShot(npc, owner, shot, MOD_ROCKET_SPLASH, qtrue));
+		owner->client->ps.m_iVehicleNum = 77;
+		assert(!JAR_CampaignDepartedShot(npc, owner, shot, MOD_ROCKET_SPLASH, qtrue));
+		owner->client->ps.m_iVehicleNum = 0;
 		campaign = qfalse;
+		assert(!JAR_CampaignDepartedShot(npc, owner, shot, MOD_ROCKET_SPLASH, qtrue));
 		assert(!JAR_CampaignDepartedShot(target, owner, shot, MOD_ROCKET_SPLASH, qtrue));
 		campaign = qtrue;
 		shot->freeAfterEvent = qfalse;

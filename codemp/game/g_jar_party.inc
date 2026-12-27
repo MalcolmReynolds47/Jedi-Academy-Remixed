@@ -120,13 +120,20 @@ qboolean JAR_CampaignProtect(gentity_t *target,gentity_t *attacker,int mod,int f
 
     // SP spares teammates from blast damage. Campaign FFA needs the NPC
     // allegiance here, since OnSameTeam cannot identify an allied actor.
-    if (!(flags & DAMAGE_RADIUS) || (flags & (DAMAGE_IGNORE_TEAM | DAMAGE_NO_PROTECTION)) ||
-        g_friendlyFire.integer || !Playing(attacker->s.number) || attacker->s.eType != ET_PLAYER ||
-        !target->NPC || !target->client || target->s.eType != ET_NPC || target->health <= 0 ||
-        !JAR_CampaignActor(target) || attacker->client->playerTeam != NPCTEAM_PLAYER ||
+    return (flags & DAMAGE_RADIUS) && !(flags & (DAMAGE_IGNORE_TEAM | DAMAGE_NO_PROTECTION)) &&
+        Playing(attacker->s.number) && attacker->s.eType == ET_PLAYER &&
+        attacker->client->playerTeam == NPCTEAM_PLAYER && !attacker->client->ps.m_iVehicleNum &&
+        JAR_CampaignProtectAllySplash(target, mod);
+}
+
+// Both a live shooter and a verified missile from a departed player must
+// respect the actor's current allegiance, including a scripted turn.
+qboolean JAR_CampaignProtectAllySplash(const gentity_t *target, int mod) {
+    if (!story.active || g_friendlyFire.integer || !target || !target->NPC || !target->client ||
+        target->s.eType != ET_NPC || target->health <= 0 || !JAR_CampaignActor(target) ||
         target->client->playerTeam != NPCTEAM_PLAYER || target->client->enemyTeam == NPCTEAM_PLAYER ||
         target->NPC->charmedTime > level.time || target->client->NPC_class == CLASS_VEHICLE ||
-        target->m_pVehicle || target->client->ps.m_iVehicleNum || attacker->client->ps.m_iVehicleNum ||
+        target->m_pVehicle || target->client->ps.m_iVehicleNum ||
         (target->enemy && target->enemy->inuse && target->enemy->client &&
          target->enemy->client->playerTeam == NPCTEAM_PLAYER) || JAR_CampaignIsBoss(target))
         return qfalse;

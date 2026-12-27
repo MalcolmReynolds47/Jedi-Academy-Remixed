@@ -73,8 +73,10 @@ qboolean JAR_CampaignDepartedShot(const gentity_t *target, const gentity_t *atta
 	const int owner = shot->r.ownerNum;
 	if (owner < 0 || owner >= level.maxclients || attacker != &g_entities[owner] ||
 		(shot->s.eType != ET_MISSILE && !(splash && shot->s.eType == ET_GENERAL && shot->freeAfterEvent)) ||
-		(splash ? (shot->parent != attacker || mod != shot->splashMethodOfDeath) : mod != shot->methodOfDeath) ||
-		JAR_CampaignRecord(target) < 0)
+		(splash ? (shot->parent != attacker || mod != shot->splashMethodOfDeath) : mod != shot->methodOfDeath))
+		return qfalse;
+	if (JAR_CampaignRecord(target) < 0 &&
+		(!splash || attacker->client->ps.m_iVehicleNum || !JAR_CampaignProtectAllySplash(target, mod)))
 		return qfalse;
 
 	switch (shot->s.weapon) {
