@@ -1202,7 +1202,8 @@ void PM_SaberLockBreak( playerState_t *genemy, qboolean victory, int strength )
 	gentity_t *defender = JAR_JediLockDuelist(genemy, pm->ps, victory);
 	// Spare Force pushes can trigger the native knockdown branch.
 	// Leave that outcome and its random sequence untouched.
-	if ((winner || defender) && !pm->ps->saberLockHits)
+	const qboolean soloPress = (winner || defender) && !pm->ps->saberLockHits;
+	if (soloPress)
 		superBreak = JAR_JediSuperBreak(defender, strength);
 	else
 #endif
@@ -1262,7 +1263,7 @@ void PM_SaberLockBreak( playerState_t *genemy, qboolean victory, int strength )
 				pm->ps->saberEventFlags |= SEF_LOCK_WON;
 		}
 #ifdef _GAME
-		if (defender && !pm->ps->saberLockHits)
+		if (defender && soloPress)
 			JAR_JediLostLock(defender);
 		// Solo-style presses carry no spare hits. Award the AI opening
 		// independently of the MP knockdown and disarm branch.
@@ -1296,14 +1297,25 @@ void PM_SaberLockBreak( playerState_t *genemy, qboolean victory, int strength )
 		genemy->forceHandExtend = HANDEXTEND_WEAPONREADY;
 	}
 
-	pm->ps->weaponTime = 0;
-	genemy->weaponTime = 0;
+#ifdef _GAME
+	if (soloPress && !superBreak)
+	{
+		// Both result clips have already set their weapon clocks. As in
+		// solo, the winning top break is a pose, not a new damaging cut.
+		pm->ps->saberMove = LS_NONE;
+	}
+	else
+#endif
+	{
+		// Superbreaks wait on the torso before weaponTime ticks again.
+		pm->ps->weaponTime = 0;
+		genemy->weaponTime = 0;
+		pm->ps->forceHandExtend = HANDEXTEND_WEAPONREADY;
+	}
 
 	pm->ps->saberLockTime = genemy->saberLockTime = 0;
 	pm->ps->saberLockFrame = genemy->saberLockFrame = 0;
 	pm->ps->saberLockEnemy = genemy->saberLockEnemy = 0;
-
-	pm->ps->forceHandExtend = HANDEXTEND_WEAPONREADY;
 
 	PM_AddEvent( EV_JUMP );
 	if ( !victory )
