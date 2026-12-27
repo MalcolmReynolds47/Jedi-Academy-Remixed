@@ -75,6 +75,39 @@ static qboolean JAR_CampaignSafeReturn(const gentity_t *actor, const gentity_t *
 		!g_entities[saber].s.saberInFlight && JAR_CampaignSaberTarget(actor, victim);
 }
 
+// A proximity block can knock the hilt down without a touch callback.
+// Start the new path at the position checked against the world, including
+// any lift or owner fallback. Backdating it would advance the old flight
+// velocity before the blocker's deflection is assigned.
+static void JAR_BeginSaberDrop(gentity_t *hilt, const gentity_t *owner, const gentity_t *other)
+{
+	trajectory_t *path = &hilt->s.pos;
+	path->trType = TR_GRAVITY;
+	path->trTime = level.time - 50; // Ordinary MP, voluntary drops and disarms.
+	if (!other || owner == other || !owner->client->ps.saberInFlight ||
+		hilt->s.eType != ET_GENERAL || hilt->s.weapon != WP_SABER ||
+		hilt->parent != owner || hilt->r.ownerNum != owner->s.number ||
+		hilt->s.number != owner->client->saberStoredIndex)
+		return;
+
+	const gentity_t *npc = owner->s.eType == ET_NPC ? owner : other;
+	const gentity_t *player = npc == owner ? other : owner;
+	if (player->s.eType != ET_PLAYER || player->NPC || (player->r.svFlags & SVF_BOT) ||
+		!JAR_CampaignActor(npc) || !JAR_MP_AutonomousNPC(npc))
+		return;
+
+	VectorCopy(hilt->r.currentOrigin, path->trBase);
+	path->trTime = level.time;
+}
+
+// Only the campaign knockdown above starts gravity at the current tick.
+// Stop the same throw update from aiming or moving the fallen hilt again.
+static inline qboolean JAR_SaberDroppedThisFrame(const gentity_t *hilt)
+{
+	return hilt->s.eType == ET_MISSILE && hilt->s.pos.trType == TR_GRAVITY &&
+		hilt->s.pos.trTime == level.time && JAR_CampaignActive();
+}
+
 // SP checks a saber every FRAMETIME/2 (50 ms) and caps the sum of
 // all traces per victim. Keep MP's full-rate contact and parry checks.
 // Each opponent can spend the same limit across several smaller hits

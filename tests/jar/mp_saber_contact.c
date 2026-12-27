@@ -352,6 +352,68 @@ static void Blade(bladeInfo_t *blade, float x, float y0, float y1, float z,
 	VectorCopy(blade->muzzleDir, blade->muzzleDirOld);
 }
 
+static void SaberDrops(void)
+{
+	gentity_t actor = {0}, player = {0}, hilt = {0};
+	actor.s.number = MAX_CLIENTS;
+	actor.s.eType = ET_NPC;
+	actor.NPC = &npc;
+	actor.client = &clients[0];
+	player.s.number = 1;
+	player.s.eType = ET_PLAYER;
+	player.client = &clients[1];
+	hilt.s.number = MAX_CLIENTS + 1;
+	hilt.s.weapon = WP_SABER;
+	const vec3_t launch = { 2015, -13, 29 };
+	// The clear point, the raised point and the owner's fallback have
+	// already been chosen by the world's obstruction checks.
+	const vec3_t checked[] = { {2165, -13, 29}, {2165, -13, 49}, {2011, 0, 24} };
+	for (int side = 0; side < 2; ++side)
+	for (int spot = 0; spot < ARRAY_LEN(checked); ++spot)
+	{
+		gentity_t *owner = side ? &actor : &player;
+		gentity_t *blocker = side ? &player : &actor;
+		owner->client->ps.saberInFlight = qtrue;
+		owner->client->saberStoredIndex = hilt.s.number;
+		hilt.parent = owner;
+		hilt.r.ownerNum = owner->s.number;
+		hilt.s.eType = ET_GENERAL;
+		hilt.s.pos.trType = TR_LINEAR;
+		VectorCopy(launch, hilt.s.pos.trBase);
+		VectorSet(hilt.s.pos.trDelta, side ? -800 : 400, 0, 0);
+		VectorCopy(checked[spot], hilt.r.currentOrigin);
+		JAR_BeginSaberDrop(&hilt, owner, blocker);
+		CHECK(hilt.s.pos.trType == TR_GRAVITY && hilt.s.pos.trTime == level.time);
+		CHECK(VectorCompare(hilt.s.pos.trBase, checked[spot]));
+		hilt.s.eType = ET_MISSILE;
+		CHECK(JAR_SaberDroppedThisFrame(&hilt));
+		++level.time;
+		CHECK(!JAR_SaberDroppedThisFrame(&hilt));
+		--level.time;
+	}
+
+	// No change to ordinary MP, player duels, possession or hand disarms.
+	hilt.parent = &player;
+	hilt.r.ownerNum = player.s.number;
+	for (int mode = 0; mode < 6; ++mode)
+	{
+		campaign = mode != 0;
+		authored = mode != 1;
+		possessed = mode == 2;
+		player.client->ps.saberInFlight = mode != 3;
+		gentity_t opponent = player;
+		opponent.s.number = 0;
+		hilt.s.eType = ET_GENERAL;
+		VectorCopy(launch, hilt.s.pos.trBase);
+		JAR_BeginSaberDrop(&hilt, &player, mode == 4 ? &player : mode == 5 ? &opponent : &actor);
+		hilt.s.eType = ET_MISSILE;
+		CHECK(!JAR_SaberDroppedThisFrame(&hilt));
+		CHECK(hilt.s.pos.trType == TR_GRAVITY && hilt.s.pos.trTime == level.time - 50);
+		CHECK(VectorCompare(hilt.s.pos.trBase, launch));
+	}
+	memset(clients, 0, sizeof(clients));
+}
+
 static void SaberWounds(void)
 {
 	gentity_t *actor = &g_entities[MAX_CLIENTS], *target = &g_entities[1];
@@ -1645,6 +1707,7 @@ int main(void)
 #ifdef _GAME
 	level.maxclients = 4;
 	level.time = 1000;
+	SaberDrops();
 	SaberWounds();
 	TurnedJedi();
 	Crossings();

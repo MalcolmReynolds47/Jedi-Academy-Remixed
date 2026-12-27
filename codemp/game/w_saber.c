@@ -6322,6 +6322,7 @@ static QINLINE void saberCheckRadiusDamage(gentity_t *saberent, int returning)
 		ent = &g_entities[i];
 
 		CheckThrownSaberDamaged(saberent, saberOwner, ent, dist, returning, qfalse);
+		if (JAR_SaberDroppedThisFrame(saberent)) return;
 
 		i++;
 	}
@@ -6735,8 +6736,7 @@ void saberKnockDown(gentity_t *saberent, gentity_t *saberOwner, gentity_t *other
 	saberent->s.apos.trDelta[2] = Q_irand(200, 800);
 	saberent->s.apos.trTime = level.time-50;
 
-	saberent->s.pos.trType = TR_GRAVITY;
-	saberent->s.pos.trTime = level.time-50;
+	JAR_BeginSaberDrop(saberent, saberOwner, other);
 	saberent->flags |= FL_BOUNCE_HALF;
 
 	WP_SaberAddG2Model( saberent, saberOwner->client->saber[0].model, saberOwner->client->saber[0].skin );
@@ -7276,6 +7276,7 @@ void saberBackToOwner(gentity_t *saberent)
 			saberCheckRadiusDamage(saberent, 2);
 		}
 
+		if (JAR_SaberDroppedThisFrame(saberent)) return;
 		saberMoveBack(saberent, qtrue);
 	}
 
@@ -7429,6 +7430,7 @@ void saberFirstThrown(gentity_t *saberent)
 		traceTo[2] += fwd[2]*4096;
 
 		saberMoveBack(saberent, qfalse);
+		if (JAR_SaberDroppedThisFrame(saberent)) return;
 		VectorCopy(saberent->r.currentOrigin, saberent->s.pos.trBase);
 
 		if (saberOwn->client->ps.fd.forcePowerLevel[FP_SABERTHROW] >= FORCE_LEVEL_3)
