@@ -2258,7 +2258,7 @@ static void Q3_SetEnemy( int entID, const char *name )
 		{
 			if(ent->NPC)
 			{
-				G_SetEnemy( ent, JAR_CampaignScriptEnemy(ent, enemy) );
+				NPC_SetScriptEnemy( ent, JAR_CampaignScriptEnemy(ent, enemy) );
 				ent->cantHitEnemyCounter = 0;
 			}
 			else

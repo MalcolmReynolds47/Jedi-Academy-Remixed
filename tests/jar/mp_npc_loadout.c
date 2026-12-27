@@ -18,6 +18,19 @@ static const gentity_t *campaignActor;
 qboolean JAR_CampaignActor(const gentity_t *actor) { return actor && actor == campaignActor; }
 qboolean JAR_MP_NPCTargetTeamAssigned(const gentity_t *ent) { return explicitTarget; }
 void G_ClearEnemy(gentity_t *actor) { actor->enemy = NULL; }
+static const char *scriptMap;
+static const gentity_t *scriptPlayer, *controlledActor;
+static int drewSaber;
+const char *JAR_CampaignMapName(void) { return scriptMap; }
+qboolean NPC_PlayerInPlay(const gentity_t *ent) { return ent && ent == scriptPlayer; }
+qboolean JAR_MP_AutonomousNPC(const gentity_t *actor) { return actor != controlledActor; }
+void G_ForceSaberOn(gentity_t *actor) { ++drewSaber; }
+// Isolate the post-assignment rule. The native setter owns first acquisition
+// and can reject a switch, including when an existing target is locked.
+void G_SetEnemy(gentity_t *actor, gentity_t *enemy)
+{
+    if (!NPC_KeepsScriptEnemy(actor)) actor->enemy = enemy;
+}
 void AI_DeleteSelfFromGroup(gentity_t *actor) { actor->NPC->group = NULL; }
 void NPC_Begin(gentity_t *actor) { (void)actor; }
 #include "game/g_jar_npc_teams.inc"
@@ -57,6 +70,41 @@ void NPC_SetAnim(gentity_t *actor, int parts, int anim, int flags)
 }
 
 #include "game/g_jar_npc_loadout.inc"
+
+static void checkScriptSwitch(gentity_t *actor, gentity_t *prior, gentity_t *player, gentity_t *guest)
+{
+    enum { NORMAL, DEAD, FREED, LOCKED, REPEAT, FIRST, OTHER_MAP, NOT_PLAYING, OVERRIDE,
+           CONTROLLED, NON_JEDI, NO_SABER, NOT_AUTHORED, CASES };
+    for (int i = 0; i < CASES; ++i) {
+        scriptMap = i == OTHER_MAP ? "kor2" : "kor1";
+        scriptPlayer = i == NOT_PLAYING ? NULL : guest;
+        campaignActor = i == NOT_AUTHORED ? NULL : actor;
+        explicitTarget = i == OVERRIDE;
+        actor->enemy = i == FIRST ? NULL : i == REPEAT ? guest : prior;
+        actor->NPC->scriptFlags = i == LOCKED || i == DEAD || i == FREED ? SCF_LOCKED_ENEMY : 0;
+        controlledActor = i == CONTROLLED ? actor : NULL;
+        actor->client->NPC_class = i == NON_JEDI ? CLASS_REBORN : CLASS_JEDI;
+        actor->client->ps.weapon = i == NO_SABER ? WP_BLASTER : WP_SABER;
+        actor->client->enemyTeam = NPCTEAM_ENEMY;
+        prior->health = i == DEAD ? 0 : 100;
+        prior->inuse = i != FREED;
+        drewSaber = 0;
+
+        NPC_SetScriptEnemy(actor, guest);
+        const int turned = i == NORMAL || i == DEAD || i == FREED;
+        assert(actor->enemy == (i == LOCKED ? prior : guest));
+        assert(actor->client->playerTeam == NPCTEAM_PLAYER);
+        assert(actor->client->enemyTeam == (turned ? NPCTEAM_PLAYER : NPCTEAM_ENEMY));
+        assert(NPC_ValidEnemyFor(actor, guest) == turned && NPC_ValidEnemyFor(actor, player) == turned);
+        assert(!NPC_ValidEnemyFor(actor, prior) && drewSaber == turned);
+    }
+    actor->enemy = NULL;
+    actor->client->NPC_class = CLASS_STORMTROOPER;
+    actor->client->ps.weapon = WP_BLASTER;
+    scriptPlayer = controlledActor = NULL;
+    explicitTarget = 0;
+    campaignActor = NULL;
+}
 
 static void checkTeams(gentity_t *actor)
 {
@@ -123,6 +171,7 @@ static void checkTeams(gentity_t *actor)
     human.sess.sessionTeam = TEAM_FREE;
     actor->client->enemyTeam = NPCTEAM_ENEMY;
     assert(!NPC_ValidEnemyFor(actor, guest));
+    checkScriptSwitch(actor, watcher, player, guest);
     guest->inuse = qfalse;
     campaignActor = NULL;
     level.gametype = GT_TEAM;

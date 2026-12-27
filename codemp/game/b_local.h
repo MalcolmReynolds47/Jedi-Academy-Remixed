@@ -296,6 +296,7 @@ qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *ent);
 void NPC_SquadAlert(gentity_t *listener, const vec3_t point);
 qboolean NPC_TargetVisible(gentity_t *ent);
 qboolean NPC_KeepsScriptEnemy(const gentity_t *self);
+void NPC_SetScriptEnemy(gentity_t *self, gentity_t *enemy);
 extern qboolean NPC_CheckEnemyExt( qboolean checkAlerts ); //checkAlerts = qfalse
 extern qboolean NPC_IsHostileAlertOwner(gentity_t *source);
 extern qboolean NPC_FindPlayer( void );

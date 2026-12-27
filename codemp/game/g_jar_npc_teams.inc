@@ -1,6 +1,7 @@
 // Native NPC hostility must also be queryable outside an NPC AI think.
 #include "jar_mp_player_faction.h"
-#include "g_jar_campaign_actors.h"
+#include "g_jar_campaign.h"
+extern void G_ForceSaberOn(gentity_t *ent);
 extern void AI_DeleteSelfFromGroup(gentity_t *self);
 extern void NPC_Begin(gentity_t *ent);
 
@@ -40,6 +41,24 @@ qboolean NPC_KeepsScriptEnemy(const gentity_t *self)
 	const gentity_t *enemy = self->enemy;
 	return self->NPC && (self->NPC->scriptFlags & SCF_LOCKED_ENEMY) && enemy &&
 	       enemy->inuse && enemy->health > 0 && !(enemy->flags & FL_NOTARGET);
+}
+
+// Korriban can order a friendly Jedi to turn on the party mid-fight.
+// G_SetEnemy marks the party as hostile only on first acquisition. Let it
+// handle locks, confusion and charm before acting on an accepted switch.
+void NPC_SetScriptEnemy(gentity_t *self, gentity_t *enemy)
+{
+	const qboolean switching = self->enemy && self->enemy != enemy;
+	G_SetEnemy(self, enemy);
+	if (!switching || self->enemy != enemy || !NPC_PlayerInPlay(enemy) ||
+	    !JAR_CampaignActor(self) || !JAR_MP_AutonomousNPC(self) || self->health <= 0 ||
+	    self->client->NPC_class != CLASS_JEDI || self->client->ps.weapon != WP_SABER ||
+	    self->client->playerTeam != NPCTEAM_PLAYER || self->client->enemyTeam != NPCTEAM_ENEMY ||
+	    JAR_MP_NPCTargetTeamAssigned(self) || Q_stricmp(JAR_CampaignMapName(), "kor1"))
+		return;
+
+	self->client->enemyTeam = NPCTEAM_PLAYER;
+	G_ForceSaberOn(self);
 }
 
 static qboolean NPC_TeamControlLocked(const gentity_t *actor)
