@@ -8,7 +8,7 @@
 static int missionSerial, missionOpen, missionNoticeUntil, missionCount, missionChanged;
 static char missionNotice[640];
 static int missionViewMap = JAR_CP_INVALID;
-static qboolean missionViewChanged;
+static qboolean missionViewChanged, betweenMissions;
 
 // The co-op campaign uses the FFA game type. Only a validated mission row
 // distinguishes the party from ordinary competitors on that same map.
@@ -16,7 +16,12 @@ qboolean CG_JARMissionActive(void) {
     return cgs.gametype == GT_FFA && missionSerial > 0 ? qtrue : qfalse;
 }
 
+qboolean CG_JARBetweenMissions(void) {
+    return CG_JARMissionActive() && betweenMissions;
+}
+
 void CG_JARMissionReset(void) {
+    betweenMissions = qfalse;
     missionViewMap = JAR_CP_INVALID;
     missionViewChanged = qtrue;
     missionOpen = missionSerial = missionNoticeUntil = missionCount = 0;
@@ -53,7 +58,9 @@ qboolean CG_JARMissionCommand(const char *cmd) {
         trap->Cvar_Set("ui_jarMission",text);
         trap->Cvar_Set("ui_jarPartyRoles",va("%d",CG_JARSceneInt(4,JAR_CM_ROSTER_MAX)));
         trap->Cvar_Set("ui_jarCatchUp",CG_JARSceneInt(3,1)?"1":"0");
-        trap->Cvar_Set("ui_jarCampaignActions",va("%d",CG_JARSceneInt(2,JAR_CM_WAIT_FINAL)));
+        const int actions = CG_JARSceneInt(2,JAR_CM_WAIT_FINAL);
+        betweenMissions = JAR_CM_BetweenMissions(&row.progress, row.pending, actions);
+        trap->Cvar_Set("ui_jarCampaignActions",va("%d",actions));
         if (!JAR_CM_Choosing(&row)) {
             missionOpen = 0;
             missionViewMap = row.progress.current;

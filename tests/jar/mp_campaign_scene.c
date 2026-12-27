@@ -7,7 +7,8 @@
 #include <stdarg.h>
 
 static qboolean campaign = qtrue;
-static qboolean restoring;
+static qboolean restoring, between;
+qboolean JAR_CampaignBetweenMissions(void) { return campaign && between; }
 qboolean JAR_CampaignRestoring(void) { return restoring; }
 static unsigned epochs[MAX_GENTITIES];
 unsigned JAR_MP_EntityEpoch(int slot) { return epochs[slot]; }
@@ -299,6 +300,22 @@ static void Shot(void)
 	cmd.forwardmove = 51;
 	JAR_SceneInput(&g_entities[2], &cmd);
 	assert(cmd.forwardmove == 51 && !JAR_SceneProtected(&g_entities[2], MOD_BLASTER));
+	// Results can be open without a camera, including after loading slot 0.
+	between = qtrue;
+	cmd.generic_cmd = 5;
+	cmd.weapon = WP_BLASTER;
+	cmd.buttons = BUTTON_TALK | BUTTON_ATTACK | BUTTON_USE;
+	cmd.rightmove = 45;
+	JAR_SceneInput(&g_entities[2], &cmd);
+	assert(cmd.buttons == BUTTON_TALK && !cmd.forwardmove && !cmd.rightmove && !cmd.generic_cmd);
+	assert(cmd.weapon == WP_SABER && cmd.serverTime == 2345);
+	assert(JAR_SceneProtected(&g_entities[2], MOD_BLASTER));
+	assert(JAR_SceneProtected(&g_entities[1], MOD_FALLING));
+	assert(!JAR_SceneTravelLocked() && !JAR_SceneActive());
+	between = qfalse;
+	cmd.buttons = BUTTON_ATTACK;
+	JAR_SceneInput(&g_entities[2], &cmd);
+	assert(cmd.buttons == BUTTON_ATTACK && !JAR_SceneProtected(&g_entities[2], MOD_BLASTER));
 	level.time += 600;
 	JAR_SceneCamera("enable");
 	JAR_CameraUpdate();

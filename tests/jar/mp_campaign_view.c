@@ -350,6 +350,26 @@ static void MissionSlots(void)
 	for (int i = 0; i < 10; ++i) assert(!strcmp(savedRows[i],"t1_sour 6 4"));
 }
 
+static void CheckMissionInput(qboolean held)
+{
+	usercmd_t cmd = {0};
+	playerState_t ps = {0};
+	ps.weapon = WP_SABER;
+	cmd.weapon = WP_BLASTER;
+	cmd.buttons = BUTTON_TALK | BUTTON_ATTACK | BUTTON_USE;
+	cmd.serverTime = 2345;
+	cmd.rightmove = 45;
+	cmd.generic_cmd = 5;
+	CG_JARSceneInput(&cmd, &ps);
+	assert(cmd.serverTime == 2345);
+	if (held) {
+		assert(cmd.buttons == BUTTON_TALK && !cmd.rightmove && !cmd.generic_cmd && cmd.weapon == WP_SABER);
+	} else {
+		assert(cmd.buttons & BUTTON_ATTACK);
+		assert(cmd.rightmove == 45 && cmd.generic_cmd == 5 && cmd.weapon == WP_BLASTER);
+	}
+}
+
 static void MissionHUD(void)
 {
 	jarCampaignMenu_t row = {0};
@@ -383,6 +403,37 @@ static void MissionHUD(void)
 		assert(!CG_JARMissionActive() && !*displayedRules);
 	}
 	assert(missionViewMap == JAR_CP_INVALID);
+	CheckMissionInput(qfalse);
+	// Walk into the first choice, then return to live play with the same
+	// server. Exercise a direct transition and equipment-only offer too.
+	row.pending = JAR_CP_YAVIN1B;
+	assert(JAR_CM_Format(words[1], MAX_QPATH, &row));
+	assert(CG_JARMissionCommand("jar_mission"));
+	CheckMissionInput(qtrue);
+	cgs.gametype = GT_DUEL;
+	CheckMissionInput(qfalse);
+	cgs.gametype = GT_FFA;
+	CG_JARMissionReset();
+	CheckMissionInput(qfalse);
+	row.pending = -1;
+	assert(JAR_CM_Format(words[1], MAX_QPATH, &row));
+	Q_strncpyz(words[2], "2", MAX_QPATH);
+	assert(CG_JARMissionCommand("jar_mission"));
+	CheckMissionInput(qtrue);
+	Q_strncpyz(words[2], "0", MAX_QPATH);
+	assert(CG_JARMissionCommand("jar_mission"));
+	CheckMissionInput(qfalse);
+	for (int i=0; i<JAR_CP_COUNT && !row.progress.selecting; ++i) assert(JAR_CP_Complete(&row.progress));
+	assert(row.progress.selecting);
+	row.host = 0;
+	assert(JAR_CM_Format(words[1], MAX_QPATH, &row));
+	assert(CG_JARMissionCommand("jar_mission"));
+	CheckMissionInput(qtrue);
+	assert(JAR_CP_Choose(&row.progress, JAR_CP_T1_FATAL));
+	assert(JAR_CM_Format(words[1], MAX_QPATH, &row));
+	assert(CG_JARMissionCommand("jar_mission"));
+	CheckMissionInput(qfalse);
+	CG_JARMissionReset();
 }
 
 static int voiceCount, stopCount;

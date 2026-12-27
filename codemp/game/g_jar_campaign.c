@@ -71,8 +71,13 @@ uint32_t JAR_CampaignNextShot(void) {
     return r && (r->flags & JAR_CR_SHOTS) && r->mode ? story.save.nextShot++ : 0;
 }
 
+qboolean JAR_CampaignBetweenMissions(void) {
+    return story.active && JAR_CM_BetweenMissions(&story.save.progress, story.pending,
+        story.gear >= 0 ? JAR_CM_GEAR : 0);
+}
+
 qboolean JAR_CampaignWaiting(void) {
-    return story.active && (!story.started || story.changing);
+    return story.active && (!story.started || story.changing || JAR_CampaignBetweenMissions());
 }
 
 static qboolean Playing(int n) {
@@ -811,7 +816,7 @@ static void BountyRegroup(void) {
 }
 
 static void Failure(const char *reason) {
-    if (story.failure || story.changing || story.opened) return;
+    if (story.failure || story.changing || story.opened || JAR_CampaignBetweenMissions()) return;
     story.earlyFailure = story.earlyUntil && level.time <= story.earlyUntil;
     story.failure = level.time+4000;
     trap->Print("Campaign failed %s\n",reason);
@@ -999,7 +1004,7 @@ void JAR_CampaignFrame(void) {
         UpdateMenu();
     }
     SceneVoteFrame();
-    const int actions = JAR_SceneCanSkip() | (story.gear>=0 ? 2 : 0) | (RestartAvailable() ? 8 : 0);
+    const int actions = JAR_SceneCanSkip() | (story.gear>=0 ? JAR_CM_GEAR : 0) | (RestartAvailable() ? 8 : 0);
     // A guest can load first and briefly lead during the setup window.
     // Publish the actual roles even when no scene or equipment flag changed.
     const int roles = PartyRoles();

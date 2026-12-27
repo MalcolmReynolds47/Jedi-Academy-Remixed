@@ -986,7 +986,7 @@ qboolean JAR_SceneProtected(gentity_t *ent, int mod)
 {
 	if (!JAR_CampaignActive() || !ent || !ent->client || ent->s.number < 0 || ent->s.number >= ENTITYNUM_MAX_NORMAL)
 		return qfalse;
-	if (ent->s.number < level.maxclients && JAR_SceneActive())
+	if (ent->s.number < level.maxclients && (JAR_SceneActive() || JAR_CampaignBetweenMissions()))
 		return qtrue;
 	return jarActor[ent->s.number].noImpact && (mod == MOD_FALLING || mod == MOD_CRUSH) ? qtrue : qfalse;
 }
@@ -1007,6 +1007,10 @@ void JAR_SceneInput(gentity_t *ent, usercmd_t *cmd)
 			jarEntryTime = level.time;
 			jarEntryFrame = level.framenum;
 			jarWaitForTouch = qfalse;
+		}
+		if (JAR_CampaignBetweenMissions()) {
+			JAR_MaskSceneInput(cmd, &ent->client->ps, JAR_SCENE_LOCK, 0);
+			return;
 		}
 		JAR_MaskSceneInput(cmd, &ent->client->ps, jarScene.flags, jarScene.movie);
 	}

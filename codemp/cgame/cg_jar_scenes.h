@@ -5,6 +5,7 @@
 void CG_JARSceneReset(void);
 void CG_JARMissionReset(void);
 qboolean CG_JARMissionActive(void);
+qboolean CG_JARBetweenMissions(void);
 void CG_JARMissionDraw(void);
 qboolean CG_JARMissionCommand(const char *cmd);
 float CG_JARViewFov(void);

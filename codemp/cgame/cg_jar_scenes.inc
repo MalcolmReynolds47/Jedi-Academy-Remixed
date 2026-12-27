@@ -220,7 +220,8 @@ qboolean CG_JARSceneCommand(const char *cmd)
 
 void CG_JARSceneInput(usercmd_t *cmd, const playerState_t *ps)
 {
-	JAR_MaskSceneInput(cmd, ps, jarClientScene.flags, jarClientScene.movie);
+	const int flags = CG_JARBetweenMissions() ? JAR_SCENE_LOCK : jarClientScene.flags;
+	JAR_MaskSceneInput(cmd, ps, flags, jarClientScene.movie);
 }
 
 static void CG_JARSceneFov(float fov)

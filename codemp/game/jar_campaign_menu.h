@@ -20,7 +20,7 @@ enum { JAR_CM_ROW_BYTES = 96 };
 
 // File operations require the organizer even when a guest leads the story.
 // The two final states are exclusive of ordinary in-mission actions.
-enum { JAR_CM_SUBSTITUTE = 4, JAR_CM_RETRY_FINAL = 32,
+enum { JAR_CM_GEAR = 2, JAR_CM_SUBSTITUTE = 4, JAR_CM_RETRY_FINAL = 32,
        JAR_CM_WAIT_FINAL = JAR_CM_RETRY_FINAL | JAR_CM_SUBSTITUTE };
 
 // Four bits per visible seat. Names come from the existing player records.
@@ -38,8 +38,14 @@ static inline int JAR_CM_Valid(const jarCampaignMenu_t *m) {
            !after.ending && after.current == m->pending;
 }
 
+// The previous map is still running while the party reads the results or
+// equips for departure. Loading a saved result need not open a new scene.
+static inline int JAR_CM_BetweenMissions(const jarCampaignProgress_t *p, int pending, int actions) {
+    return p->selecting || p->ending || pending >= 0 || (actions & JAR_CM_GEAR);
+}
+
 static inline int JAR_CM_Choosing(const jarCampaignMenu_t *m) {
-    return m && (m->progress.selecting || m->progress.ending || m->pending >= 0);
+    return m && JAR_CM_BetweenMissions(&m->progress, m->pending, 0);
 }
 
 static inline int JAR_CM_CanChoose(const jarCampaignMenu_t *m, int serial, int id) {

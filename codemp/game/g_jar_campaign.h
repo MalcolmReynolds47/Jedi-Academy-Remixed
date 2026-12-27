@@ -22,6 +22,7 @@ const jarCampaignRandom_t *JAR_CampaignRandom(void);
 const char *JAR_CampaignMapName(void);
 uint32_t JAR_CampaignNextShot(void);
 qboolean JAR_CampaignWaiting(void);
+qboolean JAR_CampaignBetweenMissions(void);
 qboolean JAR_CampaignRestoring(void);
 qboolean JAR_CampaignHoldFrame(void);
 void JAR_CampaignVoteInput(gentity_t *player, usercmd_t *cmd, qboolean fresh);
