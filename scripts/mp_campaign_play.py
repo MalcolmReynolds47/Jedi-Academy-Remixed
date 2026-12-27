@@ -128,7 +128,7 @@ class KorribanRemix:
         self.fixed = {}
         self.checks = []
 
-    def check(self, party, name, stage, *, slot=None):
+    def check(self, party, name, stage, *, slot=None, places=None):
         if self.rules is None:
             return
         # Keep the gameplay script's cue window independent. A repeated
@@ -139,7 +139,7 @@ class KorribanRemix:
         count = len(party.clients)
         done = 34 if stage == 'ending' else {'kor1': 32, 'kor2': 33}[name]
         ready = re.findall(r'Campaign ready (\w+), (\d+) places, (\d+) complete', log)
-        assert ready == [(name, str(count), str(done))], (stage, ready)
+        assert ready == [(name, str(places if places is not None else count), str(done))], (stage, ready)
         if slot is not None:
             assert f'Campaign checkpoint restored {slot}, {count} returning, {count} players' in log, stage
 
