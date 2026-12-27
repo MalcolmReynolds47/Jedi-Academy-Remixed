@@ -135,6 +135,18 @@ int main(void)
 		definitions[i].quantity = 1;
 		definitions[i].world_model[0] = "test";
 	}
+	// The starting preset can keep the source. Only shields can roll into
+	// medpacks here. Changing the seed never removes an existing medpack.
+	char *small = "item_shield_sm_instant", *large = "item_shield_lrg_instant";
+	Prepare("t1_rail",JAR_CR_DEFAULT,1,0);
+	assert(Pick(small,1) == small && Pick(large,2) == large && Pick(health,3) == health);
+	Prepare("t1_rail",JAR_CR_SUPPLIES,7,0);
+	assert(!strcmp(Pick(small,1),health) && !strcmp(Pick(large,2),health));
+	assert(Pick(health,3) == health && Pick(gun,4) == gun);
+	Prepare("hoth3",JAR_CR_DEFAULT,7,0);
+	assert(!strcmp(Pick(small,41),health) && !strcmp(Pick(large,42),health));
+	Prepare("hoth3",0,7,0);
+	assert(Pick(small,41) == small && Pick(large,42) == large);
 	// Preview a changed arsenal while the live map has no randomization.
 	const jarCampaignRandom_t roll = {JAR_CR_DEFAULT,73,0};
 	const unsigned guns73 = (1u<<WP_DEMP2)|(1u<<WP_ROCKET_LAUNCHER)|(1u<<WP_CONCUSSION);

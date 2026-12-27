@@ -39,11 +39,11 @@ setup without replacing your group's automatic checkpoint, choose
 **Switch party** and enter a new party name first.
 
 1. Open **Campaign → Host co-op**. Click **Randomizer** once to enable the
-   starting preset. It changes eligible weapon, ammo and shield pickups,
-   enemy squads and the bonus arsenal. The starting preset takes effect
-   after training. The pause menu shows the seed from the beginning.
-   The initial seed is 1. Turning the randomizer off and back on restores
-   your selection while this setup screen is open.
+   starting preset. It can change weapon, ammo and shield pickups,
+   enemy squads and the bonus arsenal after training. The pause menu
+   shows the seed from the beginning. The preset uses **Fixed** and
+   seed **1**. Turning the randomizer off and back on restores your
+   selection while this setup screen is open.
 2. For a custom game, open **Randomizer settings**. Starting from Off gives
    you an empty selection. Choose options under **World**, **Sound**,
    **View** and **Movement**. Each tab shows its own count. The all-on and
@@ -51,8 +51,9 @@ setup without replacing your group's automatic checkpoint, choose
 3. Enter a seed from 0 to 2147483647. With **Fixed**, a given source keeps
    the same choice within its eligible pool. With **Per event**, different
    placements can change independently. In this mode eligible shots advance
-   a shared sequence in the order the server fires them. Both modes choose
-   view and movement settings once per eligible map. Sounds always use a
+   a shared sequence in the order the server fires them. Each new map
+   starts its own sequence. Both modes choose view and movement
+   settings once per eligible map. Sounds always use a
    fixed mapping so the order in which players hear events does not matter.
 4. Choose **Enable and return**, review the groups and seed, then choose
    **New campaign**. Back discards edits. Guests join as usual. Check the
@@ -68,9 +69,9 @@ across a restart while connected. Once both disconnect, the game may
 have no way to tell them apart. A checkpoint resumes the shot sequence.
 
 Use the same updated build on every computer, including the host.
-If you play alone, use **Host co-op** to keep movement changes and edit
-the settings. A private solo game keeps the saved choices but
-suspends movement changes and editing.
+If you play alone, use **Host co-op** to keep movement changes, edit
+the rules and collect duplicate randomized guns for ammo. A private
+solo game keeps the saved choices but suspends those three features.
 
 ### Change the rules in an existing party
 
@@ -95,13 +96,16 @@ still restores the entry loadout and shot sequence with the same rules.
 ### What can change
 
 - **World** can mix eligible pickups within a category or across the wider
-  pool. The mixed pool needs at least one pickup category. Direct health
-  pickups, keys, named items and scripted actors keep their mission roles.
+  pool. The mixed pool needs at least one pickup category. Within a
+  category, some rolls keep the original item. With stock items the
+  starting preset keeps both shield sizes. Try **Fixed** seed **7**
+  with only **Shield pickups** on to turn eligible shields into medpacks.
+  Existing medpacks, keys, named items and scripted actors stay in place.
   Bonus arsenal adds up to three distinct gun choices where the mission
   allows guns. Some may already be in your kit. The prison starts unarmed.
-  If a regular pickup turns into a gun you already have, you can collect
-  it for ammo when you have room. Your teammates can take it when it
-  respawns.
+  In a hosted game with weapon respawns, a pickup that turns into a gun
+  you already have supplies ammo when you have room. Your teammates can
+  take it when it respawns.
 - **Bolts and beams** changes eligible shots while keeping the weapon in
   your hands and its usual ammo cost. Explosives, placed charges, alternate
   ion pulses, vehicles and emplaced guns keep their normal functions.
