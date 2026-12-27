@@ -12,6 +12,20 @@ typedef struct {
 	qboolean checked, eligible;
 } jarJediBolt_t;
 
+void DownedSaberThink(gentity_t *saberent);
+void DeadSaberThink(gentity_t *saberent);
+
+// SP checks that the incoming saber has a live blade. MP simulates a
+// disarmed hilt and a discarded one as bouncing missiles. Neither can
+// hit the defender, even when traveling towards them. Keep both live
+// throws and recalls in the proximity scan.
+static inline qboolean JAR_JediLooseHilt(const gentity_t *self, const gentity_t *shot)
+{
+	return shot->s.eType == ET_MISSILE && shot->s.weapon == WP_SABER &&
+		(shot->think == DownedSaberThink || shot->think == DeadSaberThink) &&
+		JAR_CampaignActor(self) && JAR_MP_AutonomousNPC(self);
+}
+
 // Return true when this is a party bolt and the normal distance-only
 // candidate scan should skip it, including a near miss or an ion bolt.
 static inline qboolean JAR_JediTrackBolt(gentity_t *self, gentity_t *shot,

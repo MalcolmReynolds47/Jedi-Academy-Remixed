@@ -94,6 +94,9 @@ gentity_t *NPC_CheckEnemy(qboolean search, qboolean tooFar, qboolean set)
     return search ? picked : NULL;
 }
 
+void DownedSaberThink(gentity_t *hilt) { (void)hilt; }
+void DeadSaberThink(gentity_t *hilt) { (void)hilt; }
+
 // Two players shoot at a 30-unit-wide Jedi from opposite sides. Check
 // the actual projectile hull and travel, with an optional blocking wall.
 static void boltTrace(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3_t maxs,
@@ -198,6 +201,31 @@ static void boltTargets(gentity_t *self)
     assert(!JAR_JediTrackBolt(&g_entities[1], bolts, 150, 256, &(jarJediBolt_t){0}));
     bolts[0].s.weapon = WP_SABER;
     assert(!JAR_JediTrackBolt(self, bolts, 150, 256, &(jarJediBolt_t){0}));
+    assert(!JAR_JediLooseHilt(self, bolts));
+    for (int dead = 0; dead <= 1; ++dead) {
+        bolts[0].think = dead ? DeadSaberThink : DownedSaberThink;
+        bolts[0].s.pos.trType = TR_GRAVITY;
+        assert(JAR_JediLooseHilt(self, bolts));
+        bolts[0].s.pos.trType = TR_STATIONARY;
+        assert(JAR_JediLooseHilt(self, bolts));
+        assert(!JAR_JediLooseHilt(&g_entities[1], bolts));
+        // An inert hilt must not interrupt a scripted scene either.
+        scene = qtrue;
+        assert(JAR_JediLooseHilt(self, bolts));
+        scene = qfalse;
+        autonomous = qfalse;
+        assert(!JAR_JediLooseHilt(self, bolts));
+        autonomous = qtrue;
+        campaign = qfalse;
+        assert(!JAR_JediLooseHilt(self, bolts));
+        campaign = qtrue;
+        bolts[0].s.eType = ET_GENERAL;
+        assert(!JAR_JediLooseHilt(self, bolts));
+        bolts[0].s.eType = ET_MISSILE;
+        bolts[0].s.weapon = WP_THERMAL;
+        assert(!JAR_JediLooseHilt(self, bolts));
+        bolts[0].s.weapon = WP_SABER;
+    }
     imports.Trace = mapTrace;
 }
 

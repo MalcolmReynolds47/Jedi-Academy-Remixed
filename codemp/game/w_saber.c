@@ -5798,6 +5798,8 @@ void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *ucmd  )
 			continue;
 		if ( !(ent->inuse) )
 			continue;
+		if ( JAR_JediLooseHilt(self, ent) )
+			continue;
 		if ( ent->s.eType != ET_MISSILE && !(ent->s.eFlags&EF_MISSILE_STICK) )
 		{//not a normal projectile
 			gentity_t *pOwner;
