@@ -13,7 +13,7 @@ import re
 import time
 
 from jar_test_desktop import ensure_test_desktop
-from mp_campaign_play import KorribanRemix, Party, mission
+from mp_campaign_play import KorribanRemix, Party, blade_vectors, mission
 from mp_network_smoke import send
 
 
@@ -337,6 +337,8 @@ def play(args, side):
     with mission(args, 'kor2', dark=dark, remix=args.remix, fixture=prepare) as server:
         if args.trace_fights:
             server.command('set g_debugDamage 2')
+        if args.vectors:
+            server.command('set d_JediAI 2')
         duel = Duel(server, args.players, profiles=args.cold_resume)
         remix.check(duel, 'kor2', 'entry')
         branch = side[0] + 's'
@@ -376,9 +378,12 @@ def play(args, side):
             report['coldResume'] = dict(profiles=args.players, warmup=cast, manualPreserved=True)
         if args.phase_reloads:
             report['finalCheckpointTrial'] = final_trial
-        if args.trace_fights:
+        if args.trace_fights or args.vectors:
             text = (server.mod / 'qconsole.log').read_text(encoding='utf8', errors='replace')
-            report['saberWounds'] = saber_wounds(text, args.players)
+            if args.trace_fights:
+                report['saberWounds'] = saber_wounds(text, args.players)
+            if args.vectors:
+                report['vectors'] = blade_vectors(text)
         if args.styles:
             report['styles'] = args.styles
         if remix.checks:
@@ -396,6 +401,8 @@ def main():
                         help='Choose one saber stance per seat and verify it on every scepter reload')
     parser.add_argument('--cold-resume', action='store_true',
                         help='Reopen the mid-attack manual save on a fresh server with the same characters')
+    parser.add_argument('--vectors', action='store_true',
+                        help='Record both blade trajectories and check contact and recovery diagnostics')
     parser.add_argument('--trace-fights', action='store_true',
                         help='Log the two boss encounters, including timeouts and failed attempts')
     parser.add_argument('--phase-reloads', type=int, choices=range(0, 7), default=0,

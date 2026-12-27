@@ -9,20 +9,14 @@ import collections
 import copy
 import json
 import math
-import re
 import time
 from pathlib import Path
 
 from jar_test_desktop import ensure_test_desktop
 from mp_arsenal_smoke import frame
-from mp_campaign_play import Party, arena, mission
+from mp_campaign_play import CONTACT, Party, arena, blade_vectors, mission
 from mp_network_smoke import OOB, SECTION_MAP, send
 from mp_scenario_server import scenario
-
-
-CONTACT = re.compile(
-    r'Jedi contact (\d+):(\d+):(\d+) vs (\d+):(\d+):(\d+) at (\d+) t ([\d.]+) '
-    r'moves (\d+)>(\d+) (\d+)>(\d+) blocked (\d+) (\d+) recovery (-?\d+)')
 
 
 class PacketQueue:
@@ -224,7 +218,7 @@ def run(options, mode, rate):
         if campaign:
             send(host, 'notarget')
         party.pump(.75)
-        server.command('set d_JediAI 1')
+        server.command('set d_JediAI 2' if options.vectors else 'set d_JediAI 1')
         if campaign:
             server.command('set g_saberDamageScale .025')
             server.command('set d_npcfreeze 0')
@@ -237,7 +231,7 @@ def run(options, mode, rate):
             party.fight(campaign, elapsed)
             party.pump(.018)
             party.record()
-            if elapsed >= sample:
+            if elapsed >= sample and not (options.vectors and campaign):
                 sample += 2
                 result = evidence(party.states, party.log())
                 if campaign and len(result['reactions']) >= 3 and result['clashes'] and result['reaction_timers']:
@@ -245,7 +239,13 @@ def run(options, mode, rate):
                 if not campaign and result['clashes'] and result['countdowns'] and (
                         {s for s, t, name in result['mirrored'] if name == 'cut'} == {0, 1}):
                     break
-        result = evidence(party.states, party.log())
+        if options.vectors:
+            server.command('set d_JediAI 0')
+            party.pump(.25)
+        log = party.log()
+        result = evidence(party.states, log)
+        if options.vectors:
+            result['vectors'] = blade_vectors(log, campaign)
         if options.guest_link:
             result['link'] = dict(snapshots=link.snapshots.report(), commands=link.commands.report())
             print('Guest combat link', result['link'], flush=True)
@@ -269,6 +269,8 @@ if __name__ == '__main__':
     parser.add_argument('--seconds', type=int, choices=range(6, 61), default=28)
     parser.add_argument('--guest-link', action='store_true',
                         help='Buffer guest traffic during combat and drop every 13th snapshot datagram and 17th command packet')
+    parser.add_argument('--vectors', action='store_true',
+                        help='Record both blade trajectories for the full campaign duel and check each response')
     args = parser.parse_args()
     for mode in args.modes:
         for rate in args.rates:

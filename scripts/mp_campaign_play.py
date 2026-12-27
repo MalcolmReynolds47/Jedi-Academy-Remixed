@@ -1,4 +1,5 @@
 """Private dedicated campaign fixture with player input and snapshot capture."""
+import math
 import re
 import select
 import shutil
@@ -10,6 +11,57 @@ from mp_scenario_server import scenario
 
 
 CAMPAIGN_VERSION = 'JA:R-coop-3'
+
+
+CONTACT = re.compile(
+    r'Jedi contact (\d+):(\d+):(\d+) vs (\d+):(\d+):(\d+) at (\d+) t ([\d.]+) '
+    r'moves (\d+)>(\d+) (\d+)>(\d+) blocked (\d+) (\d+) recovery (-?\d+)')
+
+
+def blade_vectors(log, campaign=True):
+    """Pair the two authoritative responses with full precision pose diagnostics."""
+    if not __debug__:
+        raise RuntimeError("Blade diagnostics require Python assertions")
+    contacts = CONTACT.findall(log)
+    traces = [line.split('Jedi blade ', 1)[1] for line in log.splitlines() if 'Jedi blade ' in line]
+    assert len(contacts) == len(traces) and bool(traces) == campaign, (len(contacts), len(traces))
+    recovered = 0
+    for clash, trace in zip(contacts, traces):
+        parts = iter(trace.split())
+
+        def field(label, size=1):
+            assert next(parts) == label, trace
+            values = tuple(float(next(parts)) for _ in range(size))
+            assert all(map(math.isfinite, values)), trace
+            return values[0] if size == 1 else values
+
+        assert next(parts) == 'v1', trace
+        at, prev, t = field('at'), field('prev'), field('t')
+        assert 0 <= prev <= at == int(clash[6]) and 0 <= t <= 1 and abs(float(clash[7])-t) <= .000501, trace
+        field('point', 3)
+        field('normal', 3)
+        prior = field('recovered')
+        assert prior in (0, 1), trace
+        recovered += int(prior)
+        for i, role in enumerate(('a', 'd')):
+            assert next(parts) == role and next(parts) == ':'.join(clash[i*3:i*3+3]), trace
+            field('type')
+            assert next(parts) == 'move' and next(parts) == '>'.join(clash[8+2*i:10+2*i]), trace
+            assert field('blocked') == int(clash[12+i]), trace
+            recovery = field('recovery')
+            assert not i or recovery == int(clash[14]), trace
+            field('yaw')
+            field('origin', 3)
+            field('height')
+            field('motion', 3)
+            assert abs(math.hypot(*field('axis', 3))-1) < .001, trace
+            sample, trail = field('sample', 2)
+            assert 0 < sample <= at and field('length') > 0, trace
+            assert not (i and prior) or sample == trail == prev, trace
+            field('old', 6)
+            field('new', 6)
+        assert next(parts, None) is None, trace
+    return dict(contacts=len(traces), priorMotion=recovered)
 
 
 def arena(mod, name, actors, *, wall=False, extra_entities=(), wall_height=220, wall_half_width=160,
