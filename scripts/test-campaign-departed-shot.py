@@ -40,8 +40,11 @@ def fire(party, case, leave):
     rules, weapon, projectile, splash = CASES[case]
     host, guest = party.clients
     x, y, z = player_origin(party.latest[0])
-    assert 550 < x < 1024 and abs(z - 24) < 5, (x, y, z)
-    aim = '1024 0 40' if splash else f'{x} {y} {z+8}'
+    travel = x - player_origin(party.latest[1])[0]
+    assert 255 < travel < 1400 and abs(z - 24) < 5, (travel, x, y, z)
+    # The blaster muzzle starts six units to the side. Account for it
+    # when centering the seeded repeater's actual 1.4 degree spread.
+    aim = '1024 0 40' if splash else f'{x} {y+6} {z+8}'
     party.controller = 1
     party.hold(f'gunshot {weapon} 0 {aim}', .95)
     assert frame(guest)[0] == weapon and frame(host)[0] == 5
@@ -107,7 +110,10 @@ def trial(args, case):
             assert c[2].request('impacts') == 'impacts'
             tag, active, _ = c[2].request('campaignrules').split()
             assert tag == 'campaignrules' and active == (CASES[case][0] or '-'), (tag, active)
-        send(party.lead, 'setviewpos ' + ('908 78' if case == 'rocket' else '690 0') + ' 25 0')
+        # Keep the whole repeater cone within the intended target.
+        # Reject any wall hit or departure after impact in fire().
+        mark = {'rocket': '908 78', 'blaster': '690 0', 'repeater': '80 0'}[case]
+        send(party.lead, f'setviewpos {mark} 25 0')
         send(party.clients[1], 'setviewpos -256 0 25 0')
         party.hold('gunshot 5 0 2400 0 40', 1.15)
         launches = [fire(party, case, leave) for leave in (False, True)]
