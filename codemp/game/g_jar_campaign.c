@@ -180,8 +180,10 @@ static void SendMenu(int n) {
     int actions = story.actions;
     if (row.host && n != Host()) actions |= JAR_CM_SUBSTITUTE;
     if (row.host && n == Host() && level.maxclients > 1 && (actions & 8)) actions |= 16;
-    if (story.finalResult.progress.ending && story.finalAttempts >= STORY_FINAL_ATTEMPTS)
-        actions = row.host && n == Host() ? JAR_CM_RETRY_FINAL : JAR_CM_WAIT_FINAL;
+    if (story.finalResult.progress.ending) {
+        const qboolean canRetry = row.host && n == Host() && story.finalAttempts >= STORY_FINAL_ATTEMPTS;
+        actions = canRetry ? JAR_CM_RETRY_FINAL : JAR_CM_WAIT_FINAL;
+    }
     trap->SendServerCommand(n, va("jar_mission \"%s\" %d %d %d", data, actions,
         PlayableChapter() && story.lead >= 0 && n != story.lead, PartyRoles()));
 }
@@ -969,8 +971,10 @@ qboolean JAR_CampaignCommand(gentity_t *ent, const char *cmd) {
         // Run it on the next eligible frame, using the frozen roster.
         if (Number(1)==0 && Number(2)==story.serial && story.finalResult.progress.ending &&
             story.finalAttempts >= STORY_FINAL_ATTEMPTS && story.save.progress.ending &&
-            !story.changing && !story.restoring && story.loadSlot < 0)
+            !story.changing && !story.restoring && story.loadSlot < 0) {
             story.finalAttempts = STORY_FINAL_ATTEMPTS-1;
+            UpdateMenu();
+        }
     } else if (!Q_stricmp(cmd,"jar_campaign_save") && trap->Argc()==2) {
         int slot = Number(1);
         if (slot<=0 || slot>=JAR_CS_SLOTS || !story.started || story.changing || story.restoring ||

@@ -82,8 +82,7 @@ def test(args, side, retry):
             assert (root / 'slot-0.txt').read_bytes() == prior['slot-0.txt']
             if not args.baseline:
                 assert p.log().count('Campaign final save pending.') == 1
-                if retry:
-                    assert [flags for _, flags in entry] == [32, 36], entry
+                assert [flags for _, flags in entry] == ([32, 36] if retry else [36, 36]), entry
         if args.baseline:
             p.pump(5)
             assert capture(root) == prior

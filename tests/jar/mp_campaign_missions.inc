@@ -66,6 +66,17 @@ static void MissionTestRow(const jarCampaignMenu_t *row) {
     Set("ui_jarMission", wire);
     UI_JAR_Refresh();
 }
+static void TestPendingPrompts(qboolean pending) {
+    menuDef_t *previous = focused;
+    for (int quit=0; quit<2; ++quit) {
+        focused = Menus_FindByName(quit ? "jarMPQuit" : "jarMPDisconnect");
+        UI_JAR_Refresh();
+        const itemDef_t *prompt = Menu_FindItemByName(focused,"jarSubtitle");
+        assert(prompt && (strstr(prompt->text,"final save is pending") != NULL) == pending);
+        if (pending) assert(strstr(prompt->text,quit ? "Quit anyway?" : "Disconnect anyway?"));
+    }
+    focused = previous;
+}
 static void TestCampaignMissions(menuDef_t *pause) {
     const uiImport_t original = imports;
     const int savedClock = clockMs;
@@ -295,6 +306,7 @@ static void TestCampaignMissions(menuDef_t *pause) {
             MissionTestLayout();
             assert(MissionTestVisible("leave") && MissionTestVisible("retryFinal") == (role==2));
             assert(strstr(mission.status,"Final save pending"));
+            TestPendingPrompts(qtrue);
             Run("jarMissionRetryFinal","");
             assert(commands == beforeRetry + (role==2));
             if (role==2) {
@@ -309,6 +321,7 @@ static void TestCampaignMissions(menuDef_t *pause) {
         focused = pause;
         MissionTestRow(&row);
         assert(!MissionTestVisible("retryFinal") && !strstr(mission.status,"pending"));
+        TestPendingPrompts(qfalse);
     }
     Set("ui_jarMission", "");
     UI_JAR_Refresh();

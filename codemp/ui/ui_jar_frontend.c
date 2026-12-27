@@ -348,6 +348,8 @@ static void SessionInfo(menuDef_t*m){
    Com_sprintf(pauseTitle,sizeof(pauseTitle),"%s   /   %.30s   /   UDP %d   /   %d %s",JAR_BUILD_LABEL,map,atoi(port),count,noun);
    prompt->text=pauseTitle;
   }
+ }else if(prompt&&!pause&&mission.valid&&mission.row.progress.ending&&(CampaignAllowed()&JAR_CM_RETRY_FINAL)){
+  prompt->text=quit?"The final save is pending. Quit anyway?":"The final save is pending. Disconnect anyway?";
  }else if(prompt&&pause){
   Com_sprintf(pauseTitle,sizeof(pauseTitle),"%s   /   %s",JAR_BUILD_LABEL,map);
   prompt->text=pauseTitle;
