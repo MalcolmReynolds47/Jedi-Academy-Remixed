@@ -3,7 +3,8 @@
 
 Use --modes lock to force the first clash into a lock, freeze the NPC and
 compare both demos with the guest's predicted commands. Use --require-timeout
-to test idle expiry. A fast server win will fail that extra coverage check.
+to test idle expiry. With --defend-lock the NPC initiates the clash and the
+guest stays idle. A fast server win will fail the timeout coverage check.
 
 Run via the shared playtest lock. The server, both profiles and their maps are
 disposable. Keep screenshots, demos and console evidence in a fresh results path.
@@ -426,28 +427,32 @@ def lock_report(reader, folder):
                 early_breaks=len(lost), shoves=len(jump), examples=list(jump.values())[:4])
 
 
-def locked_fight(server, players, windows, images):
+def locked_fight(server, players, windows, images, defend):
     guest = players[1]
     # Start a lock on contact. Hold the NPC after the first observed
     # prediction. A server-side win can still complete before the hold.
     server.command('set g_saberLockFactor 20')
     server.command('set g_saberLocking 1')
     server.command('set g_debugSaberLocks 1')
+    if defend:
+        server.command('set g_saberLockRandomNess 0')
     server.command('set d_npcfreeze 0')
-    windows[1].send_binding(ord('K'), hold=True)
+    if not defend:
+        windows[1].send_binding(ord('K'), hold=True)
     try:
         guest.wait('NPC lock prediction ', 10)
         server.command('set d_npcfreeze 1')
         server.command('set g_debugSaberLocks 0')
         server.command('set g_saberLocking 0')
     finally:
-        release(windows[1])
+        if not defend:
+            release(windows[1])
     exchange(players, windows, images, 'held', [], 9)
     exchange(players, windows, images, 'released', [], 3)
 
 
 
-def fight(server, players, campaign, loss, seconds, lane, nudge=None):
+def fight(server, players, campaign, loss, seconds, lane, nudge=None, defend=False):
     owner, guest = players
     windows = [ContextWindow(p) for p in players]
     images = {p.name: {} for p in players}
@@ -483,7 +488,7 @@ def fight(server, players, campaign, loss, seconds, lane, nudge=None):
     if nudge is None:
         free_fight(server, players, windows, images, campaign, seconds, lane)
     else:
-        locked_fight(server, players, windows, images)
+        locked_fight(server, players, windows, images, defend)
     for p in players:
         p.do('wait 15', 'cg_showMiss 0', 'echo DUEL_END', 'net_dropsim 0', 'stoprecord')
     return images
@@ -559,7 +564,9 @@ def verify(result):
         if campaign:
             assert not log['time_outliers'], (name, 'Campaign command clock jumped', log['time_outliers'])
         assert log['blocks'] or log['flares'], (name, 'No rendered saber clash')
-        if name == 'Guest' or not campaign:
+        if result.get('defend_lock'):
+            assert 'locks' in result and not info['firing'], (name, 'Unexpected attack during idle defense')
+        elif name == 'Guest' or not campaign:
             assert 0 < info['firing'] < info['snapshots'], (name, 'Missing attack or release')
         else:
             assert not info['firing'], 'Observer attacked'
@@ -628,13 +635,14 @@ def run(args, mode, rate):
             client.wait('SDL audio driver is "dummy".', 5)
             client.wait(f'CM_LoadMap( maps/{level}.bsp', 5)
         check_session(server, level, players, campaign)
-        images = fight(server, players, campaign, args.guest_loss, args.seconds, lane, nudge)
+        images = fight(server, players, campaign, args.guest_loss, args.seconds, lane, nudge,
+                       args.defend_lock and mode == 'lock')
         check_session(server, level, players, campaign)
     result = review(server, clients, players, images, campaign, args.guest_loss)
     if mode == 'lock':
         reader = clients.build.resolve() / 'jar_mp_snapshot_tests.exe'
         result['locks'] = lock_report(reader, clients.results)
-        result.update(nudge=nudge, require_timeout=args.require_timeout)
+        result.update(nudge=nudge, require_timeout=args.require_timeout, defend_lock=args.defend_lock)
         print('Lock predictions', result['locks'], flush=True)
         (trial.results / 'result.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf8')
     if campaign and args.strong_control:
@@ -666,11 +674,13 @@ def main():
     parser.add_argument('--guest-loss', type=int, choices=(0, 5), default=0, help='Guest net_dropsim percentage')
     parser.add_argument('--nudge', type=int, choices=range(31), default=None,
                         help='Guest cl_timeNudge in lock mode only (default 0)')
+    parser.add_argument('--defend-lock', action='store_true',
+                        help='Let the NPC initiate the lock and require zero attack samples on both clients')
     parser.add_argument('--require-timeout', action='store_true',
                         help='Require a lock to survive until timeout, excluding early server wins')
     args = parser.parse_args()
-    if 'lock' not in args.modes and (args.nudge is not None or args.require_timeout):
-        parser.error('--nudge and --require-timeout need lock mode')
+    if 'lock' not in args.modes and (args.nudge is not None or args.require_timeout or args.defend_lock):
+        parser.error('--nudge, --require-timeout and --defend-lock need lock mode')
     if args.nudge is None:
         args.nudge = 0
     if 'lock' in args.modes and (args.fast_opponent or args.strong_control):
