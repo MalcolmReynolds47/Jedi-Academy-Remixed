@@ -82,7 +82,7 @@ dialogue, embedded movie audio, unsupported tracks, and mission-critical
 weapons stay on their original paths. Only resident effects can be
 substituted, and the OpenAL effect path retains the original sounds.
 The experimental SP replacement of a missing ally's controller is not
-enabled in MP. Authored deaths and failures still run. The four eligible
+enabled in MP. Authored deaths and failures still run. The five eligible
 movement layouts require their stock checksums. Both camera control and
 vehicle use suspend the player movement roll. Leaving a remote gun
 restores the same roll without scaling the previous values again.
@@ -383,6 +383,28 @@ With friendly fire disabled the ally now keeps all 400 health and the
 opposing guard still loses 51. With friendly fire enabled the ally still
 loses 61. Direct damage and the resulting mission failure and checkpoint
 recovery also ran.
+
+### Echo Base movement and checkpoints
+
+In `test-campaign-hoth.py`, `--case lifts` positions two players at the
+approaches and lets them walk onto and off each lift. Both players
+reached the upper corridor in the automatic checkpoint and the lower
+corridor in a manual save partway down. Loading each checkpoint resumed
+the lift in motion, with the same equipment table and movement settings.
+Neither replay moved the party by command or replaced a save marker.
+
+The stock run reached speed 250 at gravity 800. With both movement
+options, per-event seed 10186 reached 313 at gravity 600 on both clients.
+The measured ascent took 3,700 and 3,675 ms respectively. Descent took
+3,625 and 3,650 ms. Each difference was one server tick. A separate
+all-options run at seed 73 kept speed 251 and gravity 650 through both
+restores.
+
+Use `--case gate` for the final approach and `--jump` to have the leader
+jump while the partner runs. Both clients saw Alora after the automatic
+checkpoint resumed. At maximum speed and minimum gravity the separate
+`test-campaign-sabers.py --maps hoth3` run completed the automated duel,
+played the exit dialogue and loaded the academy once.
 
 ## Multiplayer Korriban FFA
 

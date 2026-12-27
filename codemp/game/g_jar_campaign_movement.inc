@@ -31,6 +31,7 @@ static void JAR_CampaignPrepareMovement(void)
 	trap->Cvar_VariableStringBuffer("sv_mapChecksum", checksum, sizeof(checksum));
 	if ((!strcmp(name, "t1_fatal") && !strcmp(checksum, "1064867863")) ||
 		(!strcmp(name, "t1_sour") && !strcmp(checksum, "-1948688952")) ||
+		(!strcmp(name, "hoth3") && !strcmp(checksum, "1744995921")) ||
 		(!strcmp(name, "t3_byss") && !strcmp(checksum, "-255305515")) ||
 		(!strcmp(name, "t3_bounty") && !strcmp(checksum, "-993458320"))) {
 		if (rules->flags & JAR_CR_GRAVITY)

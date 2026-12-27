@@ -459,7 +459,7 @@ static void CampaignRuleLabels(menuDef_t *m) {
     CampaignLabel(m,"mode",campaign.draft.mode ? "Mode   /   Per event" : "Mode   /   Fixed",.95f);
     CampaignLabel(m,"ruleHint",review ? "Restart this mission for everyone and replace the automatic save?" :
         mask == JAR_CR_SOUND ? "Music uses supported map cues. Barks stay with the same character." :
-        mask == JAR_CR_MOVEMENT ? "Stock Bakura, Tatooine Mercenary Activity, Byss and Ord Mantell." :
+        mask == JAR_CR_MOVEMENT ? "Bakura, Tatooine Mercenary Activity, Echo Base, Byss, Ord Mantell." :
         mask == JAR_CR_VIEW ? "Randomize the normal gameplay view on supported maps." : campaign.draft.mode ?
         "Each placement or shot can vary. Replays start the same sequence." :
         "Each original item, enemy type or shot keeps the same replacement.",.63f);

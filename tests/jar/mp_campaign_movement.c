@@ -65,6 +65,7 @@ static void Check(int slot, int gravity, int speed)
 int main(void)
 {
 	const char *fatal = "1064867863", *sour = "-1948688952";
+	const char *hoth = "1744995921";
 	const char *byss = "-255305515", *bounty = "-993458320";
 	imports.Cvar_VariableIntegerValue = Cvar;
 	imports.Cvar_VariableStringBuffer = Read;
@@ -98,6 +99,11 @@ int main(void)
 	Check(0, 644, 303);
 	Prepare("t3_bounty", bounty, JAR_CR_MOVEMENT, 73, 1);
 	Check(1, 780, 274); Check(0, 780, 274);
+	Prepare("hoth3", hoth, JAR_CR_MOVEMENT, 10186, 1);
+	Check(0, 600, 313); Check(1, 600, 313);
+	Prepare("hoth3", hoth, 0, 10186, 1); Check(0, 800, 250);
+	Prepare("hoth3", hoth, JAR_CR_DEFAULT, 73, 0); Check(1, 800, 250);
+	Prepare("hoth3", "", JAR_CR_MOVEMENT, 10186, 1); Check(0, 800, 250);
 	Prepare("t3_byss", byss, JAR_CR_MOVEMENT, 6923, 1);
 	Check(0, 600, 313); Check(1, 600, 313);
 	Prepare("t3_bounty", bounty, JAR_CR_MOVEMENT, 11995, 1);
@@ -114,7 +120,7 @@ int main(void)
 	Prepare("t1_sour", "", JAR_CR_MOVEMENT, 73, 0); Check(0, 800, 250);
 	const struct { int id; const char *checksum; } stock[] = {
 		{ JAR_CP_T1_FATAL, fatal }, { JAR_CP_T1_SOUR, sour },
-		{ JAR_CP_T3_BYSS, byss }, { JAR_CP_T3_BOUNTY, bounty }
+		{ JAR_CP_HOTH3, hoth }, { JAR_CP_T3_BYSS, byss }, { JAR_CP_T3_BOUNTY, bounty }
 	};
 	for (int id=0; id<JAR_CP_COUNT; ++id) {
 		for (size_t i=0; i<ARRAY_LEN(stock); ++i) {
