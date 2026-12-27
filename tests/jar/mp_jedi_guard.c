@@ -981,6 +981,30 @@ static void breakPose(void)
 	}
 }
 
+static void lostOpening(void)
+{
+	const int poses[] = {-1, 0, 300, 500, 750, 952, 1200};
+	for (int seat = 0; seat < 4; ++seat) {
+		for (int i = 0; i < ARRAY_LEN(poses); ++i) {
+			gentity_t *self = winningPair(seat);
+			gentity_t *player = self->enemy;
+			const int expected = level.time + Q_max(0, poses[i]) + 500;
+			CHECK(JAR_JediLockDuelist(&client.ps, &player->client->ps, qtrue) == self);
+			client.ps.torsoTimer = poses[i];
+			brain.attackHoldTime = level.time + 250;
+			JAR_JediLostLock(self);
+			CHECK(self->painDebounceTime == expected && !brain.attackHoldTime);
+			CHECK(!player->painDebounceTime && !brain.jarOpening.seat);
+			self->painDebounceTime = expected + 20;
+			JAR_JediLostLock(self);
+			CHECK(self->painDebounceTime == expected + 20);
+			level.time = INT_MAX - 100;
+			JAR_JediLostLock(self);
+			CHECK(self->painDebounceTime == INT_MAX);
+		}
+	}
+}
+
 static void finishingOdds(void)
 {
 	gentity_t *self = winningPair(0);
@@ -1231,5 +1255,6 @@ int main(void)
 	lockOpening();
 	breakPose();
 	finishingOdds();
+	lostOpening();
 	return 0;
 }

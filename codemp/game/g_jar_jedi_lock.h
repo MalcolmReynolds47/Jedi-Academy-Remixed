@@ -50,6 +50,17 @@ static inline qboolean JAR_JediSuperBreak(const gentity_t *defender, int strengt
 	return qtrue;
 }
 
+// In solo the losing NPC waits out its own animation and another
+// half second before Jedi_Attack can respond. A longer stun still wins.
+static inline void JAR_JediLostLock(gentity_t *self)
+{
+	const int pose = Q_max(0, self->client->ps.torsoTimer);
+	const int64_t ready = (int64_t)level.time + pose + 500;
+	if (self->painDebounceTime < ready)
+		self->painDebounceTime = ready > INT_MAX ? INT_MAX : (int)ready;
+	self->NPC->attackHoldTime = 0;
+}
+
 // SP moves every 50 ms. Faster MP frames can replay a movement command
 // with attack cleared between two 50 ms decisions. NPC_Think has already
 // scheduled the next decision, including its rounding remainder. Only the

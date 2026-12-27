@@ -1262,6 +1262,8 @@ void PM_SaberLockBreak( playerState_t *genemy, qboolean victory, int strength )
 				pm->ps->saberEventFlags |= SEF_LOCK_WON;
 		}
 #ifdef _GAME
+		if (defender && !pm->ps->saberLockHits)
+			JAR_JediLostLock(defender);
 		// Solo-style presses carry no spare hits. Award the AI opening
 		// independently of the MP knockdown and disarm branch.
 		if (winner)
