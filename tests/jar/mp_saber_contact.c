@@ -493,6 +493,36 @@ static void SaberWounds(void)
 	hilt->s.saberInFlight = qfalse;
 	CHECK(JAR_CampaignSafeReturn(actor, target, 0));
 	CHECK(!JAR_CampaignSafeReturn(actor, target, 1));
+	// The owner's other saber remains a held cut during a throw or
+	// disarm, regardless of what the player in slot zero is doing.
+	for (int k = 0; k < 2; ++k)
+	{
+		gentity_t *user = k ? target : actor;
+		gentity_t *victim = k ? actor : target;
+		playerState_t saved = user->client->ps;
+		playerState_t *ps = &user->client->ps;
+		char model = user->client->saber[1].model[0];
+		user->client->saber[1].model[0] = 'x';
+		ps->saberInFlight = qtrue;
+		ps->weapon = WP_SABER;
+		ps->saberEntityNum = MAX_CLIENTS + 2;
+		CHECK(!JAR_HeldCampaignOffhand(user, 0, victim, ENTITYNUM_WORLD));
+		CHECK(JAR_HeldCampaignOffhand(user, 1, victim, ENTITYNUM_WORLD));
+		ps->saberEntityNum = 0;
+		CHECK(JAR_HeldCampaignOffhand(user, 1, NULL, victim->s.number));
+		CHECK(!JAR_HeldCampaignOffhand(user, 1, NULL, ENTITYNUM_NONE));
+		ps->saberHolstered = 1;
+		CHECK(!JAR_HeldCampaignOffhand(user, 1, victim, ENTITYNUM_WORLD));
+		ps->saberHolstered = 0;
+		ps->brokenLimbs = 1 << BROKENLIMB_LARM;
+		CHECK(!JAR_HeldCampaignOffhand(user, 1, victim, ENTITYNUM_WORLD));
+		ps->brokenLimbs = 0;
+		campaign = qfalse;
+		CHECK(!JAR_HeldCampaignOffhand(user, 1, victim, ENTITYNUM_WORLD));
+		campaign = qtrue;
+		user->client->saber[1].model[0] = model;
+		*ps = saved;
+	}
 	actor->client->saber[0].saberFlags |= SFL_RETURN_DAMAGE;
 	CHECK(!JAR_CampaignSafeReturn(actor, target, 0));
 	actor->client->saber[0].saberFlags &= ~SFL_RETURN_DAMAGE;

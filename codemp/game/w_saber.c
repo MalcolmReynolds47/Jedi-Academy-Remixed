@@ -4210,7 +4210,8 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 		if ( d_saberSPStyleDamage.integer )
 		{
 			float fDmg = 0.0f;
-			if ( self->client->ps.saberInFlight )
+			if (self->client->ps.saberInFlight &&
+				!JAR_HeldCampaignOffhand(self, rSaberNum, guard, tr.entityNum))
 			{
 				gentity_t *saberEnt = &g_entities[self->client->ps.saberEntityNum];
 				if ( !saberEnt

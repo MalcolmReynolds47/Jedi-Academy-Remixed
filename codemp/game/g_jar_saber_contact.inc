@@ -63,6 +63,28 @@ static qboolean JAR_CampaignSaberTarget(const gentity_t *actor, const gentity_t 
 		d_saberSPStyleDamage.integer && !g_saberRealisticCombat.integer;
 }
 
+// Only hilt zero leaves the hand. After a disarm its entity number
+// becomes zero, which is also a real player slot. Never use that
+// player's throw state to rate a cut with the other blade.
+static qboolean JAR_HeldCampaignOffhand(const gentity_t *actor, int saberNum,
+	const gentity_t *guard, int hit)
+{
+	const playerState_t *ps = &actor->client->ps;
+	if (saberNum != 1 || !actor->client->saber[1].model[0] ||
+		ps->weapon != WP_SABER || ps->saberHolstered || ps->duelInProgress ||
+		(ps->brokenLimbs & (1 << BROKENLIMB_LARM)) || !JAR_CampaignActive())
+		return qfalse;
+
+	// A blade trace points to the saber volume, a body trace to its owner.
+	if (!guard && hit >= 0 && hit < ENTITYNUM_WORLD)
+		guard = &g_entities[hit];
+	if (!guard || !guard->client || guard->client->ps.duelInProgress || JAR_SceneActive())
+		return qfalse;
+	const gentity_t *npc = actor->s.eType == ET_NPC ? actor : guard;
+	const gentity_t *player = npc == actor ? guard : actor;
+	return !player->NPC && !(player->r.svFlags & SVF_BOT) && JAR_CampaignSaberTarget(npc, player);
+}
+
 // SP's non-spinning return can touch a player without wounding them.
 // Decide per hilt, before the primary and the held left blade are summed.
 static qboolean JAR_CampaignSafeReturn(const gentity_t *actor, const gentity_t *victim, int saberNum)
