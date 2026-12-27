@@ -547,6 +547,108 @@ static void throws(void)
 	CHECK(JAR_JediThrowBand(200, 1) == 0);
 }
 
+// Exercise the server's decision with a visible attacker and clear floor.
+npcStatic_t NPCS;
+vmCvar_t d_JediAI;
+static int rolls, timers, cooldown;
+qboolean NPC_ClearLOS4(gentity_t *other) { return other == &guest; }
+qboolean InFront(vec3_t spot, vec3_t from, vec3_t angles, float threshold) { return qtrue; }
+qboolean NPC_MoveDirClear(int forward, int right, qboolean reset) { return qtrue; }
+qboolean PM_InKnockDown(playerState_t *ps) { return qfalse; }
+qboolean BG_InRoll(playerState_t *ps, int anim) { return qfalse; }
+qboolean BG_SabersOff(playerState_t *ps) { return ps->saberHolstered == 2; }
+qboolean JAR_CampaignIsBoss(const gentity_t *self) { return qfalse; }
+qboolean WP_ForcePowerUsable(gentity_t *self, forcePowers_t power) { return qtrue; }
+float WP_SaberLength(gentity_t *self) { return 40; }
+qboolean TIMER_Done(gentity_t *self, const char *name) { return qtrue; }
+void TIMER_Set(gentity_t *self, const char *name, int duration)
+{
+	++timers;
+	if (!strcmp(name, "specialEvasion")) cooldown = duration;
+}
+void NPC_SetAnim(gentity_t *self, int parts, int anim, int flags)
+{
+	self->client->ps.legsAnim = self->client->ps.torsoAnim = anim;
+}
+void G_AddEvent(gentity_t *self, int event, int parm)
+{
+	CHECK(event == EV_ROLL);
+	++rolls;
+}
+static void Jedi_CheckJumps(void) {}
+
+#include "game/g_jar_jedi_evasion.inc"
+
+static void approach(int anim, int side)
+{
+	memset(&actor, 0, sizeof(actor));
+	memset(&guest, 0, sizeof(guest));
+	memset(&guestClient, 0, sizeof(guestClient));
+	memset(&brain, 0, sizeof(brain));
+	memset(&client, 0, sizeof(client));
+	memset(&NPCS, 0, sizeof(NPCS));
+	level.time = 5000;
+	autonomous = campaign = qtrue;
+	scene = qfalse;
+	inactive = NULL;
+	NPCS.NPC = &actor;
+	NPCS.NPCInfo = actor.NPC = &brain;
+	NPCS.client = actor.client = &client;
+	actor.enemy = &guest;
+	actor.health = 100;
+	guest.client = &guestClient;
+	guestClient.pers.cmd.buttons = BUTTON_ATTACK;
+	guestClient.ps.torsoAnim = guestClient.ps.legsAnim = anim;
+	guestClient.ps.torsoTimer = guestClient.ps.legsTimer = 225;
+	guestClient.ps.weapon = client.ps.weapon = WP_SABER;
+	guest.r.maxs[0] = actor.r.maxs[0] = 15;
+	client.NPC_class = CLASS_SHADOWTROOPER;
+	client.ps.groundEntityNum = ENTITYNUM_WORLD;
+	client.ps.viewangles[YAW] = 180;
+	VectorSet(client.ps.origin, 65, side * 18, 0);
+	client.ps.saberMove = LS_PARRY_UR;
+	client.ps.saberBlocked = BLOCKED_BOUNCE_MOVE;
+	cooldown = timers = rolls = 0;
+}
+
+static void evadeSpecial(void)
+{
+	for (int side = -1; side <= 1; side += 2) {
+		// The other player's blade has already selected a directional guard.
+		approach(BOTH_ROLL_F, side);
+		CHECK(!Jedi_EvadeSpecial());
+		CHECK(client.ps.saberMove == LS_PARRY_UR && client.ps.saberBlocked == BLOCKED_BOUNCE_MOVE);
+		CHECK(!rolls && !timers && !NPCS.ucmd.rightmove && !NPCS.ucmd.upmove);
+
+		// After PMove consumes the guard, either side can roll normally.
+		client.ps.saberBlocked = BLOCKED_NONE;
+		CHECK(Jedi_EvadeSpecial() && rolls == 1 && cooldown == 3000);
+		CHECK(client.ps.saberMove == LS_NONE && NPCS.ucmd.rightmove == side * 127);
+		CHECK(client.ps.legsAnim == (side < 0 ? BOTH_ROLL_L : BOTH_ROLL_R));
+
+		approach(BOTH_ROLL_F, side);
+		campaign = qfalse;
+		CHECK(Jedi_EvadeSpecial() && rolls == 1 && client.ps.saberMove == LS_NONE);
+
+		approach(BOTH_ROLL_F, side);
+		brain.scriptFlags = SCF_NO_ACROBATICS;
+		CHECK(Jedi_EvadeSpecial() && !rolls && NPCS.ucmd.rightmove == side * 127);
+		CHECK(client.ps.saberMove == LS_PARRY_UR);
+
+		approach(BOTH_ROLL_F, side);
+		client.ps.weaponTime = 1;
+		CHECK(Jedi_EvadeSpecial() && !rolls && NPCS.ucmd.rightmove == side * 127);
+		CHECK(client.ps.saberMove == LS_PARRY_UR);
+
+		approach(BOTH_ROLL_STAB, side);
+		CHECK(Jedi_EvadeSpecial() && NPCS.ucmd.upmove > 0 && !rolls);
+		CHECK(client.ps.saberMove == LS_PARRY_UR);
+		approach(side < 0 ? BOTH_SPINATTACK6 : BOTH_SPINATTACK7, side);
+		CHECK(Jedi_EvadeSpecial() && NPCS.ucmd.forwardmove < 0 && !rolls);
+		CHECK(client.ps.saberMove == LS_PARRY_UR);
+	}
+}
+
 int main(void)
 {
 	throws();
@@ -555,5 +657,6 @@ int main(void)
 	direction();
 	party();
 	projection();
+	evadeSpecial();
 	return 0;
 }
