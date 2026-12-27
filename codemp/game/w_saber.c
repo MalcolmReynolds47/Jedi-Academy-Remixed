@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "bg_local.h"
 #include "w_saber.h"
 #include "g_jar_campaign.h"
+#include "g_jar_lock_roles.h"
 #include "ai_main.h"
 #include "ghoul2/G2.h"
 
@@ -1449,6 +1450,8 @@ static QINLINE qboolean WP_SabersCheckLock2( gentity_t *attacker, gentity_t *def
 	G_SetAnim(defender, NULL, SETANIM_BOTH, defAnim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, 0);
 	defender->client->ps.saberLockFrame = bgAllAnims[defender->localAnimIndex].anims[defAnim].firstFrame+(bgAllAnims[defender->localAnimIndex].anims[defAnim].numFrames*defStart);
 
+	JAR_CancelJediOpening(attacker);
+	JAR_CancelJediOpening(defender);
 	attacker->client->ps.saberLockHits = 0;
 	defender->client->ps.saberLockHits = 0;
 

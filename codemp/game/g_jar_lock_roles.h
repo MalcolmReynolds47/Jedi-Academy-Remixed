@@ -2,6 +2,21 @@
 #ifndef G_JAR_LOCK_ROLES_H
 #define G_JAR_LOCK_ROLES_H
 
+#include "w_saber.h"
+
+static inline void JAR_EndJediOpening(const gentity_t *self)
+{
+	self->client->ps.saberEventFlags &= ~SEF_LOCK_WON;
+	self->NPC->jarOpening.seat = 0;
+}
+
+// Preserve ordinary multiplayer events on retarget and new lock entry.
+static inline void JAR_CancelJediOpening(const gentity_t *self)
+{
+	if (self->NPC && self->client && self->NPC->jarOpening.seat)
+		JAR_EndJediOpening(self);
+}
+
 // SP NPC_spawn assigns these roles before a lock. MP shares classes
 // between several distinct characters, so keep the named exceptions.
 static inline qboolean JAR_LockBoss(const gentity_t *actor)

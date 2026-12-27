@@ -1703,20 +1703,15 @@ static void Jedi_CombatDistance( int enemy_dist )
 			}
 		}
 	}
-	else if ( NPCS.NPC->client->ps.saberEventFlags&SEF_LOCK_WON )
+	else if ( JAR_JediWonLock(NPCS.NPC) )
 	{//we won a saber lock, press the advantage
 		if ( enemy_dist > 0 )
 		{//get closer so we can hit!
 			Jedi_Advance();
 		}
-		if ( enemy_dist > 128 )
-		{//lost 'em
-			NPCS.NPC->client->ps.saberEventFlags &= ~SEF_LOCK_WON;
-		}
-		if ( NPCS.NPC->enemy->painDebounceTime + 2000 < level.time )
-		{//the window of opportunity is gone
-			NPCS.NPC->client->ps.saberEventFlags &= ~SEF_LOCK_WON;
-		}
+		if ( enemy_dist > 128 || (!NPCS.NPCInfo->jarOpening.seat &&
+			NPCS.NPC->enemy->painDebounceTime + 2000 < level.time) )
+			JAR_EndJediOpening(NPCS.NPC);
 		//don't strafe?
 		TIMER_Set( NPCS.NPC, "strafeLeft", -1 );
 		TIMER_Set( NPCS.NPC, "strafeRight", -1 );
@@ -2050,7 +2045,7 @@ static qboolean Jedi_Strafe( int strafeTimeMin, int strafeTimeMax, int nextStraf
 	{
 		return qfalse;
 	}
-	if ( NPCS.NPC->client->ps.saberEventFlags&SEF_LOCK_WON && NPCS.NPC->enemy && NPCS.NPC->enemy->painDebounceTime > level.time )
+	if ( JAR_JediPressingWin(NPCS.NPC) )
 	{//don't strafe if pressing the advantage of winning a saberLock
 		return qfalse;
 	}
@@ -3604,7 +3599,7 @@ static void Jedi_EvasionSaber( vec3_t enemy_movedir, float enemy_dist, vec3_t en
 	{//don't try to block/evade an enemy who is in a saberLock
 		return;
 	}
-	else if ( NPCS.NPC->client->ps.saberEventFlags&SEF_LOCK_WON && NPCS.NPC->enemy->painDebounceTime > level.time )
+	else if ( JAR_JediPressingWin(NPCS.NPC) )
 	{//pressing the advantage of winning a saber lock
 		return;
 	}
@@ -4577,31 +4572,19 @@ static qboolean Jedi_AttackDecide( int enemy_dist )
 
 	// A queued clash or a guard chosen on this think must reach PMove
 	// before a fencer tries to chain a counterattack from its new pose.
-	if (NPCS.NPC->client->ps.saberBlocked != BLOCKED_NONE && JAR_JediCampaignGuard(NPCS.NPC))
+	if (NPCS.NPC->client->ps.saberBlocked != BLOCKED_NONE &&
+		(JAR_JediCampaignGuard(NPCS.NPC) || (NPCS.NPCInfo->jarOpening.seat && JAR_JediWonLock(NPCS.NPC))))
 		return qfalse;
 
-	if ( NPCS.NPC->client->ps.saberEventFlags&SEF_LOCK_WON )
+	if ( JAR_JediWonLock(NPCS.NPC) )
 	{//we won a saber lock, press the advantage with an attack!
-		int	chance = 0;
-		if ( NPCS.NPC->client->NPC_class == CLASS_DESANN || NPCS.NPC->client->NPC_class == CLASS_LUKE || !Q_stricmp("Yoda",NPCS.NPC->NPC_type) )
-		{//desann and luke
-			chance = 20;
-		}
-		else if ( NPCS.NPC->client->NPC_class == CLASS_TAVION )
-		{//tavion
-			chance = 10;
-		}
-		else if ( NPCS.NPC->client->NPC_class == CLASS_REBORN && NPCS.NPCInfo->rank == RANK_LT_JG )
-		{//fencer
-			chance = 5;
-		}
-		else
-		{
-			chance = NPCS.NPCInfo->rank;
-		}
+		const int chance = JAR_JediFollowChance(NPCS.NPC);
 		if ( Q_irand( 0, 30 ) < chance )
 		{//based on skill with some randomness
-			NPCS.NPC->client->ps.saberEventFlags &= ~SEF_LOCK_WON;//clear this now that we are using the opportunity
+			if (d_JediAI.integer && NPCS.NPCInfo->jarOpening.seat)
+				trap->Print("(%d) Lock follow %d against %d, chance %d\n", level.time,
+					NPCS.NPC->s.number, NPCS.NPC->enemy->s.number, chance);
+			JAR_EndJediOpening(NPCS.NPC);
 			TIMER_Set( NPCS.NPC, "noRetreat", Q_irand( 500, 2000 ) );
 			//FIXME: check enemy_dist?
 			NPCS.NPC->client->ps.weaponTime = NPCS.NPCInfo->shotTime = NPCS.NPC->attackDebounceTime = 0;
@@ -6300,6 +6283,10 @@ static void Jedi_Attack( void )
 extern void WP_Explode( gentity_t *self );
 qboolean Jedi_InSpecialMove( void )
 {
+	if (JAR_JediFinishingBreak(NPCS.NPC, &NPCS.ucmd)) {
+		NPC_FaceEnemy(qtrue);
+		return qtrue;
+	}
 	if (NPCS.NPC->client->ps.legsTimer > 0 && BG_KickingAnim(NPCS.NPC->client->ps.legsAnim)) {
 		NPC_UpdateAngles(qtrue, qtrue);
 		return qtrue;

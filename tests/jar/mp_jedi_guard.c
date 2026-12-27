@@ -25,7 +25,7 @@ qboolean JAR_SceneActive(void) { return scene; }
 qboolean NPC_PlayerInPlay(const gentity_t *player) { return player && player != inactive; }
 qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *other)
 {
-	return self == &actor && other != friendly;
+	return (self == &actor || self == &g_entities[MAX_CLIENTS]) && other != friendly;
 }
 
 static void eligibility(void)
@@ -934,6 +934,155 @@ static gentity_t *lockPair(int seat)
 	return self;
 }
 
+static gentity_t *winningPair(int seat)
+{
+	gentity_t *self = lockPair(seat);
+	inactive = friendly = NULL;
+	self->enemy = &g_entities[seat];
+	gclient_t *other = self->enemy->client;
+	other->pers.enterTime = 100;
+	other->ps.persistant[PERS_SPAWN_COUNT] = 3;
+	other->respawnTime = 200;
+	client.ps.saberEventFlags = SEF_PARRIED;
+	return self;
+}
+
+qboolean BG_SuperBreakWinAnim(int anim) { return anim == BOTH_LK_S_S_S_SB_1_W; }
+
+static void breakPose(void)
+{
+	for (int rank = RANK_CIVILIAN; rank <= RANK_CAPTAIN; ++rank) {
+		for (int ground = 0; ground <= 1; ++ground) {
+			gentity_t *self = winningPair(0);
+			usercmd_t cmd = {0};
+			client.ps.saberLockTime = self->enemy->client->ps.saberLockTime = 0;
+			client.ps.torsoAnim = BOTH_LK_S_S_S_SB_1_W;
+			client.ps.torsoTimer = 1;
+			client.ps.groundEntityNum = ground ? ENTITYNUM_WORLD : ENTITYNUM_NONE;
+			VectorSet(client.ps.velocity, 5, 12, 30);
+			VectorSet(client.ps.moveDir, 1, 0, 0);
+			cmd.forwardmove = cmd.upmove = cmd.rightmove = 127;
+			cmd.buttons = BUTTON_ATTACK | BUTTON_WALKING;
+			brain.rank = rank;
+			brain.attackHoldTime = level.time + 100;
+			CHECK(!JAR_JediFinishingBreak(self, &cmd));
+			JAR_AwardJediOpening(self, self->enemy);
+			CHECK(JAR_JediFinishingBreak(self, &cmd));
+			CHECK(!cmd.forwardmove && !cmd.rightmove && !cmd.upmove);
+			CHECK(cmd.buttons == BUTTON_WALKING && !brain.attackHoldTime);
+			CHECK(client.ps.velocity[2] == (ground ? 0 : 30) && !client.ps.moveDir[0]);
+			CHECK(JAR_JediWonLock(self));
+			client.ps.torsoTimer = 0;
+			CHECK(!JAR_JediFinishingBreak(self, &cmd) && JAR_JediWonLock(self));
+			client.ps.torsoTimer = 1;
+			client.ps.torsoAnim = BOTH_PAIN2;
+			CHECK(!JAR_JediFinishingBreak(self, &cmd));
+		}
+	}
+}
+
+static void lockOpening(void)
+{
+	for (int seat = 0; seat < 4; ++seat) {
+		gentity_t *self = winningPair(seat);
+		gentity_t *other = self->enemy;
+		playerState_t *foe = &other->client->ps;
+		CHECK(!JAR_JediOpeningWinner(&client.ps, foe, qfalse));
+		CHECK(!JAR_JediOpeningWinner(foe, &client.ps, qtrue));
+		CHECK(!JAR_JediOpeningWinner(&client.ps, &client.ps, qtrue));
+		self->enemy = NULL;
+		CHECK(!JAR_JediOpeningWinner(&client.ps, foe, qtrue));
+		self->enemy = other;
+		CHECK(JAR_JediOpeningWinner(&client.ps, foe, qtrue) == self);
+		CHECK(!client.ps.saberLockHits);
+		client.ps.saberLockTime = foe->saberLockTime = 0;
+		const int poses[] = {-1, 0, 1, 575, 1200};
+		for (int i = 0; i < ARRAY_LEN(poses); ++i) {
+			foe->torsoTimer = poses[i];
+			const int start = level.time;
+			const int ready = start + Q_max(0, poses[i]) + 500;
+			other->painDebounceTime = 0;
+			JAR_AwardJediOpening(self, other);
+			CHECK(!other->painDebounceTime && brain.jarOpening.seat == seat + 1);
+			CHECK(JAR_JediPressingWin(self));
+			level.time = ready - 1;
+			CHECK(JAR_JediPressingWin(self));
+			// Another party member hits the loser, extending pain.
+			other->painDebounceTime = ready + 4000;
+			level.time = ready;
+			CHECK(!JAR_JediPressingWin(self) && JAR_JediWonLock(self));
+			level.time = ready + 2000;
+			CHECK(JAR_JediWonLock(self));
+			++level.time;
+			CHECK(!JAR_JediWonLock(self) && !brain.jarOpening.seat);
+			CHECK(client.ps.saberEventFlags == SEF_PARRIED);
+		}
+
+		// End the advantage before any attack, guard or movement decision.
+		for (int mode = 0; mode < 18; ++mode) {
+			self = winningPair(seat);
+			JAR_AwardJediOpening(self, other);
+			client.ps.saberLockTime = foe->saberLockTime = 0;
+			switch (mode) {
+			case 0: self->enemy = &g_entities[(seat + 1) % 4]; break;
+			case 1: ++other->client->pers.enterTime; break;
+			case 2: ++foe->persistant[PERS_SPAWN_COUNT]; break;
+			case 3: other->client->respawnTime = level.time + 1; break;
+			case 4: other->r.svFlags |= SVF_BOT; break;
+			case 5: inactive = other; break;
+			case 6: friendly = other; break;
+			case 7: client.ps.saberInFlight = qtrue; break;
+			case 8: brain.scriptFlags |= SCF_DONT_FIRE; break;
+			case 9: autonomous = qfalse; break;
+			case 10: scene = qtrue; break;
+			case 11: --level.time; break;
+			case 12: client.ps.duelInProgress = qtrue; break;
+			case 13: foe->duelInProgress = qtrue; break;
+			case 14: foe->saberLockTime = level.time + 200; break;
+			case 15: client.ps.saberLockTime = level.time + 200; break;
+			case 16: campaign = qfalse; break;
+			case 17: JAR_CancelJediOpening(self); break;
+			}
+			CHECK(!JAR_JediPressingWin(self) && !JAR_JediWonLock(self));
+			CHECK(!brain.jarOpening.seat && client.ps.saberEventFlags == SEF_PARRIED);
+		}
+		for (int mode = 0; mode < 9; ++mode) {
+			self = winningPair(seat);
+			switch (mode) {
+			case 0: other->r.svFlags |= SVF_BOT; break;
+			case 1: foe->duelInProgress = qtrue; break;
+			case 2: brain.controlledTime = level.time + 1; break;
+			case 3: inactive = other; break;
+			case 4: friendly = other; break;
+			case 5: scene = qtrue; break;
+			case 6: campaign = qfalse; break;
+			case 7: autonomous = qfalse; break;
+			case 8: --foe->saberLockTime; break;
+			}
+			CHECK(!JAR_JediOpeningWinner(&client.ps, foe, qtrue));
+		}
+	}
+
+	gentity_t *self = winningPair(0);
+	brain.rank = RANK_CAPTAIN;
+	client.NPC_class = CLASS_SHADOWTROOPER;
+	JAR_AwardJediOpening(self, self->enemy);
+	CHECK(JAR_JediFollowChance(self) == 5);
+	client.NPC_class = CLASS_REBORN;
+	CHECK(JAR_JediFollowChance(self) == RANK_CAPTAIN);
+	self->NPC_type = "Alora";
+	CHECK(JAR_JediFollowChance(self) == 10);
+	self->NPC_type = "alora_dual";
+	CHECK(JAR_JediFollowChance(self) == 20);
+	JAR_EndJediOpening(self);
+	CHECK(client.ps.saberEventFlags == SEF_PARRIED);
+	client.ps.saberEventFlags |= SEF_LOCK_WON;
+	JAR_CancelJediOpening(self);
+	CHECK(JAR_JediWonLock(self) && JAR_JediFollowChance(self) == RANK_CAPTAIN);
+	client.NPC_class = CLASS_TAVION;
+	CHECK(JAR_JediFollowChance(self) == 10);
+}
+
 static void lockOdds(gentity_t *self, int difficulty, float chance, int role, qboolean solo)
 {
 	vmCvar_t skill = {0};
@@ -1057,5 +1206,7 @@ int main(void)
 	lockRoles();
 	lockTaps();
 	lockCadence();
+	lockOpening();
+	breakPose();
 	return 0;
 }

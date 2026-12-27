@@ -7,6 +7,7 @@
 #include "g_jar_campaign_actors.h"
 #include "g_jar_scenes.h"
 #include "w_saber.h"
+#include "g_jar_jedi_opening.h"
 
 static inline qboolean JAR_JediCampaignGuard(const gentity_t *self)
 {
@@ -155,7 +156,7 @@ static inline qboolean JAR_JediCanGuardOthers(const gentity_t *self)
 	return !ps->saberInFlight && ps->saberHolstered < 2 && ps->saberBlocked == BLOCKED_NONE &&
 		ps->forceHandExtend == HANDEXTEND_NONE && ps->saberLockTime <= level.time &&
 		ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] <= level.time &&
-		!((ps->saberEventFlags & SEF_LOCK_WON) && self->enemy->painDebounceTime > level.time) &&
+		!JAR_JediPressingWin(self) &&
 		(!foe->saberInFlight || loose) && foe->saberLockTime <= level.time &&
 		(foe->weapon == WP_SABER || !JAR_JediFiring(foe)) &&
 		!(foe->fd.forcePowersActive & ((1 << FP_LIGHTNING) | (1 << FP_GRIP) | (1 << FP_DRAIN)));

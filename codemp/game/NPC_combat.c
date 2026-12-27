@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //NPC_combat.cpp
 #include "b_local.h"
 #include "g_nav.h"
+#include "g_jar_lock_roles.h"
 
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );
 extern void G_SetEnemy( gentity_t *self, gentity_t *enemy );
@@ -38,6 +39,7 @@ void ChangeWeapon( gentity_t *ent, int newWeapon );
 
 void G_ClearEnemy (gentity_t *self)
 {
+	JAR_CancelJediOpening(self);
 	if (self->NPC && self->enemy && (!self->enemy->inuse || self->enemy->health <= 0))
 		self->NPC->scriptFlags &= ~SCF_LOCKED_ENEMY;
 	NPC_CheckLookTarget( self );

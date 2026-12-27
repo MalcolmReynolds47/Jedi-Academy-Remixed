@@ -22,6 +22,22 @@ static inline qboolean JAR_JediPlayerLock(const gentity_t *self)
 	return player->s.eType == ET_PLAYER && !player->NPC && !(player->r.svFlags & SVF_BOT);
 }
 
+// Check the live pair before the result animations replace the two
+// lock poses. The loser can be player zero.
+static inline gentity_t *JAR_JediOpeningWinner(const playerState_t *ps,
+	const playerState_t *other, qboolean victory)
+{
+	if (!victory || ps->clientNum < MAX_CLIENTS || !BG_JAR_PlayerNPCLock(ps))
+		return NULL;
+	gentity_t *self = &g_entities[ps->clientNum];
+	if (!self->NPC || !self->client || &self->client->ps != ps || !JAR_JediPlayerLock(self) ||
+		self->enemy != &g_entities[ps->saberLockEnemy] || !NPC_PlayerInPlay(self->enemy) ||
+		&self->enemy->client->ps != other || !NPC_ValidEnemyFor(self, self->enemy) ||
+		!JAR_JediFreeAfterLock(self))
+		return NULL;
+	return self;
+}
+
 // SP moves every 50 ms. Faster MP frames can replay a movement command
 // with attack cleared between two 50 ms decisions. NPC_Think has already
 // scheduled the next decision, including its rounding remainder. Only the

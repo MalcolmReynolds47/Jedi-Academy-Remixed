@@ -650,6 +650,7 @@ static void completedSaberLock(void)
 	actor->s.weapon = ps->weapon = WP_SABER;
 	ps->saberLockTime = ps->saberLockFrame = 0;
 	ps->saberEventFlags = SEF_LOCK_WON | SEF_PARRIED;
+	actor->NPC->jarOpening.seat = 1;
 	const int n = JAR_CW_Save(NULL, 0);
 	CHECK(n > 0);
 	unsigned char *bytes = malloc(n);
@@ -660,7 +661,7 @@ static void completedSaberLock(void)
 	free(bytes);
 	actor = findEntity("NPC", "test_enemy");
 	CHECK(actor && actor->enemy == &g_entities[1]);
-	CHECK(actor->client->ps.saberEventFlags == SEF_PARRIED);
+	CHECK(actor->client->ps.saberEventFlags == SEF_PARRIED && !actor->NPC->jarOpening.seat);
 }
 
 static void interruptedSaberLock(void)
@@ -675,6 +676,7 @@ static void interruptedSaberLock(void)
 	ps->saberLockTime = level.time + 9800;
 	ps->saberLockEnemy = 0;
 	ps->saberLockFrame = 3113;
+	actor->NPC->jarOpening.seat = 1;
 	ps->saberLockHits = 2;
 	ps->saberLockHitCheckTime = level.time;
 	ps->legsAnim = ps->torsoAnim = BOTH_BF1LOCK;
@@ -689,6 +691,7 @@ static void interruptedSaberLock(void)
 	actor = findEntity("NPC", "test_enemy");
 	CHECK(actor && actor->enemy == &g_entities[1]);
 	ps = &actor->client->ps;
+	CHECK(!actor->NPC->jarOpening.seat);
 	CHECK(ps->saberLockEnemy == ENTITYNUM_NONE && !ps->saberLockTime && !ps->saberLockFrame);
 	CHECK(!ps->saberLockHits && !ps->saberLockHitCheckTime && !ps->weaponTime);
 	CHECK(ps->weaponstate == WEAPON_READY && ps->saberMove == LS_READY);

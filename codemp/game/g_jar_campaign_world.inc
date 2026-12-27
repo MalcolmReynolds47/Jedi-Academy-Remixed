@@ -429,7 +429,7 @@ static int JAR_CW_Record(jarCWContext_t *c, jarCWIndex_t *r, const jarCWHeader_t
 			memset(e->NPC->jarSaberWound, 0, sizeof(e->NPC->jarSaberWound));
 			// The opening after a lock win belongs to the two fighters
 			// in that encounter, even if the saved lock has already ended.
-			ps->saberEventFlags &= ~SEF_LOCK_WON;
+			JAR_EndJediOpening(e);
 			// A lock belongs to a live target epoch. Require a fresh
 			// decision after restoring, even if the slot was reused.
 			if (e->client->NPC_class == CLASS_ROCKETTROOPER && ps->weapon == WP_ROCKET_LAUNCHER &&

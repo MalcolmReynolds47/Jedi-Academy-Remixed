@@ -138,6 +138,11 @@ typedef struct {
 	byte move, flip, blades;
 } jarOffhandParry_t;
 
+// Server-only advantage after an NPC beats one party member.
+typedef struct {
+	int seat, entered, life, start, pose;
+} jarJediOpening_t;
+
 #define	MAX_ENEMY_POS_LAG	2400
 #define	ENEMY_POS_LAG_INTERVAL	100
 #define	ENEMY_POS_LAG_STEPS	(MAX_ENEMY_POS_LAG/ENEMY_POS_LAG_INTERVAL)
@@ -330,6 +335,7 @@ typedef struct
 		int start, used;
 		jarOffhandParry_t parries[2]; // player cutting, NPC cutting
 	} jarSaberWound[JAR_CS_PLAYERS];
+	jarJediOpening_t jarOpening; // seat is player number + 1, zero when inactive
 } gNPC_t;
 
 void G_SquadPathsInit(void);

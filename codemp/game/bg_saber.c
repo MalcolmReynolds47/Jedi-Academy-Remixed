@@ -29,6 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #if defined(_GAME)
 	#include "b_local.h" // for server cvars and NPC_ValidEnemyFor
 	#include "g_jar_campaign.h"
+	#include "g_jar_jedi_lock.h"
 #elif defined(_CGAME)
 	#include "cgame/cg_local.h" // for configstrings
 #endif
@@ -1197,6 +1198,10 @@ void PM_SaberLockBreak( playerState_t *genemy, qboolean victory, int strength )
 	qboolean noKnockdown = qfalse;
 	qboolean superBreak = (strength+pm->ps->saberLockHits > Q_irand(2,4));
 
+#ifdef _GAME
+	gentity_t *winner = JAR_JediOpeningWinner(pm->ps, genemy, victory);
+#endif
+
 	//a single vs. single break
 	if ( PM_SaberLockWinAnim( victory, superBreak ) != -1 )
 		PM_SaberLockLoseAnim( genemy, victory, superBreak );
@@ -1245,8 +1250,22 @@ void PM_SaberLockBreak( playerState_t *genemy, qboolean victory, int strength )
 
 			pm->checkDuelLoss = genemy->clientNum+1;
 
-			pm->ps->saberEventFlags |= SEF_LOCK_WON;
+#ifdef _GAME
+			if (pm->ps->clientNum < MAX_CLIENTS || !BG_JAR_PlayerNPCLock(pm->ps) || !JAR_CampaignActive())
+#endif
+				pm->ps->saberEventFlags |= SEF_LOCK_WON;
 		}
+#ifdef _GAME
+		// Solo-style presses carry no spare hits. Award the AI opening
+		// independently of the MP knockdown and disarm branch.
+		if (winner)
+		{
+			JAR_AwardJediOpening(winner, winner->enemy);
+			if (d_JediAI.integer)
+				trap->Print("(%d) Lock win %d against %d, pose %d, super %d\n", level.time,
+					winner->s.number, winner->enemy->s.number, winner->NPC->jarOpening.pose, superBreak);
+		}
+#endif
 	}
 	else
 	{ //If no one lost, then shove each player away from the other
