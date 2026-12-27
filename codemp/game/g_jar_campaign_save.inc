@@ -509,9 +509,9 @@ static int JAR_CS_Select(const char *key, int slot, jarCampaignSave_t *out, void
         *nextGeneration = highest + 1;
     }
     first = state[1] == JAR_CS_READY && (state[0] != JAR_CS_READY || seal[1].generation > seal[0].generation);
-    // A failed readback can leave a newer complete entry on disk. Recheck
-    // the party's last confirmed autosave first so a second failed write
-    // cannot destroy that fallback. Keep the higher generation counter.
+    // An earlier checkpoint or a failed readback can leave a newer
+    // complete entry on disk. Keep the higher generation counter and
+    // write opposite the confirmed bank, even if it is the older one.
     int pinned = 0;
     if (nextBank && confirmed && *confirmed && strcmp(confirmed,"none")) {
         for (i = 0; i < 2; ++i) {
@@ -647,17 +647,24 @@ int JAR_CS_RefreshIndex(const char *party, int slot) {
 
 static jarCampaignWriteResult_t JAR_CS_WriteAfter(const char *party, int slot, jarCampaignSave_t *s,
                                                   const void *world, const jarCampaignSave_t *expected,
-                                                  char *autoPin) {
-    char key[17], body[JAR_CS_PATH], commit[JAR_CS_PATH];
+                                                  char *autoPin, const jarCampaignSave_t *retry) {
+    char key[17], body[JAR_CS_PATH], commit[JAR_CS_PATH], stamp[JAR_CS_STAMP];
     unsigned char meta[JAR_CS_META_MAX], marker[JAR_CS_SEAL_BYTES];
     jarCampaignSave_t previous = {0};
     jarCsSeal_t seal;
     int bank;
     if (!JAR_CS_Key(party, slot, key) || !JAR_CS_Valid(s) || (s->worldBytes && !world)) return JAR_CS_WRITE_FAILED;
+    // Arrival refreshes require the latest intact generation. A pending
+    // autosave pin protects its own fallback across manual saves. Otherwise
+    // protect the active retry in this slot until the new write verifies.
     const char *confirmed = !slot && !expected ? autoPin : NULL;
+    if (!expected && (!confirmed || !*confirmed) && retry && retry->generation) {
+        JAR_CS_Stamp(stamp,retry->generation,retry->sealCRC);
+        confirmed = stamp;
+        expected = retry;
+    }
     if (!JAR_CS_Select(key, slot, &previous, 0, 0, &bank, &seal.generation, confirmed)) return JAR_CS_WRITE_FAILED;
-    // An arrival refresh must never recycle the bank it just recovered
-    // because a different generation became readable during the join.
+    // A missing retry pair must not make its surviving sibling disposable.
     if (expected && (!expected->generation || previous.generation != expected->generation ||
                      previous.sealCRC != expected->sealCRC)) return JAR_CS_WRITE_FAILED;
     seal.format = s->random.flags ? JAR_CS_FORMAT : JAR_CS_CLASSIC;
@@ -695,7 +702,7 @@ static jarCampaignWriteResult_t JAR_CS_WriteAfter(const char *party, int slot, j
 }
 
 jarCampaignWriteResult_t JAR_CS_WriteVerified(const char *party, int slot, jarCampaignSave_t *s, const void *world) {
-    return JAR_CS_WriteAfter(party,slot,s,world,NULL,NULL);
+    return JAR_CS_WriteAfter(party,slot,s,world,NULL,NULL,NULL);
 }
 
 int JAR_CS_Write(const char *party, int slot, jarCampaignSave_t *s, const void *world) {

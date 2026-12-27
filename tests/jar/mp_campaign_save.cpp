@@ -607,7 +607,7 @@ void QueuedGeneration() {
         // the only authorized retry, even though both files are readable.
         CHECK(JAR_CS_ReadStamped(party,0,known,&out,nullptr,0) && Metadata(out)==Metadata(a));
         Save arrival = out;
-        CHECK(JAR_CS_WriteAfter(party,0,&arrival,nullptr,&out,nullptr)==JAR_CS_WRITE_FAILED);
+        CHECK(JAR_CS_WriteAfter(party,0,&arrival,nullptr,&out,nullptr,nullptr)==JAR_CS_WRITE_FAILED);
         CHECK(memory.disk==both);
         memory.disk.erase(path);
         CHECK(JAR_CS_ReadStamped(party,0,known,&out,nullptr,0) && out.sealCRC==a.sealCRC);
@@ -622,9 +622,9 @@ void QueuedGeneration() {
     CHECK(!JAR_CS_ReadStamped(party,0,wanted,&out,nullptr,0));
     const auto reused = memory.disk;
     Save refreshed = a;
-    CHECK(JAR_CS_WriteAfter(party,0,&refreshed,nullptr,&b,nullptr)==JAR_CS_WRITE_FAILED);
+    CHECK(JAR_CS_WriteAfter(party,0,&refreshed,nullptr,&b,nullptr,nullptr)==JAR_CS_WRITE_FAILED);
     CHECK(memory.disk==reused);
-    CHECK(JAR_CS_WriteAfter(party,0,&refreshed,nullptr,&replacement,nullptr)==JAR_CS_WRITE_VERIFIED);
+    CHECK(JAR_CS_WriteAfter(party,0,&refreshed,nullptr,&replacement,nullptr,nullptr)==JAR_CS_WRITE_VERIFIED);
     CHECK(refreshed.generation==3 && JAR_CS_Previous(party,0,&out,nullptr,0));
     CHECK(out.sealCRC==replacement.sealCRC && Metadata(out)==Metadata(replacement));
     memory.disk.clear();
@@ -654,7 +654,7 @@ void RetryAcrossMapLoad() {
             CHECK(chosen.sealCRC==a.sealCRC);
             CHECK(JAR_CS_ReadQueued(party,0,firstStamp,"",0,&loaded,nullptr,0,&changed));
             CHECK(!changed && Metadata(loaded)==Metadata(a));
-            CHECK(JAR_CS_WriteAfter(party,0,&chosen,nullptr,&loaded,nullptr)==JAR_CS_WRITE_FAILED);
+            CHECK(JAR_CS_WriteAfter(party,0,&chosen,nullptr,&loaded,nullptr,nullptr)==JAR_CS_WRITE_FAILED);
             CHECK(memory.disk==both);
         }
 
@@ -679,7 +679,7 @@ void RetryAcrossMapLoad() {
         // Refreshing the now-current entry changes its generation. Do
         // not keep retrying its former rank on the next wipe.
         Save current = loaded;
-        CHECK(JAR_CS_WriteAfter(party,0,&current,nullptr,&loaded,nullptr)==JAR_CS_WRITE_VERIFIED);
+        CHECK(JAR_CS_WriteAfter(party,0,&current,nullptr,&loaded,nullptr,nullptr)==JAR_CS_WRITE_VERIFIED);
         CHECK(JAR_CS_ReadRetry(party,0,&current,0,&chosen));
         CHECK(chosen.generation>a.generation && chosen.sealCRC==current.sealCRC);
         memory.disk.clear();
@@ -753,11 +753,11 @@ void ManualRetryFallback() {
     live.worldVersion = JAR_CS_PARTY_FORMAT;
     live.worldBytes = sizeof(world);
     char pin[JAR_CS_STAMP] = {};
-    CHECK(JAR_CS_WriteAfter(party,0,&entry,nullptr,nullptr,pin)==JAR_CS_WRITE_VERIFIED);
-    CHECK(JAR_CS_WriteAfter(party,2,&live,world,nullptr,pin)==JAR_CS_WRITE_VERIFIED);
+    CHECK(JAR_CS_WriteAfter(party,0,&entry,nullptr,nullptr,pin,nullptr)==JAR_CS_WRITE_VERIFIED);
+    CHECK(JAR_CS_WriteAfter(party,2,&live,world,nullptr,pin,nullptr)==JAR_CS_WRITE_VERIFIED);
     CHECK(!*pin);
     memory.Fail(secondCommit,MemoryFS::Unavailable,2);
-    CHECK(JAR_CS_WriteAfter(party,0,&live,world,nullptr,pin)==JAR_CS_WRITE_UNCERTAIN);
+    CHECK(JAR_CS_WriteAfter(party,0,&live,world,nullptr,pin,nullptr)==JAR_CS_WRITE_UNCERTAIN);
     CHECK(*pin && memory.fault==MemoryFS::None);
     CHECK(JAR_CS_Read(party,0,&fallback,nullptr,0) && fallback.worldBytes);
     CHECK(JAR_CS_AutoFallback(party,pin,&fallback) && fallback.sealCRC==entry.sealCRC);
@@ -776,7 +776,7 @@ void ManualRetryFallback() {
     CHECK(worker.slot == 2 && !resume.uncertain && !std::strcmp(resume.priorAuto,pin));
     CHECK(JAR_CS_AutoFallback(party,resume.priorAuto,&fallback) && fallback.sealCRC == entry.sealCRC);
     // Even a successful manual save cannot release the automatic fallback.
-    CHECK(JAR_CS_WriteAfter(party,2,&live,world,nullptr,pin)==JAR_CS_WRITE_VERIFIED);
+    CHECK(JAR_CS_WriteAfter(party,2,&live,world,nullptr,pin,nullptr)==JAR_CS_WRITE_VERIFIED);
     CHECK(JAR_CS_AutoFallback(party,pin,&fallback) && !fallback.worldBytes);
     // If the old generation was removed completely the empty bank can
     // still take a new save, even if the first readback fails again.
@@ -784,16 +784,16 @@ void ManualRetryFallback() {
     memory.disk.erase(first);
     CHECK(!JAR_CS_AutoFallback(party,pin,&fallback));
     memory.Fail(firstCommit,MemoryFS::IncompleteRead,2);
-    CHECK(JAR_CS_WriteAfter(party,0,&live,world,nullptr,pin)==JAR_CS_WRITE_UNCERTAIN);
+    CHECK(JAR_CS_WriteAfter(party,0,&live,world,nullptr,pin,nullptr)==JAR_CS_WRITE_UNCERTAIN);
     CHECK(!JAR_CS_AutoFallback(party,pin,&fallback));
-    CHECK(JAR_CS_WriteAfter(party,0,&live,world,nullptr,pin)==JAR_CS_WRITE_VERIFIED);
+    CHECK(JAR_CS_WriteAfter(party,0,&live,world,nullptr,pin,nullptr)==JAR_CS_WRITE_VERIFIED);
     CHECK(!*pin && JAR_CS_AutoFallback(party,pin,&fallback) && fallback.sealCRC==live.sealCRC);
     memory.disk.clear();
 
     // No original save means no automatic fallback to an unconfirmed first
     // generation. The host can still explicitly load its now-verified body.
     memory.Fail(firstCommit,MemoryFS::Unavailable,2);
-    CHECK(JAR_CS_WriteAfter(party,0,&live,world,nullptr,pin)==JAR_CS_WRITE_UNCERTAIN);
+    CHECK(JAR_CS_WriteAfter(party,0,&live,world,nullptr,pin,nullptr)==JAR_CS_WRITE_UNCERTAIN);
     CHECK(!JAR_CS_AutoFallback(party,pin,&fallback));
     CHECK(JAR_CS_Read(party,0,&fallback,nullptr,0) && fallback.generation==1);
     memory.disk.clear();
@@ -848,7 +848,7 @@ void KeepConfirmedAuto() {
         char pin[JAR_CS_STAMP] = {};
         next.random = {JAR_CR_MASK,73,1};
         memory.Fail(replacement,MemoryFS::Unavailable,2);
-        CHECK(JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,pin)==JAR_CS_WRITE_UNCERTAIN);
+        CHECK(JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,pin,nullptr)==JAR_CS_WRITE_UNCERTAIN);
         CHECK(*pin && JAR_CS_AutoFallback(party,pin,&out) && !out.random.flags);
         const Disk both = memory.disk;
         // A short write to the confirmed body used to break automatic
@@ -856,7 +856,7 @@ void KeepConfirmedAuto() {
         char trial[JAR_CS_STAMP];
         std::memcpy(trial,pin,sizeof(pin));
         memory.Fail(safe,MemoryFS::Short);
-        const auto written = JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,trial);
+        const auto written = JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,trial,nullptr);
         CHECK(memory.disk.at(safe)==both.at(safe) && memory.disk.at(marker)==both.at(marker));
         CHECK(written==JAR_CS_WRITE_VERIFIED && !*trial);
         memory.fault = MemoryFS::None;
@@ -866,7 +866,7 @@ void KeepConfirmedAuto() {
             for (const char *target : {other,replacement}) {
                 memory.disk = both;
                 memory.Fail(target,error);
-                CHECK(JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,pin)==JAR_CS_WRITE_FAILED);
+                CHECK(JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,pin,nullptr)==JAR_CS_WRITE_FAILED);
                 CHECK(memory.fault==MemoryFS::None && *pin);
                 CHECK(memory.disk.at(safe)==both.at(safe) && memory.disk.at(marker)==both.at(marker));
                 CHECK(JAR_CS_AutoFallback(party,pin,&out) && out.sealCRC==entry.sealCRC);
@@ -881,7 +881,7 @@ void KeepConfirmedAuto() {
                 const Disk held = memory.disk;
                 memory.Fail(missing==safe ? marker : safe,error);
                 next.random.seed = 101;
-                CHECK(JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,pin)==JAR_CS_WRITE_FAILED);
+                CHECK(JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,pin,nullptr)==JAR_CS_WRITE_FAILED);
                 CHECK(memory.disk==held && *pin);
                 memory.fault = MemoryFS::None;
                 memory.disk[missing] = both.at(missing);
@@ -892,10 +892,10 @@ void KeepConfirmedAuto() {
         // cannot be verified again.
         memory.disk = both;
         memory.Fail(safe,MemoryFS::Unavailable,2);
-        CHECK(JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,pin)==JAR_CS_WRITE_FAILED);
+        CHECK(JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,pin,nullptr)==JAR_CS_WRITE_FAILED);
         CHECK(memory.disk==both && memory.fault==MemoryFS::None);
         next.random.seed = 101;
-        CHECK(JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,pin)==JAR_CS_WRITE_VERIFIED);
+        CHECK(JAR_CS_WriteAfter(party,0,&next,nullptr,nullptr,pin,nullptr)==JAR_CS_WRITE_VERIFIED);
         CHECK(!*pin && next.generation==entry.generation+2);
         CHECK(JAR_CS_Previous(party,0,&out,nullptr,0) && out.sealCRC==entry.sealCRC);
         CHECK(JAR_CS_Read(party,0,&out,nullptr,0) && out.random.seed==101);
@@ -934,6 +934,78 @@ void Route() {
                 CHECK(JAR_CP_Complete(&p));
             }
         }
+        memory.disk.clear();
+    }
+}
+
+void ActiveRetryBank() {
+    const unsigned char safe[] = {1,2,3}, lethal[] = {5,6,7};
+    for (int slot : {0,2}) for (int bank : {0,1}) for (bool uncertain : {false,true}) {
+        char body[JAR_CS_PATH], marker[JAR_CS_PATH], other[JAR_CS_PATH], commit[JAR_CS_PATH];
+        JAR_CS_Paths(slot,bank,body,marker);
+        JAR_CS_Paths(slot,bank^1,other,commit);
+        char pin[JAR_CS_STAMP] = {}, active[JAR_CS_STAMP];
+        Save entry = Fixture(), retry = entry, out = {};
+        retry.worldVersion = JAR_CS_PARTY_FORMAT;
+        retry.worldBytes = sizeof(safe);
+        if (bank) CHECK(JAR_CS_Write(party,slot,&retry,safe));
+        CHECK(JAR_CS_Write(party,slot,&retry,safe));
+        CHECK(JAR_CS_Arrival(party,slot,&retry,&entry,1));
+        JAR_CS_Stamp(active,retry.generation,retry.sealCRC);
+
+        // A newer bank can be readable even though the party returned
+        // to the earlier one, or the host never got a verified commit.
+        Save newer = retry;
+        newer.random = {JAR_CR_MASK,73,1};
+        if (uncertain) {
+            memory.disk.erase(commit);
+            memory.Fail(commit,MemoryFS::Unavailable,2);
+            CHECK(JAR_CS_WriteAfter(party,slot,&newer,lethal,nullptr,pin,&retry)==JAR_CS_WRITE_UNCERTAIN);
+            CHECK(slot ? !*pin : !std::strcmp(active,pin));
+        } else {
+            CHECK(JAR_CS_Write(party,slot,&newer,lethal));
+            CHECK(JAR_CS_Previous(party,slot,&out,nullptr,0) && out.sealCRC==retry.sealCRC);
+        }
+        CHECK(JAR_CS_Read(party,slot,&out,nullptr,0) && out.generation==retry.generation+1);
+        const Disk both = memory.disk;
+        auto intact = [&] {
+            unsigned char restored[sizeof(safe)] = {};
+            CHECK(memory.disk.at(body)==both.at(body) && memory.disk.at(marker)==both.at(marker));
+            CHECK(JAR_CS_ReadStamped(party,slot,active,&out,restored,sizeof(restored)));
+            CHECK(!std::memcmp(restored,safe,sizeof(safe)) && !out.random.flags);
+            Save arrival = {};
+            CHECK(JAR_CS_Arrival(party,slot,&out,&arrival,0) && Metadata(arrival)==Metadata(entry));
+        };
+        Save next = retry;
+        next.random = {JAR_CR_MASK,16777217,1};
+        for (auto fault : {MemoryFS::Full,MemoryFS::Short,MemoryFS::Mismatch}) {
+            for (const char *target : {other,commit}) {
+                memory.disk = both;
+                memory.Fail(target,fault);
+                CHECK(JAR_CS_WriteAfter(party,slot,&next,safe,nullptr,pin,&retry)==JAR_CS_WRITE_FAILED);
+                CHECK(memory.fault==MemoryFS::None);
+                intact();
+            }
+        }
+        if (!*pin) {
+            // A vanished retry stamp cannot authorize writing over a
+            // surviving bank. This includes a missing whole pair.
+            for (int missing : {1,2,3}) {
+                memory.disk = both;
+                if (missing & 1) memory.disk.erase(body);
+                if (missing & 2) memory.disk.erase(marker);
+                const Disk remaining = memory.disk;
+                CHECK(JAR_CS_WriteAfter(party,slot,&next,safe,nullptr,pin,&retry)==JAR_CS_WRITE_FAILED);
+                CHECK(memory.disk==remaining);
+            }
+        }
+        memory.disk = both;
+        CHECK(JAR_CS_WriteAfter(party,slot,&next,safe,nullptr,pin,&retry)==JAR_CS_WRITE_VERIFIED);
+        // Until the worker reports the new stamp, its supervisor can
+        // still request the old one even when both files are complete.
+        intact();
+        CHECK(!*pin && next.generation==retry.generation+2);
+        CHECK(JAR_CS_Read(party,slot,&out,nullptr,0) && out.random.seed==16777217);
         memory.disk.clear();
     }
 }
@@ -1191,6 +1263,7 @@ int main(int argc, char **argv) {
         OrphanedBody();
         KeepConfirmedAuto();
         Route();
+        ActiveRetryBank();
         EarlierCheckpoint();
         ArrivalRecovery();
         OfflineMembers();

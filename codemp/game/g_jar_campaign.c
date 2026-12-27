@@ -628,7 +628,8 @@ static void QueueMap(int slot, int mode, const jarCampaignSave_t *selected, cons
 
 static jarCampaignWriteResult_t WritePartySave(int slot, jarCampaignSave_t *next, const void *world,
                                                 const jarCampaignSave_t *expected) {
-    const jarCampaignWriteResult_t result = JAR_CS_WriteAfter(story.party,slot,next,world,expected,story.autoPin);
+    const jarCampaignSave_t *retry = slot == story.retrySlot ? &story.save : NULL;
+    const jarCampaignWriteResult_t result = JAR_CS_WriteAfter(story.party,slot,next,world,expected,story.autoPin,retry);
     if (result == JAR_CS_WRITE_UNCERTAIN) {
         // A complete marker may already be on disk. Do not change live
         // rules, advertise success or spend another bank on a blind retry.
