@@ -668,7 +668,10 @@ static qboolean SaveProgress(int destination, qboolean arrival) {
     if (WritePartySave(0,&next,NULL,expected) != JAR_CS_WRITE_VERIFIED) return qfalse;
     story.retryUncertain = qfalse;
     if (next.indexPending) JAR_CS_RefreshIndex(story.party,0);
+    // Keep the retry slot paired with this verified generation, including
+    // the debrief autosave made after loading or writing a manual slot.
     story.save = next;
+    story.retrySlot = 0;
     return qtrue;
 }
 
@@ -1011,7 +1014,6 @@ void JAR_CampaignFrame(void) {
         story.autosave = qfalse;
         if (!SaveProgress(-1,qtrue)) trap->Print("Campaign could not record mission start.\n");
         else {
-            story.retrySlot = 0;
             story.recovery = RECOVERY_NONE;
             story.arrival = story.save;
             story.arrivalValid = qtrue;
