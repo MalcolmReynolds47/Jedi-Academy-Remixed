@@ -289,6 +289,101 @@ The repeatable tests include `test-campaign-rules.py`,
 and `test-mp-saber-contact.py --guest-link` under `scripts/`. Keep results
 and test profiles separate from installed saves.
 
+### Interrupted saves and returning players
+
+The previous server and game DLL matched the archived 1.483.1 release.
+The original save writer came from the matching source. All 34
+ordinary mission checkpoints made with that writer resumed on the new
+server. The two clients rejoined in reverse order. Two missions also
+ran with four clients. All 144 original save files stayed intact. This checks
+forward loading. Keep a copy before upgrading a party you plan to
+open again in 1.483.1.
+
+Two opening runs used the retail levels and multiplayer inputs without
+cheats. With ordinary rules and with all 19 settings at seed 73,
+both clients reached the tier-one board through Yavin 4, the Academy
+and the training course. The guest took the lead at the practice range.
+The host returned after the handoff. These automated routes took about
+18 minutes each.
+
+A returning organizer took seat 2 after a substitute led the party and a
+new guest took seat 0. The server refused the guest's restart and a stale
+confirmation. The saved manual slot kept its original rules. An independent
+worker recovery check reopened the exact mission generation with its new
+seed after both players left. With two connected guests using the same
+profile, a reload now retains both characters' own gear. This association
+depends on their connections surviving the transition.
+
+In a two-player fall test, the most recent manual checkpoint dropped
+the party to its death. On the previous development build, saving again
+after recovering the older checkpoint replaced the healthy copy. The
+server now keeps that copy and replaces the fatal generation. Reloading
+succeeded both with the randomizer active and with both players leaving
+and returning. In separate native tests, all 80 mixed manual and automatic
+retry cases retained a playable fallback.
+
+On each route through Korriban, a short test level triggered the real
+credit command while an automatic checkpoint file was locked. Up to
+three automatic retries recovered short failures. Both clients saw the pending
+status. Only the organizer could request another attempt after a longer
+failure. A stale confirmation was rejected. The server could finish the
+pending write after both players left. The resulting checkpoint reopened
+with the right ending and all 34 completions. This uses a running server.
+A process exit before a successful write can still lose a pending result.
+
+### Both Korriban routes and measured saber contacts
+
+Two separate runs used the retail tomb, with setup to reach the entrance
+and automated attacks during the fights. Both started from a manual save
+taken during the scepter attack on a previous server. The light route used
+per-event seed 0, medium and strong stances. The dark route used fixed seed
+2147483647 and two strong stances. Both also saved and loaded after the
+handoff to the final opponent. The first dark checkpoint left the players
+at 11 and 1 health. After three wipes, the test returned to the scepter
+save and completed the route on a new final checkpoint. Each ending
+reopened at 34 completed missions. The original manual save stayed intact.
+
+Use `--vectors` in `test-mp-saber-contact.py` or
+`test-campaign-korriban.py` to pair each server decision with both blade
+poses, contact point, sweep time, motion and recovery. The detailed
+diagnostic needs `d_JediAI 2`. Normal play leaves it disabled.
+
+| Two-client scenario | Clashes with contact data | SP guard matches | SP rebound matches | Changes using SP endpoint motion |
+| --- | ---: | ---: | ---: | ---: |
+| Training arena, impaired guest at 20, 30, 40 and 60 Hz | 46 | 25/25 | 31/31 | 10/31 |
+| Korriban, both routes at 40 Hz | 64 | 51/51 | 64/64 | 19/64 |
+
+A clash can produce a response for either or both fighters. The comparison
+used the local SP selectors on the measured motion and opposing axis,
+and MP origin plus view height for the defender's eye. It covers ordinary
+directional rebounds and guards. Separate FFA controls at each server
+rate produced no campaign decisions.
+
+The last column compares two ways to infer motion. SP uses the change in
+blade direction weighted by the fraction of the blade struck. MP uses
+the velocity along the turning arc at the actual distance from the hilt.
+In the tomb, varying the contact from 15% to 85% of blade length gave
+different moves on 31 of 64 trajectories in MP and one with the SP
+weighting. Keeping instantaneous motion fixed, resampling the MP arc
+changed no choices across 174 rate and 275 phase variations.
+
+Replaying the selected Korriban blades reproduced all 64 contact times,
+positions and normals. Five defenders still had the previous frame's
+pose. Their last 25 ms of motion informed recoil only. Rechecking that
+old path as a new attack would have lost one clash and shifted the other
+four. These are source and network comparisons. They cannot establish
+a player's judgment of combat feel.
+
+A disconnected player's bolt can outlive the client. With both players
+connected, party armor stayed at 100. After the shooter left, the old
+development build reduced armor to 80, 86 and 44 for the blaster, repeater
+and rocket splash. All three now leave it at 100. In a separate rocket test,
+the splash cost a story ally 61 health after the shooter left.
+With friendly fire disabled the ally now keeps all 400 health and the
+opposing guard still loses 51. With friendly fire enabled the ally still
+loses 61. Direct damage and the resulting mission failure and checkpoint
+recovery also ran.
+
 ## Multiplayer Korriban FFA
 
 The MP server admits the exact retail BSP and shared stock child records.
