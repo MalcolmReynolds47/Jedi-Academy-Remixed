@@ -3,6 +3,7 @@
 #include "game/b_local.h"
 #include "game/g_jar_jedi_guard.h"
 #include "game/g_jar_jedi_throw.h"
+#include "game/g_jar_lock_roles.h"
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -807,6 +808,36 @@ static void bossGrab(void)
 	CHECK(attempts > 0 && attempts < 128);
 }
 
+static void lockRoles(void)
+{
+	gentity_t fighter = {0};
+	fighter.s.eType = ET_NPC;
+	fighter.client = &client;
+	fighter.NPC = &brain;
+	const int bosses[] = {CLASS_DESANN, CLASS_TAVION, CLASS_LUKE, CLASS_KYLE};
+	for (int i = 0; i < ARRAY_LEN(bosses); ++i) {
+		client.NPC_class = bosses[i];
+		CHECK(JAR_LockBoss(&fighter) && !JAR_LockSubboss(&fighter));
+	}
+	client.NPC_class = CLASS_SHADOWTROOPER;
+	CHECK(!JAR_LockBoss(&fighter) && !JAR_LockSubboss(&fighter));
+	client.NPC_class = CLASS_REBORN;
+	char *names[] = {"Yoda", "tavion_scepter", "ALORA_DUAL", "Alora", "rosh_dark", "rebornmaster"};
+	for (int i = 0; i < ARRAY_LEN(names); ++i) {
+		fighter.NPC_type = names[i];
+		CHECK(JAR_LockBoss(&fighter) == (i < 3));
+		CHECK(JAR_LockSubboss(&fighter) == (i == 3 || i == 4));
+	}
+	client.NPC_class = CLASS_KYLE;
+	fighter.NPC_type = "alora";
+	CHECK(JAR_LockBoss(&fighter) && !JAR_LockSubboss(&fighter));
+	fighter.s.eType = ET_PLAYER;
+	CHECK(!JAR_LockBoss(&fighter) && !JAR_LockSubboss(&fighter));
+	fighter.s.eType = ET_NPC;
+	fighter.NPC = NULL;
+	CHECK(!JAR_LockBoss(&fighter) && !JAR_LockSubboss(&fighter));
+}
+
 int main(void)
 {
 	throws();
@@ -819,5 +850,6 @@ int main(void)
 	rollStabWindow();
 	evadeJump();
 	bossGrab();
+	lockRoles();
 	return 0;
 }
