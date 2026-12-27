@@ -282,11 +282,12 @@ static inline qboolean JAR_JediBladeImpact(const gentity_t *defender, const gent
 	return qtrue;
 }
 
-// MP uses reborn classes for both Alora definitions.
+// The single-hilt Alora is a Reborn lieutenant in the solo NPC file.
+// Only the dual definition uses CLASS_ALORA, mapped to Reborn in MP.
 static inline qboolean JAR_JediFastGuard(const gentity_t *self)
 {
 	return self->client->NPC_class == CLASS_TAVION || self->client->NPC_class == CLASS_SHADOWTROOPER ||
-		(self->NPC_type && (!Q_stricmp(self->NPC_type, "alora_dual") || !Q_stricmp(self->NPC_type, "alora")));
+		(self->NPC_type && !Q_stricmp(self->NPC_type, "alora_dual"));
 }
 
 // Timers can be expired or held indefinitely. The slowest ordinary guard

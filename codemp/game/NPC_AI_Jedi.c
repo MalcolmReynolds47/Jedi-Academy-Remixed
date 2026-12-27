@@ -3499,7 +3499,8 @@ static qboolean Jedi_DefendSwing(jediSwing_t *swing, qboolean campaign)
 		//determine how long to hold this anim
 		if ( TIMER_Done( NPCS.NPC, "parryTime" ) )
 		{
-			if (JAR_JediFastGuard(self))
+			// Ordinary multiplayer historically gave both definitions this hold.
+			if (JAR_JediFastGuard(self) || (!campaign && self->NPC_type && !Q_stricmp(self->NPC_type, "alora")))
 			{
 				TIMER_Set( NPCS.NPC, "parryTime", Q_irand( parryReCalcTime/2, parryReCalcTime*1.5 ) );
 			}

@@ -424,6 +424,21 @@ static void recovery(void)
 	static const int normal[] = {400, 200, 100};
 	client.NPC_class = CLASS_REBORN;
 	CHECK(!JAR_JediFastGuard(&actor));
+	// The retail single-hilt definition is a Reborn lieutenant. Solo
+	// only gives the paired-hilt definition the special Alora class.
+	actor.NPC_type = "ALORA";
+	brain.rank = RANK_LT;
+	CHECK(!JAR_JediFastGuard(&actor));
+	for (int skill = 0; skill < 3; ++skill) {
+		for (int seed = 0; seed < 96; ++seed) {
+			Rand_Init(seed * 2029);
+			int expected = Q_irand(0, 2) ? normal[skill] : normal[skill] / 2;
+			const int next = Q_irand(0, 32767);
+			Rand_Init(seed * 2029);
+			CHECK(JAR_JediGuardTime(&actor, EVASION_PARRY, skill) == expected);
+			CHECK(Q_irand(0, 32767) == next);
+		}
+	}
 	actor.NPC_type = "Alora_dual";
 	CHECK(JAR_JediFastGuard(&actor));
 	for (int skill = 0; skill < 3; ++skill) {
@@ -1254,7 +1269,9 @@ static void lockOpening(void)
 	client.NPC_class = CLASS_REBORN;
 	CHECK(JAR_JediFollowChance(self) == RANK_CAPTAIN);
 	self->NPC_type = "Alora";
-	CHECK(JAR_JediFollowChance(self) == 10);
+	brain.rank = RANK_LT;
+	CHECK(JAR_JediFollowChance(self) == RANK_LT);
+	brain.rank = RANK_CAPTAIN;
 	self->NPC_type = "alora_dual";
 	CHECK(JAR_JediFollowChance(self) == 20);
 	JAR_EndJediOpening(self);
@@ -1302,7 +1319,11 @@ static void lockTaps(void)
 		brain.rank = RANK_CAPTAIN;
 		lockOdds(self, 2, 4.5f, 0, qtrue);
 		self->NPC_type = "alora";
+		brain.rank = RANK_LT;
+		lockOdds(self, 0, 2, -1, qtrue);
 		lockOdds(self, 1, 3, -1, qtrue);
+		lockOdds(self, 2, 3, -1, qtrue);
+		brain.rank = RANK_CAPTAIN;
 		self->NPC_type = "alora_dual";
 		lockOdds(self, 2, 4, 1, qtrue);
 		self->NPC_type = "rosh_dark";

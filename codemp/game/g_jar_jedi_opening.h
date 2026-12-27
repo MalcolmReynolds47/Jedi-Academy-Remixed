@@ -98,7 +98,6 @@ static inline int JAR_JediFollowChance(const gentity_t *self)
 	const int kind = self->client->NPC_class;
 	if (self->NPC->jarOpening.seat) {
 		if (JAR_LockBoss(self)) return 20;
-		if (self->NPC_type && !Q_stricmp(self->NPC_type, "alora")) return 10;
 		if (kind == CLASS_SHADOWTROOPER) return 5;
 	}
 	if (kind == CLASS_DESANN || kind == CLASS_LUKE ||
