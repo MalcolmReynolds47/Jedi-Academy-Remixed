@@ -19,13 +19,18 @@ static inline qboolean JAR_JediCampaignGuard(const gentity_t *self)
 		!JAR_SceneActive();
 }
 
-// PMove consumes a physical clash on its next update. A speculative
-// parry must not overwrite the rebound selected by the server.
+// A physical clash has already selected a move. PMove must play it
+// before another contact can replace its direction and recovery time.
+static inline qboolean JAR_JediPendingMove(const gentity_t *self)
+{
+	return self->client->ps.saberBlocked == BLOCKED_BOUNCE_MOVE && JAR_JediCampaignGuard(self);
+}
+
+// Speculative parries also yield to the native bounce and broken parry.
 static inline qboolean JAR_JediPendingContact(const gentity_t *self)
 {
 	int block = self->client->ps.saberBlocked;
-	return block == BLOCKED_ATK_BOUNCE || block == BLOCKED_PARRY_BROKEN ||
-		(block == BLOCKED_BOUNCE_MOVE && JAR_JediCampaignGuard(self));
+	return block == BLOCKED_ATK_BOUNCE || block == BLOCKED_PARRY_BROKEN || JAR_JediPendingMove(self);
 }
 
 // Match SP PM_LockedAnim for grapples, the scepter and monster holds.

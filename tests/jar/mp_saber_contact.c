@@ -1490,6 +1490,7 @@ static void Exchange(void)
 	CHECK(!(attack->saberEventFlags & SEF_HITENEMY) && (attack->saberEventFlags & SEF_HITOBJECT));
 	CHECK(attack->saberMove == LS_B1_TL && attack->saberBlocked == BLOCKED_BOUNCE_MOVE);
 	CHECK(guard->saberMove == LS_PARRY_UP && guard->saberBlocked == BLOCKED_BOUNCE_MOVE);
+	CHECK(!JAR_JediPendingMove(d)); // A player keeps ordinary MP bolt reactions.
 	CHECK(guard->weaponTime == 50 && (guard->saberEventFlags & SEF_PARRIED));
 	CHECK(!guard->fd.forcePowerDebounce[FP_SABER_DEFENSE]);
 	CHECK(!JAR_SaberExchange(a,d,1));
@@ -1841,6 +1842,15 @@ static void JediRecovery(void)
 		CHECK(!JAR_SaberExchange(a, d, 1));
 		campaign = qtrue;
 
+		if (test == FIRST)
+		{
+			// A bolt that arrived first keeps the usual projectile pose.
+			guard->saberBlocked = BLOCKED_UPPER_RIGHT_PROJ;
+			CHECK(!JAR_JediPendingMove(d) && !JAR_SaberExchange(a, d, 1));
+			guard->saberBlocked = BLOCKED_NONE;
+			CHECK(!JAR_JediPendingMove(d));
+		}
+
 		// A crewman rolls once per fresh parry. Replaying the same seed
 		// checks that a queued or turning guard never rolls a second time.
 		Rand_Init(1225);
@@ -1857,8 +1867,22 @@ static void JediRecovery(void)
 		CHECK(guard->saberBlocked == BLOCKED_BOUNCE_MOVE);
 		CHECK(guard->saberMove == (test == COUNTER ? LS_K1_T_ : LS_PARRY_UP));
 		CHECK(*deadline == expected && Q_irand(0, 32767) == next);
+		if (test == FIRST)
+		{
+			// A later bolt must leave this parry for the next NPC command.
+			CHECK(JAR_JediPendingMove(d) && JAR_JediPendingContact(d));
+			possessed = qtrue;
+			CHECK(!JAR_JediPendingMove(d));
+			possessed = qfalse;
+			campaign = qfalse;
+			CHECK(!JAR_JediPendingMove(d));
+			campaign = qtrue;
+		}
+		if (test == RUNTIME_SPAWN || test == CINEMATIC)
+			CHECK(!JAR_JediPendingMove(d));
 		pm->ps = guard;
 		PM_ApplySaberContact();
+		CHECK(!JAR_JediPendingMove(d));
 		CHECK(guard->weaponTime == 230 && !guard->saberBlocked && *deadline == expected);
 	}
 	authored = qtrue;

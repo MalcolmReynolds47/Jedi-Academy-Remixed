@@ -9412,8 +9412,9 @@ void WP_SaberBlockNonRandom( gentity_t *self, vec3_t hitloc, qboolean missileBlo
 	float rightdot;
 	float zdiff;
 
-	// Keep missile deflection intact without queuing a pose over the cast.
-	if (missileBlock && JAR_CommittedTombCast(self))
+	// Like SP, a bolt can still deflect off the blade without replacing
+	// a committed cast or an unplayed saber contact with a reflect pose.
+	if (missileBlock && (JAR_CommittedTombCast(self) || JAR_JediPendingMove(self)))
 		return;
 
 	VectorCopy(self->client->ps.origin, clEye);
