@@ -17,8 +17,12 @@ party's checkpoint remembers the rules. Use a new party name to try a
 different campaign without replacing your current automatic checkpoint.
 
 Everyone should run the same version. Guests can check the seed and
-rules in the pause menu. The host can change them by restarting the
-mission. See the [campaign guide](docs/JAR-campaign.md#optional-co-op-randomizer)
+rules in the pause menu. To change them, the host opens **Campaign →
+Randomizer settings**, edits the rules and chooses **Review restart**
+then **Confirm restart**. This restarts the mission for everyone.
+The separate **Restart mission** button keeps the current rules.
+
+See the [campaign guide](docs/JAR-campaign.md#optional-co-op-randomizer)
 for the two roll modes, eligible missions and save behavior.
 
 ## Multiplayer Gel Painter and Portal Gun
