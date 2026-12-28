@@ -58,6 +58,12 @@ static void AppNativeReturns(void) {
     menuDef_t *browser = Menus_FindByName("joinserver");
     if (browser) {
         itemDef_t *back = Menu_FindItemByName(browser,"back");
+        // Keep the right edge of the native Join action inside the virtual screen.
+        itemDef_t *join = Menu_FindItemByName(browser,"join_button");
+        if (join && join->window.rectClient.x+join->window.rectClient.w > 640) {
+            join->window.rectClient.w = 630-join->window.rectClient.x;
+            Menu_PostParse(browser);
+        }
         browser->onESC = String_Alloc("uiScript StopRefresh ; uiScript jarBrowseBack ;");
         if (back) back->action = browser->onESC;
     }

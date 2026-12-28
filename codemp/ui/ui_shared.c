@@ -6345,6 +6345,9 @@ void Item_Paint(itemDef_t *item)
 	if (JAR_PaintItem(parent, item)) return;
 #endif
 	Window_Paint(&item->window, parent->fadeAmount , parent->fadeClamp, parent->fadeCycle);
+#ifdef UI_BUILD
+	if (JAR_NativeRow(parent,item)) return;
+#endif
 
 	// Draw box to show rectangle extents, in debug mode
 	if (debugMode)
@@ -6624,7 +6627,7 @@ void Menu_Paint(menuDef_t *menu, qboolean forcePaint) {
 	// Draw the chart only on full pages built by JA:R. Native artwork,
 	// owner draws and transparent gameplay previews retain their own pass.
 #ifdef UI_BUILD
-	if (menu->fullScreen && Menu_JARKeys(menu) && jarChart) {
+	if (menu->fullScreen && (Menu_JARKeys(menu) || JAR_NativeHeading(menu->window.name)) && jarChart) {
 		JAR_PaintPage(menu);
 	} else
 #endif

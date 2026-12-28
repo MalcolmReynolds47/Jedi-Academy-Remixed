@@ -39,6 +39,10 @@ static void JAR_Plate(const rectDef_t *r, int kind, int state) {
 }
 
 static int JAR_PageMark(const char *page) {
+    if (!Q_stricmp(page,"controlsMenu") || !Q_stricmp(page,"ingame_controls")) return MARK_KEYS;
+    if (!Q_stricmp(page,"setup_menu") || !Q_stricmp(page,"ingame_setup") ||
+        !strcmp(page,"jarMPDisplay") || !strcmp(page,"jarMPGraphics")) return MARK_VIDEO;
+    if (!Q_stricmp(page,"playerMenu") || !Q_stricmp(page,"saberMenu")) return MARK_PROFILE;
     if (!strcmp(page,"main")) return MARK_ROUTE;
     if (!strcmp(page,"jarMPPause")) return MARK_PAUSE;
     if (!strcmp(page,"jarMPJoin")) return MARK_JOIN;
@@ -67,8 +71,11 @@ static void JAR_PaintPage(menuDef_t *m) {
     const float ratio = JAR_Aspect();
     // Crop the sky instead of stretching the orbit on a wide display.
     const float v = fminf(1,ratio), u = ratio > 1 ? .5f*(1-1/ratio) : 0;
-    DC->setColor(NULL);
+    // Keep a consistent reading surface, with a different sky for each section.
+    const vec4_t tint = { .63f+.37f*accent[0], .65f+.35f*accent[1], .46f+.54f*accent[2], 1 };
+    DC->setColor(tint);
     DC->drawStretchPic(0,0,640,480,u,.25f*(1-v),1-u,.25f+.75f*v,jarChart);
+    DC->setColor(NULL);
     DC->fillRect(0,0,640,7,plateInk);
     DC->fillRect(0,428,640,52,plateInk);
     DC->fillRect(16,20,2,78,plateLine);
@@ -128,7 +135,8 @@ static int JAR_ActionMark(const char *id) {
 static int JAR_PlateKind(const itemDef_t *item, const char *id, const char *page) {
     if (item->type == ITEM_TYPE_EDITFIELD || item->type == ITEM_TYPE_NUMERICFIELD) return PLATE_FIELD;
     if (item->type == ITEM_TYPE_MULTI || item->type == ITEM_TYPE_YESNO) return PLATE_CHOICE;
-    if (!strcmp(id,"back") || !strcmp(id,"jarControlsBack") || !strcmp(id,"cancel") || !strcmp(id,"revert") ||
+    if (!strcmp(id,"back") || !strcmp(id,"jarControlsBack") || !strcmp(id,"jarPanelBack") ||
+        (!strcmp(id,"exitgamebutton") && strcmp(page,"main")) || !strcmp(id,"cancel") || !strcmp(id,"revert") ||
         !strcmp(id,"previous") || !strcmp(id,"prev") || !strcmp(id,"quitgame_cancel")) return PLATE_BACK;
     if (!strcmp(id,"exitgamebutton") || !strcmp(id,"quit") || !strcmp(id,"leave") ||
         !strcmp(id,"quitgame_yes") || !strcmp(id,"confirmRules") || !strcmp(id,"restartRules") ||
@@ -258,21 +266,93 @@ static void JAR_Button(itemDef_t *item, rectDef_t r, const char *id, int kind, c
     JAR_Label(text,r.x+pad,r.y,r.w-2*pad,r.h,scale,ink,align);
 }
 
+static qboolean JAR_NativeHeading(const char *page) {
+    return page && (!Q_stricmp(page,"controlsMenu") || !Q_stricmp(page,"setup_menu") ||
+        !Q_stricmp(page,"playerMenu") || !Q_stricmp(page,"demo") || !Q_stricmp(page,"rulesMenu"));
+}
+
+static qboolean JAR_Unavailable(itemDef_t *item) {
+    return item->disabled || ((item->cvarFlags & (CVAR_ENABLE|CVAR_DISABLE)) &&
+           item->enableCvar && *item->enableCvar && item->cvarTest && *item->cvarTest &&
+           !Item_EnableShowViaCvar(item,CVAR_ENABLE));
+}
+
+// Native panels retain their scripts, translated labels, key names, previews,
+// scroll bars and item-specific painting. Add a surface only under controls.
+static qboolean JAR_NativeRow(menuDef_t *menu,itemDef_t *item) {
+    const char *page = menu->window.name, *id = item->window.name;
+    if (!jarPlates || !page || !id || Menu_JARKeys(menu) || item->window.background ||
+        item->window.ownerDraw || (item->window.flags & WINDOW_DECORATION)) return qfalse;
+    if (!JAR_NativeHeading(page) && Q_stricmp(page,"ingame_controls") && Q_stricmp(page,"ingame_setup") &&
+        Q_stricmp(page,"ingame_player") && Q_stricmp(page,"joinserver") && Q_stricmp(page,"createserver") &&
+        Q_stricmp(page,"advancedcreateserver") && Q_stricmp(page,"saberMenu") &&
+        Q_stricmp(page,"quickgame") && Q_stricmp(page,"quickgame2")) return qfalse;
+    rectDef_t r = item->window.rect;
+    if (r.w < 40 || r.h < 12 || r.h > 52) return qfalse;
+    int kind;
+    if (item->type == ITEM_TYPE_BUTTON && item->text && *item->text) {
+        kind = PLATE_ACTION;
+        if (item->window.group && (!Q_stricmp(item->window.group,"toprow") ||
+            !Q_stricmp(item->window.group,"grpTabs"))) kind = PLATE_TAB;
+        if (!Q_stricmp(id,"back") || !Q_stricmp(id,"backbutton") || !Q_stricmp(id,"default_no")) kind = PLATE_BACK;
+        if (!Q_stricmp(id,"exitgamebutton") || !Q_stricmp(id,"default_yes")) kind = PLATE_WARNING;
+        if (!Q_stricmp(id,"join_button") || !Q_stricmp(id,"next") || !Q_stricmp(id,"next_button") ||
+            !Q_stricmp(id,"accept") || !Q_stricmpn(id,"apply",5)) kind = PLATE_MAIN;
+    } else if (item->type==ITEM_TYPE_EDITFIELD || item->type==ITEM_TYPE_NUMERICFIELD) kind=PLATE_FIELD;
+    else if (item->type==ITEM_TYPE_MULTI || item->type==ITEM_TYPE_YESNO ||
+             item->type==ITEM_TYPE_BIND || item->type==ITEM_TYPE_SLIDER) kind=PLATE_ROW;
+    else return qfalse;
+    const qboolean disabled = JAR_Unavailable(item);
+    const qboolean focus = !disabled && (item->window.flags & WINDOW_HASFOCUS);
+    const qboolean selected = item->window.foreColor[0]<.60f && item->window.foreColor[2]>.8f;
+    if (kind==PLATE_ROW && r.h<21) {
+        // Leave the existing 14-unit bindings room for their full line height.
+        const vec4_t hot = {.05f,.17f,.30f,1};
+        DC->fillRect(r.x,r.y,r.w,r.h-1,focus ? hot : plateInk);
+        DC->fillRect(r.x,r.y,focus ? 3 : 1,r.h-1,focus ? plateGold : plateLine);
+        if (focus) DC->fillRect(r.x+r.w-3,r.y,3,r.h-1,plateGold);
+        return qfalse;
+    }
+    JAR_Plate(&r,kind,disabled ? PLATE_DISABLED : focus ? PLATE_HOT : selected ? PLATE_SELECTED : PLATE_IDLE);
+    if (focus) JAR_Focus(&r,Rect_ContainsPoint(&r,DC->cursorx,DC->cursory));
+    if (item->type!=ITEM_TYPE_BUTTON || item->text2 ||
+        (item->window.flags & (WINDOW_WRAPPED|WINDOW_AUTOWRAPPED))) return qfalse;
+    char localized[1024];
+    const char *caption = item->text;
+    if (*caption == '@') {
+        trap->SE_GetStringTextString(caption+1,localized,sizeof(localized));
+        caption = localized;
+    }
+    const float *ink = disabled ? plateDim : focus ? plateText : selected ? plateCyan :
+        kind==PLATE_MAIN ? plateGold : kind==PLATE_WARNING ? plateRose : plateText;
+    const float pad = kind==PLATE_TAB || r.h<20 ? 4 : 12;
+    JAR_Label(caption,r.x+pad,r.y,r.w-2*pad,r.h,r.h<20 ? .7f : .8f,ink,ITEM_ALIGN_CENTER);
+    return qtrue;
+}
+
 static qboolean JAR_PaintItem(menuDef_t *menu, itemDef_t *item) {
     const char *id = item->window.name;
     const char *page = menu->window.name;
-    if (!jarPlates || !id || !page || item->window.background || item->window.ownerDraw ||
-        (!Menu_JARKeys(menu) && strcmp(id,"jarModelSearch") && strcmp(id,"jarControlsBack") &&
-         strcmp(id,"jarSandboxKeys"))) return qfalse;
+    if (!jarPlates || !id || !page || item->window.background || item->window.ownerDraw) return qfalse;
     rectDef_t r = item->window.rect;
+    if (!Menu_JARKeys(menu)) {
+        if (jarChart && menu->fullScreen && JAR_NativeHeading(page) && (item->window.flags & WINDOW_DECORATION) &&
+            ((!Q_stricmp(id,"background") && r.w>=640 && r.h>=480) || !Q_stricmp(id,"background_text") ||
+             !Q_stricmp(id,"background_text_b") || !Q_stricmp(id,"really_background") ||
+             !Q_stricmp(id,"left_frame") || !Q_stricmp(id,"right_frame"))) return qtrue;
+        if (strncmp(id,"jar",3) && (strcmp(id,"exitgamebutton") || !item->text ||
+            strcmp(item->text,"Back"))) return qfalse;
+    }
     if (!item->action) {
         const float *accent = JAR_Section(JAR_PageMark(page));
-        if (!strcmp(id,"jarHeader") || !strcmp(id,"jarFooter")) {
+        if (!strcmp(id,"jarHeader") || !strcmp(id,"jarFooter") ||
+            !strcmp(id,"jarProfileLine") || !strcmp(id,"jarPanelLine")) {
             JAR_Rail(&r,accent);
             return qtrue;
         }
         if (!item->text || !*item->text) return qfalse;
-        if (!strcmp(id,"jarTitle") || !strcmp(id,"jarMainTitle")) {
+        if (!strcmp(id,"jarTitle") || !strcmp(id,"jarMainTitle") ||
+            !strcmp(id,"jarProfileTitle") || !strcmp(id,"jarPanelHeading")) {
             JAR_Label(item->text,r.x,r.y,fminf(499,r.w),r.h,item->textscale*1.16f,accent,ITEM_ALIGN_LEFT);
             return qtrue;
         }
@@ -333,8 +413,7 @@ static qboolean JAR_PaintItem(menuDef_t *menu, itemDef_t *item) {
                  item->typeData.edit))) return qfalse;
 
     const int kind = JAR_PlateKind(item,id,page);
-    const qboolean disabled = item->disabled || ((item->cvarFlags & (CVAR_ENABLE|CVAR_DISABLE)) &&
-                              item->enableCvar && item->cvarTest && !Item_EnableShowViaCvar(item,CVAR_ENABLE));
+    const qboolean disabled = JAR_Unavailable(item);
     const qboolean selected = item->window.borderColor[1]>.78f && item->window.borderColor[2]>.90f;
     const qboolean focus = !disabled && (item->window.flags & WINDOW_HASFOCUS);
     const qboolean hover = focus && (item->window.flags & WINDOW_MOUSEOVER) &&

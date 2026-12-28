@@ -105,6 +105,11 @@ static void ProfileLayout(menuDef_t*m,qboolean ingame){
  if(search&&search->typeData.edit){search->typeData.edit->maxPaintChars=19;search->textscale=.63f;}
  m->descY=ingame?430:438;m->descScale=.55f;
  if(!ingame){
+  itemDef_t *nameField=Menu_FindItemByName(m,"namefield");
+  if(nameField&&nameField->type==ITEM_TYPE_EDITFIELD){
+   Rect(nameField,15,155,278,26);
+   nameField->textalignx=10;nameField->textaligny=6;
+  }
   for(int i=0;i<m->itemCount;++i){
    itemDef_t *part=m->items[i];const char *name=part->window.name;
    if(!name)continue;

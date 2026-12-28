@@ -107,6 +107,7 @@ static void EndPreview(qboolean back){
  if(back&&Active())Open(mode==1?"jarMPSettings":"jarMPEffects");
 }
 #include "ui_jar_bindings.inc"
+static void AppPanelHeading(menuDef_t *m,const char *title,const char *note);
 static void LayoutControls(menuDef_t *menu)
 {
  if(!menu||Menu_FindItemByName(menu,"jarControlsBack"))return;
@@ -123,6 +124,8 @@ static void LayoutControls(menuDef_t *menu)
   menu->window.flags&=~(WINDOW_OOB_CLICK|WINDOW_POPUP);
  }
  menu->onESC=String_Alloc("uiScript jarControlsBack ;");
+ if (!Q_stricmp(menu->window.name,"controlsMenu"))
+  AppPanelHeading(menu,"CONTROLS","CHOOSE A CATEGORY AND SELECT A BINDING");
  Add(menu,"jarControlsBack","Back",32,440,156,32,menu->onESC);
  Add(menu,"jarSandboxKeys","Sandbox controls",212,440,216,32,"uiScript jarBindings ;");
  Menu_PostParse(menu);
