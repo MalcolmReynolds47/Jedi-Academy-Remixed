@@ -368,6 +368,122 @@ def restart_rules(lab, players, profile, report, args):
         assert trial['after'][0]['actions'] & 16 and not trial['after'][1]['actions'] & 16
 
 
+def apply_rules(lab, players, profile, report, args):
+    """Leave the map intact on Apply, then reload a manual checkpoint and restart."""
+    from mp_listen_context_players import ContextWindow, VK_ESCAPE, WM_CHAR
+    from mp_listen_pause import tap
+    guard.require_private_desktop()
+    host, guest = players
+    hw, gw = [ContextWindow(p, sync_mouse=True) for p in players]
+    level, map_id = report['map'], report['map_id']
+    results = report['apply_rules'] = {}
+    folder = profile/'campaign'
+    log = profile/'qconsole.log'
+    target = f'{1|256|8192|16384|131072|262144}:73:0'
+
+    def seals(slot):
+        return {p.name: sha256(p.read_bytes()).hexdigest() for p in folder.glob(f'slot-{slot}*')}
+
+    def server(cue):
+        return cue in log.read_text(encoding='utf8', errors='replace')
+
+    def check_rules(generated, accepted):
+        info, names = server_status(lab.port)
+        assert info.get('mapname') == level and names == list(ROLE)
+        assert info.get('jar_remix', '') == generated, info.get('jar_remix')
+        for w in (hw, gw):
+            w.cvar('ui_jarRemixActive', generated)
+            w.cvar('ui_jarRemixTarget', accepted)
+            w.cvar('ui_jarRemixEdit', str(int(w is hw)))
+
+    def views(stage, offsets):
+        values = []
+        for p, offset in zip(players, offsets):
+            m = until(lambda: re.search(r'Campaign view t1_fatal flags=24576 fov=(\d+) brightness=([\d.]+)',
+                                       p.text()[offset:]), 'Missing live view on '+p.name, 25)
+            values.append(m.groups())
+            p.screenshot(stage+'-play')
+        assert values[0] == values[1] and values[0] != ('80','1.000'), values
+        results[stage] = values
+
+    check_rules('', '0:0:0')
+    initial = seals(0)
+    assert initial and not seals(3)
+    serial = states(players)[0]['serial']
+    offsets = [len(p.text()) for p in players]
+    for w in (hw,gw):
+        tap(w,VK_ESCAPE)
+    gw.click(90,129)
+    hw.click(295,129)
+    hw.click(143,208)  # One pickup class
+    hw.click(250,88)
+    hw.click(143,208)  # Effects
+    hw.click(395,88)
+    hw.click(143,208)
+    hw.click(475,208)  # Brightness and FOV
+    hw.click(542,88)
+    hw.click(515,378)  # Both movement options
+    hw.click(168,143)
+    for ch in '73':
+        hw.post(WM_CHAR, ord(ch), 1)
+    hw.cvar('ui_jarRemixSeed','73')
+    tap(hw,0x0d)
+    host.screenshot('live-draft')
+    hw.click(520,455)
+    hw.cvar('ui_jarRemixResult', f'{serial} 1')
+    check_rules('',target)
+    host.screenshot('live-applied')
+    guest.screenshot('live-this-map')
+    gw.click(510,455)
+    guest.screenshot('live-next-map')
+    for w in (hw,gw):
+        tap(w,VK_ESCAPE)
+        tap(w,VK_ESCAPE)
+    views('applied', offsets)
+    assert all('CM_LoadMap(' not in p.text()[i:] for p,i in zip(players,offsets))
+    assert not server('Campaign restarting') and initial == seals(0) and not seals(3)
+    results.update(target=target, same_map=True, initial_unchanged=True)
+
+    host.do('cmd jar_campaign_save 3')
+    until(lambda: server('Campaign checkpoint saved 3,'), 'Manual save did not commit')
+    manual = seals(3)
+    assert manual and (folder/'slot-3.txt').read_text().split() == [level,str(report['completed']),'2']
+    until(lambda: playable(states(players),map_id), 'Menu not ready after save')
+    hw.cvar('ui_jarRemixEdit','1')
+    host.do(f"cmd jar_campaign_apply {states(players)[0]['serial']} 0:0:0")
+    check_rules('', '0:0:0')
+    offsets = [len(p.text()) for p in players]
+    host.do('cmd jar_campaign_load 3')
+    # A slower renderer can join after the checkpoint's peer grace period.
+    # Require a new load and matching rule snapshot on BOTH clients.
+    restore = until(lambda: re.search(r'Campaign checkpoint restored 3, ([12]) returning, \1 players',
+                                      log.read_text(encoding='utf8', errors='replace')),
+                    'Manual checkpoint did not restore', 45)
+    results['at_restore'] = int(restore[1])
+    until(lambda: all(f'CM_LoadMap( maps/{level}.bsp' in p.text()[i:] and
+                      '0:0:0 '+target in p.text()[i:] for p,i in zip(players,offsets)),
+          'A player did not receive the checkpoint rules on re-entry', 40)
+    until(lambda: playable(states(players),map_id,restarted=True), 'Players did not resume after load', 25)
+    check_rules('',target)
+    views('reloaded',offsets)
+    assert results['applied'] == results['reloaded'] and seals(3) == manual
+    guest.screenshot('restored-guest')
+    hw.cvar('ui_jarRemixEdit','1')
+    offsets = [len(p.text()) for p in players]
+    host.do('cmd jar_campaign_restart')
+    until(lambda: server(f'Campaign restarting {level} from mission entry.'), 'Missing explicit restart')
+    until(lambda: server_status(lab.port)[0].get('jar_remix') == target,
+          'Queued world and sound rules were not promoted on restart', 45)
+    until(lambda: all(target+' '+target in p.text()[i:] for p,i in zip(players,offsets)),
+          'Players did not receive the promoted settings', 40)
+    until(lambda: party_ready(states(players),map_id,restarted=True), 'Party did not return', 35)
+    trial = results['restart'] = dict(frames={})
+    gameplay(players, level, map_id, trial, args, restart='promoted')
+    check_rules(target,target)
+    assert seals(3) == manual
+    results.update(promoted=True, manual_unchanged=True)
+
+
 def gameplay(players, level, map_id, report, args, restart=None):
     prefix = restart + '-' if restart else ''
     restarted = restart is not None
@@ -464,6 +580,8 @@ def worker(args):
                         manual_save(control, guest, profile, report, args)
                     if args.restart_rules:
                         restart_rules(lab, players, profile, report, args)
+                    if args.apply_rules:
+                        apply_rules(lab, players, profile, report, args)
                 else:
                     first = report['arrival'][0]
                     assert first['locked'] or first['choosing'], 'Briefing has no scene or decision'
@@ -528,6 +646,8 @@ def supervise(args, level):
             command.append('--regroup')
         if args.restart_rules:
             command.append('--restart-rules')
+        if args.apply_rules:
+            command.append('--apply-rules')
         result = guard.isolated_run(command)
     finally:
         stop.set()
@@ -566,6 +686,7 @@ def main():
     parser.add_argument('--overwrite', action='store_true', help='Also confirm a second generation in slot 3')
     parser.add_argument('--regroup', action='store_true', help='Down the guest during overwrite confirmation and retry after regrouping')
     parser.add_argument('--restart-rules', action='store_true', help='Enable and disable the randomizer in the host pause menu')
+    parser.add_argument('--apply-rules', action='store_true', help='Apply live, save, reload and promote rules on t1_fatal')
     parser.add_argument('--no-skip', action='store_true', help='Let playable introductions run to completion')
     parser.add_argument('--timeout', type=int, default=60, help='Seconds to wait for control after the arrival')
     parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
@@ -573,6 +694,8 @@ def main():
     args.overwrite = args.overwrite or args.regroup
     args.save = args.save or args.overwrite
     args.maps = catalog() if args.all else args.maps
+    if args.apply_rules and (args.maps != ['t1_fatal'] or args.restart_rules or args.save):
+        parser.error('Choose --maps t1_fatal without a second save or restart scenario')
     if args.restart_rules and (args.save or any(level in BRIEFINGS for level in args.maps)):
         parser.error('Choose playable maps without a save action for the restart check')
     if len(args.maps) != len(set(args.maps)) or args.timeout < 1:
