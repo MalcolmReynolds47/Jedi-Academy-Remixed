@@ -8,6 +8,7 @@
 #include "../../codemp/server/sv_legacy_usercmd.h"
 #include "../../shared/qcommon/jar_galak_surfaces.h"
 #include "../../codemp/server/sv_entity_visibility.h"
+#include "mp_party_prediction.inc"
 
 int RetailVisibilityCase(const char* bsp, const char* map);
 
@@ -479,6 +480,7 @@ int main(int argc, char **argv){
     SaberContactSnapshotCases();
     CampaignMovementSnapshotCases();
     CampaignSlopeSnapshotCases();
+    CampaignPartySnapshotCases();
     {
         playerState_t base{},holding{},received{};
         holding.stats[STAT_JAR_PHYSGUN_HOLD]=10001;
