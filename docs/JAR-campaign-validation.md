@@ -1,5 +1,61 @@
 # Solo and co-op campaign verification
 
+## Campaign combat and travel after 1.484.2
+
+On December 28, 2026 (UTC), two or three automated clients used separate
+profiles on one Windows computer. The comparisons used the published
+1.484.2 game libraries and successive MP development builds.
+
+- In a three-player saber fixture, a second attack reached the Jedi
+  immediately while the current opponent's cut was still 148 ms away.
+  All three clients showed the new upper-right guard 16 ms later.
+  In a separate fight with cheats off, normal movement and stock damage,
+  the three clients agreed on all 601 shared poses of a Reborn Master,
+  51 clashes and 92 hit events. That 30-second sample ended mid-fight.
+- A geometry test moved a guard across recorded cuts between damage
+  samples. It caught all 1,602 crossings, including 318 previously
+  missed. All 3,348 clear passes stayed clear. A separate test checked
+  that a stopped cut could no longer wound a second target beyond
+  the guard. It preserved hits that had already landed.
+- Seven recordings contained 126 blade contacts. Some contacts produced
+  a response on each side. All 72 scored rebounds and 57 new guards
+  matched the solo direction choices for the same motion. MP uses the
+  speed and direction of the rotating blade at the contact point.
+  Substituting the solo motion estimate changed 24 rebound directions.
+- A stock cultist chose one of two opponents before pursuit was paused.
+  On 1.484.2 three bolts went back toward the shooter. On the revised
+  build both clients saw three returns hit the other player. Moving
+  that player farther away produced two returns at the original target
+  and one at the nearer shooter. These trials used fixed positions and
+  protected players to separate the two directions.
+- In a second room with active AI and restricted pursuit, a taunt
+  interrupted saber recovery. Five shots landed for 94 damage.
+  After the fix both clients observed a fresh guard before all 16 shots
+  at 20 Hz and all 16 at 40 Hz. Native movement tests reproduced and
+  cleared 27 stalls at three frame intervals.
+- A Classic client and a Rend2 client recorded the same blade states
+  over 1,954 campaign ticks and 1,380 free-for-all ticks. Neither logged
+  a prediction miss. The campaign observer logged two frames without
+  movement near screenshot captures. Separate 20 and 40 Hz tests
+  delayed and dropped guest traffic in both modes.
+- With cheats off, the party walked through the normal exit from one
+  Hoth test room to another. They started with the randomizer off or with
+  custom rules and seed 73. A returning guest changed seats and kept
+  297 blaster rounds. The new guest had 300. In a separate trial,
+  the guest led travel while the host was away.
+  Only the host could load a checkpoint or change randomizer rules.
+  Reloading each slot restored its own inventory and next shot.
+- Two clients finished both Korriban routes after a cold restore and
+  a late join. After the boss taunt fix, three clients finished both
+  routes, including a reload before the final opponent. Each route
+  reached credits once and reopened the completed campaign. These
+  runs used a mission entry fixture and positioning commands to reach
+  the tomb, then normal damage and scripted boss transitions.
+- A separate run brought a light-route 1.484.2 checkpoint into a server
+  that started with the randomizer off. The save restored Fixed seed 74,
+  the guest's bowcaster and saber style. The scepter beam fired once.
+  Saving to another slot and loading it preserved both manual saves.
+
 ## Co-op recovery after 1.484.1
 
 On December 27, 2026, a development build ran on one Windows computer.
@@ -135,6 +191,10 @@ profiles, with results stored separately.
 
 | Script in `scripts` | Coverage |
 |---|---|
+| `test-campaign-rules-travel.py` | Hoth exit, changed seats, guest-led travel, host restart and off or seeded saves |
+| `test-campaign-jedi-reflect.py --shooter 0` | Pair both views of a stock Jedi returning bolts toward a different opponent |
+| `test-campaign-jedi-reflect.py --baseline` | Confirm the earlier shooter-only behavior on 1.484.2 |
+| `test-campaign-jedi-reflect.py --distant` | Move the current opponent farther away than the shooter and observe both return choices |
 | `test-mp-shell.py --case campaign_switch` | Start privately, continue with a guest, then reopen their shared save alone and check that the manual slot is unchanged |
 | `test-world-roundtrip.py --full-party` | Try to return as host while every seat is taken, then rejoin after a guest leaves |
 | `test-campaign-arrivals.py --all --swap --overwrite` | Both renderers, scene entry, controls and the confirmation before overwriting a manual save |

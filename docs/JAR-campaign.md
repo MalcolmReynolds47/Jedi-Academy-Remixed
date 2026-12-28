@@ -169,9 +169,14 @@ and phase changes still work at the last health point.
 
 A saber parry depends on where the blades meet and how they move
 through contact. A turning cut can catch the guard between snapshots.
-Heavy attacks can still break a weak defense. Jedi can parry a second
-attacker while pursuing the first. A dropped saber no longer draws
-their guard. A blade flying back to its owner can still be a threat.
+When a parry stops a swing, it can also protect a fighter behind the
+guard. Hits that landed earlier still count. Heavy attacks can still
+break a weak defense.
+
+If two players swing at once, a Jedi can turn aside the cut that will
+arrive first. After a successful parry the Jedi may turn on that
+attacker. A dropped saber no longer draws their guard. A blade flying
+back to its owner can still be a threat.
 If your primary saber is away, you can still cut with a second saber.
 An opponent can parry that swing. Your own regular parry needs the
 primary saber back in hand. Watch the direction of a roll. A Jedi facing
@@ -183,6 +188,12 @@ player's swing. Alora fights differently with one saber on Hoth.
 Repeated guards now restart the defensive motion on dual and staff
 fighters. The length of the pose alone won't tell you when it is safe
 to attack again.
+
+Watch your partner's position before firing past them. A Jedi with
+rank three in saber defense can send a bolt from the front toward the
+opponent they're fighting. A closer player in view can also draw the
+return. A taunting Jedi can still react to a shot, and dual and staff
+fighters can keep their blades lit through the gesture.
 
 When blades lock with a Jedi, **tap Attack**. Release between presses.
 Holding the button won't repeat a push. Stronger opponents
