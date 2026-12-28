@@ -89,6 +89,18 @@ static gentity_t *PM_CampaignGuardActor(const playerState_t *ps)
 	return actor;
 }
 
+static gentity_t *PM_CampaignBoltGuard(const playerState_t *ps)
+{
+	if (ps->clientNum < MAX_CLIENTS || ps->clientNum >= ENTITYNUM_WORLD ||
+		ps->saberBlocked < BLOCKED_UPPER_RIGHT_PROJ || ps->saberBlocked > BLOCKED_TOP_PROJ)
+		return NULL;
+	gentity_t *actor = &g_entities[ps->clientNum];
+	if (actor->s.eType != ET_NPC || !actor->client || &actor->client->ps != ps ||
+		!JAR_JediPendingBolt(actor))
+		return NULL;
+	return actor;
+}
+
 static gentity_t *PM_CampaignJediParry(const playerState_t *ps)
 {
 	if (ps->saberBlocked != BLOCKED_BOUNCE_MOVE || !PM_SaberInParry(ps->saberMove))
@@ -115,8 +127,9 @@ static qboolean PM_RestartSaberContact(const playerState_t *ps, int move, int an
 #ifdef _GAME
 	// A repeated prediction can arrive after the move returned to ready
 	// while the old style-specific guard is still on the torso or legs.
-	if (ps->clientNum >= MAX_CLIENTS && PM_SaberInParry(move) &&
-		(ps->torsoAnim == anim || ps->legsAnim == anim) && PM_CampaignSwingGuard(ps))
+	if (ps->clientNum >= MAX_CLIENTS && (ps->torsoAnim == anim || ps->legsAnim == anim) &&
+		((PM_SaberInParry(move) && PM_CampaignSwingGuard(ps)) ||
+		 (PM_SaberInReflect(move) && PM_CampaignBoltGuard(ps))))
 		return qtrue;
 #endif
 	if ((ps->saberBlocked != BLOCKED_BOUNCE_MOVE && ps->saberBlocked != BLOCKED_PARRY_BROKEN) ||

@@ -3246,6 +3246,7 @@ void PM_WeaponLightsaber(void)
 		qboolean holdParry = pm->ps->saberBlocked >= BLOCKED_UPPER_RIGHT &&
 			pm->ps->saberBlocked < BLOCKED_UPPER_RIGHT_PROJ;
 #ifdef _GAME
+		gentity_t *bolt = PM_CampaignBoltGuard(pm->ps);
 		const gentity_t *guard = PM_CampaignSwingGuard(pm->ps);
 		if (guard)
 		{
@@ -3371,6 +3372,15 @@ void PM_WeaponLightsaber(void)
 				pm->ps->saberBlocked = BLOCKED_NONE;
 				break;
 		}
+#ifdef _GAME
+		if (bolt)
+		{
+			// SP also rolls an independent weapon recovery for a predicted
+			// deflection. A later physical impact must not reuse this choice.
+			bolt->NPC->jarBoltBlock = BLOCKED_NONE;
+			pm->ps->weaponTime = JAR_JediGuardTime(bolt, EVASION_PARRY, g_npcspskill.integer);
+		}
+#endif
 		if (holdParry && pm->ps->saberBlocked >= BLOCKED_UPPER_RIGHT &&
 			pm->ps->saberBlocked < BLOCKED_UPPER_RIGHT_PROJ)
 		{//hold the parry for a bit

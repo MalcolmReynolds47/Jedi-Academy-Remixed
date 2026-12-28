@@ -398,6 +398,7 @@ int bg_parryDebounce[NUM_FORCE_POWER_LEVELS] = { 500, 300, 150, 50 };
 qboolean JAR_MP_AutonomousNPC(const gentity_t *actor) { return actor->NPC && !possessed; }
 qboolean JAR_CampaignActor(const gentity_t *actor) { return campaign && authored && actor->NPC; }
 qboolean JAR_SceneActive(void) { return scene; }
+qboolean JAR_CampaignWaiting(void) { return qfalse; }
 qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *other)
 {
 	return other->health > 0 && other->client->pers.connected == CON_CONNECTED;
@@ -2388,6 +2389,25 @@ static void RepeatJediParry(void)
 		ps->saberMove = LS_A_TL2BR;
 		CHECK(!PM_CampaignSwingGuard(ps));
 		CHECK(!PM_RestartSaberContact(ps, LS_PARRY_UP, reactionClip));
+
+		// A physical impact can leave the same flag as a prediction.
+		// Only the forecast on this actor and frame can renew a clip.
+		npc.scriptFlags |= SCF_LOOK_FOR_ENEMIES;
+		d->client->playerTeam = NPCTEAM_ENEMY;
+		d->client->enemyTeam = NPCTEAM_PLAYER;
+		ps->saberEntityNum = 300;
+		ps->fd.forcePowerLevel[FP_SABER_DEFENSE] = 3;
+		ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + 100;
+		ps->saberMove = LS_REFLECT_UP;
+		ps->saberBlocked = BLOCKED_TOP_PROJ;
+		CHECK(!PM_CampaignBoltGuard(ps));
+		if (test != NOT_QUEUED) JAR_JediNoteBolt(d, EVASION_PARRY);
+		CHECK(PM_CampaignBoltGuard(ps) == (test == LIVE ? d : NULL));
+		CHECK(PM_RestartSaberContact(ps, LS_REFLECT_UP, reactionClip) == (test == LIVE));
+		CHECK(!PM_RestartSaberContact(ps, LS_REFLECT_UP, BOTH_STAND1));
+		++level.framenum;
+		CHECK(!PM_CampaignBoltGuard(ps));
+		CHECK(!PM_RestartSaberContact(ps, LS_REFLECT_UP, reactionClip));
 	}
 	reactionClip = 0;
 	campaign = qtrue;
