@@ -82,8 +82,11 @@ static qboolean Jedi_EvadeSpecial(void)
 	if (distance >= reach * reach || !InFront(ps->origin, foe->origin, yaw, spin ? 0.0f : 0.25f) ||
 		!NPC_ClearLOS4(other))
 		return qfalse;
+	// Leading a mission encounter does not grant SP's boss reactions.
+	// Single-saber Alora and dark Rosh still have to make the rank roll.
 	const qboolean expert = self->client->NPC_class == CLASS_SHADOWTROOPER ||
-		(self->NPC_type && !Q_stricmpn(self->NPC_type, "alora", 5)) || JAR_CampaignIsBoss(self);
+		(JAR_JediCampaignGuard(self) ? JAR_LockBoss(self) :
+			(self->NPC_type && !Q_stricmpn(self->NPC_type, "alora", 5)) || JAR_CampaignIsBoss(self));
 	if (!expert && Q_irand(spin ? 0 : -3, self->NPC->rank) <= RANK_LT_JG)
 		return qfalse;
 

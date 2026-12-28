@@ -611,7 +611,11 @@ qboolean PM_InKnockDown(playerState_t *ps)
 }
 qboolean BG_InRoll(playerState_t *ps, int anim) { return qfalse; }
 qboolean BG_SabersOff(playerState_t *ps) { return ps->saberHolstered == 2; }
-qboolean JAR_CampaignIsBoss(const gentity_t *self) { return qfalse; }
+qboolean JAR_CampaignIsBoss(const gentity_t *self)
+{
+	return campaign && self->targetname &&
+		(!strcmp(self->targetname, "npc_alora") || !strcmp(self->targetname, "rosh"));
+}
 qboolean WP_ForcePowerUsable(gentity_t *self, forcePowers_t power) { return qtrue; }
 float WP_SaberLength(gentity_t *self) { return 40; }
 static const char *heldTimer;
@@ -855,6 +859,47 @@ static void openingDistance(void)
 #undef STEP
 	memset(&g_entities[0], 0, 2 * sizeof(g_entities[0]));
 	level.maxclients = 0;
+}
+
+static void specialRanks(void)
+{
+	static const struct { char *name, *role; int kind; qboolean expert; } fighters[] = {
+		{ "alora", "npc_alora", CLASS_REBORN, qfalse },
+		{ "rosh_dark", "rosh", CLASS_REBORN, qfalse },
+		{ "alora_dual", "npc_alorals3", CLASS_REBORN, qtrue },
+		{ "tavion_scepter", NULL, CLASS_TAVION, qtrue },
+		{ "ShadowTrooper", NULL, CLASS_SHADOWTROOPER, qtrue },
+		{ "RebornMaster", NULL, CLASS_REBORN, qfalse }
+	};
+	const int moves[] = { BOTH_SPINATTACK6, BOTH_SPINATTACK7, BOTH_ROLL_F, BOTH_ROLL_STAB };
+	for (int i = 0; i < ARRAY_LEN(fighters); ++i)
+	for (int j = 0; j < ARRAY_LEN(moves); ++j) {
+		int attempts = 0;
+		for (int seed = 1; seed <= 64; ++seed) {
+			approach(moves[j], 1);
+			actor.s.eType = ET_NPC;
+			actor.NPC_type = fighters[i].name;
+			actor.targetname = fighters[i].role;
+			client.NPC_class = fighters[i].kind;
+			brain.rank = RANK_LT;
+			client.ps.saberBlocked = BLOCKED_NONE;
+			Rand_Init(seed * 2029);
+			const qboolean expected = fighters[i].expert ||
+				Q_irand(j < 2 ? 0 : -3, RANK_LT) > RANK_LT_JG;
+			Rand_Init(seed * 2029);
+			CHECK(Jedi_EvadeSpecial() == expected);
+			if (!expected) CHECK(!timers && !rolls && !cooldown);
+			attempts += expected;
+		}
+		CHECK(attempts && (attempts == 64) == fighters[i].expert);
+	}
+	approach(BOTH_SPINATTACK6, 1);
+	campaign = qfalse;
+	actor.NPC_type = "alora";
+	client.NPC_class = CLASS_REBORN;
+	brain.rank = RANK_CIVILIAN;
+	client.ps.saberBlocked = BLOCKED_NONE;
+	CHECK(Jedi_EvadeSpecial()); // Ordinary MP uses the original name check.
 }
 
 static void evadeSpecial(void)
@@ -1592,6 +1637,7 @@ int main(void)
 	projection();
 	parryCounter();
 	openingDistance();
+	specialRanks();
 	evadeSpecial();
 	rollDirection();
 	rollStabWindow();
