@@ -97,6 +97,7 @@ def verify(report):
     assert len({(p['row'][0], p['row'][3]) for p in points}) == len(points) >= 2, report['trace']
     assert report['challenge'] == report['before'] == report['after']
     actor, focus = report['before']
+    assert all(hit[1] != actor for view in report['views'] for f in view for hit in f['impacts'])
     assert focus == 1-shooter and all(p['row'][1] == actor for p in points)
     expected = {3 if report.get('screen') else focus}
     if report['baseline']:
@@ -173,7 +174,9 @@ def run(args):
             assert report['before'] == report['challenge']
             watch(.25)
             # Bound the randomized choice trial without requiring a particular ratio.
-            for z in (30, 32, 27, 36, 34, 29) * (5 if args.distant else 1):
+            # Repeat the central shots. A higher shot can hit the torso
+            # near its center plane and change focus through a pain reaction.
+            for z in (30, 32, 27) * (10 if args.distant else 2):
                 guard, = report['views'][shooter][-1]['npc']
                 point = f'{guard[1]} {guard[2]+6} {z}'
                 p.command = f'gunshot 5 1 {point} 0 0 0 50'
