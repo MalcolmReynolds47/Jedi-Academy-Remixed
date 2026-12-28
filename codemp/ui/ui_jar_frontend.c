@@ -631,7 +631,11 @@ void UI_JAR_LoadMenus(void){
  VisibleControl(m,"manager",qfalse);
  Add(m,"diagnostics","Diagnostics",398,116,210,30,"uiScript jarReport ;");
  Add(m,"resume","Resume",32,156,272,44,"uiScript jarResume ;");Add(m,"player","Player and team",32,214,272,44,"uiScript jarNative player ;");Add(m,"session","Session / vote / bots",32,272,272,44,"uiScript jarNative session ;");
- Add(m,"settings","JA:R Settings",336,156,272,44,"uiScript jarOpen ;");Add(m,"controls","Controls",336,214,272,44,"uiScript jarNative controls ;");Add(m,"setup","Video and audio",336,272,272,44,"uiScript jarNative setup ;");
+ Add(m,"settings","JA:R Settings",336,156,154,44,"uiScript jarOpen ;");
+ Add(m,"quickInterface","Interface",498,156,110,44,"uiScript jarQuickInterface ;");
+ Add(m,"controls","Controls",336,214,272,44,"uiScript jarNative controls ;");
+ Add(m,"setup","Video and audio",336,272,154,44,"uiScript jarNative setup ;");
+ Add(m,"quickDisplay","Display",498,272,110,44,"uiScript jarQuickDisplay ;");
  Scale(Add(m,"hint","Multiplayer keeps running while menus are open.",32,352,576,22,NULL),.7f);Add(m,"leave","Disconnect...",32,440,156,32,"close all ; open jarMPDisconnect ;");
  Add(m,"quit","Quit game...",452,440,156,32,"close all ; open jarMPQuit ;");m->onESC=String_Alloc("uiScript jarResume ;");Menu_PostParse(m);}}
  PauseConfirm("jarMPDisconnect","DISCONNECT","Leave this session and return to the main menu?","Disconnect","uiScript leave ;");
@@ -650,6 +654,14 @@ qboolean UI_JAR_Script(const char*name,char**args){
   return qtrue;
  }
  if(!Q_stricmp(name,"jarOpen")){Remember();ReadSettings();Open("jarMPSettings");return qtrue;}
+ if(!Q_stricmp(name,"jarQuickDisplay")||!Q_stricmp(name,"jarQuickInterface")){
+  menuDef_t *from=Menu_GetFocused();
+  if(from&&(!Q_stricmp(from->window.name,"main")||!Q_stricmp(from->window.name,"jarMPPause"))){
+   Remember();ReadSettings();
+   Open(!Q_stricmp(name,"jarQuickDisplay")?"jarMPDisplay":"jarMPInterface");
+  }
+  return qtrue;
+ }
  if(!Q_stricmp(name,"jarSettingsPage")){const char*page;if(String_Parse(args,&page)){if(!strcmp(page,"camera"))Open("jarMPSettings");else if(!strcmp(page,"console"))Open("jarMPConsole");else if(!strcmp(page,"interface"))Open("jarMPInterface");else if(!strcmp(page,"graphics"))Open("jarMPGraphics");else if(!strcmp(page,"textures"))Open("jarMPTextures");else if(!strcmp(page,"detail"))Open("jarMPDetail");else if(!strcmp(page,"display"))Open("jarMPDisplay");else if(!strcmp(page,"effects"))Open("jarMPEffects");else if(!strcmp(page,"combat"))Open("jarMPCombat");}return qtrue;}
  if(!Q_stricmp(name,"jarDirect")){joinInfo[0]=0;Open("jarMPJoin");return qtrue;}
  if(!Q_stricmp(name,"jarConnect")){if(!Active())DirectConnect();return qtrue;}

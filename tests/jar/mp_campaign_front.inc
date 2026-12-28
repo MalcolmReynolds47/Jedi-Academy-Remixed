@@ -321,6 +321,12 @@ static void CampaignTestRestartRules(menuDef_t *pause, jarCampaignMenu_t *row) {
 static void CampaignTestLive(menuDef_t *pause, jarCampaignMenu_t row) {
     const int before = commands;
     assert(focused == pause && row.host && row.serial == 73);
+    Run("jarQuickDisplay","");
+    assert(focused == Menus_FindByName("jarMPDisplay"));
+    Run("jarBack","");
+    assert(focused == pause);
+    Run("jarCampaignQuick","");
+    assert(focused == pause && commands == before);
     Set("ui_jarCampaignActions","0");
     Set("ui_jarRemixActive","");
     Set("ui_jarRemixTarget","0:0:0");

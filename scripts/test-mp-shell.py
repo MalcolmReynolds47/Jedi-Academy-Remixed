@@ -573,10 +573,18 @@ def live_rules(lab,report):
     """Use real menus on a default-off server with a read-only second seat."""
     host=Control(lab,report,network=True,home=lab.host)
     host.capture('main')
-    host.click('campaign',129,174)
+    host.click('main-display',82,455)
+    host.esc('display-home')
+    host.click('main-interface',224,455)
+    host.esc('interface-home')
+    host.click('main-randomizer',355,455)
+    host.esc('main-host')
+    host.esc('campaign')
     host.click('quick-randomizer',275,455)
     host.click('draft',140,208)
     host.esc('discard-to-host')
+    host.verify_titles({'main':['display-home','interface-home'],'main-randomizer':['quick-randomizer'],
+                        'main-host':['discard-to-host']})
     host.final_click('start',135,309)
     guest=direct_join(lab,report,'Guest','campaign')
     both=[host.name,guest.name]
@@ -587,6 +595,12 @@ def live_rules(lab,report):
         c.w.cvar('ui_jarRemixEdit',str(int(c is host)))
         c.esc('pause-off')
     guest.click('rules-off',90,129)
+    host.click('pause-display',550,288)
+    host.esc('display-return')
+    host.click('pause-interface',550,180)
+    host.esc('interface-return')
+    host.verify_titles({'main-display':['pause-display'],'main-interface':['pause-interface'],
+                        'pause-off':['display-return','interface-return']})
     serial=host.inspect('ui_jarMission')['ui_jarMission'].split()[0]
     offset=len(guest.p.text())
     guest.p.do(f'cmd jar_campaign_apply {serial} 31:123:0')

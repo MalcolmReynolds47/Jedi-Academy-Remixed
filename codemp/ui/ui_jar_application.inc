@@ -210,6 +210,9 @@ static void Hub(menuDef_t *m) {
     Add(m,"setupbutton","Video and audio",336,330,250,38,"uiScript jarNative setup ;");
     Scale(Add(m,"jarHint","Play the campaign solo or in a party of up to four.",32,392,576,22,NULL),.68f);
     Line(m,"jarFooter",430);
+    Add(m,"quickDisplay","Display",32,440,114,32,"uiScript jarQuickDisplay ;");
+    Add(m,"quickInterface","Interface",156,440,128,32,"uiScript jarQuickInterface ;");
+    Add(m,"quickRemix","Randomizer",294,440,148,32,"uiScript jarCampaignQuick ;");
     Add(m,"exitgamebutton","Quit",452,440,156,32,m->onESC);
     Menu_PostParse(m);
     AppSandboxPage();

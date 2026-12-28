@@ -1042,6 +1042,17 @@ static qboolean CampaignActions(const char *name, char **args) {
         CampaignHome();
         return qtrue;
     }
+    if (!Q_stricmp(name,"jarCampaignQuick")) {
+        // Use the same party and default-off draft as Campaign > Host co-op.
+        // Opening this shortcut never starts or replaces a session.
+        if (!Active() && !Q_stricmp(page,"main")) {
+            CampaignHome();
+            campaign.mode = CAMP_HOST;
+            CampaignHost();
+            CampaignEditRules(NULL);
+        }
+        return qtrue;
+    }
     if (!Q_stricmp(name,"jarCampaignBack")) {
         CampaignCancel();
         campaign.request = 0;

@@ -268,6 +268,13 @@ int main(void){
  assert(!strcmp(Menu_FindItemByName(m,"jarSettings")->action,"uiScript jarOpen ;")&&Menu_FindItemByName(m,"jarSandbox")->window.rectClient.x==32&&Menu_FindItemByName(m,"jarSettings")->window.rectClient.x==336);
  assert(!strcmp(Menu_FindItemByName(m,"controlsbutton")->action,"uiScript jarNative controls ;"));
  TestApplication(m);
+ focused=m;
+ Run("jarQuickInterface","");assert(focused==Menus_FindByName("jarMPInterface"));
+ Set("ui_jarMP_jar_uiMotion","0");
+ Run("jarQuickDisplay","");assert(focused==Menus_FindByName("jarMPInterface"));
+ Run("jarSettingsRevert","");Run("jarBack","");assert(focused==m);
+ Run("jarQuickDisplay","");assert(focused==Menus_FindByName("jarMPDisplay"));
+ Run("jarBack","");assert(focused==m);
  focused=m;Run("jarNative","controls");assert(focused->fullScreen&&!strcmp(focused->window.name,"controlsMenu"));Run("jarControlsBack","");assert(focused==m);
  uiInfo.uiDC.xscale=3;uiInfo.uiDC.yscale=2;UI_JAR_DrawCursor();
  const int menus=count,items=m->itemCount;UI_JAR_LoadMenus();assert(count==menus&&m->itemCount==items);
