@@ -38,6 +38,12 @@ Leave **Randomizer** off for an ordinary campaign. To try a different
 setup without replacing your group's automatic checkpoint, choose
 **Switch party** and enter a new party name first.
 
+For the shortest route to a custom game, choose **Randomizer** on the
+main menu or **Co-op randomizer** under **Campaign**. Both open the same
+editor as **Host co-op → Randomizer settings**. Opening the editor leaves
+the party and its saves alone. **Display** and **Interface** are also
+available directly on the main and pause menus.
+
 1. Open **Campaign → Host co-op**. Click **Randomizer** once to enable the
    starting preset. It can change weapon, ammo and shield pickups,
    enemy squads and the bonus arsenal after training. The pause menu
@@ -56,10 +62,10 @@ setup without replacing your group's automatic checkpoint, choose
    settings once per eligible map. Sounds always use a
    fixed mapping so the order in which players hear events does not matter.
 4. Choose **Enable and return**, review the groups and seed, then choose
-   **New campaign**. Back discards edits. Guests join as usual. Check the
-   pause menu to see the party's seed and mode. During a randomized
-   mission anyone can choose **View randomizer** to see all 19 options
-   together. Only the host can change them.
+   **New campaign**. Back discards edits. Guests join as usual. During a
+   mission press **Esc** and choose **Party rules** as host or **View
+   randomizer** as guest. You can see all 19 options even when every
+   group is off.
 
 **Continue** and **Load save** use the settings in that checkpoint. You can
 see a randomized slot's seed and mode before loading. Rejoin with the same
@@ -77,23 +83,38 @@ solo game keeps the saved choices but suspends those three features.
 
 ### Change the rules in an existing party
 
-Once the mission start is available, the host can change the settings
-without starting over on Yavin 4. Save in a manual slot first if you want
-to keep your current position.
+1. As the co-op host, press **Esc → Edit randomizer** during a mission.
+   You can also open **Campaign → Randomizer settings**. During saving,
+   loading or travel, wait for the mission to become available again.
+2. Change individual options, the mode or the seed. **All groups off**
+   clears the draft. **Pending** means the party is still using its
+   previous rules. Back discards edits you have not sent.
+3. Choose **Apply changes**. **Applied** means the server has accepted the
+   rules for everyone. You stay connected and keep your position and gear.
 
-1. Pause and open **Campaign**. Choose **Randomizer settings**.
-2. Change the seed or categories. To return to ordinary play, choose
-   **Disable all groups**.
-3. Choose **Review restart**, then **Confirm restart** within six seconds.
-   Back or **Cancel review** leaves the current mission running. A change
-   of host, mission or settings cancels the confirmation.
+**View** and **Movement** take effect in ordinary gameplay on supported
+maps. The editor marks an inactive group when the current map cannot use
+it. The opening sequence, briefings and scripted cameras keep their own
+view. **World** and **Sound** wait for the next map. Existing enemies,
+items, shots and sound mappings stay stable. When a change is queued,
+choose **Show next map** on the party rules screen to compare it with
+**This map**. Guests can inspect both sets of rules. A teammate acting
+as leader while the host is away cannot change them.
 
-This restarts the mission for everyone and replaces the automatic save.
-Manual slots keep their original settings and progress. You keep your
-party's completed missions and Force upgrades. A fresh mission kit keeps
-your weapon choices and recalculates any bonus guns. Continuation maps
-keep the gear you brought in. The ordinary **Restart mission** button
-still restores the entry loadout and shot sequence with the same rules.
+Applying changes leaves existing saves untouched. To keep the settings
+for a later load, choose **Campaign → Save in a slot** and use a new
+manual slot. Rejoining the running party picks up its current rules.
+Loading or retrying a checkpoint restores its own rules, including any
+changes it had queued.
+
+To regenerate a mission immediately when a mission start is available,
+choose **Restart...** in the editor, then **Confirm restart** within six
+seconds. **Cancel review** leaves the mission running. A change of host,
+mission or settings cancels the confirmation. An ordinary **Restart
+mission** also uses the last accepted rules. A mission restart replaces
+the automatic save and preserves manual slots, completed missions and
+Force upgrades. A fresh mission kit keeps your weapon choices and
+recalculates bonus guns. Continuation maps keep the gear you brought in.
 
 ### What can change
 
