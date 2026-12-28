@@ -307,6 +307,15 @@ static void competingSwings(void)
 	level.previousTime = level.time - 25;
 	for (int winner = 0; winner < 2; ++winner) {
 		const gentity_t *challenger = players[1-winner];
+		// A reachable primary swing should not hide a much earlier cut.
+		jarJediImpact_t pair = {0};
+		CHECK(incomingCut(challenger, 49, 6.25f, &pair));
+		const float primary = pair.leadMs;
+		CHECK(fabsf(primary - 120) < .01f);
+		CHECK(incomingCut(players[winner], 22, 6.25f, &pair));
+		CHECK(pair.attacker == players[winner] && fabsf(pair.leadMs - 12) < .01f);
+		CHECK(JAR_JediEarlierGuard(primary, pair.leadMs));
+		CHECK(!JAR_JediEarlierGuard(pair.leadMs, primary));
 		for (int touch = 0; touch < 2; ++touch) {
 			// The farther cut arrives first (20 vs 40 ms). If both
 			// blades already touch, the shorter gap wins instead.
@@ -326,6 +335,18 @@ static void competingSwings(void)
 			coverX = 0;
 		}
 	}
+	const int frames[] = { 16, 25, 33, 50 };
+	for (int i = 0; i < ARRAY_LEN(frames); ++i) {
+		const int ms = frames[i];
+		level.previousTime = level.time - ms;
+		CHECK(!JAR_JediEarlierGuard(0, 0));
+		CHECK(!JAR_JediEarlierGuard(ms, 0)); // Same frame.
+		CHECK(JAR_JediEarlierGuard(ms + 1, 0));
+		CHECK(!JAR_JediEarlierGuard(2 * ms, ms));
+		CHECK(JAR_JediEarlierGuard(2 * ms + 1, ms));
+		CHECK(!JAR_JediEarlierGuard(3 * ms, ms + 1)); // Both still out of reach.
+	}
+	level.previousTime = level.time - 25;
 }
 
 static void projection(void)

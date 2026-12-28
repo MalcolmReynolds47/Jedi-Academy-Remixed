@@ -282,6 +282,15 @@ static inline qboolean JAR_JediBladeImpact(const gentity_t *defender, const gent
 	return qtrue;
 }
 
+// Keep facing the current opponent in a close race. Only spend this
+// guard on a different swing if it can land within the next blade sample
+// and the original cut will still be more than a sample behind it.
+static inline qboolean JAR_JediEarlierGuard(float primary, float other)
+{
+	const int frame = level.time - level.previousTime;
+	return other <= frame && other + frame < primary;
+}
+
 // The single-hilt Alora is a Reborn lieutenant in the solo NPC file.
 // Only the dual definition uses CLASS_ALORA, mapped to Reborn in MP.
 static inline qboolean JAR_JediFastGuard(const gentity_t *self)

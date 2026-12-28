@@ -3548,24 +3548,34 @@ static qboolean Jedi_GuardOtherAttacks(void)
 
 	jediSwing_t best = {0};
 	qboolean checkPrimary = JAR_JediFiring(&self->enemy->client->ps);
+	float primaryLead = -1;
 	for (int i = 0; i < level.maxclients; ++i) {
 		gentity_t *other = &g_entities[i];
 		if (!JAR_JediOtherSwing(self, other) || !NPC_ClearLOS4(other))
 			continue;
 		if (checkPrimary) {
-			// Leave a real primary threat to Jedi_EvasionSaber. A swing
-			// moving away or beyond reach must not hide the other cut.
+			// Compare both attacks before choosing a reaction. The
+			// regular evasion path still owns ties and close calls.
 			Jedi_FindSaberSwing(self->enemy, qtrue, &best);
-			if (best.impact.attacker)
-				return qfalse;
+			if (best.impact.attacker) {
+				primaryLead = best.impact.leadMs;
+				if (primaryLead <= level.time - level.previousTime)
+					return qfalse;
+			}
 			checkPrimary = qfalse;
 		}
 		Jedi_FindSaberSwing(other, qtrue, &best);
 	}
 
 	// Guard once, without changing the opponent or navigation goal.
+	if (primaryLead >= 0 && !JAR_JediEarlierGuard(primaryLead, best.impact.leadMs))
+		return qfalse;
 	if (!best.impact.attacker || !Jedi_DefendSwing(&best, qtrue))
 		return qfalse;
+	if (d_JediAI.integer >= 2 && primaryLead >= 0)
+		trap->Print("Jedi urgent guard %d opponent %d lead %.1f attacker %d lead %.1f frame %d\n",
+			self->s.number, self->enemy->s.number, primaryLead, best.impact.attacker->s.number,
+			best.impact.leadMs, level.time - level.previousTime);
 	if (d_JediAI.integer)
 		trap->Print("Jedi side guard %d opponent %d attacker %d\n",
 			self->s.number, self->enemy ? self->enemy->s.number : -1, best.impact.attacker->s.number);
