@@ -52,7 +52,7 @@ qboolean ShotThroughGlass(trace_t *t, gentity_t *e, vec3_t p, int mask)
     return qfalse;
 }
 static qboolean wall;
-static gentity_t *blockingPlayer;
+static gentity_t *blockingPlayer, *nearerPlayer;
 static int traces;
 
 void CalcEntitySpot(const gentity_t *ent, const spot_t spot, vec3_t point)
@@ -73,6 +73,9 @@ static void mapTrace(trace_t *result, const vec3_t start, const vec3_t mins, con
     if (blockingPlayer && VectorCompare(end, NPCS.NPC->enemy->r.currentOrigin)) {
         result->fraction = .5f;
         result->entityNum = blockingPlayer->s.number;
+    } else if (blockingPlayer && nearerPlayer && VectorCompare(end, blockingPlayer->r.currentOrigin)) {
+        result->fraction = .5f;
+        result->entityNum = nearerPlayer->s.number;
     }
 }
 
@@ -588,6 +591,24 @@ static void returnTargets(gentity_t *self)
             assert(JAR_JediReturnTarget(self, &shot, forward) == (keep ? front : other));
             assert(self->enemy == current && shot.r.ownerNum == shooter->s.number);
         }
+        // A staggered pair can block two different centerlines. The first
+        // player covers the enemy, the second covers the first player's center.
+        VectorSet(current->r.currentOrigin, 500, 0, 0);
+        VectorSet(front->r.currentOrigin, 220, 14, 0);
+        VectorSet(other->r.currentOrigin, 110, 20, 0);
+        VectorSet(shooter->r.currentOrigin, 380, -300, 0);
+        nearerPlayer = other;
+        assert(JAR_JediReturnTarget(self, &shot, forward) == other);
+        assert(self->enemy == current && shot.r.ownerNum == shooter->s.number);
+        other->client->ps.powerups[PW_CLOAKED] = level.time + 1;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        other->client->ps.powerups[PW_CLOAKED] = 0;
+        // Even conflicting traces cannot turn the guard into an endless search.
+        nearerPlayer = current;
+        traces = 0;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        assert(traces == level.maxclients);
+        nearerPlayer = NULL;
     }
     blockingPlayer = NULL;
     g_entities[3].inuse = qfalse;

@@ -239,11 +239,14 @@ static inline const gentity_t *JAR_JediReturnTarget(gentity_t *self, const genti
 	if (!InFront(point, self->r.currentOrigin, self->client->ps.viewangles, SABER_REFLECT_MISSILE_CONE))
 		return NULL;
 
-	// A player crossing the return lane can intercept the shot meant
-	// for the current opponent. Require a clear shot at that player too.
-	const gentity_t *best = self->enemy, *blocker = NULL;
-	if (!JAR_JediReturnVisible(self, best, forward, &blocker)) {
-		if (!blocker || !JAR_JediReturnVisible(self, blocker, forward, NULL)) return NULL;
+	// In a staggered party, the player covering the current enemy can
+	// also be screened. Follow each obstruction until we have a clear
+	// shot, spending at most one trace per seat on this line.
+	const gentity_t *best = self->enemy;
+	for (int remaining = level.maxclients; ; --remaining) {
+		const gentity_t *blocker = NULL;
+		if (JAR_JediReturnVisible(self, best, forward, &blocker)) break;
+		if (!blocker || remaining <= 1) return NULL;
 		best = blocker;
 	}
 

@@ -8,6 +8,9 @@ With --distant, move the chosen opponent beyond the shooter and require
 both the preferred target and the occasional closer alternative.
 With --screen, a fourth player blocks the line to the chosen opponent.
 Require a shared impact on that player without changing the AI's focus.
+With --staggered, seat 2 screens the focus and seat 3 screens seat 2
+without touching the original line. Use --staggered --baseline to
+measure the single-screen build's fallback toward the shooter.
 """
 import argparse
 from importlib import import_module
@@ -46,6 +49,58 @@ def check_screen(samples, focus):
     assert .3 < fraction < .8 and math.dist(front, [a*fraction for a in far]) < 15, directions
 
 
+def staggered_lane(samples, focus):
+    guard, = samples[0]['npc']
+    assert all(s['npc'] == [guard] and s['weapon'] == 5 for s in samples)
+    paths = [[x-y for x, y in zip(s['pos'], guard[1:4])] for s in samples]
+    assert all(abs(d[2]) < 2 for d in paths), paths
+
+    def intersects(end, center, radius):
+        lo, hi = 0., 1.
+        for step, offset in zip(end[:2], center[:2]):
+            if abs(step) < .001:
+                if abs(offset) > radius:
+                    return False
+                continue
+            a, b = sorted(((offset-radius)/step, (offset+radius)/step))
+            lo, hi = max(lo, a), min(hi, b)
+        return lo < hi
+
+    # Keep one unit of clearance on each side of the 15-unit player hull
+    # to account for snapped origins. Use actual settled positions.
+    for endpoint, blocker in ((focus, 2), (2, 3), (3, None), (1-focus, None)):
+        for i, point in enumerate(paths):
+            if i != endpoint:
+                hit = intersects(paths[endpoint], point, 14 if i == blocker else 16)
+                assert hit == (i == blocker), (endpoint, i, paths)
+    return [s['pos'] for s in samples]
+
+
+def staggered_proof(views, peers, samples, focus, aim):
+    proof = peers[0]
+    launch, shot = proof['launch'], proof['output']
+    starts = [next(f for f in v if launch[1] <= f['t'] < shot[1]) for v in views]
+    start = staggered_lane(starts, focus)
+    contact = staggered_lane(samples, focus)
+    assert math.dist(launch[2:4], start[1-focus][:2]) < 24
+    assert all(math.dist(a, b) < 2 for a, b in zip(start, contact))
+    result = dict(start=start, contact=contact)
+    hits = [[(f, e) for f in view if shot[1] < f['t'] <= shot[1]+395
+             for e in f['impacts'] if e[:2] == [shot[0], aim]] for view in views]
+    if all(hits):
+        hit = hits[aim][0][1][2:]
+        assert all(h[0][1][2:] == hit for h in hits)
+        person = hits[aim][0][0]['pos']
+        velocity = shot[5:8]
+        delta = [a-b for a, b in zip(hit, shot[2:5])]
+        elapsed = sum(a*b for a, b in zip(delta, velocity)) / sum(v*v for v in velocity)
+        assert 0 < elapsed < .395 and math.dist(delta, [v*elapsed for v in velocity]) < 2
+        # A 40 Hz snapshot may place the impact event a tick short.
+        assert math.dist(hit[:2], person[:2]) < 64 and abs(hit[2]-person[2]) < 56
+        result.update(impact=hit, victim=person, travel_ms=round(elapsed*1000, 1))
+    return result
+
+
 def measurements(report):
     shooter = report['shooter']
     views = report['views']
@@ -70,7 +125,8 @@ def measurements(report):
             hits.append(sorted({e[1] for f in view if tick < f['t'] <= tick+395
                                 for e in f['impacts'] if e[0] == bolt}))
         if screen:
-            check_screen(samples, 1-shooter)
+            if not report.get('staggered'):
+                check_screen(samples, 1-shooter)
         else:
             near = shooter if report.get('distant') else 1-shooter
             assert math.hypot(*toward[1-near]) > math.hypot(*toward[near]) + 45
@@ -84,6 +140,8 @@ def measurements(report):
         assert error[aim] < 21 and error[aim]+10 < max(error[shooter], error[target]), (row, error)
         assert all(hit in ([], [aim], [-1]) for hit in hits), (row, aim, hits)
         points.append(dict(row=row, peers=peers, separation=separation, error=error, hits=hits, aim=aim))
+        if report.get('staggered'):
+            points[-1]['positions'] = staggered_proof(views, peers, samples, 1-shooter, aim)
     return points
 
 
@@ -107,6 +165,9 @@ def verify(report):
     assert {p['aim'] for p in points} == expected, ('Missing or unexpected direction', points)
     if not report['baseline']:
         assert shared_impacts(points) == expected, ('Missing shared impact', expected)
+    if report.get('staggered') and not report['baseline']:
+        assert any('impact' in p['positions'] and p['error'][3]+.3 < min(p['error'][2], p['error'][focus])
+                   for p in points), 'No distinct fourth-seat aim and shared impact'
     print('Paired returns', len(points), 'shooter', shooter, 'focus', focus,
           'bearing errors per seat', [[round(e, 2) for e in p['error']] for p in points],
           'impact seats per view', [p['hits'] for p in points], flush=True)
@@ -119,7 +180,7 @@ def run(args):
         p = Party(server, args.players)
         assert [c[3]['slot'] for c in p.clients] == list(range(args.players))
         shooter, focus = args.shooter, 1-args.shooter
-        report = dict(shooter=shooter, baseline=args.baseline, distant=args.distant, screen=args.screen,
+        report = dict(shooter=shooter, baseline=args.baseline, distant=args.distant, screen=args.screen, staggered=args.staggered,
                       views=[[] for _ in p.clients], trace=[])
 
         def observe():
@@ -163,16 +224,26 @@ def run(args):
             # The teleport impulse moves players about 100 units east.
             depth, offset = (538, 445) if args.distant else (338, 245)
             side = 1 if shooter else -1
-            if args.screen:
+            yaw = 0
+            if args.staggered:
+                # Diagonal impulses keep the offsets between lanes fixed.
+                # The focus ray misses seat 3, but the ray to seat 2 hits it.
+                yaw = -45*side
+                depth, offset = 540, 540
+                send(p.clients[3], f'setviewpos {x-249} {y+285*side} 25 {yaw}')
+                send(p.clients[2], f'setviewpos {x-345} {y+368*side} 25 {yaw}')
+            elif args.screen:
                 depth, offset = 420, 315
                 send(p.clients[2], f'setviewpos {x-730} {y-490*side} 25 0')
                 send(p.clients[3], f'setviewpos {x-263} {y+158*side} 25 0')
             send(p.clients[shooter], f'setviewpos {x-640} {y} 25 0')
-            send(p.clients[focus], f'setviewpos {x-depth} {y+offset*side} 25 0')
+            send(p.clients[focus], f'setviewpos {x-depth} {y+offset*side} 25 {yaw}')
             p.pump(1)
             report['before'] = observe()
             assert report['before'] == report['challenge']
             watch(.25)
+            if args.staggered:
+                report['initial'] = staggered_lane([v[-1] for v in report['views']], focus)
             # Bound the randomized choice trial without requiring a particular ratio.
             # Repeat the central shots. A higher shot can hit the torso
             # near its center plane and change focus through a pain reaction.
@@ -187,7 +258,7 @@ def run(args):
                 points = measurements(report)
                 if args.distant and shared_impacts(points) != {0, 1}:
                     continue
-                if args.screen and 3 not in shared_impacts(points):
+                if args.screen and not args.baseline and 3 not in shared_impacts(points):
                     continue
                 if len(points) >= 3:
                     break
@@ -209,8 +280,13 @@ def main():
     case.add_argument('--baseline', action='store_true')
     case.add_argument('--distant', action='store_true')
     case.add_argument('--screen', action='store_true')
+    parser.add_argument('--staggered', action='store_true')
     parser.add_argument('--shooter', type=int, choices=(0, 1), default=1)
     args = parser.parse_args()
+    if args.staggered:
+        if args.screen or args.distant:
+            parser.error('--staggered is a separate four-player lane')
+        args.screen = True
     if not __debug__:
         raise RuntimeError('Assertions required')
     if args.replay:
