@@ -442,9 +442,19 @@ static qboolean CampaignQueued(const jarCampaignRandom_t *generated, const jarCa
 }
 
 static const char *CampaignRestriction(void) {
+    char solo[4];
+    Value("ui_jarRemixPrivate",solo,sizeof(solo));
+    if (!strcmp(solo,"1"))
+        return "Read only   /   Solo campaign. Choose Host co-op to edit party rules.";
     if (!mission.row.host || (CampaignAllowed() & JAR_CM_SUBSTITUTE))
         return "Read only   /   Only the co-op host can edit party rules.";
-    return "Read only   /   Editing requires an active co-op mission. Wait for saves and travel to finish.";
+    return "Read only   /   Wait for saving, loading or travel to finish before editing.";
+}
+
+static qboolean CampaignMovementHeld(void) {
+    char supported[4];
+    Value("ui_jarRemixMovementMap",supported,sizeof(supported));
+    return !strcmp(supported,"0");
 }
 
 static void CampaignRulesSummary(void) {
@@ -486,11 +496,16 @@ static void CampaignPaintSummary(menuDef_t *m) {
     static char summary[128], scope[128];
     const qboolean queued = CampaignQueued(&generated,&target);
     if (!queued) campaign.nextPage = qfalse;
+    const qboolean here = !campaign.nextPage;
+    CampaignLabel(m,"moveRules",here && CampaignMovementHeld() ?
+                  "Movement   /   Inactive here" : "Movement",.85f);
+    CampaignLabel(m,"viewRules",here && !JAR_CM_ViewMap(mission.row.progress.current) ?
+                  "View   /   Inactive here" : "View",.85f);
     const int live = JAR_CR_VIEW | JAR_CR_MOVEMENT;
     const int flags = campaign.nextPage ? target.flags : (generated.flags & ~live) | (target.flags & live);
     const jarCampaignRandom_t *rules = !queued || campaign.nextPage ? &target : &generated;
     const char *kind = campaign.nextPage ? "Next map" : "This map";
-    if (rules->flags)
+    if (rules->flags && (rules == &target || (rules->flags & (JAR_CR_ENTITIES|JAR_CR_SOUND))))
         Com_sprintf(summary,sizeof(summary),"%s   /   Seed %d   /   %s   /   %d of %d options on",kind,rules->seed,
                     rules->mode ? "Per event" : "Fixed",CampaignGroupCount(flags,JAR_CR_MASK),(int)ARRAY_LEN(campaignRules));
     else Com_sprintf(summary,sizeof(summary),"%s   /   %s",kind,flags ? "World and sound off" : "Randomizer off");
@@ -526,11 +541,14 @@ static void CampaignRuleLabels(menuDef_t *m) {
     const qboolean review = restart && campaign.confirm == CAMP_CONFIRM_RULES;
     const qboolean live = restart && campaign.live;
     const int mask = campaignRuleTabs[campaign.rulesPage].mask;
+    const qboolean held = live && ((mask == JAR_CR_MOVEMENT && CampaignMovementHeld()) ||
+        (mask == JAR_CR_VIEW && !JAR_CM_ViewMap(mission.row.progress.current)));
     CampaignLabel(m,"jarTitle",!restart ? "RANDOMIZER" : live && !review ?
         (campaign.draft.flags ? "EDIT RANDOMIZER" : "RANDOMIZER OFF") : campaign.draft.flags ?
         "RESTART MISSION   /   RANDOMIZER ON" : "RESTART MISSION   /   RANDOMIZER OFF",review ? 1.2f : 1.4f);
     CampaignLabel(m,"timing",review || (restart && !live) ? "" : !restart ? "NEW CO-OP CAMPAIGN" :
-                  (mask & (JAR_CR_VIEW | JAR_CR_MOVEMENT)) ? "LIVE   /   SUPPORTED MAPS" : "NEXT MAP   /   WORLD + SOUND",.75f);
+                  held ? "INACTIVE ON THIS MAP" : mask == JAR_CR_VIEW ? "LIVE   /   GAMEPLAY CAMERA" :
+                  mask == JAR_CR_MOVEMENT ? "LIVE   /   PLAYER MOVEMENT" : "NEXT MAP   /   WORLD + SOUND",.75f);
     VisibleControl(m,"disableRules",restart && !review && campaign.draft.flags);
     VisibleControl(m,"confirmRules",review);
     VisibleControl(m,"restartRules",live && !review && CampaignCanRestart() && !campaign.request);
@@ -555,7 +573,10 @@ static void CampaignRuleLabels(menuDef_t *m) {
     VisibleControl(m,"pickupRules",mask == JAR_CR_ENTITIES);
     CampaignLabel(m,"mode",campaign.draft.mode ? "Mode   /   Per event" : "Mode   /   Fixed",.95f);
     CampaignLabel(m,"ruleHint",review ? "Restart this mission for everyone and replace the automatic save?" :
-        live ? "Apply now for view and movement. World and sound wait for the next map." :
+        held ? "Apply sets this rule for eligible maps. It has no effect here." :
+        live && mask == JAR_CR_VIEW ? "Takes effect when you resume normal gameplay. Cinematics keep their own camera." :
+        live && mask == JAR_CR_MOVEMENT ? "Apply changes player movement now. World gravity and scripted motion stay unchanged." :
+        live ? "Generated content stays intact. World and sound changes start on the next map." :
         mask == JAR_CR_SOUND ? "Music uses supported map cues. Barks stay with the same character." :
         mask == JAR_CR_MOVEMENT ? "Bakura, Tatooine Mercenary Activity, Echo Base, Byss, Ord Mantell." :
         mask == JAR_CR_VIEW ? "Randomize the normal gameplay view on supported maps." : campaign.draft.mode ?

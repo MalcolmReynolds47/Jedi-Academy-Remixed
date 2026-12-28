@@ -6,7 +6,13 @@
 enum { JAR_CAMPAIGN_RUN_SPEED = 250 };
 static struct {
 	int gravity, speed;
+	qboolean supported;
 } campaignMovement;
+
+qboolean JAR_CampaignMovementSupported(void)
+{
+	return campaignMovement.supported;
+}
 
 static float JAR_CampaignMoveRoll(const jarCampaignRandom_t *rules, const char *target)
 {
@@ -20,7 +26,7 @@ void JAR_CampaignPrepareMovement(void)
 {
 	const jarCampaignRandom_t *rules = JAR_CampaignLiveRules();
 	memset(&campaignMovement, 0, sizeof(campaignMovement));
-	if (!rules || !(rules->flags & JAR_CR_MOVEMENT) || level.gametype != GT_FFA ||
+	if (!rules || level.gametype != GT_FFA ||
 		level.maxclients < 2 || level.maxclients > 4 || trap->Cvar_VariableIntegerValue("jar_sandbox"))
 		return;
 
@@ -34,6 +40,7 @@ void JAR_CampaignPrepareMovement(void)
 		(!strcmp(name, "hoth3") && !strcmp(checksum, "1744995921")) ||
 		(!strcmp(name, "t3_byss") && !strcmp(checksum, "-255305515")) ||
 		(!strcmp(name, "t3_bounty") && !strcmp(checksum, "-993458320"))) {
+		campaignMovement.supported = qtrue;
 		if (rules->flags & JAR_CR_GRAVITY)
 			campaignMovement.gravity = (int)(DEFAULT_GRAVITY *
 				(0.75f + 0.25f * JAR_CampaignMoveRoll(rules, "g_gravity")) + 0.5f);
@@ -41,7 +48,7 @@ void JAR_CampaignPrepareMovement(void)
 			campaignMovement.speed = (int)(JAR_CAMPAIGN_RUN_SPEED *
 				(1.0f + 0.25f * JAR_CampaignMoveRoll(rules, "g_speed")) + 0.5f);
 	}
-	if (trap->Cvar_VariableIntegerValue("developer"))
+	if ((rules->flags & JAR_CR_MOVEMENT) && trap->Cvar_VariableIntegerValue("developer"))
 		trap->Print("Campaign movement %s flags=%d gravity=%d speed=%d (0=native)\n",
 			name, rules->flags & JAR_CR_MOVEMENT, campaignMovement.gravity, campaignMovement.speed);
 }

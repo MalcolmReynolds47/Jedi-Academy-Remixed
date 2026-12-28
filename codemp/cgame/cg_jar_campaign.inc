@@ -33,7 +33,8 @@ void CG_JARMissionReset(void) {
     *missionNotice = '\0';
     const char *const fields[] = {"ui_jarMission", "ui_jarPartyRoles", "ui_jarCatchUp", "ui_jarLoadoutData", "ui_jarCampaignSlotsReady",
         "ui_jarCampaignActions", "ui_jarCampaignRetry", "ui_jarObjectiveCount", "ui_jarObjectiveRevision",
-        "ui_jarRemixActive", "ui_jarRemixTarget", "ui_jarRemixEdit", "ui_jarRemixResult"};
+        "ui_jarRemixActive", "ui_jarRemixTarget", "ui_jarRemixEdit", "ui_jarRemixResult",
+        "ui_jarRemixMovementMap", "ui_jarRemixPrivate"};
     for (int i=0; i<ARRAY_LEN(fields); ++i) trap->Cvar_Set(fields[i],"");
 }
 
@@ -58,7 +59,9 @@ static qboolean CampaignRuleWord(int index, jarCampaignRandom_t *rules) {
 qboolean CG_JARMissionCommand(const char *cmd) {
     if (!Q_stricmp(cmd,"jar_rules")) {
         jarCampaignRandom_t generated, target;
-        if (!CG_JARMissionActive() || trap->Cmd_Argc() != 5 ||
+        const int count = trap->Cmd_Argc();
+        if (!CG_JARMissionActive() || (count != 5 && count != 6) ||
+            (count == 6 && strcmp(CG_Argv(5),"0") && strcmp(CG_Argv(5),"1")) ||
             strcmp(CG_Argv(1),va("%d",missionSerial)) ||
             (strcmp(CG_Argv(2),"1") && strcmp(CG_Argv(2),"0")) ||
             !CampaignRuleWord(3,&generated) || !CampaignRuleWord(4,&target)) return qtrue;
@@ -67,6 +70,8 @@ qboolean CG_JARMissionCommand(const char *cmd) {
         trap->Cvar_Set("ui_jarRemixActive",generated.flags ? CG_Argv(3) : "");
         trap->Cvar_Set("ui_jarRemixTarget",CG_Argv(4));
         trap->Cvar_Set("ui_jarRemixEdit",CG_Argv(2));
+        trap->Cvar_Set("ui_jarRemixMovementMap",count == 6 ? CG_Argv(5) : "");
+        trap->Cvar_Set("ui_jarRemixPrivate",cgs.maxclients == 1 ? "1" : "0");
         return qtrue;
     }
     if (!Q_stricmp(cmd,"jar_rules_result")) {
@@ -87,6 +92,8 @@ qboolean CG_JARMissionCommand(const char *cmd) {
         missionHasTarget = qfalse;
         trap->Cvar_Set("ui_jarRemixTarget","");
         trap->Cvar_Set("ui_jarRemixEdit","");
+        trap->Cvar_Set("ui_jarRemixMovementMap","");
+        trap->Cvar_Set("ui_jarRemixPrivate","");
         jarCampaignRandom_t r;
         const char *rules = Info_ValueForKey(CG_ConfigString(CS_SERVERINFO),"jar_remix");
         trap->Cvar_Set("ui_jarRemixActive",JAR_CR_Decode(rules,&r) && r.flags ? rules : "");

@@ -395,6 +395,7 @@ def apply_rules(lab, players, profile, report, args):
             w.cvar('ui_jarRemixActive', generated)
             w.cvar('ui_jarRemixTarget', accepted)
             w.cvar('ui_jarRemixEdit', str(int(w is hw)))
+            w.cvar('ui_jarRemixMovementMap', '1')
 
     def views(stage, offsets):
         values = []

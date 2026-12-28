@@ -82,6 +82,12 @@ int main(void)
 		clients[i].ps.fd.forcePowersActive = 1 << FP_SPEED;
 	}
 	// SP live-cvars-v1 and the first live-cvars-reroll-v1 per map.
+	Prepare("t1_fatal", fatal, 0, 0, 0);
+	assert(JAR_CampaignMovementSupported());
+	Check(0, 800, 250);
+	Prepare("t1_fatal", "0", JAR_CR_MOVEMENT, 73, 0);
+	assert(!JAR_CampaignMovementSupported());
+	Check(1, 800, 250);
 	Prepare("t1_fatal", fatal, JAR_CR_MOVEMENT, 73, 0);
 	Check(0, 690, 286); Check(1, 690, 286);
 	Prepare("t1_sour", sour, JAR_CR_MOVEMENT, 73, 0);

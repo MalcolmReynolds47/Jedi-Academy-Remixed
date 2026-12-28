@@ -294,6 +294,7 @@ static void TitleScene(const refdef_t *view)
 
 static char publicRules[48], displayedRules[48], retryState[8];
 static char targetRules[48], editRules[8], rulesResult[32];
+static char movementMap[8];
 const char *CG_ConfigString(int index)
 {
 	assert(index == CS_SERVERINFO);
@@ -322,6 +323,8 @@ static void SetCvar(const char *name, const char *value)
 		Q_strncpyz(targetRules,value,sizeof(targetRules));
 	if (!strcmp(name,"ui_jarRemixEdit"))
 		Q_strncpyz(editRules,value,sizeof(editRules));
+	if (!strcmp(name,"ui_jarRemixMovementMap"))
+		Q_strncpyz(movementMap,value,sizeof(movementMap));
 	if (!strcmp(name,"ui_jarRemixResult"))
 		Q_strncpyz(rulesResult,value,sizeof(rulesResult));
 	if (!strcmp(name,"ui_jarCampaignRetry"))
@@ -413,6 +416,13 @@ static void MissionHUD(void)
 		assert(CG_JARMissionCommand("jar_rules") && missionHasTarget);
 		assert(!strcmp(editRules,words[2]) && !strcmp(targetRules,words[4]));
 		assert(missionTarget.seed == 16777217 && missionTarget.flags == JAR_CR_BRIGHTNESS);
+		assert(!*movementMap);
+		argc = 6;
+		Q_strncpyz(words[5],"1",MAX_QPATH);
+		assert(CG_JARMissionCommand("jar_rules") && !strcmp(movementMap,"1"));
+		Q_strncpyz(words[5],"2",MAX_QPATH);
+		assert(CG_JARMissionCommand("jar_rules") && !strcmp(movementMap,"1"));
+		argc = 5;
 		Q_strncpyz(words[4],"0:7:0",MAX_QPATH);
 		assert(CG_JARMissionCommand("jar_rules") && missionTarget.seed == 16777217);
 		Q_strncpyz(words[4],"0:0:0",MAX_QPATH);

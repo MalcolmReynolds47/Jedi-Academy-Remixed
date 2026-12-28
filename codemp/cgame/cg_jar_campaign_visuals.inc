@@ -38,9 +38,7 @@ static void CG_JARPrepareView(void)
 	missionViewChanged = qfalse;
 	memset(&campaignLook, 0, sizeof(campaignLook));
 	// Even the gaps between movies on a briefing map are scripted.
-	if (!CG_JARMissionActive() || !JAR_CP_Map(missionViewMap) ||
-		(missionViewMap >= JAR_CP_ACADEMY1 && missionViewMap <= JAR_CP_ACADEMY6) ||
-		missionViewMap == JAR_CP_T1_INTER || missionViewMap == JAR_CP_YAVIN1 ||
+	if (!CG_JARMissionActive() || !JAR_CM_ViewMap(missionViewMap) ||
 		cgs.maxclients < 1 || cgs.maxclients > JAR_CM_SEATS) return;
 	const char *info = CG_ConfigString(CS_SERVERINFO);
 	if (missionHasTarget) rules = missionTarget;

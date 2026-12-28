@@ -665,14 +665,13 @@ def live_rules(lab,report):
     for c in (host,guest):
         c.w.cvar('ui_jarRemixTarget','0:0:0')
         c.w.cvar('ui_jarRemixEdit',str(int(c is host)))
+        c.w.cvar('ui_jarRemixMovementMap','0')
         c.esc('pause-off')
     guest.click('rules-off',90,129)
     host.click('pause-display',550,288)
     host.esc('display-return')
     host.click('pause-interface',550,180)
     host.esc('interface-return')
-    host.verify_titles({'main-display':['pause-display'],'main-interface':['pause-interface'],
-                        'pause-off':['display-return','interface-return']})
     serial=host.inspect('ui_jarMission')['ui_jarMission'].split()[0]
     offset=len(guest.p.text())
     guest.p.do(f'cmd jar_campaign_apply {serial} 31:123:0')
@@ -715,6 +714,8 @@ def live_rules(lab,report):
         c.w.cvar('ui_jarRemixTarget','0:0:0')
         assert 'CM_LoadMap(' not in c.p.text()[offset:]
     host.capture('off-again')
+    host.verify_titles({'main-display':['pause-display'],'main-interface':['pause-interface'],
+                        'pause-off':['display-return','interface-return']})
     final=wait_status(lab,both,jar_campaign=1,sv_maxclients=4)
     assert not final.get('jar_remix') and final['mapname']==initial['mapname']
     report['verified']=dict(map=initial['mapname'],live=target,guest_denied=True,

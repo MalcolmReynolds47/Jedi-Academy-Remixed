@@ -226,9 +226,9 @@ static void SendMenu(int n) {
     trap->SendServerCommand(n, va("jar_mission \"%s\" %d %d %d%s", data, actions,
         !story.failure && PlayableChapter() && story.lead >= 0 && n != story.lead, PartyRoles(), state));
     const jarCampaignRandom_t *generated = &story.save.random, *target = JAR_CampaignLiveRules();
-    trap->SendServerCommand(n, va("jar_rules %d %d %d:%d:%d %d:%d:%d", row.serial,
+    trap->SendServerCommand(n, va("jar_rules %d %d %d:%d:%d %d:%d:%d %d", row.serial,
         n == Host() && RulesEditable(), generated->flags, generated->seed, generated->mode,
-        target->flags, target->seed, target->mode));
+        target->flags, target->seed, target->mode, JAR_CampaignMovementSupported()));
 }
 
 static void UpdateMenu(void) {

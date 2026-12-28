@@ -18,6 +18,13 @@ typedef struct {
 
 enum { JAR_CM_ROW_BYTES = 96 };
 
+// Briefing maps and the opening sequence never use a randomized view,
+// even between movies. Eligible maps still defer to per-frame camera guards.
+static inline int JAR_CM_ViewMap(int map) {
+    return JAR_CP_Map(map) && !(map >= JAR_CP_ACADEMY1 && map <= JAR_CP_ACADEMY6) &&
+           map != JAR_CP_T1_INTER && map != JAR_CP_YAVIN1;
+}
+
 // Optional final word on jar_mission. Only direct travel masks player input.
 enum { JAR_CM_DEPARTING = 1, JAR_CM_RETRY_PAUSED, JAR_CM_RETRY_WAITING };
 

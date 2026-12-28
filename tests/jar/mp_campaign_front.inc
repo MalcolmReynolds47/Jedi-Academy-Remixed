@@ -336,6 +336,14 @@ static void CampaignTestLive(menuDef_t *pause, jarCampaignMenu_t row) {
     CampaignTestRun("jarCampaignOptions","");
     assert(campaign.live && campaign.direct && !campaign.draft.flags);
     assert(MissionTestVisible("liveApply") && !MissionTestVisible("restartRules"));
+    Set("ui_jarRemixMovementMap","0");
+    CampaignTestRun("jarCampaignTab","moveRules");
+    assert(strstr(Menu_FindItemByName(focused,"timing")->text,"INACTIVE"));
+    Set("ui_jarRemixMovementMap","1");
+    UI_JAR_Refresh();
+    assert(strstr(Menu_FindItemByName(focused,"timing")->text,"LIVE"));
+    Set("ui_jarRemixMovementMap","");
+    CampaignTestRun("jarCampaignTab","worldRules");
     CampaignTestRun("jarCampaignRule","ammo");
     CampaignTestRun("jarCampaignTab","viewRules");
     CampaignTestRun("jarCampaignRule","brightness");
@@ -362,6 +370,11 @@ static void CampaignTestLive(menuDef_t *pause, jarCampaignMenu_t row) {
     assert(focused == pause && !MissionTestVisible("editRules"));
     CampaignTestRun("jarCampaignSummary","");
     assert(MissionTestVisible("compare"));
+    assert(strstr(Menu_FindItemByName(focused,"change")->text,"Only the co-op host"));
+    Set("ui_jarRemixMovementMap","0");
+    UI_JAR_Refresh();
+    assert(strstr(Menu_FindItemByName(focused,"moveRules")->text,"Inactive here"));
+    Set("ui_jarRemixMovementMap","");
     assert(!strcmp(Menu_FindItemByName(focused,"ammo")->text,"Off"));
     assert(!strcmp(Menu_FindItemByName(focused,"brightness")->text,"On"));
     CampaignTestRun("jarCampaignCompare","");
