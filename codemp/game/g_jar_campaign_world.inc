@@ -425,8 +425,10 @@ static int JAR_CW_Record(jarCWContext_t *c, jarCWIndex_t *r, const jarCWHeader_t
 			if (ps->slopeRecalcTime > level.time &&
 				(int64_t)ps->slopeRecalcTime > (int64_t)ps->commandTime + 100)
 				ps->slopeRecalcTime = 0;
-			// Never charge a new party for contacts from an earlier world.
+			// Contact budgets and pending bolt guards belong to the live world.
 			memset(e->NPC->jarSaberWound, 0, sizeof(e->NPC->jarSaberWound));
+			e->NPC->jarBoltBlock = BLOCKED_NONE;
+			e->NPC->jarBoltFrame = 0;
 			// The opening after a lock win belongs to the two fighters
 			// in that encounter, even if the saved lock has already ended.
 			JAR_EndJediOpening(e);

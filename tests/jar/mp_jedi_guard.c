@@ -701,6 +701,68 @@ static int pendingTask = -1;
 static qboolean scriptRunning(int entity) { return runningScript; }
 static qboolean taskPending(sharedEntity_t *entity, int task) { return task == pendingTask; }
 
+static qboolean waiting;
+qboolean JAR_CampaignWaiting(void) { return waiting; }
+
+static void boltGuard(void)
+{
+	imports.ICARUS_IsRunning = scriptRunning;
+	imports.ICARUS_TaskIDPending = taskPending;
+	for (int block = BLOCKED_UPPER_RIGHT_PROJ; block <= BLOCKED_TOP_PROJ; ++block)
+	{
+		approach(BOTH_STAND1, 0);
+		playerState_t *ps = &client.ps;
+		client.playerTeam = NPCTEAM_ENEMY;
+		client.enemyTeam = NPCTEAM_PLAYER;
+		brain.scriptFlags = SCF_LOOK_FOR_ENEMIES;
+		ps->saberEntityNum = 300;
+		ps->fd.forcePowerLevel[FP_SABER_DEFENSE] = 3;
+		ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + 200;
+		ps->saberBlocked = block;
+		CHECK(!JAR_JediPendingBolt(&actor)); // Physical impact or restored stale flag.
+		JAR_JediNoteBolt(&actor, EVASION_DODGE);
+		CHECK(!JAR_JediPendingBolt(&actor));
+		JAR_JediNoteBolt(&actor, EVASION_DUCK_PARRY);
+		CHECK(JAR_JediPendingBolt(&actor));
+		waiting = qtrue;
+		CHECK(!JAR_JediPendingBolt(&actor));
+		waiting = qfalse;
+		brain.charmedTime = level.time + 1;
+		CHECK(!JAR_JediPendingBolt(&actor));
+		brain.charmedTime = 0;
+		ps->fd.forcePowersActive = 1 << FP_LIGHTNING;
+		CHECK(!JAR_JediPendingBolt(&actor));
+		ps->fd.forcePowersActive = 0;
+		ps->saberEventFlags = SEF_LOCK_WON;
+		CHECK(!JAR_JediPendingBolt(&actor));
+		ps->saberEventFlags = 0;
+		ps->saberBlocked = BLOCKED_BOUNCE_MOVE;
+		CHECK(!JAR_JediPendingBolt(&actor) && JAR_JediPendingContact(&actor));
+		ps->saberBlocked = block == BLOCKED_TOP_PROJ ? BLOCKED_LOWER_RIGHT_PROJ : BLOCKED_TOP_PROJ;
+		CHECK(!JAR_JediPendingBolt(&actor));
+		ps->saberBlocked = block;
+		pendingTask = TID_ANIM_UPPER;
+		CHECK(!JAR_JediPendingBolt(&actor));
+		pendingTask = -1;
+		actor.r.svFlags = SVF_ICARUS_FREEZE;
+		CHECK(!JAR_JediPendingBolt(&actor));
+		actor.r.svFlags = 0;
+		ps->saberMove = LS_A_TL2BR;
+		CHECK(!JAR_JediPendingBolt(&actor));
+		ps->saberMove = LS_REFLECT_UR;
+		CHECK(JAR_JediPendingBolt(&actor));
+		ps->torsoTimer = 1;
+		CHECK(!JAR_JediPendingBolt(&actor));
+		ps->torsoTimer = 0;
+		++level.framenum;
+		CHECK(!JAR_JediPendingBolt(&actor));
+		JAR_JediNoteBolt(&actor, EVASION_PARRY);
+		CHECK(JAR_JediPendingBolt(&actor));
+		ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] = level.time;
+		CHECK(!JAR_JediPendingBolt(&actor));
+	}
+}
+
 static void parryCounter(void)
 {
 	imports.ICARUS_IsRunning = scriptRunning;
@@ -1635,6 +1697,7 @@ int main(void)
 	direction();
 	party();
 	projection();
+	boltGuard();
 	parryCounter();
 	openingDistance();
 	specialRanks();

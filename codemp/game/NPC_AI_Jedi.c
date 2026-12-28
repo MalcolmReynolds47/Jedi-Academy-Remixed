@@ -3531,7 +3531,7 @@ static qboolean Jedi_SaberBlock(gentity_t *attacker)
 
 static void Jedi_ExpireGuard(gentity_t *self)
 {
-	if (TIMER_Done(self, "parryTime") && !JAR_JediPendingContact(self))
+	if (TIMER_Done(self, "parryTime") && !JAR_JediPendingContact(self) && !JAR_JediPendingBolt(self))
 		self->client->ps.saberBlocked = BLOCKED_NONE;
 }
 

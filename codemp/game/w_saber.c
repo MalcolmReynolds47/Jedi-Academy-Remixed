@@ -6082,13 +6082,16 @@ void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *ucmd  )
 					self->client->ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + Q_irand( 1000, 2000 );
 				}
 			}
-			else if ( Jedi_SaberBlockGo( self, &self->NPC->last_ucmd, NULL, NULL, incoming, 0.0f ) != EVASION_NONE )
-			{//make sure to turn on your saber if it's not on
-				if ( self->client->NPC_class != CLASS_BOBAFETT )
-				{
-					//self->client->ps.SaberActivate();
+			else
+			{
+				const evasionType_t response = Jedi_SaberBlockGo(self, &self->NPC->last_ucmd,
+					NULL, NULL, incoming, 0.0f);
+				// Only a forecast that actually crosses the defender's hull or
+				// blade may survive this frame's AI update.
+				if (incoming == bolt.shot)
+					JAR_JediNoteBolt(self, response);
+				if (response != EVASION_NONE && self->client->NPC_class != CLASS_BOBAFETT)
 					WP_ActivateSaber(self);
-				}
 			}
 		}
 		else//player
@@ -9454,6 +9457,10 @@ void WP_SaberBlockNonRandom( gentity_t *self, vec3_t hitloc, qboolean missileBlo
 	// a committed cast or an unplayed saber contact with a reflect pose.
 	if (missileBlock && (JAR_CommittedTombCast(self) || JAR_JediPendingMove(self)))
 		return;
+
+	// A fresh impact replaces any pending forecast, even on the same side.
+	if (self->NPC)
+		self->NPC->jarBoltBlock = BLOCKED_NONE;
 
 	VectorCopy(self->client->ps.origin, clEye);
 	clEye[2] += self->client->ps.viewheight;

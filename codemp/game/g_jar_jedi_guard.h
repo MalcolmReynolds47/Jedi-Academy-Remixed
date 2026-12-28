@@ -98,6 +98,38 @@ static inline qboolean JAR_JediFreeToChoose(gentity_t *self)
 	return qtrue;
 }
 
+// MP scans missiles before the Jedi think. SP checks after it. Carry a
+// fresh direction to movement only while that same actor can still guard.
+static inline qboolean JAR_JediBoltReady(gentity_t *self)
+{
+	playerState_t *ps = &self->client->ps;
+	return ps->saberBlocked >= BLOCKED_UPPER_RIGHT_PROJ && ps->saberBlocked <= BLOCKED_TOP_PROJ &&
+		ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] > level.time && ps->fd.forcePowerLevel[FP_SABER_DEFENSE] > 0 &&
+		(ps->saberMove == LS_READY || (ps->saberMove >= LS_PARRY_UP && ps->saberMove <= LS_REFLECT_LL)) &&
+		ps->weaponstate == WEAPON_READY && ps->weaponTime <= 0 && !ps->torsoTimer && !ps->legsTimer &&
+		ps->saberEntityNum && !ps->saberInFlight && ps->saberHolstered < 2 && !ps->duelInProgress &&
+		ps->saberLockTime <= level.time && ps->forceHandExtend == HANDEXTEND_NONE &&
+		!(ps->eFlags2 & EF2_HELD_BY_MONSTER) && !(self->s.eFlags & EF_NODRAW) && !(self->flags & FL_DONT_SHOOT) &&
+		!(ps->saberEventFlags & SEF_LOCK_WON) && !ps->fd.forceGripCripple &&
+		!(ps->fd.forcePowersActive & ((1 << FP_LIGHTNING) | (1 << FP_DRAIN) | (1 << FP_PUSH) | (1 << FP_GRIP))) &&
+		!PM_InKnockDown(ps) && !JAR_CampaignWaiting() && JAR_JediCanTimeGuard(self) && JAR_JediFreeToChoose(self);
+}
+
+static inline void JAR_JediNoteBolt(gentity_t *self, evasionType_t response)
+{
+	if ((response == EVASION_PARRY || response == EVASION_DUCK_PARRY) && JAR_JediBoltReady(self))
+	{
+		self->NPC->jarBoltFrame = level.framenum;
+		self->NPC->jarBoltBlock = self->client->ps.saberBlocked;
+	}
+}
+
+static inline qboolean JAR_JediPendingBolt(gentity_t *self)
+{
+	return self->NPC && self->NPC->jarBoltFrame == level.framenum &&
+		self->NPC->jarBoltBlock == self->client->ps.saberBlocked && JAR_JediBoltReady(self);
+}
+
 // Reassess at the usual Jedi think interval. SP's NPC_PickEnemy skips
 // lastEnemy to avoid switching back and forth. In co-op that can be
 // the only player still in sight after the current opponent goes down.

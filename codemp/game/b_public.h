@@ -335,6 +335,8 @@ typedef struct
 		int start, used;
 		jarOffhandParry_t parries[2]; // player cutting, NPC cutting
 	} jarSaberWound[JAR_CS_PLAYERS];
+	// Only the current server frame can carry a predicted missile guard.
+	int jarBoltFrame, jarBoltBlock;
 	jarJediOpening_t jarOpening; // seat is player number + 1, zero when inactive
 } gNPC_t;
 

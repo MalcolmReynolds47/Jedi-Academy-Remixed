@@ -652,16 +652,22 @@ static void completedSaberLock(void)
 	ps->saberLockTime = ps->saberLockFrame = 0;
 	ps->saberEventFlags = SEF_LOCK_WON | SEF_PARRIED;
 	actor->NPC->jarOpening.seat = 1;
+	actor->NPC->jarBoltFrame = 123;
+	actor->NPC->jarBoltBlock = BLOCKED_TOP_PROJ;
 	const int n = JAR_CW_Save(NULL, 0);
 	CHECK(n > 0);
 	unsigned char *bytes = malloc(n);
 	CHECK(bytes && JAR_CW_Save(bytes, n) == n);
 	baseMap(100, 6);
+	// Even a reused brain from this frame must discard its forecast.
+	brains[0].jarBoltFrame = level.framenum;
+	brains[0].jarBoltBlock = BLOCKED_UPPER_LEFT_PROJ;
 	CHECK(JAR_CW_Restore(bytes, n, map, 2, qfalse));
 	CHECK(JAR_CW_Restore(bytes, n, map, 2, qtrue));
 	free(bytes);
 	actor = findEntity("NPC", "test_enemy");
 	CHECK(actor && actor->enemy == &g_entities[1]);
+	CHECK(!actor->NPC->jarBoltFrame && !actor->NPC->jarBoltBlock);
 	CHECK(actor->client->ps.saberEventFlags == SEF_PARRIED && !actor->NPC->jarOpening.seat);
 }
 
