@@ -3,26 +3,30 @@
 
 Off and custom replace a departing guest, then recover a two-player save
 with three clients. Away lets the guest lead travel while the host is gone.
-All three walk the exit in disposable arenas with cheats disabled.
+The four-player case follows a guest and a rolled weapon through a seat
+swap and a full restore. Each party walks the exit without cheats.
 """
 import argparse
 from copy import copy
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 import re
 import runpy
+import time
 
 from jar_test_desktop import ensure_test_desktop, require_private_desktop
 from mp_campaign_play import exit_arena, mission
 from mp_campaign_rules import party_items
-from mp_network_smoke import send
+from mp_network_smoke import player_origin, send
 
 
 HERE = Path(__file__).resolve().parent
 PICKUPS = runpy.run_path(str(HERE / 'test-campaign-pickups.py'))
 SHOTS = runpy.run_path(str(HERE / 'test-campaign-shots.py'))
-CASES = ('off', 'custom', 'away')
+CASES = ('off', 'custom', 'away', 'four')
+FLECHETTE = 1 << 10
 CUSTOM = '8818:73:1'  # Ammo, mixed pickups, arsenal, shots, UI audio and brightness.
 SUBSTITUTE, RESTART, CHANGE_RULES = 4, 8, 16  # Mission menu action bits.
 STOCK = PICKUPS['STOCK']
@@ -31,8 +35,12 @@ CYCLE = SHOTS['CYCLE']
 AMMO = ('weapon_det_pack', 'weapon_concussion_rifle', 'weapon_disruptor', 'weapon_flechette')
 
 
-def setup(mod):
+def setup(mod, fourth=False):
     change = '{ "classname" "target_level_change" "targetname" "go" "mapname" "hoth3" }'
+    if fourth:
+        # Seed 73 replaces this ammo pack with a flechette gun. Keep it
+        # behind the party, clear of the path to the direct exit.
+        change += '\n{ "classname" "ammo_blaster" "origin" "-512 -512 48" }'
     exit_arena(mod, 'hoth2', change)
     # Use the pickup suite's exact reference models, ordinals and protected items.
     PICKUPS['setup'](mod)
@@ -62,13 +70,14 @@ class Travel(SHOTS['Shots']):
         return {f.name: sha256(f.read_bytes()).hexdigest()
                 for f in (self.server.mod / 'campaign').glob('slot-[12]*')}
 
-    def check(self, stage, map_id, rules, ammo, *, protagonist=0, carried=None):
+    def check(self, stage, map_id, rules, ammo, *, protagonist=0, carried=None, earned=None):
         assert not self.entering and min(self.frames) > 5, (stage, self.frames)
         items = party_items(self.clients, rules)
         packs = [SHOTS['pack'](c) for c in self.clients]
         assert [pack[0] for pack in packs] == ammo, (stage, packs)
         kit = carried if carried is not None else (ROLLED if rules else STOCK)
-        assert all(pack[5] & 0xffff == kit for pack in packs), (stage, kit, packs)
+        expected_kits = [kit | (FLECHETTE if i == earned else 0) for i in range(len(packs))]
+        assert [pack[5] & 0xffff for pack in packs] == expected_kits, (stage, expected_kits, packs)
 
         # Each seat reports four bits for presence, protagonist, owner and down.
         # The acting leader may choose a mission but cannot change the rules.
@@ -95,14 +104,14 @@ class Travel(SHOTS['Shots']):
         if map_id == 7:
             result['pickups'] = pickups(self, rules)
         self.checks.append(result)
-        print(stage, 'roles', roles, 'rules', rules or 'off', 'ammo', ammo, 'inventory', kit, flush=True)
+        print(stage, 'roles', roles, 'rules', rules or 'off', 'ammo', ammo, 'inventory', expected_kits, flush=True)
         return result
 
     def leave(self, seat):
-        assert len(self.clients) == 2 and not self.entering
+        assert len(self.clients) >= 2 and not self.entering
         send(self.clients.pop(seat), 'disconnect')
         self.frames.pop(seat)
-        self.latest = {0: self.latest[1-seat]}
+        self.latest = {n - (n > seat): row for n, row in self.latest.items() if n != seat}
         self.lead = self.clients[0]
         self.controller = 0
         self.pump(2.6)
@@ -117,6 +126,16 @@ class Travel(SHOTS['Shots']):
         self.latest = {n + (n >= seat): row for n, row in self.latest.items()}
         self.lead = self.clients[0]
         self.pump(1.3 if seat == 0 else .9)
+
+    def aim(self, seat, trigger):
+        if len(self.clients) != 4 or not seat:
+            return super().aim(seat, trigger)
+        # Guest spawns fan out behind the leader. Fire along the spoke
+        # to keep the nearby party out of the four-way shot comparison.
+        x, y, z = player_origin(self.latest[seat])
+        x0, y0, _ = player_origin(self.latest[0])
+        scale = 3000 / max(1, math.hypot(x-x0, y-y0))
+        return f'gunshot 5 {trigger} {x+(x-x0)*scale} {y+(y-y0)*scale} {z+310} 0 0 0 50'
 
     def travel(self, places):
         self.offset += len(self.log())
@@ -247,14 +266,119 @@ def host_away(p):
     return files
 
 
+def full_party(p):
+    def join(seat, name, member):
+        p.join(seat, name, ('kyle/default', 'single_1', '4', str(member)))
+
+    def positions():
+        return [player_origin(p.latest[i]) for i in range(4)]
+
+    def travel():
+        logs = [Path(c[2].log.name) for c in p.clients]
+        before = [f.stat().st_size for f in logs]
+        p.controller = 0
+        p.travel(4)
+        assert p.log().count('Campaign exit hoth3') == 1
+        # Every connected client should freeze once for direct travel.
+        for seat, (f, start) in enumerate(zip(logs, before)):
+            rows = f.read_bytes()[start:].decode('utf8', errors='replace')
+            states = re.findall(r'jar_mission "[0-9 -]+" 0 [01] \d+ (\d+)', rows)
+            assert states == ['1'], (seat, states)
+
+    def check(stage, level, ammo, earned=None):
+        row = p.check(stage, level, CUSTOM, ammo, earned=earned)
+        assert row['seats'] == list(range(len(ammo))), row
+        if len(ammo) == 4:
+            row['positions'] = positions()
+        return row
+
+    p.join_guest()
+    join(2, 'Crew2', 3)
+    join(3, 'Crew3', 4)
+    first = check('full party', 6, [300]*4)
+    assert 'Campaign pickup map hoth2 ordinal 7 source ammo_blaster choice weapon_flechette' in p.log()
+    p.controller = 3
+    p.command = 'gunshot 5 0 -512 -512 48 127 0 0 50'
+    end = time.monotonic() + 6
+    while not (SHOTS['pack'](p.clients[3])[5] & FLECHETTE):
+        assert time.monotonic() < end, positions()
+        p.pump(.06)
+    p.hold('gunshot 5 0 -1024 -1024 48 127 0 0 50', .55)
+    p.pump(.5)
+    p.ready(2)
+    p.ready(3)
+    p.shot(0, CYCLE[0])
+    p.shot(1, CYCLE[1], 2)
+    p.shot(3, CYCLE[2])
+    p.shot(3, CYCLE[3])
+    ammo = [298, 297, 300, 296]
+    saved = check('earned weapon', 6, ammo, 3)
+    sequence, packs = p.save(2)
+    files = p.slots()
+    assert len(files) == 4 and packs == saved['packs'] and sequence == 4
+    assert re.search(r'Campaign checkpoint saved 2, \d+ bytes, 4 players', p.log())
+    p.leave(3)
+    assert check('fourth away', 6, ammo[:3])['packs'] == packs[:3]
+    travel()
+    arrived = check('three arrived', 7, ammo[:3])
+    assert not (first['progress'] & (1 << 6))
+    assert arrived['progress'] == first['progress'] | (1 << 6)
+    assert arrived['packs'] == packs[:3] and p.slots() == files
+    join(3, 'FourthBack', 4)
+    back = check('fourth back', 7, ammo, 3)
+    assert back['packs'] == packs and back['items'] == arrived['items']
+    for n in range(4):
+        p.ready(n)
+    p.shot(2, CYCLE[0])
+    p.shot(3, CYCLE[1], 2)
+    p.reject_changes(back)
+    assert p.slots() == files
+
+    # Swap the last two members. Inventory follows their profiles both
+    # immediately and when restoring the four saved positions and rounds.
+    p.leave(3)
+    p.leave(2)
+    join(2, 'FormerFourth', 4)
+    join(3, 'FormerThird', 3)
+    order = [0, 1, 3, 2]
+    swapped = check('changed seats', 7, [298, 297, 293, 298], 2)
+    assert swapped['packs'] == [p.history[-1]['after'][n] for n in order]
+    p.offset += len(p.log())
+    send(p.lead, 'campaign jar_campaign_load 2')
+    p.pump(35, 'Campaign checkpoint restored 2, 4 returning, 4 players, leader 0')
+    p.pump(1.2)
+    restored = check('full restore', 6, [ammo[n] for n in order], 2)
+    assert restored['progress'] == saved['progress'] and restored['items'] == saved['items']
+    assert restored['packs'] == [packs[n] for n in order]
+    for here, old in zip(restored['positions'], order):
+        assert math.dist(here, saved['positions'][old]) < 2, (saved, restored)
+    assert f'Campaign randomizer flags 8818 seed 73 mode 1 next shot {sequence}' in p.log()
+    p.sequence = sequence
+    p.shot(2, CYCLE[sequence])
+    travel()
+    final = check('full arrival', 7, [298, 297, 294, 300], 2)
+    assert final['packs'] == p.history[-1]['after'] and final['progress'] == arrived['progress']
+    assert final['items'] == arrived['items'] and p.slots() == files
+    return files
+
+
 def trial(options, case):
     args = copy(options)
-    args.players = 2 if case == 'away' else 3
+    args.players = {'away': 2, 'four': 4}.get(case, 3)
     args.results /= case
-    rules = CUSTOM if case == 'custom' else None
-    with mission(args, 'hoth2', fixture=setup, remix=rules, cheats=False, sv_zombietime=1) as server:
+    rules = CUSTOM if case in ('custom', 'four') else None
+
+    def prepare(mod):
+        setup(mod, fourth=case == 'four')
+
+    with mission(args, 'hoth2', fixture=prepare, remix=rules, cheats=False, sv_zombietime=1) as server:
         p = Travel(server, rules)
-        files = host_away(p) if case == 'away' else changed_seats(p, rules)
+        if case == 'four':
+            files = full_party(p)
+        elif case == 'away':
+            files = host_away(p)
+        else:
+            files = changed_seats(p, rules)
         assert p.slots() == files
         return dict(checks=p.checks, shots=p.history, slots=files)
 
