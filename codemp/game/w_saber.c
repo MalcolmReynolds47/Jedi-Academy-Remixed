@@ -4945,6 +4945,15 @@ static QINLINE qboolean CheckSaberDamageAt(gentity_t *self, int rSaberNum, int r
 		{//hit an in-hand saber, do extra collision check against it
 			if ( d_saberSPStyleDamage.integer || castContact )
 			{//use SP-style blade-collision test
+				if (hits && campaignContact && !castContact && !saberHitWall && !saberHitSaber)
+				{
+					gentity_t *earlier = JAR_MissedSaberGuard(self, rSaberNum, rBladeNum, attackStr, otherOwner, &contact);
+					if (earlier)
+					{
+						otherOwner = earlier;
+						tr.entityNum = earlier->client->ps.saberEntityNum;
+					}
+				}
 				if (campaignContact || castContact)
 				{
 					VectorCopy(contact.position, tr.endpos);
@@ -5673,7 +5682,7 @@ void G_SPSaberDamageTraceLerped( gentity_t *self, int saberNum, int bladeNum, ve
 		{
 			const int power = G_PowerLevelForSaberAnim(self, saberNum, qfalse);
 			jarBladeContact_t hit;
-			gentity_t *guard = JAR_MissedSaberGuard(self, saberNum, bladeNum, power, &hit);
+			gentity_t *guard = JAR_MissedSaberGuard(self, saberNum, bladeNum, power, NULL, &hit);
 			if (guard)
 			{
 				saberDoClashEffect = saberHitSaber = qtrue;

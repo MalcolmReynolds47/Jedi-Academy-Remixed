@@ -1714,7 +1714,7 @@ static void GuardWall(trace_t *tr, const vec3_t start, const vec3_t mins, const 
 	const vec3_t end, int pass, int mask, int capsule, int flags, int lod)
 {
 	// Both defenders stand on the far side of the test plane.
-	BarrierTrace(tr, start, mins, maxs, end, pass == 2 ? 1 : pass, mask, capsule, flags, lod);
+	BarrierTrace(tr, start, mins, maxs, end, pass == 3 ? 1 : pass, mask, capsule, flags, lod);
 }
 
 static void BystanderHits(gentity_t *a, gentity_t *d, gentity_t *other, const jarBladeContact_t *hit)
@@ -1802,6 +1802,55 @@ static void BystanderHits(gentity_t *a, gentity_t *d, gentity_t *other, const ja
 	d_saberSPStyleDamage.integer = damage;
 }
 
+static void TracedGuards(gentity_t *a, gentity_t *second, gentity_t *fourth)
+{
+	// The x=24 trace hits a guard before the x=32 sample is visited.
+	// In swing time the outer player can be first. Also check a cut
+	// against a cut, where a weaker swing cannot stop the attack.
+	const int damage = d_saberSPStyleDamage.integer, skill = g_npcspskill.integer;
+	const int savedPower = otherPower;
+	d_saberSPStyleDamage.integer = 1;
+	g_npcspskill.integer = 0;
+	second->client->pers.connected = fourth->client->pers.connected = CON_CONNECTED;
+	enum { TIP, REACH, TIE, LATER, OVERLAP, ABSENT, EQUAL_CUT, WEAK_CUT, CASES };
+	for (int test = 0; test < CASES; ++test)
+	{
+		gentity_t *traced = test < EQUAL_CUT ? second : fourth;
+		gentity_t *outer = traced == second ? fourth : second;
+		playerState_t *ps = &outer->client->ps;
+		const int y = test == TIE ? 6 : test == LATER ? 10 : test == OVERLAP ? -20 : -8;
+		Blade(traced->client->saber[0].blade, 24, 8, 8, 0, 0, 0, 1);
+		Blade(outer->client->saber[0].blade, 32, y, y, test == REACH ? 19 : 0, 0, 0, 1);
+		if (test == ABSENT) outer->client->pers.connected = CON_DISCONNECTED;
+		if (test >= EQUAL_CUT)
+		{
+			ps->saberMove = LS_A_TL2BR;
+			ps->weaponstate = WEAPON_FIRING;
+			otherPower = test == EQUAL_CUT ? 1 : 0;
+		}
+		jarBladeContact_t hit;
+		CHECK(JAR_BladeContact(a->client->saber[0].blade, traced->client, &hit));
+		CHECK(fabsf(hit.time - 0.5f) < 0.001f);
+		const jarBladeContact_t direct = hit;
+		gentity_t *guard = JAR_MissedSaberGuard(a, 0, 0, 1, traced, &hit);
+		if (test == TIP || test == EQUAL_CUT)
+		{
+			CHECK(guard == outer);
+			CHECK(fabsf(hit.time - 8.0f / 44) < 0.001f && fabsf(hit.position[0] - 32) < 0.001f);
+		}
+		else
+			CHECK(!guard && hit.time == direct.time && VectorCompare(hit.position, direct.position));
+		outer->client->pers.connected = CON_CONNECTED;
+		ps->saberMove = LS_READY;
+		ps->weaponstate = WEAPON_READY;
+	}
+	d_saberSPStyleDamage.integer = damage;
+	g_npcspskill.integer = skill;
+	otherPower = savedPower;
+	Blade(second->client->saber[0].blade, 28, 0, 0, 0, 0, 0, 1);
+	Blade(fourth->client->saber[0].blade, 28, 0, 0, 0, 0, 0, 1);
+}
+
 static void MissedGuards(void)
 {
 	// The vertical blade at x=28 fits between the regular x=24,32
@@ -1814,9 +1863,10 @@ static void MissedGuards(void)
 	level.previousTime = level.time - 25;
 	memset(clients, 0, sizeof(clients));
 	memset(&npc, 0, sizeof(npc));
-	for (int i = 0; i < 3; ++i)
+	const int fighters[] = { MAX_CLIENTS, 1, 3 };
+	for (int i = 0; i < ARRAY_LEN(fighters); ++i)
 	{
-		const int num = i ? i : MAX_CLIENTS;
+		const int num = fighters[i];
 		gentity_t *actor = &g_entities[num];
 		memset(actor, 0, sizeof(*actor));
 		actor->s.number = num;
@@ -1852,44 +1902,45 @@ static void MissedGuards(void)
 	g_entities[92].r.contents = 0;
 	barrierEntity = ENTITYNUM_WORLD;
 	barrierX = 60;
-	CHECK(JAR_MissedSaberGuard(a, 0, 0, 1, &hit) == d);
+	CHECK(JAR_MissedSaberGuard(a, 0, 0, 1, NULL, &hit) == d);
 	CHECK(fabsf(hit.time - 16.0f / 44) < .001f && fabsf(hit.position[0] - 28) < .001f);
 	crowdedGuards = qtrue;
-	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, &hit));
+	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, NULL, &hit));
 	crowdedGuards = qfalse;
 	d->client->ps.saberEntityNum = 93;
-	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, &hit));
+	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, NULL, &hit));
 	d->client->ps.saberEntityNum = 91;
 	bladeInfo_t *cut = &clients[0].saber[0].blade[0];
 	// Do not replay a previous impact or search across a discontinuity.
 	Blade(cut, 0, -5, 22, 12, 1, 0, 0);
-	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, &hit));
+	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, NULL, &hit));
 	guardQueries = 0;
 	Blade(cut, 0, -43, 22, 12, 1, 0, 0);
-	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, &hit));
+	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, NULL, &hit));
 	Blade(cut, 0, -22, 22, 12, 1, 0, 0);
 	cut->trail.lastTime = 0;
-	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, &hit));
+	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, NULL, &hit));
 	CHECK(guardQueries == 0);
 	cut->trail.lastTime = level.previousTime;
 	barrierX = 12;
-	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, &hit));
+	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, NULL, &hit));
 	barrierX = 40;
-	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, &hit));
+	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, NULL, &hit));
 	barrierX = 60;
 	Blade(first, 28, 0, 0, 19, 0, 0, 1);
-	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, &hit));
+	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, NULL, &hit));
 	Blade(first, 28, 0, 0, 0, 0, 0, 1);
 	g_entities[92].r.contents = CONTENTS_LIGHTSABER;
 	// Both guards are reachable. Prefer first impact over list order.
 	// Use the same view and vertical plane for both candidates.
 	Blade(other, 28, 8, 8, 0, 0, 0, 1);
-	CHECK(JAR_MissedSaberGuard(a, 0, 0, 1, &hit) == d);
+	CHECK(JAR_MissedSaberGuard(a, 0, 0, 1, NULL, &hit) == d);
 	Blade(other, 28, -8, -8, 0, 0, 0, 1);
-	CHECK(JAR_MissedSaberGuard(a, 0, 0, 1, &hit) == &g_entities[2]);
+	CHECK(JAR_MissedSaberGuard(a, 0, 0, 1, NULL, &hit) == &g_entities[3]);
 	Blade(other, 28, 0, 0, 0, 0, 0, 1);
-	CHECK(JAR_MissedSaberGuard(a, 0, 0, 1, &hit) == d);
-	BystanderHits(a, d, &g_entities[2], &hit);
+	CHECK(JAR_MissedSaberGuard(a, 0, 0, 1, NULL, &hit) == d);
+	TracedGuards(a, d, &g_entities[3]);
+	BystanderHits(a, d, &g_entities[3], &hit);
 	level.previousTime = previous;
 	trap = saved;
 }

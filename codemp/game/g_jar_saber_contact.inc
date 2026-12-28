@@ -662,12 +662,19 @@ static qboolean JAR_SaberObstructed(const gentity_t *attacker, int saber,
 		(guard && !guard->client->ps.saberInFlight && JAR_SaberBarrier(guard, hit));
 }
 
-// The normal damage traces run eight units apart. A nearly edge-on
-// linked blade can fit between them. On a miss, look for that blade
-// without widening its box to bolts or changing the body damage grid.
+static qboolean JAR_OpposingSaberPair(const gentity_t *actor, const gentity_t *other);
+static int JAR_SaberAdvantage(gentity_t *attacker, gentity_t *defender, int power,
+	int saberNum, int bladeNum, const jarBladeContact_t *hit);
+
+// The normal traces run eight units apart, from hilt to tip. They can
+// miss an edge-on blade or find a later guard before an earlier one.
+// Keep the body damage grid and the collision boxes for bolts intact.
 static gentity_t *JAR_MissedSaberGuard(gentity_t *actor, int saber, int index, int power,
-	jarBladeContact_t *best)
+	const gentity_t *traced, jarBladeContact_t *best)
 {
+	if (traced && (level.maxclients < 2 || best->time <= 0 || actor->s.eType != ET_NPC ||
+		!JAR_OpposingSaberPair(actor, traced)))
+		return NULL;
 	const bladeInfo_t *cut = &actor->client->saber[saber].blade[index];
 	if (power < FORCE_LEVEL_1 || !JAR_BladeHasTrail(cut, level.time) ||
 		cut->trail.lastTime != level.previousTime || !JAR_SaberFighter(actor, qfalse) ||
@@ -692,6 +699,7 @@ static gentity_t *JAR_MissedSaberGuard(gentity_t *actor, int saber, int index, i
 	{
 		gentity_t *owner = JAR_SaberBoxOwner(nearby[i]);
 		if (!owner || owner == actor || owner->client->ps.saberEntityNum != nearby[i] ||
+			(traced && (owner == traced || !JAR_OpposingSaberPair(actor, owner))) ||
 			JAR_SaberAllies(actor, owner) || OnSameTeam(actor, owner) ||
 			JAR_CommittedTombCast(owner) || !JAR_SaberExchange(actor, owner, power, saber))
 			continue;
@@ -699,6 +707,13 @@ static gentity_t *JAR_MissedSaberGuard(gentity_t *actor, int saber, int index, i
 		// Never resurrect a preceding contact when the blades already started together.
 		if (!JAR_BladeContactRange(cut, owner->client, &hit, qtrue) || hit.time <= 0 ||
 			(found && (hit.time > best->time || (hit.time == best->time && owner->s.number > found->s.number))))
+			continue;
+		// Hilt-to-tip samples can find a later guard first. Only a physical
+		// crossing that stops the cut can take that player's place. A tie
+		// or a weaker return swing leaves the traced guard intact.
+		if (traced && ((!found && hit.time + 0.00001f >= best->time) ||
+			(BG_SaberInAttackPure(owner->client->ps.saberMove) &&
+			 JAR_SaberAdvantage(actor, owner, power, saber, index, &hit) > 0)))
 			continue;
 		trace_t trace = {0};
 		trace.entityNum = nearby[i];
@@ -795,6 +810,16 @@ static void JAR_SaberRecoil(playerState_t *ps, const jarBladeContact_t *hit, int
 static int JAR_CutBonus(saberInfo_t *saber, int blade)
 {
 	return WP_SaberBladeUseSecondBladeStyle(saber, blade) ? saber->breakParryBonus2 : saber->breakParryBonus;
+}
+
+static int JAR_SaberAdvantage(gentity_t *attacker, gentity_t *defender, int power,
+	int saberNum, int bladeNum, const jarBladeContact_t *hit)
+{
+	const int first = power + JAR_CutBonus(&attacker->client->saber[saberNum], bladeNum);
+	const int second = G_PowerLevelForSaberAnim(defender, hit->saber, qtrue) +
+		JAR_CutBonus(&defender->client->saber[hit->saber], hit->blade);
+	return first + attacker->client->ps.fd.forcePowerLevel[FP_SABER_OFFENSE] -
+		(second + defender->client->ps.fd.forcePowerLevel[FP_SABER_OFFENSE]);
 }
 
 // SP clears the parried victim's damage for this blade. MP accumulates
@@ -1045,11 +1070,7 @@ static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power
 	{
 		// Compare the two actual cuts symmetrically. In the MP fallback
 		// attackAdv < 1 consumes both ties and single-point losses.
-		const int first = power + JAR_CutBonus(&attacker->client->saber[saberNum], bladeNum);
-		const int second = G_PowerLevelForSaberAnim(defender, hit->saber, qtrue) +
-			JAR_CutBonus(&defender->client->saber[hit->saber], hit->blade);
-		const int advantage = first + a->fd.forcePowerLevel[FP_SABER_OFFENSE] -
-			(second + d->fd.forcePowerLevel[FP_SABER_OFFENSE]);
+		const int advantage = JAR_SaberAdvantage(attacker, defender, power, saberNum, bladeNum, hit);
 		if (advantage <= 0) JAR_SaberRecoil(a, hit, 0, advantage < -1);
 		if (advantage >= 0)
 		{
