@@ -402,6 +402,18 @@ qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *other)
 {
 	return other->health > 0 && other->client->pers.connected == CON_CONNECTED;
 }
+qboolean NPC_PlayerInPlay(const gentity_t *actor)
+{
+	return actor && actor->s.number >= 0 && actor->s.number < level.maxclients && actor->inuse &&
+		actor->client && !actor->NPC && actor->health > 0 && actor->client->pers.connected == CON_CONNECTED;
+}
+static int switches;
+void G_SetEnemy(gentity_t *self, gentity_t *enemy)
+{
+	CHECK(self->enemy && self->enemy != enemy);
+	++switches;
+	self->enemy = enemy;
+}
 static qboolean ScriptRunning(int entID) { return scripted; }
 static qboolean TaskPending(sharedEntity_t *ent, int task) { return task == pendingTask; }
 static qboolean SaberAttacking(gentity_t *actor)
@@ -2256,6 +2268,82 @@ static void RepeatJediParry(void)
 	campaign = qtrue;
 }
 
+// A forecast is not a parry. Only switch an autonomous duelist's attention
+// after the second player's blade actually meets its guard.
+static void ParriedOpponent(void)
+{
+	static gameImport_t imports;
+	trap = &imports;
+	trap->ICARUS_IsRunning = ScriptRunning;
+	trap->ICARUS_TaskIDPending = TaskPending;
+	jarBladeContact_t hit = {0};
+	VectorSet(hit.axis[0], 1, 0, 0);
+	VectorSet(hit.axis[1], 0, 0, 1);
+	VectorSet(hit.motion[0], 0, 1, 0);
+	numVictims = 0;
+	enum { READY, QUEUED, COVERING, CURRENT, NO_FOCUS, ORDERED, SCRIPT, TASK, CHARMED,
+		FROZEN, CINEMATIC, ALLY, BOT, LEAVING, PROTECTED, RUNTIME, CASES };
+	for (int seat = 0; seat < JAR_CS_PLAYERS; ++seat)
+	for (int test = 0; test < CASES; ++test)
+	{
+		gentity_t *a = &g_entities[seat], *d = &g_entities[MAX_CLIENTS];
+		gentity_t *other = &g_entities[(seat + 1) % JAR_CS_PLAYERS];
+		memset(clients, 0, sizeof(clients));
+		memset(&npc, 0, sizeof(npc));
+		gentity_t *actors[] = { a, d, other };
+		for (int i = 0; i < ARRAY_LEN(actors); ++i)
+		{
+			gentity_t *actor = actors[i];
+			memset(actor, 0, sizeof(*actor));
+			actor->s.number = (int)(actor - g_entities);
+			actor->s.eType = actor == d ? ET_NPC : ET_PLAYER;
+			actor->inuse = qtrue;
+			actor->health = 100;
+			actor->client = &clients[i];
+			clients[i].pers.connected = CON_CONNECTED;
+			clients[i].playerTeam = actor == d ? NPCTEAM_ENEMY : NPCTEAM_PLAYER;
+			clients[i].ps.clientNum = actor->s.number;
+			clients[i].ps.weapon = WP_SABER;
+			clients[i].ps.saberEntityNum = 90 + i;
+		}
+		d->NPC = &npc;
+		npc.scriptFlags = SCF_LOOK_FOR_ENEMIES;
+		npc.behaviorState = npc.tempBehavior = BS_DEFAULT;
+		d->client->enemyTeam = NPCTEAM_PLAYER;
+		d->client->NPC_class = CLASS_REBORN;
+		d->enemy = test == CURRENT ? a : test == NO_FOCUS ? NULL : other;
+		gentity_t *original = d->enemy;
+		a->client->ps.weaponstate = WEAPON_FIRING;
+		a->client->ps.saberMove = LS_A_TL2BR;
+		playerState_t *guard = &d->client->ps;
+		guard->saberMove = test == COVERING ? LS_PARRY_UP : test == QUEUED ? LS_PARRY_UL : LS_READY;
+		guard->weaponTime = test == COVERING ? 100 : 0;
+		guard->saberBlocked = test == QUEUED ? BLOCKED_BOUNCE_MOVE : BLOCKED_NONE;
+		guard->fd.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_3;
+		if (test == ORDERED) npc.scriptFlags |= SCF_LOCKED_ENEMY;
+		if (test == CHARMED) npc.charmedTime = level.time + 1;
+		if (test == FROZEN) d->r.svFlags |= SVF_ICARUS_FREEZE;
+		if (test == CINEMATIC) npc.behaviorState = BS_CINEMATIC;
+		if (test == ALLY) d->client->playerTeam = NPCTEAM_PLAYER;
+		if (test == BOT) a->r.svFlags |= SVF_BOT;
+		if (test == LEAVING) a->client->pers.connected = CON_DISCONNECTED;
+		if (test == PROTECTED) a->flags |= FL_DONT_SHOOT;
+		scripted = test == SCRIPT;
+		pendingTask = test == TASK ? TID_ANGLE_FACE : -1;
+		authored = test != RUNTIME;
+		switches = 0;
+		CHECK(JAR_SaberExchange(a, d, 1, 0) && d->enemy == original && !switches);
+		JAR_SaberResolve(a, d, 1, 0, 0, &hit);
+		CHECK(guard->saberEventFlags & SEF_PARRIED);
+		CHECK(switches == (test <= COVERING));
+		CHECK(d->enemy == (test <= COVERING ? a : original));
+		if (test == QUEUED) CHECK(guard->saberMove == LS_PARRY_UL);
+	}
+	scripted = qfalse;
+	authored = qtrue;
+	pendingTask = -1;
+}
+
 static void JediRecovery(void)
 {
 	static gameImport_t imports;
@@ -2400,6 +2488,7 @@ int main(void)
 	Exchange();
 	MovingDefender();
 	JediRecovery();
+	ParriedOpponent();
 	RepeatJediParry();
 	SimultaneousCuts();
 	OffhandParries();

@@ -786,6 +786,28 @@ static void JAR_JediContactRecovery(gentity_t *defender)
 		ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] = until;
 }
 
+// SP WP_SaberParry turns the defender against the attacker after a
+// successful parry. A prediction alone must never change opponents.
+static void JAR_ParriedPlayer(gentity_t *defender, gentity_t *attacker)
+{
+	gentity_t *opponent = defender->enemy;
+	if (defender->s.eType != ET_NPC || attacker->s.eType != ET_PLAYER || attacker == opponent ||
+		!NPC_PlayerInPlay(opponent) || !NPC_PlayerInPlay(attacker) ||
+		((opponent->r.svFlags | attacker->r.svFlags) & SVF_BOT) ||
+		attacker->client->ps.pm_type != PM_NORMAL || (attacker->client->ps.pm_flags & PMF_FOLLOW) ||
+		(attacker->s.eFlags & EF_NODRAW) || (attacker->flags & FL_DONT_SHOOT) ||
+		!JAR_JediCanTimeGuard(defender) || !JAR_JediFreeToChoose(defender) ||
+		!NPC_ValidEnemyFor(defender, attacker))
+		return;
+
+	// MP clears the old goal inside G_SetEnemy. Clearing first would
+	// replay the first sighting script and impose a new attack delay.
+	G_SetEnemy(defender, attacker);
+	if (d_JediAI.integer >= 2 && defender->enemy == attacker)
+		trap->Print("Jedi focus %d after parry at %d opponent %d attacker %d\n",
+			defender->s.number, level.time, opponent->s.number, attacker->s.number);
+}
+
 // d_JediAI 2 records the two actual inputs to the response, including a
 // previous cut recovered for recoil only. Keep each clash together. Nine
 // significant digits round-trip the floats across the move thresholds.
@@ -869,6 +891,7 @@ static void JAR_SaberResolve(gentity_t *attacker, gentity_t *defender, int power
 		const qboolean counter = !offhandParry && !queued && covering && rank >= FORCE_LEVEL_3;
 		if (!offhandParry) JAR_SaberRecoil(a, hit, 0, counter);
 		d->saberEventFlags |= SEF_PARRIED;
+		JAR_ParriedPlayer(defender, attacker);
 		if (counter)
 		{
 			d->saberMove = G_KnockawayForParry(guard);
