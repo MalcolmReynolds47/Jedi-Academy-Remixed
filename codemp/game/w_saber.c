@@ -6186,6 +6186,12 @@ static QINLINE qboolean CheckThrownSaberDamaged(gentity_t *saberent, gentity_t *
 		ent->client->sess.sessionTeam != TEAM_SPECTATOR &&
 		(ent->client->pers.connected || ent->s.eType == ET_NPC))
 	{ //hit a client
+		// A teammate alongside the flight path must not consume the
+		// damage interval or recall the saber. A direct collision still
+		// turns it around in thrownSaberTouch.
+		if (JAR_SaberPartner(saberOwner, ent))
+			return qfalse;
+
 		if (ent->inuse && ent->client &&
 			ent->client->ps.duelInProgress &&
 			ent->client->ps.duelIndex != saberOwner->s.number)
