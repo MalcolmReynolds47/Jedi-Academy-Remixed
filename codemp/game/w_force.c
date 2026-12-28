@@ -21,7 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "b_local.h"
-#include "g_jar_campaign_loadout.h"
+#include "g_jar_campaign.h"
 #include "g_jar_jedi_styles.h"
 #include "g_jar_campaign_puzzles.h"
 #include "w_saber.h"
@@ -4958,6 +4958,13 @@ qboolean WP_HasForcePowers( const playerState_t *ps )
 qboolean G_SpecialRollGetup(gentity_t *self)
 { //fixme: currently no knockdown will actually land you on your front... so froll's are pretty useless at the moment.
 	qboolean rolled = qfalse;
+	// Solo checks forward/back first when a player holds a diagonal.
+	// Preserve MP's jump get-up and its ordinary single-axis controls.
+	const qboolean diagonal = self->client->pers.cmd.forwardmove && self->client->pers.cmd.rightmove &&
+		!self->client->pers.cmd.upmove && self->client->ps.pm_type == PM_NORMAL &&
+		!self->client->ps.duelInProgress && !self->client->ps.m_iVehicleNum &&
+		JAR_CampaignRecord(self) >= 0 && !JAR_CampaignWaiting() &&
+		!JAR_CampaignRestoring() && !JAR_SceneActive();
 
 	/*
 	if (self->client->ps.weapon != WP_SABER &&
@@ -4982,14 +4989,14 @@ qboolean G_SpecialRollGetup(gentity_t *self)
 		rolled = qtrue;
 	}
 	else if (/*self->client->pers.cmd.upmove > 0 &&*/
-		!self->client->pers.cmd.rightmove &&
+		(!self->client->pers.cmd.rightmove || diagonal) &&
 		self->client->pers.cmd.forwardmove > 0)
 	{
 		G_SetAnim(self, &self->client->pers.cmd, SETANIM_BOTH, BOTH_GETUP_BROLL_F, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
 		rolled = qtrue;
 	}
 	else if (/*self->client->pers.cmd.upmove > 0 &&*/
-		!self->client->pers.cmd.rightmove &&
+		(!self->client->pers.cmd.rightmove || diagonal) &&
 		self->client->pers.cmd.forwardmove < 0)
 	{
 		G_SetAnim(self, &self->client->pers.cmd, SETANIM_BOTH, BOTH_GETUP_BROLL_B, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD, 0);
