@@ -715,7 +715,19 @@ def live_rules(lab,report):
         assert 'CM_LoadMap(' not in c.p.text()[offset:]
     host.capture('off-again')
     host.verify_titles({'main-display':['pause-display'],'main-interface':['pause-interface'],
-                        'pause-off':['display-return','interface-return']})
+                        'pause-off':['display-return','interface-return'],
+                        'brightness':['ready-to-apply','applied']})
+    guest.verify_titles({'rules-off':['rules-live','rules-queued']})
+    # A full-screen menu must remain visible on a sky-portal map even on
+    # frames without a world pass. Check the section rail in addition to titles.
+    from PIL import Image
+    for c,labels in ((host,('pause-off','edit-off','applied','party-rules','off-again')),
+                     (guest,('pause-off','rules-off','rules-live','rules-queued'))):
+        for label in labels:
+            with Image.open(c.results/f'{c.name}-{label}.png') as shot:
+                sx,sy=shot.width/640,shot.height/480
+                line=[shot.getpixel((round(x*sx),round(108*sy))) for x in range(35,85)]
+                assert sum(sum(pixel[:3])>470 for pixel in line)>=42, (c.name,label)
     final=wait_status(lab,both,jar_campaign=1,sv_maxclients=4)
     assert not final.get('jar_remix') and final['mapname']==initial['mapname']
     report['verified']=dict(map=initial['mapname'],live=target,guest_denied=True,

@@ -2003,7 +2003,9 @@ void RB_EndSurface( void ) {
 		return;
 	}
 
-	if (tr.world && !backEnd.framePostProcessed) {
+	// A full-screen menu can render without a world pass. The previous
+	// view's sky-portal flags must never suppress screen-space surfaces.
+	if (tr.world && !backEnd.projection2D && !backEnd.framePostProcessed) {
 		if (tr.world->skyboxportal)
 		{
 			// world
