@@ -3,7 +3,8 @@
 
 Ready brings the fourth player back before departure. Away brings them
 back after the other three reload. In Owner the fourth player confirms
-while the host is away. All cases use ordinary controls.
+while the host is away. Unready and Host-last drop the last player still
+choosing. All cases use ordinary controls.
 """
 import argparse
 from copy import copy
@@ -20,7 +21,7 @@ from mp_network_smoke import send
 
 
 look = import_module('test-campaign-kit-return').look
-CASES = ('ready', 'away', 'owner')
+CASES = ('ready', 'away', 'owner', 'unready', 'host-last')
 PROFILES = {
     0: ('jedi_hm/default', 'single_1', '#3366AA', '1'),
     1: ('jedi_tf/default', 'single_4', '#BC7153', '2'),
@@ -50,13 +51,17 @@ def offer(client, offset=0):
 
 
 class Board(campaign.Party):
+    leader = 0
+
     def record(self, stage, **details):
         row = dict(stage=stage, frames=self.frames.copy(), **details)
         print(stage, details, flush=True)
         with (self.server.results / 'events.jsonl').open('a', encoding='utf8') as log:
             log.write(json.dumps(row) + '\n')
 
-    def check_menu(self, stage, current, *, choosing=False, missing=None, leader=0):
+    def check_menu(self, stage, current, *, choosing=False, missing=None, leader=None):
+        if leader is None:
+            leader = self.leader
         seats = [c[3]['slot'] for c in self.clients]
         assert not self.entering and min(self.frames) > 1, (stage, self.frames)
         assert seats == [n for n in range(4) if n != missing], (stage, seats)
@@ -75,7 +80,7 @@ class Board(campaign.Party):
             expected = GEAR if choosing else 0
             if current == DANGER:
                 expected = SKIP | RESTART | (CHANGE_RULES if n == 0 else 0)
-            elif missing == 0 and n == leader:
+            if missing == 0 and n == leader:
                 expected |= SUBSTITUTE
             assert actions == expected, (stage, n, actions, expected)
             assert row[1] == current and row[4:8] == [1, 0, 0, int(current == INTERLUDE)], (stage, row)
@@ -106,7 +111,7 @@ class Board(campaign.Party):
     def answer(self, seat, before, *, final=False):
         client = next(c for c in self.clients if c[3]['slot'] == seat)
         start = len(wire(client))
-        fields = [before[0], *PICKS[seat], before[11], 1]
+        fields = [before[0], *self.picks[seat], before[11], 1]
         send(client, 'campaign jar_loadout ' + ' '.join(map(str, fields)))
         if final:
             # The map can change immediately. Check this kit on arrival.
@@ -156,10 +161,31 @@ class Board(campaign.Party):
         self.record('offers', rows=before, rules=rules, items=party_items(self.clients, rules))
         assert len({r[0] for r in before}) == 4
         assert all(r[0] > 0 and r[1:3] == [DANGER, 3] and r[5] == 0 for r in before)
-        self.handoff(case, before)
-        # Only the final student's confirmation should release the party.
-        assert 'Campaign travel' not in self.log()
-        self.answer(2, before[2], final=True)
+        self.picks = list(PICKS)
+        self.appearances = [PROFILES[n][:3] for n in range(4)]
+        if case in ('unready', 'host-last'):
+            # No host override or timeout. The last unanswered offer leaves
+            # with the player. Everyone else should depart immediately.
+            last = 3 if case == 'unready' else 0
+            if last == 3:
+                self.picks[0] = PICKS[3]  # Keep the default kit distinct.
+            self.picks[last] = before[last][7:11]
+            # Only an explicit answer opts into the current MP appearance.
+            looks = [look(client, last) for client in self.clients]
+            assert looks[0] and all(v == looks[0] for v in looks)
+            self.appearances[last] = tuple(looks[0][:3])
+            self.record('last offer', player=last, appearance=looks[0], pick=self.picks[last])
+            assert len({tuple(p[:3]) for p in self.picks}) == 4
+            for n in range(4):
+                if n != last:
+                    self.answer(n, before[n])
+            assert offer(self.clients[last]) == before[last] and 'Campaign travel' not in self.log()
+            self.leave(last)
+            self.pump(6, 'Campaign travel t1_danger')
+        else:
+            self.handoff(case, before)
+            assert 'Campaign travel' not in self.log()
+            self.answer(2, before[2], final=True)
         self.pump(30, 'Campaign ready t1_danger, 4 places')
         self.pump(12, r'Campaign ready t1_danger,[\s\S]*?Campaign scene active')
         self.pump(.7)
@@ -167,10 +193,16 @@ class Board(campaign.Party):
         assert self.log().count('Campaign travel t1_danger') == 1
         self.completed = menu[2:4]
         self.expected = []
-        for row, pick in zip(before, PICKS):
+        for row, pick in zip(before, self.picks):
             ranks = row[13:]
             ranks[pick[3]] += 1
             self.expected.append((list(pick[:3]), ranks))
+
+        if case == 'host-last':
+            # The first guest still leads the scene after the host rejoins.
+            self.leader = 1
+            self.check_menu('guest leads', DANGER, missing=0)
+            self.rejoin(0)
 
     def observe(self, stage, rules, missing=None):
         menu = self.check_menu(stage, DANGER, missing=missing)
@@ -186,9 +218,9 @@ class Board(campaign.Party):
         self.record(stage + ' equipment', rows=rows, packs=packs, looks=looks, items=items)
         assert all(view == looks[0] for view in looks)
         for n, (row, pack, person) in enumerate(zip(rows, packs, looks[0])):
-            assert person and tuple(person[:3]) == PROFILES[n][:3], (stage, n, person)
+            assert person and tuple(person[:3]) == self.appearances[n], (stage, n, person)
             assert row[:2] == [0, DANGER] and (row[7:10], row[13:]) == self.expected[n], (stage, n, row)
-            weapons = {3, 4, *PICKS[n][:3]} | (BONUS if rules else set())
+            weapons = {3, 4, *self.picks[n][:3]} | (BONUS if rules else set())
             assert pack[5] & 0xffff == sum(1 << w for w in weapons), (stage, n, pack, weapons)
             assert pack[3] > 0
         assert include_weapon_items(items, [p[5] for p in packs]) == items
@@ -203,7 +235,7 @@ class Board(campaign.Party):
         start = self.offset
         self.offset += len(self.log())
         send(self.lead, 'campaign jar_campaign_load 3')
-        expected = f'Campaign checkpoint restored 3, {count} returning, {len(self.clients)} players, leader 0'
+        expected = f'Campaign checkpoint restored 3, {count} returning, {len(self.clients)} players, leader {self.leader}'
         self.pump(30, re.escape(expected))
         frames = self.frames.copy()
         self.pump(.7)
@@ -217,7 +249,7 @@ def trial(options, case):
     args.players = 4
     args.results /= case
     rules = None if args.ordinary else RULES
-    missing = 3 if case == 'away' else None
+    missing = 3 if case in ('away', 'unready') else None
     with campaign.mission(args, 't1_inter', remix=rules, cheats=False, sv_zombietime=1) as server:
         p = Board(server, 4, appearances=PROFILES)
         p.choose(case, rules)
@@ -231,7 +263,7 @@ def trial(options, case):
         p.restore(len(initial), hashes)
         assert p.observe('restore', rules, missing) == initial
         full = initial
-        if case == 'away':
+        if missing is not None:
             p.rejoin(3)
             full = p.observe('late join after restore', rules)
             assert full[:3] == initial
@@ -239,7 +271,7 @@ def trial(options, case):
             assert p.observe('full restore', rules) == full
         assert p.log().count('Campaign travel t1_danger') == 1 and p.manual() == hashes
         return dict(case=case, rules=rules, players=len(full), saved=len(initial), frames=p.frames,
-                    loads=2 if case == 'away' else 1, inventory=full, hashes=hashes)
+                    loads=2 if missing is not None else 1, inventory=full, hashes=hashes)
 
 
 def main():
