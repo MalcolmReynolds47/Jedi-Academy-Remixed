@@ -254,12 +254,12 @@ static void JAR_Button(itemDef_t *item, rectDef_t r, const char *id, int kind, c
         JAR_Mark(MARK_CHECK,r.x+r.w-15,r.y+r.h/2,14,plateCyan);
         r.w -= 16;
     }
-    const int icon = disabled ? MARK_LOCK : JAR_ActionMark(id);
+    const int icon = disabled ? MARK_LOCK : !strcmp(id,"liveApply") && !selected ? -1 : JAR_ActionMark(id);
     if (icon >= 0 && r.w>95 && jarSymbols) {
         const float size = fminf(24,r.h*.56f);
         const float width = size*JAR_Aspect();
         JAR_Mark(icon,r.x+pad+width/2,r.y+r.h/2,size,disabled ? plateDim :
-                 kind == PLATE_MAIN ? plateGold : plateCyan);
+                 kind == PLATE_MAIN && !selected ? plateGold : plateCyan);
         r.x += width+9;
         r.w -= width+9;
     }
@@ -351,6 +351,14 @@ static qboolean JAR_PaintItem(menuDef_t *menu, itemDef_t *item) {
             return qtrue;
         }
         if (!item->text || !*item->text) return qfalse;
+        if (!strcmp(id,"draftState")) {
+            const float *ink = !strcmp(item->text,"APPLIED") ? plateCyan :
+                               !strcmp(item->text,"CURRENT") ? plateSteel : plateGold;
+            DC->fillRect(r.x,r.y,r.w,r.h,plateInk);
+            DC->fillRect(r.x,r.y+3,2,r.h-6,ink);
+            JAR_Label(item->text,r.x+4,r.y,r.w-8,r.h,.78f,ink,ITEM_ALIGN_CENTER);
+            return qtrue;
+        }
         if (!strcmp(id,"jarTitle") || !strcmp(id,"jarMainTitle") ||
             !strcmp(id,"jarProfileTitle") || !strcmp(id,"jarPanelHeading")) {
             JAR_Label(item->text,r.x,r.y,fminf(499,r.w),r.h,item->textscale*1.16f,accent,ITEM_ALIGN_LEFT);

@@ -336,6 +336,7 @@ static void CampaignTestLive(menuDef_t *pause, jarCampaignMenu_t row) {
     CampaignTestRun("jarCampaignOptions","");
     assert(campaign.live && campaign.direct && !campaign.draft.flags);
     assert(MissionTestVisible("liveApply") && !MissionTestVisible("restartRules"));
+    assert(!strcmp(Menu_FindItemByName(focused,"draftState")->text,"CURRENT"));
     Set("ui_jarRemixMovementMap","0");
     CampaignTestRun("jarCampaignTab","moveRules");
     assert(strstr(Menu_FindItemByName(focused,"timing")->text,"INACTIVE"));
@@ -353,6 +354,8 @@ static void CampaignTestLive(menuDef_t *pause, jarCampaignMenu_t row) {
     Set("ui_jarRemixSeed","16777217");
     CampaignTestRun("jarCampaignLive","");
     assert(campaign.request == 73 && !strcmp(command,"cmd jar_campaign_apply 73 8194:16777217:0\n"));
+    assert(Menu_FindItemByName(focused,"seed")->disabled);
+    assert(!strcmp(Menu_FindItemByName(focused,"draftState")->text,"SENDING"));
     CampaignTestRun("jarCampaignLive","");
     assert(commands == before+1 && !*V("ui_jarRemixActive"));
     ++row.serial;
@@ -361,6 +364,19 @@ static void CampaignTestLive(menuDef_t *pause, jarCampaignMenu_t row) {
     MissionTestRow(&row);
     UI_JAR_Refresh();
     assert(!campaign.request && campaign.serial == 74 && strstr(campaign.status,"Applied"));
+    assert(!Menu_FindItemByName(focused,"seed")->disabled);
+    assert(!strcmp(Menu_FindItemByName(focused,"liveApply")->text,"Applied"));
+    assert(!strcmp(Menu_FindItemByName(focused,"draftState")->text,"APPLIED"));
+    Set("ui_jarRemixSeed","16777218");
+    UI_JAR_Refresh();
+    assert(!*campaign.status && !campaign.acknowledged && campaign.current.seed == 16777217);
+    assert(!strcmp(Menu_FindItemByName(focused,"liveApply")->text,"Apply changes"));
+    assert(!strcmp(Menu_FindItemByName(focused,"draftState")->text,"PENDING"));
+    Set("ui_jarRemixSeed","16777217");
+    CampaignTestRun("jarCampaignLive","");
+    assert(campaign.acknowledged && commands == before+1);
+    CampaignTestRun("jarCampaignDisable","");
+    assert(!strcmp(Menu_FindItemByName(focused,"draftState")->text,"PENDING"));
     CampaignTestRun("jarCampaignBack","");
     assert(focused == pause);
     row.host = 0;

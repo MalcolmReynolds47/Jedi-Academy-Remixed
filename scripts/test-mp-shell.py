@@ -82,12 +82,12 @@ class Control:
         self.log.append(dict(page=label,action=action))
         return dest
 
-    def verify_titles(self,expected):
+    def verify_titles(self,expected,right=.74):
         from PIL import Image, ImageChops
         def title(label):
             with Image.open(self.results/f'{self.name}-{label}.png') as shot:
                 w,h=self.size
-                return shot.crop((round(.045*w),round(32*h/600),round(.74*w),round(85*h/600))).convert('RGB')
+                return shot.crop((round(.045*w),round(32*h/600),round(right*w),round(85*h/600))).convert('RGB')
         for label,returns in expected.items():
             base=title(label)
             for other in returns:
@@ -715,8 +715,9 @@ def live_rules(lab,report):
         assert 'CM_LoadMap(' not in c.p.text()[offset:]
     host.capture('off-again')
     host.verify_titles({'main-display':['pause-display'],'main-interface':['pause-interface'],
-                        'pause-off':['display-return','interface-return'],
-                        'brightness':['ready-to-apply','applied']})
+                        'pause-off':['display-return','interface-return']})
+    # The status badge to the right of the title changes after the server replies.
+    host.verify_titles({'brightness':['ready-to-apply','applied']},right=.36)
     guest.verify_titles({'rules-off':['rules-live','rules-queued']})
     # A full-screen menu must remain visible on a sky-portal map even on
     # frames without a world pass. Check the section rail in addition to titles.
@@ -728,6 +729,10 @@ def live_rules(lab,report):
                 sx,sy=shot.width/640,shot.height/480
                 line=[shot.getpixel((round(x*sx),round(108*sy))) for x in range(35,85)]
                 assert sum(sum(pixel[:3])>470 for pixel in line)>=42, (c.name,label)
+    for label,pending in (('ready-to-apply',True),('applied',False),('clear',True),('off-again',False)):
+        with Image.open(host.results/f'{host.name}-{label}.png') as shot:
+            red,green,blue=shot.getpixel((round(237*shot.width/640),round(49*shot.height/480)))[:3]
+            assert green>170 and (red-blue if pending else blue-red)>50, (label,red,green,blue)
     final=wait_status(lab,both,jar_campaign=1,sv_maxclients=4)
     assert not final.get('jar_remix') and final['mapname']==initial['mapname']
     report['verified']=dict(map=initial['mapname'],live=target,guest_denied=True,

@@ -48,7 +48,8 @@ static void NavigationRefresh(menuDef_t*m){
  }
  const char*name=m->window.name;
  if(SettingsPage(name)>=0){
-  PendingSettings();
+  if(PendingSettings() && (!strcmp(jarStatus,"Settings applied.") ||
+     !strcmp(jarStatus,"Pending settings discarded.")))jarStatus[0]=0;
   char driver[64];Value("ui_jarRendererActive",driver,sizeof(driver));
   Com_sprintf(displayInfo,sizeof(displayInfo),"%s   /   %d x %d",strstr(driver,"rend2")?"Rend2":"Classic",uiInfo.uiDC.glconfig.vidWidth,uiInfo.uiDC.glconfig.vidHeight);
  }

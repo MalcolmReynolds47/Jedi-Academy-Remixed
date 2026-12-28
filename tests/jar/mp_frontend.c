@@ -290,6 +290,11 @@ int main(void){
  Set("ui_jarJoinPort","29073");Run("jarConnect","");assert(commands==2&&!strcmp(command,"connect game.invalid:29073\n"));
  commands=0;
  focused=m;Run("jarOpen","");assert(!strcmp(focused->window.name,"jarMPSettings")&&!strcmp(V("ui_jarMP_cg_fov"),"110"));Set("ui_jarMP_cg_fov","120");Set("ui_jarMP_cg_thirdPersonRange","nan");Run("jarSettingsPage","console");Run("jarApply","");assert(focused==Menus_FindByName("jarMPSettings")&&strstr(jarStatus,"512"));assert(!strcmp(V("cg_fov"),"110"));Set("ui_jarMP_cg_thirdPersonRange","96");Set("ui_jarMP_cg_thirdPersonVertOffset","-12");Run("jarApply","");assert(!strcmp(V("cg_fov"),"120")&&!strcmp(V("cg_thirdPersonRange"),"96")&&!strcmp(V("cg_thirdPersonVertOffset"),"-12"));
+ assert(!strcmp(jarStatus,"Settings applied."));
+ Set("ui_jarMP_cg_fov","121");UI_JAR_Refresh();assert(!*jarStatus && PendingSettings()==1);
+ Run("jarSettingsRevert","");assert(!strcmp(jarStatus,"Pending settings discarded."));
+ Set("ui_jarMP_cg_fov","122");UI_JAR_Refresh();assert(!*jarStatus && PendingSettings()==1);
+ Run("jarSettingsRevert","");
  Run("jarBack","");assert(focused==m);Run("jarOpen","");Run("jarConsent","1");assert(!commands);connection=CA_ACTIVE;Run("jarConsent","1;quit");assert(!commands);Run("jarConsent","1");assert(commands==1&&!strcmp(command,"cmd jar_allowTools 1\n"));
  menuDef_t *pause=Menus_FindByName("jarMPPause");focused=pause;
  menuDef_t *session=Menus_FindByName("ingame"),*playerPage=Menus_FindByName("ingame_player");

@@ -20,7 +20,7 @@ static struct {
     int mode, slot, serial, confirm, browser;
     unsigned confirmTime, launchTime, slotTime;
     qboolean launching, ready;
-    qboolean enabled, direct, live, nextPage;
+    qboolean enabled, direct, live, nextPage, acknowledged;
     int request;
     unsigned requestedAt;
     jarCampaignRandom_t rules, draft, current, submitted;
@@ -47,6 +47,7 @@ static void CampaignNote(const char *message) {
 }
 
 static void CampaignCancel(void) {
+    campaign.acknowledged = qfalse;
     campaign.confirm = 0;
     campaign.confirmKey[0] = 0;
     campaign.status[0] = 0;
@@ -410,6 +411,7 @@ static void CampaignEditRules(const jarCampaignRandom_t *current) {
         Scale(Add(m,"confirmRules","Confirm restart",174,440,130,32,"uiScript jarCampaignConfirmRules ;"),.71f);
         Scale(Add(m,"restartRules","Restart...",312,440,120,32,"uiScript jarCampaignReview ;"),.71f);
         Scale(Add(m,"liveApply","Apply changes",444,440,164,32,"uiScript jarCampaignLive ;"),.76f);
+        Scale(Add(m,"draftState","",236,37,88,24,NULL),.72f);
         Scale(Add(m,"timing","",340,37,208,24,NULL),.7f);
         Scale(Add(m,"apply","Enable and return",384,440,224,32,"uiScript jarCampaignApply ;"),.72f);
         CampaignFooter(m,"uiScript jarCampaignBack ;");
@@ -535,16 +537,32 @@ static void CampaignPaintSummary(menuDef_t *m) {
     }
 }
 
+// Typing in the seed field bypasses the button scripts. Compare the actual
+// text with the server target without rounding it through a float cvar.
+static qboolean CampaignDraftChanged(void) {
+    char seed[64];
+    jarCampaignRandom_t draft = campaign.draft;
+    if (!draft.flags) return campaign.current.flags != 0;
+    Value("ui_jarRemixSeed",seed,sizeof(seed));
+    return strlen(seed)>10 || !JAR_CR_Number(seed,&draft.seed) || !JAR_CR_Same(&draft,&campaign.current);
+}
+
 static void CampaignRuleLabels(menuDef_t *m) {
     static char tabs[ARRAY_LEN(campaignRuleTabs)][32], off[32], on[32];
     const qboolean restart = campaign.mode == CAMP_RESTART;
     const qboolean review = restart && campaign.confirm == CAMP_CONFIRM_RULES;
     const qboolean live = restart && campaign.live;
+    const qboolean pending = live && !review && CampaignDraftChanged();
+    if (pending && campaign.acknowledged) CampaignCancel();
+    itemDef_t *seed = Menu_FindItemByName(m,"seed");
+    if (seed) seed->disabled = live && campaign.request;
+    CampaignLabel(m,"draftState",!live || review ? "" : campaign.request ? "SENDING" :
+                  pending ? "PENDING" : campaign.acknowledged ? "APPLIED" : "CURRENT",.72f);
     const int mask = campaignRuleTabs[campaign.rulesPage].mask;
     const qboolean held = live && ((mask == JAR_CR_MOVEMENT && CampaignMovementHeld()) ||
         (mask == JAR_CR_VIEW && !JAR_CM_ViewMap(mission.row.progress.current)));
     CampaignLabel(m,"jarTitle",!restart ? "RANDOMIZER" : live && !review ?
-        (campaign.draft.flags ? "EDIT RANDOMIZER" : "RANDOMIZER OFF") : campaign.draft.flags ?
+        (campaign.draft.flags || pending ? "EDIT RANDOMIZER" : "RANDOMIZER OFF") : campaign.draft.flags ?
         "RESTART MISSION   /   RANDOMIZER ON" : "RESTART MISSION   /   RANDOMIZER OFF",review ? 1.2f : 1.4f);
     CampaignLabel(m,"timing",review || (restart && !live) ? "" : !restart ? "NEW CO-OP CAMPAIGN" :
                   held ? "INACTIVE ON THIS MAP" : mask == JAR_CR_VIEW ? "LIVE   /   GAMEPLAY CAMERA" :
@@ -555,7 +573,10 @@ static void CampaignRuleLabels(menuDef_t *m) {
     VisibleControl(m,"liveApply",live && !review);
     VisibleControl(m,"apply",!live || review);
     CampaignLabel(m,"apply",!restart ? "Enable and return" : review ? "Cancel review" : "Review restart",.72f);
-    CampaignLabel(m,"liveApply",campaign.request ? "Applying..." : "Apply changes",.78f);
+    CampaignLabel(m,"liveApply",campaign.request ? "Applying..." :
+                  campaign.acknowledged ? "Applied" : "Apply changes",.78f);
+    itemDef_t *apply = Menu_FindItemByName(m,"liveApply");
+    if (apply) Color(campaign.acknowledged ? jarAccent : jarEdge,apply->window.borderColor);
     const char *group = campaignRuleTabs[campaign.rulesPage].label;
     for (int i=0; i<ARRAY_LEN(campaignRuleTabs); ++i) {
         itemDef_t *tab = Menu_FindItemByName(m,campaignRuleTabs[i].id);
@@ -869,6 +890,7 @@ static qboolean CampaignAwaitRules(void) {
         JAR_CR_Same(&target,&campaign.submitted)) {
         campaign.serial = row.serial;
         campaign.current = target;
+        campaign.acknowledged = qtrue;
         CampaignNote(CampaignQueued(&generated,&target) ?
             "Applied. World and sound queued for next map. Save to keep changes on reload." :
             "Applied to the party. Save to keep changes on reload.");
@@ -1034,7 +1056,7 @@ static void CampaignRefresh(menuDef_t *m) {
     }
     const char *note = blocked && campaign.ready ? (retry ? retry : campaignRevive) : campaign.status;
     if (!*note && restartRules && !campaign.draft.flags && campaign.live)
-        note = "Off clears view and movement now. Generated content stays until the next map.";
+        note = "Apply turns off view and movement now. Generated content stays until the next map.";
     if (!*note && restartRules && !campaign.draft.flags)
         note = "No categories selected. A confirmed restart turns the randomizer off.";
     if (!*note && !Q_stricmp(page,"jarMPCampaignRemix")) note = campaignRuleTabs[campaign.rulesPage].hint;
@@ -1203,6 +1225,7 @@ static qboolean CampaignActions(const char *name, char **args) {
             else if (restartRules && !Q_stricmp(name,"jarCampaignLive")) {
                 campaign.submitted = campaign.draft.flags ? campaign.draft : (jarCampaignRandom_t){0,0,0};
                 if (JAR_CR_Same(&campaign.submitted,&campaign.current)) {
+                    campaign.acknowledged = qtrue;
                     CampaignNote("Already applied. No changes to send.");
                     return qtrue;
                 }
