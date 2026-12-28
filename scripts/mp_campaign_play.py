@@ -142,7 +142,7 @@ class KorribanRemix:
         self.fixed = {}
         self.checks = []
 
-    def check(self, party, name, stage, *, slot=None, places=None, pending_weapons=0):
+    def check(self, party, name, stage, *, slot=None, places=None, pending_weapons=0, returning=None):
         if self.rules is None:
             return
         # Keep the gameplay script's cue window independent. A repeated
@@ -155,7 +155,9 @@ class KorribanRemix:
         ready = re.findall(r'Campaign ready (\w+), (\d+) places, (\d+) complete', log)
         assert ready == [(name, str(places if places is not None else count), str(done))], (stage, ready)
         if slot is not None:
-            assert f'Campaign checkpoint restored {slot}, {count} returning, {count} players' in log, stage
+            # A profile can rejoin even if it had no body in the saved world.
+            bodies = count if returning is None else returning
+            assert f'Campaign checkpoint restored {slot}, {bodies} returning, {count} players' in log, stage
 
         flags, seed, mode = map(int, self.rules.split(':'))
         applied = re.findall(r'Campaign randomizer flags (\d+) seed (\d+) mode (\d+) next shot', log)

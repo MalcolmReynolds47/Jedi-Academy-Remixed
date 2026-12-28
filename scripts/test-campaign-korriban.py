@@ -260,28 +260,98 @@ class Duel(Party):
         return dict(ammo=list(map(int, pack[1:4])), weapons=int(pack[6]), items=int(pack[7]),
                     style=self.styles()[-1])
 
-    def rejoin_tomb(self, branch, expected):
+    def tavion_health(self, limit):
+        # Only count a living boss in the tomb, not a cinematic double.
+        pattern = rf'NPC (\d+) target -?\d+ .*?health (\d+)/{limit} weapon .*?origin 1[34]\d{{3}} -\d+ '
+        row, = re.findall(pattern, self.server.command('jar_squad'))
+        return tuple(map(int, row))
+
+    def save_after_departure(self, branch, expected):
+        """Save three players with a fourth character and an injured boss on file."""
+        self.server.command('set g_debugDamage 2')
+        actor, hp = self.tavion_health(820)
+        assert hp == 820
+        if not self.fight(rf'client:{actor} health:820 damage:[1-9]', timeout=35):
+            raise AssertionError('Party fell before the first wound')
+        self.pump(.72)  # Let the last swing finish.
+        who, hp = self.tavion_health(820)
+        assert who == actor and 40 < hp < 820, (who, hp)
+        assert all(int(self.latest[i][4]) > 0 for i in range(4))
+        assert self.guest_gear() == expected and not self.entering
+        send(self.clients.pop(), 'disconnect')
+        self.frames.pop()
+        del self.latest[3]
+        # Nearest whole point for the three-player limit. Scaling back
+        # from this rounded value alone can add or lose a point.
+        reduced = (hp * 680 + 410) // 820
+        label = 'Campaign boss npc_tavion_firstboss_' + branch.upper()
+        self.pump(4, f'{label} players 3 health {reduced}/680')
+        self.pump(.25)
+        assert self.tavion_health(680) == (actor, reduced)
+        send(self.lead, 'campaign jar_campaign_save 3')
+        self.pump(9, 'Campaign checkpoint saved 3, .*?, 3 players')
+        self.pump(.25)
+        assert self.tavion_health(680) == (actor, reduced)
+        print('Boss health before departure and at save', hp, reduced, flush=True)
+        return hp, reduced
+
+    def load_tomb(self, slot, saved_players, cast=None):
+        self.offset += len(self.log())
+        count = len(self.clients)
+        returning = min(saved_players, count)  # The same profiles return in order.
+        send(self.lead, f'campaign jar_campaign_load {slot}')
+        self.pump(27, f'Campaign checkpoint restored {slot}, {returning} returning, {count} players')
+        if cast:
+            self.pump(7, 'Campaign scepter ' + cast)
+            assert self.log().count('Campaign scepter ' + cast) == 1
+            assert not re.search('Campaign scepter (?:beam|slam) started', self.log())
+        else:
+            self.pump(.35)
+        return returning
+
+    def check_full_restore(self, branch, wound, gear):
+        """All four players are connected but only three bodies were saved."""
+        boss = 'Campaign boss npc_tavion_firstboss_' + branch.upper()
+        limits = re.findall(boss + r' players (\d+) health (\d+)/(\d+)', self.log())
+        assert limits == [('4', str(wound[0]), '820')], limits
+        assert self.tavion_health(820)[1] == wound[0]
+        assert self.guest_gear() == gear and not self.entering
+        assert all(int(self.latest[i][4]) > 0 for i in range(4))
+        gap = min(math.dist(player_origin(self.latest[i]), player_origin(self.latest[3])) for i in range(3))
+        assert gap < 256, gap
+        return round(gap, 2)
+
+    def rejoin_tomb(self, branch, expected, wound=None):
         """Wait for a partial restore before reconnecting the last saved character."""
         seat = len(self.clients)
-        assert f'Campaign checkpoint restored 1, {seat} returning, {seat} players' in self.log()
+        slot = 3 if wound else 1
+        assert f'Campaign checkpoint restored {slot}, {seat} returning, {seat} players' in self.log()
         boss = 'Campaign boss npc_tavion_firstboss_' + branch.upper()
         # Tavion starts with 400 health and gains 35% per additional player.
         before, after = 400 + 140 * (seat-1), 400 + 140 * seat
-        self.pump(3, f'{boss} players {seat} health {before}/{before}')
+        health = after
+        changes = [(str(seat), str(before), str(before))]
+        if wound:
+            health, reduced = wound
+            # No scaling event on a restore with the same party size.
+            assert self.tavion_health(before)[1] == reduced
+            changes = []
+        else:
+            self.pump(3, f'{boss} players {seat} health {before}/{before}')
         guest = self.server.join(f'Crew{seat}', ('kyle/default', 'single_1', '4', str(seat+1)))
         self.clients.append(guest)
         assert [c[3]['slot'] for c in self.clients] == list(range(seat + 1))
         self.frames.append(0)
         guest[2].request('watchlife')
         guest[2].request('arsenal')
-        self.pump(4, f'{boss} players {seat+1} health {after}/{after}')
+        self.pump(4, f'{boss} players {seat+1} health {health}/{after}')
         self.pump(.45)
         views = [c[2].request('campaignrules').split() for c in self.clients]
         gear = self.guest_gear()
         gap = min(math.dist(player_origin(self.latest[n]), player_origin(self.latest[seat])) for n in range(seat))
         limits = re.findall(boss + r' players (\d+) health (\d+)/(\d+)', self.log())
         print('Tomb guest', gear, 'saved', expected, 'distance', round(gap), 'boss', limits, flush=True)
-        assert limits == [(str(seat), str(before), str(before)), (str(seat+1), str(after), str(after))], limits
+        assert limits == changes + [(str(seat+1), str(health), str(after))], limits
         assert all(row == views[0] for row in views) and '1' in views[0][2], views
         assert gear == expected and gear['style'] and gear['weapons'] & (1 << 3), (gear, expected)
         assert self.frames[seat] and int(self.latest[seat][4]) > 0 and gap < 256, gap
@@ -385,6 +455,10 @@ def play(args, side):
     # Check the full table even for a late join with randomization off.
     remix = KorribanRemix(args.remix or ('0:0:0' if args.late_guest else None))
     pending_weapons = 0
+    slot = 3 if args.save_after_drop else 1
+    saved_players = args.players - int(args.save_after_drop)
+    cast = None
+    wound = None
     manual = {}
     if args.cold_resume:
         initial = copy(args)
@@ -400,8 +474,12 @@ def play(args, side):
                 expected = None if remix.rules.startswith('0:') else remix.rules
                 full_items = party_items(first.clients, expected)
             cast = re.search(r'Campaign scepter (beam fired|slam landed)', first.log())[1]
-            manual = {p.name: p.read_bytes() for p in (server.mod / 'campaign').glob('slot-1*')}
-            assert set(manual) == {'slot-1.txt', 'slot-1-a.dat', 'slot-1-a-commit.dat', 'slot-1-a-entry.dat'}
+            if args.save_after_drop:
+                wound = first.save_after_departure(side[0] + 's', guest_gear)
+            manual = {p.name: p.read_bytes() for p in (server.mod / 'campaign').glob(f'slot-{slot}*')}
+            assert set(manual) == {f'slot-{slot}' + suffix for suffix in
+                                   ('.txt', '-a.dat', '-a-commit.dat', '-a-entry.dat')}
+            assert manual[f'slot-{slot}.txt'].split() == [b'kor2', b'33', str(saved_players).encode()]
         remix.cursor = 0
 
     def prepare(mod):
@@ -419,23 +497,27 @@ def play(args, side):
         for attempt in range(1, args.attempts+1):
             if attempt == 1 and not args.cold_resume:
                 duel.tomb(side, args.styles)
+                returning = args.players
             else:
-                duel.offset += len(duel.log())
-                send(duel.lead, 'campaign jar_campaign_load 1')
-                duel.pump(27, f'Campaign checkpoint restored 1, {len(duel.clients)} returning')
+                returning = duel.load_tomb(slot, saved_players, None if wound else cast)
                 if args.cold_resume:
-                    duel.pump(7, 'Campaign scepter ' + cast)
-                    assert duel.log().count('Campaign scepter ' + cast) == 1
-                    assert not re.search('Campaign scepter (?:beam|slam) started', duel.log())
                     assert all((server.mod / 'campaign' / k).read_bytes() == v for k, v in manual.items())
-            remix.check(duel, 'kor2', f'scepter-{attempt}', slot=1, places=args.players,
-                        pending_weapons=pending_weapons)
+            stage = 'wounded' if wound else 'scepter'
+            remix.check(duel, 'kor2', f'{stage}-{attempt}', slot=slot, places=args.players,
+                        pending_weapons=pending_weapons, returning=returning)
             if args.late_guest and attempt == 1:
                 before = party_items(duel.clients, expected)
-                joined = duel.rejoin_tomb(branch, guest_gear)
+                joined = duel.rejoin_tomb(branch, guest_gear, wound)
                 assert party_items(duel.clients, expected) == full_items
                 joined['preloaded'] = [i for i, flag in enumerate(before) if flag != full_items[i]]
                 pending_weapons = 0
+                if wound:
+                    # Exercise a full-party retry even if the first fight succeeds.
+                    returning = duel.load_tomb(slot, saved_players)
+                    remix.check(duel, 'kor2', 'four-back', slot=slot, returning=returning)
+            if wound:
+                joined['retryDistance'] = duel.check_full_restore(branch, wound, guest_gear)
+                assert party_items(duel.clients, expected) == full_items
             if args.styles:
                 assert duel.styles() == args.styles, ('scepter', attempt, duel.styles())
             print(side, 'attempt', attempt, 'styles', duel.styles(), flush=True)
@@ -459,6 +541,9 @@ def play(args, side):
             report['coldResume'] = dict(profiles=args.players, warmup=cast, manualPreserved=True)
         if args.late_guest:
             report['lateGuest'] = joined
+            if wound:
+                report['healthBeforeAndAfterDrop'] = wound
+                report['healthFromRoundedValue'] = (wound[1] * 820 + 340) // 680
         if args.phase_reloads:
             report['finalCheckpointTrial'] = final_trial
         if args.trace_fights or args.vectors:
@@ -487,6 +572,8 @@ def main():
                         help='Reopen the mid-attack manual save on a fresh server with the same characters')
     parser.add_argument('--late-guest', action='store_true',
                         help='Rejoin the last character after a cold restore and the first scepter hit')
+    parser.add_argument('--save-after-drop', action='store_true',
+                        help='Have player four leave after wounding Tavion, then save with three players')
     parser.add_argument('--vectors', action='store_true',
                         help='Record both blade trajectories and check contact and recovery diagnostics')
     parser.add_argument('--trace-fights', action='store_true',
@@ -498,6 +585,8 @@ def main():
     args = parser.parse_args()
     if args.late_guest and (not args.cold_resume or args.players < 2):
         parser.error('--late-guest requires --cold-resume and at least two players')
+    if args.save_after_drop and (not args.late_guest or args.players != 4):
+        parser.error('--save-after-drop requires four players, --cold-resume and --late-guest')
     if args.styles and len(args.styles) != args.players:
         parser.error('Choose one style for each player')
     root = args.results
