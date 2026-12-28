@@ -34,9 +34,53 @@ builds. The solo comparison used the local source and recorded motion.
   swung while player four stood between the host and the Jedi. Across
   368 shared snapshots, each player's position, velocity and view
   angles matched all three observers. Neither run logged a prediction
-  miss. An earlier direct collision with a stationary teammate did
-  produce a 0.11-unit correction on the host. That remains open.
+  miss. The direct collision test is covered separately below.
   A two-client free-for-all control matched over 1,389 shared ticks.
+
+### Following a teammate through a doorway
+
+The December 28 follow-up found repeated local stops when one player
+ran close behind another. The client had used the teammate's previous
+rendered position for collision. It now takes both players from the
+same snapshot and evaluates the teammate's trajectory at each movement
+step. If the projected body would overlap the local player at the start
+of the step, the client uses the teammate's recorded position.
+
+- In a 20 Hz room two pairs ran through separate doors, stopped at a
+  wall and reversed. Across the four clients, exact position differences
+  dropped from 742 to 53. Corrections over 0.1 units fell from 620 to
+  seven. All seven came at a start or stop. The four recordings agreed
+  on all 4,704 shared player pose comparisons.
+- Live command timing varies. An offline replay of steady motion from
+  three earlier runs used the same recorded positions, velocities and
+  command intervals for both versions. The old model reproduced all
+  489 warning times across 5,472 comparisons. The new one had no
+  differences in those samples. Snapshot arrival times were inferred.
+  Very close followers can still be corrected when the teammate's
+  50 ms trajectory expires.
+- A runner passed a downed fourth player, stopped against the revived
+  player and followed when the path opened. A separate seeded
+  40 Hz run with 8 ms movement steps covered three 16-unit stairs in
+  both directions. All 9,420 shared pose comparisons matched.
+- The existing four-player saber controls at 20 Hz and seeded 40 Hz
+  still passed, with no position differences in 2,720 prediction reports.
+  Both players in a free-for-all matched saber states for 783 shared
+  ticks, also with no position differences.
+- A controlled lock beside a rail produced one 1.505-unit correction
+  as the server positioned the fighters. The player's height settled
+  within 200 ms. Horizontal position held for all 400 paired snapshots
+  and the lock ended on time. An earlier lock showed the same pattern.
+- The direct contact test at the rail still fails its strict check. A
+  repeat logged nine host differences, one above 0.1 units. Both players
+  advanced 0.115967 units together on the server. Replaying the front
+  player's 16, 52, 7 and 10 ms commands reproduced the movement. Neither
+  hull crossed the rail or the other player. The original 0.109680-unit
+  correction matched a change in the displayed position. The two rail-only
+  warnings were consistent with a single float step during a saber block.
+
+`jar_mp_snapshot_tests` covers player four leaving, returning, going down,
+reviving and riding. It also checks crossing and receding players,
+crouched bounds and repeated traces within a movement step.
 
 ### Returning to the party
 
