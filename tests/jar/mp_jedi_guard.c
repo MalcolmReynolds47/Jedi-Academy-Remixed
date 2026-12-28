@@ -614,7 +614,9 @@ qboolean BG_SabersOff(playerState_t *ps) { return ps->saberHolstered == 2; }
 qboolean JAR_CampaignIsBoss(const gentity_t *self)
 {
 	return campaign && self->targetname &&
-		(!strcmp(self->targetname, "npc_alora") || !strcmp(self->targetname, "rosh"));
+		(!strcmp(self->targetname, "npc_alora") || !strcmp(self->targetname, "rosh") ||
+		 !strcmp(self->targetname, "npc_tavion_firstboss_LS") ||
+		 !strcmp(self->targetname, "npc_tavion_firstboss_DS") || !strcmp(self->targetname, "tavion_ragnos"));
 }
 qboolean WP_ForcePowerUsable(gentity_t *self, forcePowers_t power) { return qtrue; }
 float WP_SaberLength(gentity_t *self) { return 40; }
@@ -805,6 +807,41 @@ static void idleTaunt(void)
 	campaign = qfalse;
 	CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_HOLSTER);
 	campaign = qtrue;
+}
+
+static void tombTaunts(void)
+{
+	imports.ICARUS_IsRunning = scriptRunning;
+	imports.ICARUS_TaskIDPending = taskPending;
+	approach(BOTH_STAND1, 0);
+	client.NPC_class = CLASS_REBORN;
+	client.ps.saberBlocked = BLOCKED_NONE;
+	client.ps.saberMove = LS_READY;
+	actor.NPC_type = "tavion_scepter";
+	CHECK(!JAR_JediSkipIdleTaunt(&actor));
+	actor.targetname = "npc_tavion_firstboss_LS";
+	CHECK(JAR_TombRole(&actor) == JAR_TOMB_SCEPTER && JAR_JediSkipIdleTaunt(&actor));
+	actor.targetname = "npc_tavion_firstboss_DS";
+	CHECK(JAR_TombRole(&actor) == JAR_TOMB_SCEPTER && JAR_JediSkipIdleTaunt(&actor));
+	actor.targetname = "tavion_ragnos";
+	CHECK(!JAR_JediSkipIdleTaunt(&actor)); // Wrong weapon for this role.
+	client.NPC_class = CLASS_DESANN;
+	actor.NPC_type = "tavion_sith_sword";
+	CHECK(JAR_TombRole(&actor) == JAR_TOMB_SWORD && JAR_JediSkipIdleTaunt(&actor));
+	autonomous = qfalse;
+	CHECK(!JAR_JediSkipIdleTaunt(&actor));
+	autonomous = qtrue;
+	campaign = qfalse;
+	CHECK(!JAR_JediSkipIdleTaunt(&actor));
+	campaign = qtrue;
+	scene = qtrue;
+	CHECK(!JAR_JediSkipIdleTaunt(&actor));
+	scene = qfalse;
+	pendingTask = TID_ANIM_BOTH;
+	CHECK(!JAR_JediSkipIdleTaunt(&actor));
+	pendingTask = -1;
+	actor.targetname = "npc_alora";
+	CHECK(!JAR_JediSkipIdleTaunt(&actor));
 }
 
 static void parryCounter(void)
@@ -1743,6 +1780,7 @@ int main(void)
 	projection();
 	boltGuard();
 	idleTaunt();
+	tombTaunts();
 	parryCounter();
 	openingDistance();
 	specialRanks();

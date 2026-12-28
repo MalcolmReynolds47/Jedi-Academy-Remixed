@@ -4499,6 +4499,8 @@ static void Jedi_CombatIdle( int enemy_dist )
 	//FIXME: make these distance numbers defines?
 	if ( enemy_dist >= 64 )
 	{//FIXME: only do this if standing still?
+		if (JAR_JediSkipIdleTaunt(NPCS.NPC))
+			return;
 		//based on aggression, flaunt/taunt
 		int chance = 20;
 		if ( NPCS.NPC->client->NPC_class == CLASS_SHADOWTROOPER )

@@ -4,11 +4,6 @@
 #include "g_jar_campaign_bosses.h"
 #include "g_jar_scenes.h"
 
-static qboolean JAR_BossName(const gentity_t *actor, const char *name)
-{
-	return VALIDSTRING(actor->targetname) && !Q_stricmp(actor->targetname,name);
-}
-
 #include "g_jar_campaign_tomb.inc"
 
 static qboolean JAR_BossRosh(const gentity_t *actor)

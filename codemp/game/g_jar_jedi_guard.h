@@ -5,6 +5,7 @@
 
 #include "anims.h"
 #include "g_jar_campaign_actors.h"
+#include "g_jar_campaign_bosses.h"
 #include "g_jar_scenes.h"
 #include "w_saber.h"
 #include "g_jar_jedi_opening.h"
@@ -96,6 +97,13 @@ static inline qboolean JAR_JediFreeToChoose(gentity_t *self)
 		trap->ICARUS_TaskIDPending((sharedEntity_t *)self, TID_ANGLE_FACE))
 		return qfalse;
 	return qtrue;
+}
+
+// SP excludes both the idle gesture and the voice-only taunt while
+// wielding either tomb weapon. Leave scripted dialogue to the scene.
+static inline qboolean JAR_JediSkipIdleTaunt(gentity_t *self)
+{
+	return JAR_TombRole(self) && JAR_CampaignIsBoss(self) && JAR_JediCanTimeGuard(self);
 }
 
 typedef enum {

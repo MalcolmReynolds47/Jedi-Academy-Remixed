@@ -3,7 +3,6 @@
 
 // Only the named map actors use the story handoff at the last hit point.
 // Their combat moves also work on autonomous versions of the same NPCs.
-enum { JAR_TOMB_SCEPTER = 1, JAR_TOMB_SWORD };
 enum { JAR_TOMB_HEAL_MS = 4050, JAR_TOMB_GUARD_MS = JAR_TOMB_HEAL_MS + 10000 };
 
 // The two groups dueling above the pit are temporarily undying to
@@ -24,18 +23,6 @@ qboolean JAR_CampaignPitFighter(const gentity_t *actor, const gentity_t *hazard,
 	for (int i = 0; i < ARRAY_LEN(fighters); ++i)
 		if (JAR_BossName(actor, fighters[i])) return qtrue;
 	return qfalse;
-}
-
-static int JAR_TombRole(const gentity_t *actor)
-{
-	if (!VALIDSTRING(actor->NPC_type))
-		return 0;
-	if ((JAR_BossName(actor,"npc_tavion_firstboss_LS") ||
-		 JAR_BossName(actor,"npc_tavion_firstboss_DS")) && !Q_stricmp(actor->NPC_type,"tavion_scepter"))
-		return JAR_TOMB_SCEPTER;
-	if (JAR_BossName(actor,"tavion_ragnos") && !Q_stricmp(actor->NPC_type,"tavion_sith_sword"))
-		return JAR_TOMB_SWORD;
-	return 0;
 }
 
 static int JAR_SpawnedDuelist(const gentity_t *actor)
