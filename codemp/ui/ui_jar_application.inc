@@ -187,6 +187,72 @@ static void AppQuitPage(void) {
     Menu_PostParse(m);
 }
 
+static const char mainIdle[] = "Tab moves between actions. Enter opens the highlighted action.";
+
+static const char *AppActionHelp(const char *id) {
+    static const struct { const char *id, *help; } actions[] = {
+        {"jarCampaign","Play the campaign solo or in a party of up to four."},
+        {"jarSandbox","Build a world, host a sandbox or join another builder."},
+        {"playbutton","Host a classic match, browse servers or practice with bots."},
+        {"direct","Join a server by address and UDP port."},
+        {"profilebutton","Choose your name, character, skin and lightsaber."},
+        {"jarSettings","Adjust the camera, graphics, effects and combat preferences."},
+        {"controlsbutton","Change key bindings and mouse controls."},
+        {"setupbutton","Adjust video quality, sound and volume."},
+        {"quickDisplay","Try a resolution or window mode for 20 seconds."},
+        {"quickInterface","Choose HUD layout, text, artwork and menu motion."},
+        {"quickRemix","Set rules and a seed for a new co-op campaign. Saves keep their rules."},
+        {"exitgamebutton","Review the prompt before closing the game."},
+        {"resume","Close the menu and return to play."},
+        {"player","Change your character or team."},
+        {"session","Check the session, vote or manage bots."},
+        {"diagnostics","Check connection quality and server updates."},
+        {"manager","Manage or stop a server you host."},
+        {"leave","Review the prompt before leaving this session."},
+        {"quit","Review the prompt before quitting the game."},
+        {"missions","Check objectives and available missions."},
+        {"jarLoadout","Inspect your weapons and Force powers."},
+        {"catchUp","Move to a safe spot near the leader."},
+        {"campControl","Manage checkpoints and party actions."},
+        {"campRules","Compare current and queued rules for this party."},
+        {"editRules","Edit live rules and queue world and sound for the next map."}
+    };
+    if (!strcmp(id,"settings")) id="jarSettings";
+    else if (!strcmp(id,"controls")) id="controlsbutton";
+    else if (!strcmp(id,"setup")) id="setupbutton";
+    for (int i=0; i<ARRAY_LEN(actions); ++i)
+        if (!strcmp(actions[i].id,id)) return actions[i].help;
+    return NULL;
+}
+
+static void AppHelp(menuDef_t *m) {
+    const char *page=m->window.name;
+    const qboolean main=!strcmp(page,"main");
+    if (!main && strcmp(page,"jarMPPause")) return;
+    const char *help=AppActionHelp(HelpTarget(m));
+    if (main) {
+        CampaignLabel(m,"jarHint",help ? help : mainIdle,.82f);
+        return;
+    }
+    // The mission row occupies the normal pause hint. Reuse the space
+    // beside Catch up and let the roster restore the idle revive tip.
+    itemDef_t *hint=Menu_FindItemByName(m,"hint");
+    if (hint && (hint->window.flags & WINDOW_VISIBLE)) {
+        CampaignLabel(m,"hint",help ? help : "Multiplayer keeps running while menus are open.",.7f);
+    } else if (mission.valid) {
+        if (help) VisibleControl(m,"partyHint",qtrue);
+        CampaignLabel(m,"partyHint",help ? help : "Hold USE beside a downed teammate to revive them.",.78f);
+    } else if (help) {
+        // A world invitation owns this line until the player responds.
+        itemDef_t *invite=Menu_FindItemByName(m,"invitation");
+        if (invite && !(invite->window.flags & WINDOW_VISIBLE)) {
+            VisibleControl(m,"worldStatus",qfalse);
+            VisibleControl(m,"partyHint",qtrue);
+            CampaignLabel(m,"partyHint",help,.78f);
+        }
+    }
+}
+
 static void Hub(menuDef_t *m) {
     if (!m || Menu_FindItemByName(m,"jarMainTitle")) return;
     Base(m);
@@ -214,7 +280,7 @@ static void Hub(menuDef_t *m) {
     Add(m,"jarSettings","Settings",336,214,272,44,"uiScript jarOpen ;");
     Add(m,"controlsbutton","Controls",336,272,250,38,"uiScript jarNative controls ;");
     Add(m,"setupbutton","Video and audio",336,330,250,38,"uiScript jarNative setup ;");
-    Scale(Add(m,"jarHint","Play the campaign solo or in a party of up to four.",32,392,576,22,NULL),.68f);
+    Scale(Add(m,"jarHint",mainIdle,32,392,576,22,NULL),.74f);
     Line(m,"jarFooter",430);
     Add(m,"quickDisplay","Display",32,440,114,32,"uiScript jarQuickDisplay ;");
     Add(m,"quickInterface","Interface",156,440,128,32,"uiScript jarQuickInterface ;");

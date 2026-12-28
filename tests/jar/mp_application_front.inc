@@ -58,6 +58,26 @@ static void TestApplication(menuDef_t *mainMenu) {
     focused=mainMenu;
     CampaignTestLayout();
     assert(!strcmp(mainMenu->onOpen,"native music ;"));
+    const char *targets[]={"jarCampaign","jarSandbox","playbutton","direct","profilebutton","jarSettings",
+        "controlsbutton","setupbutton","quickDisplay","quickInterface","quickRemix","exitgamebutton"};
+    const char *words[]={"campaign","world","classic match","UDP","character","camera",
+        "key bindings","volume","resolution","HUD","new co-op campaign","closing"};
+    const itemDef_t *line=Menu_FindItemByName(mainMenu,"jarHint");
+    for (int i=0; i<ARRAY_LEN(targets); ++i) {
+        itemDef_t *item=Menu_FindItemByName(mainMenu,targets[i]);
+        assert(item && item->action && item->window.rect.w>=110 && item->window.rect.h>=32);
+        item->window.flags|=WINDOW_HASFOCUS;
+        AppHelp(mainMenu);
+        assert(strstr(line->text,words[i]));
+        CampaignTestLayout();
+        item->disabled=qtrue;
+        AppHelp(mainMenu);
+        assert(!strcmp(line->text,mainIdle));
+        item->disabled=qfalse;
+        item->window.flags&=~WINDOW_HASFOCUS;
+    }
+    AppHelp(mainMenu);
+    assert(!strcmp(line->text,mainIdle));
     const char *ids[]={"jarCampaign","jarSandbox","playbutton","profilebutton","jarSettings","exitgamebutton"};
     const char *titles[]={"Campaign","Sandbox","Multiplayer","Customization","Settings","Quit"};
     const char *actions[]={"jarCampaign","jarSandbox","jarMultiplayer","jarNative player","jarOpen","quitMenu"};

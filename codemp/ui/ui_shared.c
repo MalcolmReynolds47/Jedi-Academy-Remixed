@@ -6603,6 +6603,16 @@ void Menu_HandleMouseMove(menuDef_t *menu, float x, float y) {
     }
   }
 
+#ifdef UI_BUILD
+  // Moving onto empty space should restore the idle hint. Keyboard steps
+  // pass a point inside the new control, even with a stationary pointer.
+  if (Menu_JARKeys(menu) && menu->window.name && (!strcmp(menu->window.name,"main") ||
+      !strcmp(menu->window.name,"jarMPPause") || !strcmp(menu->window.name,"jarMPCampaign") ||
+      !strcmp(menu->window.name,"jarMPCampaignHost") || !strcmp(menu->window.name,"jarMPCampaignRemix"))) {
+    itemDef_t *active = Menu_GetFocusedItem(menu);
+    if (active && !Rect_ContainsPoint(&active->window.rect,x,y)) Menu_ClearFocus(menu);
+  }
+#endif
 }
 
 void Menu_Paint(menuDef_t *menu, qboolean forcePaint) {

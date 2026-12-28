@@ -44,6 +44,7 @@ static int JAR_PageMark(const char *page) {
         !strcmp(page,"jarMPDisplay") || !strcmp(page,"jarMPGraphics")) return MARK_VIDEO;
     if (!Q_stricmp(page,"playerMenu") || !Q_stricmp(page,"saberMenu")) return MARK_PROFILE;
     if (!strcmp(page,"main")) return MARK_ROUTE;
+    if (!strcmp(page,"jarMPCampaign") || !strcmp(page,"jarMPCampaignHost")) return MARK_MAP;
     if (!strcmp(page,"jarMPPause")) return MARK_PAUSE;
     if (!strcmp(page,"jarMPJoin")) return MARK_JOIN;
     if (!strcmp(page,"jarMPBindings")) return MARK_KEYS;
@@ -59,7 +60,7 @@ static int JAR_PageMark(const char *page) {
 
 static const float *JAR_Section(int mark) {
     static const vec4_t jade = {.48f,.96f,.78f,1}, violet = {.82f,.72f,1,1};
-    if (mark == MARK_ROUTE || mark == MARK_LOG || mark == MARK_PAUSE) return plateGold;
+    if (mark == MARK_ROUTE || mark == MARK_LOG) return plateGold;
     if (mark == MARK_SHUFFLE || mark == MARK_PARTY) return violet;
     if (mark == MARK_BUILD || mark == MARK_MAP) return jade;
     return plateCyan;
@@ -74,7 +75,8 @@ static void JAR_PaintPage(menuDef_t *m) {
     // Keep a consistent reading surface, with a different sky for each section.
     const vec4_t tint = { .63f+.37f*accent[0], .65f+.35f*accent[1], .46f+.54f*accent[2], 1 };
     DC->setColor(tint);
-    DC->drawStretchPic(0,0,640,480,u,.25f*(1-v),1-u,.25f+.75f*v,jarChart);
+    const qboolean campaign = mark == MARK_MAP && strstr(m->window.name,"Campaign");
+    DC->drawStretchPic(0,0,640,480,campaign ? 1-u : u,.25f*(1-v),campaign ? u : 1-u,.25f+.75f*v,jarChart);
     DC->setColor(NULL);
     DC->fillRect(0,0,640,7,plateInk);
     DC->fillRect(0,428,640,52,plateInk);
@@ -399,7 +401,7 @@ static qboolean JAR_PaintItem(menuDef_t *menu, itemDef_t *item) {
             return qtrue;
         }
         if (!strcmp(id,"campNote") || !strcmp(id,"status") || !strcmp(id,"ruleHint") ||
-            !strcmp(id,"jarHint") || !strcmp(id,"interfaceHelp") || !strcmp(id,"interfaceMemory") ||
+            !strcmp(id,"jarHint") || !strcmp(id,"partyHint") || !strcmp(id,"interfaceHelp") || !strcmp(id,"interfaceMemory") ||
             !strcmp(id,"displayHelp") || !strcmp(id,"displayTrial") ||
             !strcmp(id,"scope") || !strcmp(id,"change") || !strcmp(id,"jarSubtitle") || !strcmp(id,"jarMainSubtitle")) {
             const char *text = item->text;

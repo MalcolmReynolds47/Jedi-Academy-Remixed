@@ -903,6 +903,47 @@ static qboolean CampaignAwaitRules(void) {
     return qfalse;
 }
 
+// Keep tab timing visible above the controls. The footer describes the
+// highlighted action only while it has no confirmation or server reply.
+static const char *CampaignRuleHelp(const char *id) {
+    if (!strcmp(id,"liveApply")) {
+        if (CampaignMovementHeld() && !JAR_CM_ViewMap(mission.row.progress.current))
+            return "View and movement are inactive here. World and sound start next map.";
+        return "View and movement apply now where supported. World and sound start next map.";
+    }
+    if (!strcmp(id,"disableRules")) return "Clear every group in the draft. Apply changes to turn the rules off.";
+    if (!strcmp(id,"restartRules"))
+        return "Review a restart for everyone. Confirming replaces the automatic save.";
+    if (!strcmp(id,"apply")) return campaign.mode == CAMP_RESTART ?
+        "Review a mission restart before making changes." :
+        "Use these rules for a new co-op campaign. Existing checkpoints keep their rules.";
+    if (!strcmp(id,"back")) return "Discard unsent edits and return to the previous screen.";
+    if (!strcmp(id,"seed")) return "Use the same seed and settings to repeat a roll. Enter 0 to 2147483647.";
+    if (!strcmp(id,"mode")) return "Fixed repeats a replacement. Per event can vary each eligible placement or shot.";
+    if (!strcmp(id,"clearRules")) return "Clear this tab only. Other groups keep their selections.";
+    if (!strcmp(id,"allRules")) return "Select every option on this tab. Other groups stay unchanged.";
+    if (!strcmp(id,"pickupRules")) return "Select weapon, ammo and shield pickups only on the World tab.";
+    if (!strcmp(id,"wide")) return "Choose a pickup category first. The mixed pool can swap items across categories.";
+    if (!strcmp(id,"shots")) return "Vary eligible bolts and beams while keeping the weapon and ammo cost.";
+    if (!strcmp(id,"arsenal")) return "Add up to three bonus guns when the mission allows them.";
+    if (!strcmp(id,"barks")) return "Mix combat lines from the same speaker. Story dialogue stays intact.";
+    for (int i=0; i<ARRAY_LEN(campaignRuleTabs); ++i) {
+        if (strcmp(id,campaignRuleTabs[i].id)) continue;
+        if (!campaign.live) return campaignRuleTabs[i].hint;
+        switch (campaignRuleTabs[i].mask) {
+        case JAR_CR_VIEW: return JAR_CM_ViewMap(mission.row.progress.current) ?
+            "View changes apply during normal play. Scripted cameras stay unchanged." :
+            "View is inactive here. Changes start on an eligible map.";
+        case JAR_CR_MOVEMENT: return CampaignMovementHeld() ?
+            "Movement is inactive here. Changes start on an eligible map." :
+            "Apply changes player gravity and run speed immediately on this map.";
+        case JAR_CR_SOUND: return "New sound mappings start on the next map or a confirmed mission restart.";
+        default: return "World changes start on the next map or a confirmed mission restart.";
+        }
+    }
+    return "";
+}
+
 static void CampaignRefresh(menuDef_t *m) {
     if (!m || !m->window.name) return;
     const char *page = m->window.name;
@@ -984,7 +1025,9 @@ static void CampaignRefresh(menuDef_t *m) {
         const qboolean options = CampaignCurrentRules(&current);
         VisibleControl(m,"options",options);
         const char *notice = "Changes apply to everyone in this party.";
-        if (options && current.flags) {
+        if (options && !strcmp(HelpTarget(m),"options") && CampaignLive()) {
+            notice = "Apply view and movement on supported maps now. World and sound change next map.";
+        } else if (options && current.flags) {
             Com_sprintf(campaign.remix,sizeof(campaign.remix),"Randomizer   /   Seed %d   /   %s   /   %s",
                         current.seed,current.mode?"Per event":"Fixed",CampaignLive() ? "Edit without restarting" : "Restart required");
             notice = campaign.remix;
@@ -1041,6 +1084,21 @@ static void CampaignRefresh(menuDef_t *m) {
                     host ? "Independent server" : "Solo and co-op");
         CampaignLabel(m,"jarSubtitle",campaign.heading,.73f);
         CampaignLabel(m,"checkpoint",host ? campaign.hostSave : campaign.autosave,.7f);
+        const char *id = HelpTarget(m);
+        const char *help = host ? "The server keeps running when you leave. Stop it under Server options." :
+                                  "Solo and hosted games share the selected party's saves.";
+        if (!strcmp(id,"hostRules") || !strcmp(id,"options"))
+            help = "Choose which groups to randomize and set the seed for a new co-op campaign.";
+        else if (!strcmp(id,"remix"))
+            help = "Toggle the new campaign preset. Open Randomizer settings to choose individual options.";
+        else if (!strcmp(id,"host")) help = "Start or resume a party for up to four players. You can host alone.";
+        else if (!strcmp(id,"join")) help = "Browse campaign servers or enter a host address.";
+        else if (!strcmp(id,"parties")) help = "Switch to a different save history or create a new party.";
+        else if (!strcmp(id,"manager")) help = "Manage a hosted server or reconnect to it.";
+        else if (!strcmp(id,"new")) help = "Starting over replaces this party's automatic checkpoint.";
+        else if (!strcmp(id,"load")) help = "Choose a saved checkpoint and restore its rules.";
+        else if (!strcmp(id,"continue")) help = "Resume the automatic checkpoint with its saved rules.";
+        CampaignLabel(m,"hint",help,.7f);
         CampaignLabel(m,"new",campaign.confirm==1?"Confirm new game":"New campaign",.74f);
         // Keep the same three actions in place for a new or unavailable party.
         itemDef_t *resume = Menu_FindItemByName(m,"continue");
@@ -1055,8 +1113,10 @@ static void CampaignRefresh(menuDef_t *m) {
         VisibleControl(m,"manager",qtrue);
     }
     const char *note = blocked && campaign.ready ? (retry ? retry : campaignRevive) : campaign.status;
+    if (!*note && !Q_stricmp(page,"jarMPCampaignRemix")) note = CampaignRuleHelp(HelpTarget(m));
     if (!*note && restartRules && !campaign.draft.flags && campaign.live)
-        note = "Apply turns off view and movement now. Generated content stays until the next map.";
+        note = campaign.current.flags ? "Apply turns off view and movement now. World and sound change next map." :
+                                        "Choose options, then Apply changes. The randomizer is currently off.";
     if (!*note && restartRules && !campaign.draft.flags)
         note = "No categories selected. A confirmed restart turns the randomizer off.";
     if (!*note && !Q_stricmp(page,"jarMPCampaignRemix")) note = campaignRuleTabs[campaign.rulesPage].hint;

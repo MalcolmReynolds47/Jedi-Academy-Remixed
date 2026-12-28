@@ -99,6 +99,18 @@ class Control:
         self.w.click(x,y)
         return self.capture(label,[x,y])
 
+    def verify_help(self,bounds,distinct,same=()):
+        """Compare the rendered help strip, excluding buttons and the pointer."""
+        from PIL import Image
+        def line(label):
+            with Image.open(self.results/f'{self.name}-{label}.png') as shot:
+                rect=tuple(round(n*scale) for n,scale in zip(bounds,(shot.width/640,shot.height/480)*2))
+                return hashlib.sha256(shot.crop(rect).tobytes()).digest()
+        assert len({line(name) for name in distinct})==len(distinct),distinct
+        for left,right in same:
+            assert line(left)==line(right),(left,right)
+        self.log.append(dict(distinct_help=distinct,matching_help=same))
+
     def esc(self,label):
         tap(self.w,VK_ESCAPE)
         return self.capture(label,'Escape')
@@ -598,6 +610,13 @@ def navigation(lab,report):
         c.capture(label,('Shift+' if shift else '')+hex(code))
 
     c.capture('main')
+    # Exercise both ends of resized buttons and the gap beside Direct connect.
+    for name,x,y in (('campaign',287,175),('sandbox',272,235),('multiplayer',137,306),
+                     ('direct',241,348),('gap',263,348),('settings',597,235),
+                     ('controls',570,290),('video',441,350),('display',132,455),
+                     ('interface',264,455),('randomizer',425,455),('quit',588,455)):
+        c.w.point(x,y)
+        c.capture('help-'+name)
     c.w.point(438,175)
     c.capture('hover')
     key('keyboard',0x09)
@@ -637,6 +656,10 @@ def navigation(lab,report):
     tap(c.w,0x0d)
     c.esc('connect-home')
     c.verify_titles({'main':['settings-home','home','connect-home'],'campaign':['campaign-return']})
+    c.verify_help((32,392,608,414),['main','hover']+['help-'+name for name in
+                  ('campaign','sandbox','multiplayer','direct','settings','controls','video',
+                   'display','interface','randomizer','quit')],
+                  [('main','help-gap'),('keyboard','help-settings'),('home','help-multiplayer')])
     report['verified']=dict(keyboard=True,apply_and_revert=True,fields=True)
     c.close()
 
@@ -668,6 +691,10 @@ def live_rules(lab,report):
         c.w.cvar('ui_jarRemixMovementMap','0')
         c.esc('pause-off')
     guest.click('rules-off',90,129)
+    for name,x,y in (('edit',295,129),('settings',425,181),('interface',552,179),
+                     ('video',431,288),('display',552,288),('idle',319,316)):
+        host.w.point(x,y)
+        host.capture('pause-help-'+name)
     host.click('pause-display',550,288)
     host.esc('display-return')
     host.click('pause-interface',550,180)
@@ -681,6 +708,9 @@ def live_rules(lab,report):
     host.check(ui_jarRemixTarget='0:0:0')
     host.click('edit-off',295,129)
     host.click('world',143,208)
+    for name,x,y in (('sound',250,88),('view',396,88),('move',530,88),('apply',521,455)):
+        host.w.point(x,y)
+        host.capture('editor-help-'+name)
     host.click('view',394,88)
     host.click('brightness',143,208)
     host.w.click(167,143)
@@ -719,6 +749,10 @@ def live_rules(lab,report):
     # The status badge to the right of the title changes after the server replies.
     host.verify_titles({'brightness':['ready-to-apply','applied']},right=.36)
     guest.verify_titles({'rules-off':['rules-live','rules-queued']})
+    host.verify_help((252,385,608,411),['pause-help-'+name for name in
+                     ('edit','settings','interface','video','display','idle')],
+                     [('pause-off','pause-help-idle')])
+    host.verify_help((32,400,608,423),['editor-help-'+name for name in ('sound','view','move','apply')])
     # A full-screen menu must remain visible on a sky-portal map even on
     # frames without a world pass. Check the section rail in addition to titles.
     from PIL import Image

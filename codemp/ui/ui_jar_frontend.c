@@ -308,6 +308,17 @@ static void VisibleControl(menuDef_t*m,const char*name,qboolean enabled){
  if(enabled)item->window.flags|=WINDOW_VISIBLE;
  else item->window.flags&=~(WINDOW_VISIBLE|WINDOW_HASFOCUS|WINDOW_MOUSEOVER);
 }
+// Mirror the highlighted plate. Cursor coordinates and cursorItem can both
+// refer to an old selection after keyboard navigation or a visibility change.
+static const char *HelpTarget(const menuDef_t *m) {
+ for(int n=0;n<m->itemCount;++n){
+  const itemDef_t *i=m->items[n];
+  const int flags=i->window.flags;
+  if((flags&WINDOW_HASFOCUS) && (flags&WINDOW_VISIBLE) && !(flags&WINDOW_DECORATION) &&
+     !i->disabled && i->window.name) return i->window.name;
+ }
+ return "";
+}
 #include "ui_jar_session.inc"
 #include "ui_jar_manager.inc"
 #include "ui_jar_worlds.inc"
@@ -813,6 +824,7 @@ void UI_JAR_Refresh(void){
   if(!Q_stricmp(page,"jarMPPause")){WorldPause(focused);MissionPause(focused);}
   if(!Q_stricmp(page,"jarMPWorlds"))WorldRefresh(focused);
   CampaignRefresh(focused);
+  AppHelp(focused);
  }
  if(sessionReturn&&focused&&!Q_stricmp(focused->window.name,"ingame")){
   Open(sessionReturn);
