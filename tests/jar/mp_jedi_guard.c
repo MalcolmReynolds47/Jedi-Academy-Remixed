@@ -237,7 +237,8 @@ static void party(void)
 
 // Synthetic defender at x=0 with 15 units of half-width. Use the same
 // four-unit blade hull as the server and allow an intervening obstruction.
-enum { DEFENDER = MAX_CLIENTS + 1, GUEST = 1, OTHER = 2 };
+enum { DEFENDER = MAX_CLIENTS + 1, GUEST = 1, OTHER = 2, SCREEN = 3 };
+static int startBody = ENTITYNUM_NONE;
 static int contact = DEFENDER, coverX, expectThrow, coverChecks;
 static gentity_t guest;
 static gclient_t guestClient;
@@ -263,7 +264,19 @@ static void trace(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3
 	CHECK(mins[0] == -4 && maxs[0] == 4);
 	CHECK(Distance(start, end) <= start[0] + 4.001f);
 	tr->entityNum = contact;
-	if (start[0] <= 19) {
+	if (startBody != ENTITYNUM_NONE) {
+		// The swept trace carries both the initial overlap and a later hit.
+		tr->startsolid = qtrue;
+		if (VectorCompare(start, end)) {
+			tr->allsolid = qtrue;
+			tr->entityNum = startBody;
+		} else {
+			tr->fraction = .8f;
+			for (int i = 0; i < 3; ++i)
+				tr->endpos[i] = start[i] + tr->fraction * (end[i] - start[i]);
+		}
+	} else if (start[0] <= 19) {
+		tr->allsolid = qtrue;
 		tr->startsolid = qtrue;
 	} else if (end[0] > 19) {
 		tr->fraction = 1;
@@ -316,6 +329,21 @@ static void competingSwings(void)
 		CHECK(pair.attacker == players[winner] && fabsf(pair.leadMs - 12) < .01f);
 		CHECK(JAR_JediEarlierGuard(primary, pair.leadMs));
 		CHECK(!JAR_JediEarlierGuard(pair.leadMs, primary));
+		// The merged entity depends on which body the server tested first.
+		// A cut leaving a teammate must not steal a 12 ms flank guard.
+		for (int order = 0; order < 2; ++order) {
+			jarJediImpact_t best = pair;
+			contact = order ? DEFENDER : SCREEN;
+			startBody = SCREEN;
+			CHECK(!incomingCut(challenger, 43, 5, &best));
+			CHECK(best.attacker == players[winner] && fabsf(best.leadMs - 12) < .01f);
+			// A true initial touch still wins if the sweep then hits a teammate.
+			startBody = DEFENDER;
+			CHECK(incomingCut(challenger, 18, 5, &best));
+			CHECK(best.attacker == challenger && best.leadMs == 0 && best.hit[0] == 18);
+			contact = DEFENDER;
+			startBody = ENTITYNUM_NONE;
+		}
 		for (int touch = 0; touch < 2; ++touch) {
 			// The farther cut arrives first (20 vs 40 ms). If both
 			// blades already touch, the shorter gap wins instead.

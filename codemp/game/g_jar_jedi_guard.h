@@ -319,8 +319,12 @@ static inline qboolean JAR_JediBladeImpact(const gentity_t *defender, const gent
 	trace_t tr;
 	VectorMA(edge, reach, dir, end);
 	const qboolean held = saber || !attacker->client->ps.saberInFlight;
-	trap->Trace(&tr, edge, mins, maxs, end, attacker->s.number,
-		held ? MASK_SHOT | CONTENTS_SHOTCLIP : MASK_SHOT, qfalse, 0, 0);
+	const int mask = held ? MASK_SHOT | CONTENTS_SHOTCLIP : MASK_SHOT;
+	trap->Trace(&tr, edge, mins, maxs, end, attacker->s.number, mask, qfalse, 0, 0);
+	// A sweep can leave one player and hit another. The server keeps
+	// startsolid across hits, so resolve who actually overlaps the blade.
+	if (tr.startsolid && !tr.allsolid && tr.fraction < 1.0f)
+		trap->Trace(&tr, edge, mins, maxs, edge, attacker->s.number, mask, qfalse, 0, 0);
 	const qboolean touching = tr.startsolid || tr.allsolid;
 	if (tr.entityNum != defender->s.number || (!touching && tr.fraction >= 1.0f))
 		return qfalse;
