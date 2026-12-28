@@ -638,6 +638,15 @@ static void JAR_SaberModelTrace(trace_t *tr, vec3_t start, vec3_t end, vec3_t mi
 	if (previous) previous->confirmed = client && hit;
 }
 
+static void JAR_RestoreSaberSurface(gclient_t *client, const jarSaberSurface_t *previous)
+{
+	if (client && previous->confirmed)
+	{
+		client->g2LastSurfaceHit = previous->index;
+		client->g2LastSurfaceTime = previous->time;
+	}
+}
+
 // SP retries without the blade volume. Restrict the retry to the same
 // opponent so it cannot turn a missed NPC guard into a hit on a bystander.
 static qboolean JAR_SaberBodyTrace(gentity_t *attacker, gentity_t *owner, trace_t *tr,
@@ -863,11 +872,7 @@ static void JAR_CancelParriedDamage(gentity_t *attacker, const gentity_t *defend
 	for (int i = 0; i < numVictims; ++i)
 	{
 		if (victimEntityNum[i] != defender->s.number) continue;
-		if (defender->client && jarEarlierHit[i].surface.confirmed)
-		{
-			defender->client->g2LastSurfaceHit = jarEarlierHit[i].surface.index;
-			defender->client->g2LastSurfaceTime = jarEarlierHit[i].surface.time;
-		}
+		JAR_RestoreSaberSurface(defender->client, &jarEarlierHit[i].surface);
 		if (victimHitEffectDone[i])
 		{
 			totalDmg[i] = jarEarlierHit[i].damage;

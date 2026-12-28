@@ -3963,6 +3963,15 @@ static float saberHitFraction = 1.0f;
 #include "g_jar_saber_contact.inc"
 #include "g_jar_jedi_bolts.h"
 
+// Campaign partners play in FFA. G_Damage protects them, but by then
+// a body hit has already queued a wound effect and marked the surface.
+static qboolean JAR_SaberPartner(gentity_t *attacker, gentity_t *other)
+{
+	return attacker->s.eType == ET_PLAYER && other->s.eType == ET_PLAYER &&
+		attacker->client && other->client && !attacker->client->ps.duelInProgress &&
+		!other->client->ps.duelInProgress && JAR_CampaignProtect(other, attacker, MOD_SABER, 0);
+}
+
 static QINLINE qboolean CheckSaberDamageAt(gentity_t *self, int rSaberNum, int rBladeNum,
 	vec3_t saberStart, vec3_t saberEnd, qboolean doInterpolate, int trMask, qboolean extrapolate,
 	jarSaberHits_t *hits)
@@ -4082,7 +4091,7 @@ static QINLINE qboolean CheckSaberDamageAt(gentity_t *self, int rSaberNum, int r
 			VectorCopy(saberStart, lastValidEnd);
 			if (tr.entityNum < MAX_CLIENTS)
 			{
-				G_G2TraceCollide(&tr, lastValidStart, lastValidEnd, saberTrMins, saberTrMaxs);
+				JAR_SaberModelTrace(&tr, lastValidStart, lastValidEnd, saberTrMins, saberTrMaxs, &surface);
 			}
 			else if (tr.entityNum < ENTITYNUM_WORLD)
 			{
@@ -4129,7 +4138,7 @@ static QINLINE qboolean CheckSaberDamageAt(gentity_t *self, int rSaberNum, int r
 				VectorCopy(saberStart, lastValidEnd);
 				if (tr.entityNum < MAX_CLIENTS)
 				{
-					G_G2TraceCollide(&tr, lastValidStart, lastValidEnd, saberTrMins, saberTrMaxs);
+					JAR_SaberModelTrace(&tr, lastValidStart, lastValidEnd, saberTrMins, saberTrMaxs, &surface);
 				}
 				else if (tr.entityNum < ENTITYNUM_WORLD)
 				{
@@ -4173,7 +4182,7 @@ static QINLINE qboolean CheckSaberDamageAt(gentity_t *self, int rSaberNum, int r
 			*/
 			if (tr.entityNum < MAX_CLIENTS)
 			{
-				JAR_SaberModelTrace(&tr, lastValidStart, lastValidEnd, saberTrMins, saberTrMaxs, hits ? &surface : NULL);
+				JAR_SaberModelTrace(&tr, lastValidStart, lastValidEnd, saberTrMins, saberTrMaxs, &surface);
 			}
 			else if (tr.entityNum < ENTITYNUM_WORLD)
 			{
@@ -4187,6 +4196,13 @@ static QINLINE qboolean CheckSaberDamageAt(gentity_t *self, int rSaberNum, int r
 		}
 
 		saberTraceDone = qtrue;
+	}
+
+	// A model miss must still allow the usual retries and grip trace.
+	if (tr.entityNum < MAX_CLIENTS && JAR_SaberPartner(self, &g_entities[tr.entityNum]))
+	{
+		JAR_RestoreSaberSurface(g_entities[tr.entityNum].client, &surface);
+		return qtrue; // A real body still stops legacy interpolation.
 	}
 
 	if ((self->client->ps.eFlags2 & EF2_HELD_BY_MONSTER) &&
@@ -4974,8 +4990,8 @@ static QINLINE qboolean CheckSaberDamageAt(gentity_t *self, int rSaberNum, int r
 			}
 		}
 
-		if (OnSameTeam(self, otherOwner) &&
-			!g_friendlySaber.integer)
+		if (!g_friendlySaber.integer &&
+			(OnSameTeam(self, otherOwner) || JAR_SaberPartner(self, otherOwner)))
 		{
 			return qfalse;
 		}
