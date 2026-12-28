@@ -430,6 +430,37 @@ static void MissileSaberBlock(gentity_t *missile, const vec3_t normal)
 	event->s.legsAnim = 0;
 }
 
+qboolean BG_SaberInTransitionAny(int move);
+qboolean PM_SaberInParry(int move);
+qboolean PM_SaberInReflect(int move);
+
+// SP G_ReflectMissile varies the head aim by pose. Preserve the MP speed,
+// launch time and ownership for the clients' ordinary missile trajectory.
+static void JediReturnBolt(gentity_t *self, gentity_t *shot, const gentity_t *target)
+{
+	const playerState_t *ps = &self->client->ps;
+	vec3_t aim;
+	CalcEntitySpot(target, SPOT_HEAD, aim);
+	aim[0] += Q_irand(-4, 4);
+	aim[1] += Q_irand(-4, 4);
+	aim[2] += Q_irand(-16, 4);
+	VectorSubtract(aim, shot->r.currentOrigin, aim);
+	if (!VectorNormalize(aim)) VectorScale(shot->s.pos.trDelta, -1.0f, aim);
+	const int move = ps->saberMove;
+	if (!PM_SaberInParry(move) && !PM_SaberInReflect(move) && !BG_SaberInIdle(move)) {
+		const float spread = BG_SaberInAttack(move) || BG_SaberInTransitionAny(move) ||
+			BG_SaberInSpecialAttack(ps->torsoAnim) ? 0.2f : 0.1f;
+		for (int i = 0; i < 3; ++i)
+			aim[i] += Q_flrand(-spread, spread);
+	}
+	VectorNormalize(aim);
+	const float speed = VectorLength(shot->s.pos.trDelta);
+	VectorScale(aim, speed, shot->s.pos.trDelta);
+	shot->s.pos.trTime = level.time;
+	VectorCopy(shot->r.currentOrigin, shot->s.pos.trBase);
+	shot->r.ownerNum = self->s.number;
+}
+
 // The body and saber box have different eligibility rules. Once the
 // block succeeds, use the same response and recovery for both contacts.
 static qboolean MissileSaberResponse(gentity_t *defender, gentity_t *missile, qboolean blade)
@@ -461,7 +492,9 @@ static qboolean MissileSaberResponse(gentity_t *defender, gentity_t *missile, qb
 	}
 	else
 	{
-		G_ReflectMissile(defender, missile, fwd);
+		const gentity_t *target = effective == FORCE_LEVEL_3 ? JAR_JediReturnTarget(defender, missile, fwd) : NULL;
+		if (target) JediReturnBolt(defender, missile, target);
+		else G_ReflectMissile(defender, missile, fwd);
 		result = BOLT_REFLECT;
 	}
 	ps->saberBlockTime = effective == FORCE_LEVEL_3 ? 0 : level.time + (350 - effective * 100);

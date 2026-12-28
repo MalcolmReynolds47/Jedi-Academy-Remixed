@@ -97,10 +97,8 @@ static inline qboolean JAR_JediAbsorbBolt(const gentity_t *self, int effective)
 		JAR_CampaignActor(self) && JAR_MP_AutonomousNPC(self));
 }
 
-// Return true when this is a party bolt and the normal distance-only
-// candidate scan should skip it, including a near miss or an ion bolt.
-static inline qboolean JAR_JediTrackBolt(gentity_t *self, gentity_t *shot,
-	float distance, float radius, jarJediBolt_t *best)
+// Only ordinary direct party shots participate in campaign bolt decisions.
+static inline qboolean JAR_JediPartyBolt(const gentity_t *self, const gentity_t *shot)
 {
 	if (!self->NPC || shot->s.eType != ET_MISSILE || shot->s.pos.trType != TR_LINEAR ||
 		shot->r.ownerNum < 0 || shot->r.ownerNum >= level.maxclients || shot->jarShooterSource || shot->target_ent ||
@@ -118,9 +116,15 @@ static inline qboolean JAR_JediTrackBolt(gentity_t *self, gentity_t *shot,
 		return qfalse;
 	}
 	const gentity_t *owner = &g_entities[shot->r.ownerNum];
-	if (!owner->client || owner->NPC || (owner->r.svFlags & SVF_BOT) ||
-		owner->client->ps.m_iVehicleNum)
-		return qfalse;
+	return owner->client && !owner->NPC && !(owner->r.svFlags & SVF_BOT) && !owner->client->ps.m_iVehicleNum;
+}
+
+// Return true when this is a party bolt and the normal distance-only
+// candidate scan should skip it, including a near miss or an ion bolt.
+static inline qboolean JAR_JediTrackBolt(gentity_t *self, gentity_t *shot,
+	float distance, float radius, jarJediBolt_t *best)
+{
+	if (!JAR_JediPartyBolt(self, shot)) return qfalse;
 	if (!best->checked) {
 		best->checked = qtrue;
 		best->eligible = JAR_JediCampaignGuard(self) && JAR_JediFreeToChoose(self);
@@ -186,4 +190,59 @@ static inline void JAR_JediDefendedBeam(gentity_t *self, gentity_t *shooter)
 		JAR_JediCanTargetShooter(self, shooter) && !shooter->client->ps.m_iVehicleNum &&
 		JAR_JediFreeToChoose(self))
 		G_SetEnemy(self, shooter);
+}
+
+// A skilled saber user can send an incoming bolt at the opponent they are
+// already fighting. Do not retarget the AI or redirect a scripted attack.
+static inline qboolean JAR_JediReturnVisible(const gentity_t *self, const gentity_t *target,
+	const vec3_t forward)
+{
+	if (!NPC_PlayerInPlay(target) || target->s.eType != ET_PLAYER || (target->r.svFlags & SVF_BOT) ||
+		target->client->ps.pm_type != PM_NORMAL || (target->client->ps.pm_flags & PMF_FOLLOW) ||
+		target->client->ps.m_iVehicleNum || target->client->ps.duelInProgress ||
+		(target->s.eFlags & EF_NODRAW) || (target->flags & FL_DONT_SHOOT) || target->client->hiddenDist > 0 ||
+		target->client->ps.powerups[PW_CLOAKED] > level.time || JAR_MP_ActorControlled(target) ||
+		!NPC_ValidEnemyFor(self, target)) return qfalse;
+
+	vec3_t dir;
+	VectorSubtract(target->r.currentOrigin, self->r.currentOrigin, dir);
+	if (!VectorNormalize(dir) || DotProduct(dir, forward) < 0.3f ||
+		!trap->InPVS(target->r.currentOrigin, self->r.currentOrigin)) return qfalse;
+	trace_t tr;
+	trap->Trace(&tr, self->r.currentOrigin, NULL, NULL, target->r.currentOrigin,
+		self->s.number, MASK_SHOT, qfalse, 0, 0);
+	return !tr.allsolid && !tr.startsolid && (tr.fraction == 1.0f || tr.entityNum == target->s.number);
+}
+
+// Called only when a block already earned an aimed reflection. Keep MP's
+// movement penalty, blade hits at rank zero, thrown sabers and Force pushes.
+static inline const gentity_t *JAR_JediReturnTarget(gentity_t *self, const gentity_t *shot,
+	const vec3_t forward)
+{
+	const playerState_t *ps = &self->client->ps;
+	if (!JAR_JediPartyBolt(self, shot) || shot->s.weapon == WP_DEMP2 || !(shot->clipmask & CONTENTS_LIGHTSABER) ||
+		!self->enemy || !ps->saberEntityNum || ps->saberHolstered >= 2 || ps->saberInFlight || ps->duelInProgress)
+		return NULL;
+	const gentity_t *shooter = &g_entities[shot->r.ownerNum];
+	if (shot->parent != shooter || !NPC_PlayerInPlay(shooter) || shooter->client->ps.pm_type != PM_NORMAL ||
+		shooter->client->ps.duelInProgress || JAR_MP_ActorControlled(shooter) ||
+		!JAR_JediCampaignGuard(self) || !JAR_JediFreeToChoose(self) ||
+		!JAR_JediReturnVisible(self, self->enemy, forward)) return NULL;
+
+	// SP prefers the current enemy on three rolls in four. For the other
+	// roll use the closest visible player in the cone, independent of slot.
+	const gentity_t *best = self->enemy;
+	if (!Q_irand(0, 3)) {
+		float distance = DistanceSquared(best->r.currentOrigin, self->r.currentOrigin);
+		for (int i = 0; i < level.maxclients; ++i) {
+			const gentity_t *other = &g_entities[i];
+			if (other == self->enemy || !NPC_PlayerInPlay(other)) continue;
+			const float d = DistanceSquared(other->r.currentOrigin, self->r.currentOrigin);
+			if (d < distance && d <= 1024 * 1024 && JAR_JediReturnVisible(self, other, forward)) {
+				best = other;
+				distance = d;
+			}
+		}
+	}
+	return best;
 }

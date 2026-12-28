@@ -451,6 +451,84 @@ static void beamTargets(gentity_t *self)
     }
 }
 
+// The current opponent is on the right and another player shoots from
+// the left. A third, closer player may be hidden or behind the defender.
+static void returnTargets(gentity_t *self)
+{
+    const vec3_t forward = {1, 0, 0};
+    gentity_t shot = {0};
+    shot.s.eType = ET_MISSILE;
+    shot.s.pos.trType = TR_LINEAR;
+    shot.s.weapon = WP_BLASTER;
+    shot.clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
+    self->client->ps.saberEntityNum = MAX_CLIENTS + 1;
+    for (int seat = 0; seat < 3; ++seat) {
+        gentity_t *shooter = &g_entities[seat], *current = &g_entities[(seat+1)%3];
+        gentity_t *other = &g_entities[(seat+2)%3];
+        shot.r.ownerNum = seat;
+        shot.parent = shooter;
+        self->enemy = current;
+        VectorSet(shooter->r.currentOrigin, 315, -182, 0);
+        VectorSet(current->r.currentOrigin, 420, 242, 0);
+        VectorSet(other->r.currentOrigin, 120, 0, 0);
+        int stays = 0;
+        for (unsigned i = 0; i < 64; ++i) {
+            const int seed = (int)(i * 2654435761u);
+            Rand_Init(seed);
+            const int keep = Q_irand(0, 3);
+            if (keep) ++stays;
+            Rand_Init(seed);
+            assert(JAR_JediReturnTarget(self, &shot, forward) == (keep ? current : other));
+            other->client->ps.powerups[PW_CLOAKED] = level.time + 100;
+            Rand_Init(seed);
+            assert(JAR_JediReturnTarget(self, &shot, forward) == (keep ? current : shooter));
+            other->client->ps.powerups[PW_CLOAKED] = 0;
+            other->r.currentOrigin[0] = -120;
+            Rand_Init(seed);
+            assert(JAR_JediReturnTarget(self, &shot, forward) == (keep ? current : shooter));
+            other->r.currentOrigin[0] = 120;
+            assert(self->enemy == current && shot.r.ownerNum == seat);
+        }
+        assert(stays > 0 && stays < 64);
+        shot.s.weapon = WP_DEMP2;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        shot.s.weapon = WP_BLASTER;
+        shot.clipmask &= ~CONTENTS_LIGHTSABER;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        shot.clipmask |= CONTENTS_LIGHTSABER;
+        shot.parent = other;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        shot.parent = shooter;
+        shooter->client->ps.duelInProgress = qtrue;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        shooter->client->ps.duelInProgress = qfalse;
+        wall = qtrue;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        wall = qfalse;
+        current->health = 0;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        current->health = 100;
+        shooter->client->pers.connected = CON_DISCONNECTED;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        shooter->client->pers.connected = CON_CONNECTED;
+        self->client->ps.saberInFlight = qtrue;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        self->client->ps.saberInFlight = qfalse;
+        running = qtrue;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        running = qfalse;
+        campaign = qfalse;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        campaign = qtrue;
+        assert(!JAR_JediReturnTarget(shooter, &shot, forward));
+    }
+    for (int i = 0; i < 3; ++i) {
+        VectorSet(g_entities[i].r.currentOrigin, 120, 0, 0);
+    }
+    self->client->ps.saberEntityNum = 0;
+    self->enemy = NULL;
+}
+
 static void reconsider(void)
 {
     static gclient_t clients[4];
@@ -495,6 +573,7 @@ static void reconsider(void)
             VectorSet(player->r.currentOrigin, 120, 0, 0);
         }
         if (a == 0 && b == 1) {
+            returnTargets(self);
             boltDefense(self);
             boltTargets(self);
             returningSabers(self);
