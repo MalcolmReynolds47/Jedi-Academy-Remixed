@@ -25,7 +25,7 @@ from mp_network_smoke import player_origin, send
 HERE = Path(__file__).resolve().parent
 PICKUPS = runpy.run_path(str(HERE / 'test-campaign-pickups.py'))
 SHOTS = runpy.run_path(str(HERE / 'test-campaign-shots.py'))
-CASES = ('off', 'custom', 'away', 'four')
+CASES = ('off', 'custom', 'away', 'four', 'live')
 FLECHETTE = 1 << 10
 CUSTOM = '8818:73:1'  # Ammo, mixed pickups, arsenal, shots, UI audio and brightness.
 SUBSTITUTE, RESTART, CHANGE_RULES = 4, 8, 16  # Mission menu action bits.
@@ -266,6 +266,57 @@ def host_away(p):
     return files
 
 
+def live_travel(p):
+    """Apply during Hoth, change the lead and cross the authored level exit."""
+    def snapshot(row, generated, target):
+        for client in p.clients:
+            text = Path(client[2].log.name).read_text(encoding='utf8',errors='replace')
+            last = re.findall(r'jar_rules (\d+) (\d) ([\d:]+) ([\d:]+)',text)[-1]
+            allowed = str(int(client[3]['slot'] == 0))
+            assert last == (str(row['serial']),allowed,generated,target), (row['stage'],last)
+        row['accepted'] = target
+
+    off = '0:0:0'
+    p.join_guest()
+    blank = p.check('off', 6, None, [300,300])
+    snapshot(blank,off,off)
+    send(p.lead, f"campaign jar_campaign_apply {blank['serial']} {CUSTOM}")
+    p.pump(.8)
+    accepted = p.check('applied', 6, None, [300,300])
+    snapshot(accepted,off,CUSTOM)
+    assert accepted['serial'] != blank['serial'] and accepted['items'] == blank['items']
+    p.shot(0,'blaster-primary')
+    saved = p.save(2)
+    files = p.slots()
+    assert len(files) == 4
+    p.leave(0)
+    away = p.check('guest leading', 6, None, [300], protagonist=1)
+    snapshot(away,off,CUSTOM)
+    send(p.lead, f"campaign jar_campaign_apply {away['serial']} {off}")
+    p.pump(.8)
+    p.join(0,'Returned')
+    current = p.check('owner returned', 6, None, [298,300], protagonist=1)
+    snapshot(current,off,CUSTOM)
+    assert current['packs'] == saved[1]
+    p.travel(2)
+    p.mode = 1
+    # The returning owner takes the lead at the next map's spawn.
+    arrived = p.check('promoted', 7, CUSTOM, [298,300], carried=STOCK)
+    snapshot(arrived,CUSTOM,CUSTOM)
+    assert arrived['progress'] == blank['progress'] | (1 << 6)
+    assert arrived['packs'] == saved[1] and p.slots() == files
+    p.ready(0)
+    p.ready(1)
+    p.shot(1,CYCLE[0])
+    p.load(2,saved)
+    p.mode = None
+    restored = p.check('previous map restored', 6, None, [298,300])
+    snapshot(restored,off,CUSTOM)
+    assert restored['progress'] == blank['progress'] and restored['items'] == blank['items']
+    p.shot(0,'blaster-primary')
+    return files
+
+
 def full_party(p):
     def join(seat, name, member):
         p.join(seat, name, ('kyle/default', 'single_1', '4', str(member)))
@@ -364,7 +415,7 @@ def full_party(p):
 
 def trial(options, case):
     args = copy(options)
-    args.players = {'away': 2, 'four': 4}.get(case, 3)
+    args.players = {'away': 2, 'four': 4, 'live': 2}.get(case, 3)
     args.results /= case
     rules = CUSTOM if case in ('custom', 'four') else None
 
@@ -373,7 +424,9 @@ def trial(options, case):
 
     with mission(args, 'hoth2', fixture=prepare, remix=rules, cheats=False, sv_zombietime=1) as server:
         p = Travel(server, rules)
-        if case == 'four':
+        if case == 'live':
+            files = live_travel(p)
+        elif case == 'four':
             files = full_party(p)
         elif case == 'away':
             files = host_away(p)

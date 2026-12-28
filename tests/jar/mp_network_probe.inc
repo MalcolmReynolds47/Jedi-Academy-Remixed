@@ -441,9 +441,9 @@ static int NetworkProbe(){
      std::string command;std::getline(request,command);
      const bool equipment=command==" jar_loadout show"||
       (command.rfind(" jar_loadout ",0)==0&&command.find_first_not_of("0123456789 ",13)==std::string::npos);
-     const bool restart=command.rfind(" jar_campaign_restart ",0)==0;
+     const bool rules=command.rfind(" jar_campaign_restart ",0)==0||command.rfind(" jar_campaign_apply ",0)==0;
      if(command.size()>140||(!equipment&&command.rfind(" jar_campaign_",0)!=0)||
-        command.find_first_not_of(restart?"abcdefghijklmnopqrstuvwxyz_0123456789 :":"abcdefghijklmnopqrstuvwxyz_0123456789 ")!=std::string::npos)return 2;
+        command.find_first_not_of(rules?"abcdefghijklmnopqrstuvwxyz_0123456789 :":"abcdefghijklmnopqrstuvwxyz_0123456789 ")!=std::string::npos)return 2;
      text=command.substr(1);
     }
     if(action=="pure"){
@@ -482,7 +482,8 @@ static int NetworkProbe(){
       clc.serverCommandSequence=sequence;Q_strncpyz(clc.serverCommands[sequence&(MAX_RELIABLE_COMMANDS-1)],text,MAX_STRING_CHARS);
       if(!strncmp(text,"jarstatus ",10))std::cerr<<text<<std::endl;
       if(!strncmp(text,"jar_skipvote ",13))std::cerr<<text<<std::endl;
-      if(!strncmp(text,"jar_mission \"",13)||!strncmp(text,"jar_loadout \"",13))std::cerr<<text<<std::endl;
+      if(!strncmp(text,"jar_mission \"",13)||!strncmp(text,"jar_loadout \"",13)||
+         !strncmp(text,"jar_rules ",10))std::cerr<<text<<std::endl;
       // Observe rescue and retry prompts without recording general chat or slot contents.
       if(!strcmp(text,"cp \"Hold USE to revive your teammate.\"")||
          !strcmp(text,"cp \"Reviving teammate...\"")||

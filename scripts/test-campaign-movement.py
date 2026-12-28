@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass
 import json
 import math
 from pathlib import Path
+import re
 import time
 import uuid
 
@@ -25,6 +26,8 @@ LANES = {
 CASES = {
     # Map, advertised row, gravity and base speed expected in both playerStates.
     'stock': ('t1_fatal', None, 800, 250),
+    # Generated content stays off while live physics use the accepted seed.
+    'live': ('t1_fatal', None, 690, 286),
     'fixed': ('t1_fatal', '393216:73:0', 690, 286),
     'varying': ('t1_sour', '393216:73:1', 606, 294),
     'excluded': ('t2_rogue', '393216:73:0', 800, 250),
@@ -156,6 +159,23 @@ def exercise(args, case):
         for i, c in enumerate(p.clients):
             send(c, f'setviewpos {x} {y-40+80*i} {z} 0')
         p.pump(1.25)
+        def apply_movement(target):
+            def snapshot(c):
+                log = Path(c[2].log.name).read_text(encoding='utf8',errors='replace')
+                return re.findall(r'jar_rules (\d+) (\d) 0:0:0 ([\d:]+)',log)[-1]
+            serial, allowed, _ = snapshot(p.lead)
+            assert allowed == '1'
+            send(p.lead, f'campaign jar_campaign_apply {serial} {target}')
+            p.pump(.8)
+            pair = [snapshot(c) for c in p.clients]
+            assert pair[0][0] == pair[1][0] != serial and pair[0][1:] == ('1',target)
+            assert pair[1][1:] == ('0',target)
+
+        if case == 'live':
+            before = p.standing(None,800,250)
+            apply_movement('393216:73:0')
+            assert 'Campaign movement t1_fatal flags=393216 gravity=690 speed=286' in p.log()
+            assert all(math.dist(s.position,t.position)<2 for s,t in zip(before,p.standing(None,gravity,speed)))
         start = p.standing(remix, gravity, speed)
         for i, s in enumerate(start):
             assert abs(s.position[1] - (y-40+80*i)) < 2 and abs(s.position[2] - (z-6)) < 2, s
@@ -175,6 +195,9 @@ def exercise(args, case):
                     [[asdict(s) for s in trace] for trace in traces], indent=2) + '\n')
             results.append([measure(t, gravity, speed) for t in traces])
             p.standing(remix, gravity, speed)
+        if case == 'live':
+            apply_movement('0:0:0')
+            p.standing(None,800,250)
         if case == 'fixed':
             # The checkpoint must still permit a normal use action to unlock
             # the first Bakura objective with the host profile active.
