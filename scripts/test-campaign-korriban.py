@@ -239,33 +239,37 @@ class Duel(Party):
         assert self.log().count('Campaign scepter ' + attack) == 1
 
     def guest_gear(self):
-        pack = self.clients[1][2].request('campaignpack').split()
+        pack = self.clients[-1][2].request('campaignpack').split()
         # Scepter hits can change armor and health during the join.
         return dict(ammo=list(map(int, pack[1:4])), weapons=int(pack[6]), items=int(pack[7]),
-                    style=self.styles()[1])
+                    style=self.styles()[-1])
 
     def rejoin_tomb(self, branch, expected):
-        """Wait for an actual one-player restore before connecting the second character."""
-        assert len(self.clients) == 1 and 'Campaign checkpoint restored 1, 1 returning, 1 players' in self.log()
+        """Wait for a partial restore before reconnecting the last saved character."""
+        seat = len(self.clients)
+        assert f'Campaign checkpoint restored 1, {seat} returning, {seat} players' in self.log()
         boss = 'Campaign boss npc_tavion_firstboss_' + branch.upper()
-        self.pump(3, boss + ' players 1 health 400/400')
-        guest = self.server.join('Crew1', ('kyle/default', 'single_1', '4', '2'))
+        # Tavion starts with 400 health and gains 35% per additional player.
+        before, after = 400 + 140 * (seat-1), 400 + 140 * seat
+        self.pump(3, f'{boss} players {seat} health {before}/{before}')
+        guest = self.server.join(f'Crew{seat}', ('kyle/default', 'single_1', '4', str(seat+1)))
         self.clients.append(guest)
+        assert [c[3]['slot'] for c in self.clients] == list(range(seat + 1))
         self.frames.append(0)
         guest[2].request('watchlife')
         guest[2].request('arsenal')
-        self.pump(4, boss + ' players 2 health 540/540')
+        self.pump(4, f'{boss} players {seat+1} health {after}/{after}')
         self.pump(.45)
         views = [c[2].request('campaignrules').split() for c in self.clients]
         gear = self.guest_gear()
-        gap = math.dist(player_origin(self.latest[0]), player_origin(self.latest[1]))
+        gap = min(math.dist(player_origin(self.latest[n]), player_origin(self.latest[seat])) for n in range(seat))
         limits = re.findall(boss + r' players (\d+) health (\d+)/(\d+)', self.log())
         print('Tomb guest', gear, 'saved', expected, 'distance', round(gap), 'boss', limits, flush=True)
-        assert limits == [('1', '400', '400'), ('2', '540', '540')], limits
-        assert views[0] == views[1] and '1' in views[0][2], views
+        assert limits == [(str(seat), str(before), str(before)), (str(seat+1), str(after), str(after))], limits
+        assert all(row == views[0] for row in views) and '1' in views[0][2], views
         assert gear == expected and gear['style'] and gear['weapons'] & (1 << 3), (gear, expected)
-        assert self.frames[1] and int(self.latest[1][4]) > 0 and gap < 256, gap
-        return dict(gear=gear, distance=round(gap, 2), rules=views[0][1], boss=limits)
+        assert self.frames[seat] and int(self.latest[seat][4]) > 0 and gap < 256, gap
+        return dict(seat=seat, gear=gear, distance=round(gap, 2), rules=views[0][1], boss=limits)
 
     def result_rows(self, expected):
         status = self.server.command('jar_campaign_status')
@@ -394,7 +398,7 @@ def play(args, side):
             server.command('set g_debugDamage 2')
         if args.vectors:
             server.command('set d_JediAI 2')
-        duel = Duel(server, 1 if args.late_guest else args.players, profiles=args.cold_resume)
+        duel = Duel(server, args.players - int(args.late_guest), profiles=args.cold_resume)
         remix.check(duel, 'kor2', 'entry', places=args.players, pending_weapons=pending_weapons)
         branch = side[0] + 's'
         for attempt in range(1, args.attempts+1):
@@ -467,7 +471,7 @@ def main():
     parser.add_argument('--cold-resume', action='store_true',
                         help='Reopen the mid-attack manual save on a fresh server with the same characters')
     parser.add_argument('--late-guest', action='store_true',
-                        help='Rejoin the second character after a cold restore and the first scepter hit')
+                        help='Rejoin the last character after a cold restore and the first scepter hit')
     parser.add_argument('--vectors', action='store_true',
                         help='Record both blade trajectories and check contact and recovery diagnostics')
     parser.add_argument('--trace-fights', action='store_true',
@@ -477,8 +481,8 @@ def main():
     parser.add_argument('--attempts', type=int, default=3)
     parser.add_argument('--remix', metavar='FLAGS:SEED:MODE', help='Verify the same seed through combat and credits')
     args = parser.parse_args()
-    if args.late_guest and (not args.cold_resume or args.players != 2):
-        parser.error('--late-guest requires --cold-resume --players 2')
+    if args.late_guest and (not args.cold_resume or args.players < 2):
+        parser.error('--late-guest requires --cold-resume and at least two players')
     if args.styles and len(args.styles) != args.players:
         parser.error('Choose one style for each player')
     root = args.results

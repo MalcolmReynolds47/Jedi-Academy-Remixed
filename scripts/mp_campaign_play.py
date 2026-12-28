@@ -186,11 +186,11 @@ class KorribanRemix:
             if mode == 0:
                 assert self.fixed.setdefault(source, choice) == choice, (stage, ordinal, choice)
         if pending_weapons:
-            # Only the absent guest's carried weapons may be missing.
-            # The host's whole kit must be registered on the solo spawn.
-            assert name == 'kor2' and count == 1 and places == 2
-            held = int(party.clients[0][2].request('campaignpack').split()[6])
-            assert include_weapon_items(items, [held]) == items, (stage, held, items)
+            # Only the absent guest's weapons may be missing. Confirm that
+            # all present kits are registered before filling that gap.
+            assert name == 'kor2' and count + 1 == places
+            held = [int(c[2].request('campaignpack').split()[6]) for c in party.clients]
+            assert include_weapon_items(items, held) == items, (stage, held, items)
             items = include_weapon_items(items, [pending_weapons])
         state = (items, sorted(rolls))
         assert self.baseline.setdefault(name, state) == state, (stage, state)
