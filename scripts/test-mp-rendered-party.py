@@ -21,6 +21,7 @@ import jar_test_desktop as guard
 from mp_campaign_arrival import HARD_ERRORS, catalog, frame, picture_stats, same_scene, shot_path, state
 from mp_campaign_play import CONTACT, mission
 from mp_listen_platforms import place
+from mp_player_motion import motion_frames
 import mp_local_lab as local
 
 
@@ -159,10 +160,31 @@ def compare(tracks, positions, contacts):
                 screens=screens, responses=responses)
 
 
+def compare_motion(views):
+    # Each demo has its own player state and three remote entities. Verify
+    # that the screen seen by the server is also in the same place on every
+    # client. Local movement prediction is checked separately in the logs.
+    assert len(views) == 4
+    common = set.intersection(*(set(view) for view in views))
+    assert common, 'No simultaneous motion snapshots'
+    matches = 0
+    for tick in sorted(common):
+        players = [view[tick][0] for view in views]
+        assert all(row.keys() == {0, 1, 2, 3} for row in players), ('Missing player', tick)
+        for observer, row in enumerate(players):
+            for seat, pose in row.items():
+                if seat != observer:
+                    # Teleport flag, origin, velocity and view angles.
+                    own = players[seat][seat]
+                    assert pose == own, ('Motion disagreement', tick, observer, seat, pose, own)
+                    matches += 1
+    return matches
+
+
 def review(args, players, images):
     reader = args.build.resolve() / 'jar_mp_snapshot_tests.exe'
     directory = args.results / 'clients'
-    tracks, coordinates, opponents, clients = [], [], [], {}
+    tracks, coordinates, opponents, views, clients = [], [], [], [], {}
     log = (args.results / LEVEL / 'qconsole.log').read_text(encoding='utf8', errors='replace')
     assert not HARD_ERRORS.search(log) and 'MOD_TELEFRAG' not in log
     rules = re.findall(r'Campaign randomizer flags (\d+) seed (\d+) mode (\d+) next shot', log)
@@ -175,11 +197,13 @@ def review(args, players, images):
         rows = subprocess.check_output([str(reader), '--alert-demo', str(demo)], text=True, timeout=30)
         track = TOOLS['blade_frames'](reader, demo, i)
         pos = TOOLS['samples'](rows, i)
+        view = motion_frames(reader, demo, '--portal-travel-demo')
         npc = {int(r[0]): tuple(map(float, r[-1].split(',')[-2:]))
                for r in map(str.split, rows.splitlines()) if len(r) == 9}
-        assert track.keys() == pos.keys() == npc.keys()
+        assert track.keys() == pos.keys() == npc.keys() == view.keys()
         assert not opponents or all(opponents[0][t] == npc[t] for t in opponents[0].keys() & npc.keys())
         tracks.append(track)
+        views.append(view)
         coordinates.append(pos)
         opponents.append(npc)
         coords = list(pos.values())
@@ -187,6 +211,7 @@ def review(args, players, images):
                                snapshots=len(track), firing=sum(v[0] for v in coords), hp=min(v[1] for v in coords),
                                travel=sum(math.dist(a[2:], b[2:]) for a, b in zip(coords, coords[1:])))
     stats = compare(tracks, [opponents[0], *coordinates], CONTACT.findall(log))
+    stats['motionMatches'] = compare_motion(views)
     result = dict(rate=args.rate, rules=rules, clients=clients, demo=stats)
     (args.results / 'result.json').write_text(json.dumps(result, indent=2)+'\n', encoding='utf8')
     print('Four-player guard', stats['shared'], 'common ticks,', len(stats['screens']),
