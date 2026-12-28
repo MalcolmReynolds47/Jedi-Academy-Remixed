@@ -3563,12 +3563,12 @@ void WP_SaberClearDamage( void )
 	numVictims = 0;
 }
 
-void WP_SaberDamageAdd( int trVictimEntityNum, vec3_t trDmgDir, vec3_t trDmgSpot,
+static int WP_SaberDamageAdd( int trVictimEntityNum, vec3_t trDmgDir, vec3_t trDmgSpot,
 					   int trDmg, qboolean doDismemberment, int knockBackFlags )
 {
 	if ( trVictimEntityNum < 0 || trVictimEntityNum >= ENTITYNUM_WORLD )
 	{
-		return;
+		return -1;
 	}
 
 	if ( trDmg )
@@ -3588,7 +3588,7 @@ void WP_SaberDamageAdd( int trVictimEntityNum, vec3_t trDmgDir, vec3_t trDmgSpot
 		{//haven't hit his guy before
 			if ( numVictims + 1 >= MAX_SABER_VICTIMS )
 			{//can't add another victim at this time
-				return;
+				return -1;
 			}
 			//add a new victim to the list
 			curVictim = numVictims;
@@ -3609,7 +3609,9 @@ void WP_SaberDamageAdd( int trVictimEntityNum, vec3_t trDmgDir, vec3_t trDmgSpot
 			dismemberDmg[curVictim] = qtrue;
 		}
 		saberKnockbackFlags[curVictim] |= knockBackFlags;
+		return curVictim;
 	}
+	return -1;
 }
 
 static int JAR_CampaignSaberWound(gentity_t *actor, const gentity_t *victim, int damage);
@@ -3961,7 +3963,9 @@ static float saberHitFraction = 1.0f;
 #include "g_jar_saber_contact.inc"
 #include "g_jar_jedi_bolts.h"
 
-static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBladeNum, vec3_t saberStart, vec3_t saberEnd, qboolean doInterpolate, int trMask, qboolean extrapolate )
+static QINLINE qboolean CheckSaberDamageAt(gentity_t *self, int rSaberNum, int rBladeNum,
+	vec3_t saberStart, vec3_t saberEnd, qboolean doInterpolate, int trMask, qboolean extrapolate,
+	jarSaberHits_t *hits)
 {
 	static trace_t tr;
 	static vec3_t dir;
@@ -3984,6 +3988,7 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 	qboolean tryDeflectAgain = qfalse;
 	qboolean campaignContact = qfalse;
 	qboolean castContact = qfalse;
+	jarSaberSurface_t surface = {0};
 	int throwScale = 0;
 	jarBladeContact_t contact;
 
@@ -4168,7 +4173,7 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 			*/
 			if (tr.entityNum < MAX_CLIENTS)
 			{
-				G_G2TraceCollide(&tr, lastValidStart, lastValidEnd, saberTrMins, saberTrMaxs);
+				JAR_SaberModelTrace(&tr, lastValidStart, lastValidEnd, saberTrMins, saberTrMaxs, hits ? &surface : NULL);
 			}
 			else if (tr.entityNum < ENTITYNUM_WORLD)
 			{
@@ -4176,7 +4181,7 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 
 				if (trHit->inuse && trHit->ghoul2)
 				{ //hit a non-client entity with a g2 instance
-					G_G2TraceCollide(&tr, lastValidStart, lastValidEnd, saberTrMins, saberTrMaxs);
+					JAR_SaberModelTrace(&tr, lastValidStart, lastValidEnd, saberTrMins, saberTrMaxs, hits ? &surface : NULL);
 				}
 			}
 		}
@@ -4198,7 +4203,7 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 			!guard->client->ps.saberInFlight && !BG_SabersOff(&guard->client->ps) &&
 			JAR_BladeContactRange(&self->client->saber[rSaberNum].blade[rBladeNum], guard->client, &contact, qtrue);
 		if (!castContact && !JAR_SaberBodyTrace(self, guard, &tr, trMask,
-			lastValidStart, lastValidEnd, saberTrMins, saberTrMaxs))
+			lastValidStart, lastValidEnd, saberTrMins, saberTrMaxs, hits ? &surface : NULL))
 			return qfalse;
 		if (!castContact) guard = NULL;
 	}
@@ -4306,7 +4311,8 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 				{
 					campaignContact = castContact || JAR_BladeContact(&self->client->saber[rSaberNum].blade[rBladeNum], guard->client, &contact);
 					if (!campaignContact && (!contact.passedGuard ||
-						!JAR_SaberBodyTrace(self, guard, &tr, trMask, lastValidStart, lastValidEnd, saberTrMins, saberTrMaxs)))
+						!JAR_SaberBodyTrace(self, guard, &tr, trMask, lastValidStart, lastValidEnd,
+							saberTrMins, saberTrMaxs, hits ? &surface : NULL)))
 						return qfalse;
 				}
 				//FIXME: in SP, we only use the part of the trace that's actually *inside* the hit ent...
@@ -4890,7 +4896,11 @@ static QINLINE qboolean CheckSaberDamage(gentity_t *self, int rSaberNum, int rBl
 					ps->fd.forcePowerLevel[FP_SABERTHROW]);
 			}
 			if (!JAR_CampaignSafeReturn(self, &g_entities[tr.entityNum], rSaberNum))
-				WP_SaberDamageAdd( tr.entityNum, dir, tr.endpos, dmg, doDismemberment, knockbackFlags );
+			{
+				const int slot = WP_SaberDamageAdd(tr.entityNum, dir, tr.endpos, dmg, doDismemberment, knockbackFlags);
+				if (hits && slot >= 0)
+					JAR_RecordSaberHit(hits, slot, &tr, saberStart, saberEnd, &surface);
+			}
 
 			if (g_entities[tr.entityNum].client)
 			{
@@ -5080,6 +5090,7 @@ blockStuff:
 		if (campaignContact)
 		{
 			JAR_SaberResolve(self, otherOwner, attackStr, rSaberNum, rBladeNum, &contact);
+			JAR_StopSaberHits(self, otherOwner, hits, contact.time);
 			self->client->ps.saberAttackWound = level.time + g_saberDmgDelay_Wound.integer;
 			return didHit;
 		}
@@ -5466,6 +5477,12 @@ blockStuff:
 	return didHit;
 }
 
+static QINLINE qboolean CheckSaberDamage(gentity_t *self, int saber, int blade, vec3_t start, vec3_t end,
+	qboolean interpolate, int mask, qboolean extrapolate)
+{
+	return CheckSaberDamageAt(self, saber, blade, start, end, interpolate, mask, extrapolate, NULL);
+}
+
 #define MAX_SABER_SWING_INC 0.33f
 void G_SPSaberDamageTraceLerped( gentity_t *self, int saberNum, int bladeNum, vec3_t baseNew, vec3_t endNew, int clipmask )
 {
@@ -5507,11 +5524,14 @@ void G_SPSaberDamageTraceLerped( gentity_t *self, int saberNum, int bladeNum, ve
 		float dirInc, curDirFrac;
 		vec3_t baseDiff, bladePointOld, bladePointNew;
 		qboolean extrapolate = qtrue;
+		jarSaberHits_t order;
+		jarSaberHits_t *hits = JAR_StartSaberHits(&order, self,
+			&self->client->saber[saberNum].blade[bladeNum]) ? &order : NULL;
 
 		//do the trace at the base first
 		VectorCopy( baseOld, bladePointOld );
 		VectorCopy( baseNew, bladePointNew );
-		CheckSaberDamage( self, saberNum, bladeNum, bladePointOld, bladePointNew, qfalse, clipmask, qtrue );
+		CheckSaberDamageAt(self, saberNum, bladeNum, bladePointOld, bladePointNew, qfalse, clipmask, qtrue, hits);
 
 		//if hit a saber, shorten rest of traces to match
 		if ( saberHitFraction < 1.0f )
@@ -5582,6 +5602,7 @@ void G_SPSaberDamageTraceLerped( gentity_t *self, int saberNum, int bladeNum, ve
 				VectorSubtract( baseNew, baseOld, baseDiff );
 				VectorMA( baseOld, curDirFrac, baseDiff, curBase2 );
 			}
+			if (hits) hits->to = curDirFrac;
 			// Move up the blade in intervals of stepsize
 			for ( step = stepsize; step <= self->client->saber[saberNum].blade[bladeNum].lengthMax /*&& step < self->client->saber[saberNum].blade[bladeNum].lengthOld*/; step += stepsize )
 			{
@@ -5593,7 +5614,7 @@ void G_SPSaberDamageTraceLerped( gentity_t *self, int saberNum, int bladeNum, ve
 					extrapolate = qfalse;
 				}
 				//do the damage trace
-				CheckSaberDamage( self, saberNum, bladeNum, bladePointOld, bladePointNew, qfalse, clipmask, extrapolate );
+				CheckSaberDamageAt(self, saberNum, bladeNum, bladePointOld, bladePointNew, qfalse, clipmask, extrapolate, hits);
 				/*
 				if ( WP_SaberDamageForTrace( ent->s.number, bladePointOld, bladePointNew, baseDamage, curMD2,
 					qfalse, entPowerLevel, ent->client->ps.saber[saberNum].type, qtrue,
@@ -5636,6 +5657,7 @@ void G_SPSaberDamageTraceLerped( gentity_t *self, int saberNum, int bladeNum, ve
 			}
 			else
 			{
+				if (hits) hits->from = curDirFrac;
 				curDirFrac += dirInc;
 				if ( curDirFrac >= 1.0f )
 				{
@@ -5663,6 +5685,7 @@ void G_SPSaberDamageTraceLerped( gentity_t *self, int saberNum, int bladeNum, ve
 					trap->Print("Jedi swept guard %d:%d:%d vs %d at %d\n", self->s.number,
 						saberNum, bladeNum, guard->s.number, level.time);
 				JAR_SaberResolve(self, guard, power, saberNum, bladeNum, &hit);
+				JAR_StopSaberHits(self, guard, hits, hit.time);
 				self->client->ps.saberIdleWound = level.time + g_saberDmgDelay_Idle.integer;
 				self->client->ps.saberAttackWound = level.time + g_saberDmgDelay_Wound.integer;
 			}

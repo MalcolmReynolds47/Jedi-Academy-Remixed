@@ -1288,33 +1288,34 @@ static void UncoveredBody(gentity_t *a, gentity_t *d)
 
 	const int mask = MASK_SHOT | CONTENTS_LIGHTSABER;
 	vec3_t start = {0,0,12}, end = {40,0,12}, mins = {-2,-2,-2}, maxs = {2,2,2};
-	CHECK(!JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs));
+	jarSaberSurface_t surface = {0};
+	CHECK(!JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs,&surface));
 	a->client->playerTeam = NPCTEAM_ENEMY;
 	d->client->playerTeam = NPCTEAM_PLAYER;
-	CHECK(!JAR_SaberBodyTrace(a,d,&tr,CONTENTS_LIGHTSABER,start,end,mins,maxs));
+	CHECK(!JAR_SaberBodyTrace(a,d,&tr,CONTENTS_LIGHTSABER,start,end,mins,maxs,&surface));
 	friendly = qtrue;
-	CHECK(!JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs));
+	CHECK(!JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs,&surface));
 	friendly = qfalse;
 	CHECK(!bodyTraces);
 	bodyTarget = ENTITYNUM_WORLD;
-	CHECK(!JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs));
+	CHECK(!JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs,&surface));
 	bodyTarget = 2;
-	CHECK(!JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs));
+	CHECK(!JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs,&surface));
 	CHECK(!modelTraces);
 	bodyTarget = d->s.number;
 	modelMiss = qtrue;
-	CHECK(!JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs));
+	CHECK(!JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs,&surface));
 	modelMiss = qfalse;
-	CHECK(JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs));
+	CHECK(JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs,&surface));
 	CHECK(tr.fraction == .775f && bodyTraces == 4 && modelTraces == 2);
 	// An uncovered hit must still reach a player after a scripted turn.
 	a->client->playerTeam = NPCTEAM_PLAYER;
 	a->client->NPC_class = CLASS_JEDI;
 	d->client->pers.connected = CON_CONNECTED;
 	a->client->enemyTeam = NPCTEAM_ENEMY;
-	CHECK(!JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs));
+	CHECK(!JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs,&surface));
 	a->client->enemyTeam = NPCTEAM_PLAYER;
-	CHECK(JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs));
+	CHECK(JAR_SaberBodyTrace(a,d,&tr,mask,start,end,mins,maxs,&surface));
 	CHECK(tr.fraction == .775f && bodyTraces == 5 && modelTraces == 3);
 	a->client->playerTeam = NPCTEAM_ENEMY;
 	a->client->enemyTeam = NPCTEAM_FREE;
@@ -1716,6 +1717,91 @@ static void GuardWall(trace_t *tr, const vec3_t start, const vec3_t mins, const 
 	BarrierTrace(tr, start, mins, maxs, end, pass == 2 ? 1 : pass, mask, capsule, flags, lod);
 }
 
+static void BystanderHits(gentity_t *a, gentity_t *d, gentity_t *other, const jarBladeContact_t *hit)
+{
+	// Use the same physical parry with a second player in the sweep.
+	bladeInfo_t *cut = &a->client->saber[0].blade[0];
+	playerState_t *ps = &a->client->ps;
+	const int damage = d_saberSPStyleDamage.integer;
+	d_saberSPStyleDamage.integer = 1;
+	d->client->pers.connected = other->client->pers.connected = CON_CONNECTED;
+	other->client->ps.weapon = WP_BLASTER;
+	jarSaberHits_t order;
+	CHECK(!JAR_StartSaberHits(&order, a, cut)); // trail disagrees with previous pose
+	VectorCopy(cut->muzzlePointOld, cut->trail.base);
+	VectorMA(cut->trail.base, cut->lengthMax, cut->muzzleDirOld, cut->trail.tip);
+	cut->trail.tip[0]--;
+	CHECK(!JAR_StartSaberHits(&order, a, cut));
+	cut->trail.tip[0]++;
+	VectorSet(cut->muzzleDir, -1, 0.0005f, 0);
+	CHECK(!JAR_StartSaberHits(&order, a, cut));
+	VectorSet(cut->muzzleDir, 1, 0, 0);
+	ps->saberInFlight = qtrue;
+	CHECK(!JAR_StartSaberHits(&order, a, cut));
+	ps->saberInFlight = qfalse;
+	enum { LATE, TIE, MODEL, TURN, PRIOR_BLADE, EARLY, MIXED, START, BEYOND, WIN, BOT, ALLY, LEGACY, CASES };
+	for (int test = 0; test < CASES; ++test)
+	{
+		ps->saberMove = LS_A_TL2BR;
+		ps->saberBlocked = BLOCKED_NONE;
+		ps->saberEventFlags = 0;
+		CHECK(JAR_StartSaberHits(&order, a, cut));
+		numVictims = test == PRIOR_BLADE;
+		victimEntityNum[0] = other->s.number;
+		victimHitEffectDone[0] = test == PRIOR_BLADE;
+		totalDmg[0] = test == PRIOR_BLADE ? 3 : 0;
+		other->client->g2LastSurfaceHit = 7;
+		other->client->g2LastSurfaceTime = level.time - 1;
+		if (test == PRIOR_BLADE) ps->saberEventFlags = SEF_HITOBJECT;
+		JAR_BeginSaberBlade(a);
+		numVictims = 1;
+		totalDmg[0] += 18;
+		ps->saberEventFlags |= SEF_HITOBJECT;
+		other->client->g2LastSurfaceHit = 9;
+		other->client->g2LastSurfaceTime = level.time;
+		// An eight-unit motion can use a sixteen-unit box trace. Use
+		// the actual model impact, even if the hull was entered earlier.
+		const vec3_t start = {0, 0, 0}, end = {0, 8, 0};
+		trace_t tr = {0};
+		tr.fraction = 0.1f;
+		tr.startsolid = test == START || test == MODEL;
+		tr.endpos[1] = test == TIE ? 8 * hit->time : test == EARLY ? 1 : test == BEYOND ? 9 : 4;
+		if (test == TURN)
+		{
+			order.from = 0.33f;
+			order.to = 0.66f;
+			tr.endpos[1] = 2;
+		}
+		jarSaberSurface_t surface = { 7, level.time - 1, test == MODEL };
+		JAR_RecordSaberHit(&order, 0, &tr, start, end, &surface);
+		if (test == TURN) CHECK(fabsf(order.first[0] - 0.4125f) < 0.00001f);
+		if (test == MIXED)
+		{
+			tr.endpos[1] = 1;
+			JAR_RecordSaberHit(&order, 0, &tr, start, end, &surface);
+			tr.endpos[1] = 5;
+			JAR_RecordSaberHit(&order, 0, &tr, start, end, &surface);
+		}
+		if (test != WIN) JAR_SaberResolve(a, d, 1, 0, 0, hit);
+		if (test == BOT) other->r.svFlags |= SVF_BOT;
+		if (test == ALLY) a->client->playerTeam = NPCTEAM_PLAYER;
+		JAR_StopSaberHits(a, d, test == LEGACY ? NULL : &order, hit->time);
+		CHECK((victimEntityNum[0] == ENTITYNUM_NONE) == (test <= TURN));
+		CHECK(!!(ps->saberEventFlags & SEF_HITOBJECT) == (test > TURN));
+		if (test == PRIOR_BLADE) CHECK(totalDmg[0] == 3);
+		if (test == PRIOR_BLADE || test == MODEL)
+		{
+			CHECK(other->client->g2LastSurfaceHit == 7);
+			CHECK(other->client->g2LastSurfaceTime == level.time - 1);
+		}
+		if (test > PRIOR_BLADE) CHECK(totalDmg[0] == 18);
+		a->client->playerTeam = NPCTEAM_ENEMY;
+		other->r.svFlags &= ~SVF_BOT;
+	}
+	numVictims = 0;
+	d_saberSPStyleDamage.integer = damage;
+}
+
 static void MissedGuards(void)
 {
 	// The vertical blade at x=28 fits between the regular x=24,32
@@ -1803,6 +1889,7 @@ static void MissedGuards(void)
 	CHECK(JAR_MissedSaberGuard(a, 0, 0, 1, &hit) == &g_entities[2]);
 	Blade(other, 28, 0, 0, 0, 0, 0, 1);
 	CHECK(JAR_MissedSaberGuard(a, 0, 0, 1, &hit) == d);
+	BystanderHits(a, d, &g_entities[2], &hit);
 	level.previousTime = previous;
 	trap = saved;
 }

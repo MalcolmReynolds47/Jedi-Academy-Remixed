@@ -618,17 +618,37 @@ static gentity_t *JAR_SaberTraceOwner(const trace_t *tr)
 	return JAR_SaberBoxOwner(tr->entityNum);
 }
 
+// A confirmed model trace also changes the location used for damage
+// later in this frame. Roll it back with any canceled wound.
+typedef struct {
+	int index, time;
+	qboolean confirmed;
+} jarSaberSurface_t;
+
+static void JAR_SaberModelTrace(trace_t *tr, vec3_t start, vec3_t end, vec3_t mins, vec3_t maxs,
+	jarSaberSurface_t *previous)
+{
+	const gclient_t *client = previous ? g_entities[tr->entityNum].client : NULL;
+	if (client)
+	{
+		previous->index = client->g2LastSurfaceHit;
+		previous->time = client->g2LastSurfaceTime;
+	}
+	const qboolean hit = G_G2TraceCollide(tr, start, end, mins, maxs);
+	if (previous) previous->confirmed = client && hit;
+}
+
 // SP retries without the blade volume. Restrict the retry to the same
 // opponent so it cannot turn a missed NPC guard into a hit on a bystander.
 static qboolean JAR_SaberBodyTrace(gentity_t *attacker, gentity_t *owner, trace_t *tr,
-	int mask, vec3_t start, vec3_t end, vec3_t mins, vec3_t maxs)
+	int mask, vec3_t start, vec3_t end, vec3_t mins, vec3_t maxs, jarSaberSurface_t *surface)
 {
 	if (!(mask & CONTENTS_BODY) || !owner->takedamage ||
 		JAR_SaberAllies(attacker, owner) || OnSameTeam(attacker, owner))
 		return qfalse;
 	trap->Trace(tr, start, mins, maxs, end, attacker->s.number, mask & ~CONTENTS_LIGHTSABER, qfalse, 0, 0);
 	if (tr->entityNum != owner->s.number || (tr->fraction == 1 && !tr->startsolid)) return qfalse;
-	G_G2TraceCollide(tr, start, end, mins, maxs);
+	JAR_SaberModelTrace(tr, start, end, mins, maxs, surface);
 	return tr->entityNum == owner->s.number;
 }
 
@@ -785,19 +805,30 @@ static struct {
 	qboolean dismember;
 	int knockback;
 	vec3_t dir, spot;
+	jarSaberSurface_t surface;
 } jarEarlierHit[MAX_SABER_VICTIMS];
 static int jarEarlierHitFlags;
 
 static void JAR_BeginSaberBlade(const gentity_t *attacker)
 {
 	jarEarlierHitFlags = attacker->client->ps.saberEventFlags & (SEF_HITENEMY | SEF_HITOBJECT);
+	for (int i = 0; i < MAX_SABER_VICTIMS; ++i)
+		jarEarlierHit[i].surface.confirmed = qfalse;
 	for (int i = 0; i < numVictims; ++i)
 	{
+		if (victimEntityNum[i] == ENTITYNUM_NONE) continue;
 		jarEarlierHit[i].damage = totalDmg[i];
 		jarEarlierHit[i].dismember = dismemberDmg[i];
 		jarEarlierHit[i].knockback = saberKnockbackFlags[i];
 		VectorCopy(dmgDir[i], jarEarlierHit[i].dir);
 		VectorCopy(dmgSpot[i], jarEarlierHit[i].spot);
+		const gclient_t *client = g_entities[victimEntityNum[i]].client;
+		if (client)
+		{
+			jarEarlierHit[i].surface.index = client->g2LastSurfaceHit;
+			jarEarlierHit[i].surface.time = client->g2LastSurfaceTime;
+			jarEarlierHit[i].surface.confirmed = qtrue;
+		}
 	}
 }
 
@@ -807,6 +838,11 @@ static void JAR_CancelParriedDamage(gentity_t *attacker, const gentity_t *defend
 	for (int i = 0; i < numVictims; ++i)
 	{
 		if (victimEntityNum[i] != defender->s.number) continue;
+		if (defender->client && jarEarlierHit[i].surface.confirmed)
+		{
+			defender->client->g2LastSurfaceHit = jarEarlierHit[i].surface.index;
+			defender->client->g2LastSurfaceTime = jarEarlierHit[i].surface.time;
+		}
 		if (victimHitEffectDone[i])
 		{
 			totalDmg[i] = jarEarlierHit[i].damage;
@@ -830,6 +866,90 @@ static void JAR_CancelParriedDamage(gentity_t *attacker, const gentity_t *defend
 			}
 		}
 		return;
+	}
+}
+
+// Only one continuous blade sweep shares a clock with its physical parry.
+// 2 means no hit on this blade. An uncertain contact (-1) always survives.
+typedef struct {
+	float from, to;
+	float first[MAX_SABER_VICTIMS];
+} jarSaberHits_t;
+
+static qboolean JAR_StartSaberHits(jarSaberHits_t *hits, const gentity_t *actor, const bladeInfo_t *cut)
+{
+	const playerState_t *ps = &actor->client->ps;
+	if (ps->saberInFlight || ps->duelInProgress || !BG_SaberInAttackPure(ps->saberMove) ||
+		g_saberRealisticCombat.integer || !JAR_CampaignActive() || !JAR_BladeHasTrail(cut, level.time) ||
+		cut->trail.lastTime != level.previousTime)
+		return qfalse;
+	// A previous clash may have shortened the damage trail independently
+	// of the two model samples used to locate the next guard.
+	vec3_t tip, normal;
+	VectorMA(cut->muzzlePointOld, cut->lengthMax, cut->muzzleDirOld, tip);
+	if (DistanceSquared(cut->trail.base, cut->muzzlePointOld) > 0.0001f ||
+		DistanceSquared(cut->trail.tip, tip) > 0.0001f)
+		return qfalse;
+	// JAR_BladeSweep uses only the current pose for an ambiguous half-turn.
+	CrossProduct(cut->muzzleDirOld, cut->muzzleDir, normal);
+	if (DotProduct(cut->muzzleDirOld, cut->muzzleDir) < 0 &&
+		VectorLengthSquared(normal) <= 1e-6f * VectorLengthSquared(cut->muzzleDirOld) * VectorLengthSquared(cut->muzzleDir))
+		return qfalse;
+	hits->from = 0;
+	hits->to = 1;
+	for (int i = 0; i < MAX_SABER_VICTIMS; ++i) hits->first[i] = 2;
+	return qtrue;
+}
+
+static void JAR_RecordSaberHit(jarSaberHits_t *hits, int slot, const trace_t *tr,
+	const vec3_t start, const vec3_t end, const jarSaberSurface_t *surface)
+{
+	if (hits->first[slot] > 1 && !victimHitEffectDone[slot] && surface->confirmed)
+		jarEarlierHit[slot].surface = *surface;
+	// The trace can extend to 16 units and Ghoul2 replaces the box hit
+	// position without updating its fraction. Project the actual contact
+	// onto the original step, then map that step back to the full swing.
+	vec3_t delta, impact;
+	VectorSubtract(end, start, delta);
+	VectorSubtract(tr->endpos, start, impact);
+	const float lengthSquared = VectorLengthSquared(delta);
+	const float along = DotProduct(impact, delta);
+	float time = -1;
+	// Starting inside the broad box does not imply starting inside the model.
+	if ((surface->confirmed || (!tr->startsolid && !tr->allsolid)) && lengthSquared > 0.0001f &&
+		along >= 0 && along <= lengthSquared)
+		time = hits->from + (hits->to - hits->from) * (along / lengthSquared);
+	if (time < hits->first[slot]) hits->first[slot] = time;
+}
+
+static qboolean JAR_OpposingSaberPair(const gentity_t *actor, const gentity_t *other)
+{
+	const gentity_t *npc = actor->NPC ? actor : other;
+	const gentity_t *player = actor->NPC ? other : actor;
+	return npc->inuse && npc->health > 0 && npc->NPC && npc->client &&
+		npc->client->playerTeam == NPCTEAM_ENEMY && NPC_PlayerInPlay(player) &&
+		!(player->r.svFlags & SVF_BOT) && player->client->ps.pm_type == PM_NORMAL &&
+		!player->client->ps.duelInProgress && !player->client->ps.m_iVehicleNum &&
+		JAR_CampaignSaberTarget(npc, player);
+}
+
+// SP applies only body hits preceding the stopping blade. Preserve a
+// continuing attack, prior blades, allies, scenery and other MP fights.
+static void JAR_StopSaberHits(gentity_t *attacker, const gentity_t *guard,
+	const jarSaberHits_t *hits, float time)
+{
+	const playerState_t *ps = &attacker->client->ps;
+	if (!hits || !numVictims || ps->saberBlocked != BLOCKED_BOUNCE_MOVE ||
+		BG_SaberInAttackPure(ps->saberMove) || !JAR_OpposingSaberPair(attacker, guard))
+		return;
+	for (int i = 0; i < numVictims; ++i)
+	{
+		// Adjacent floats can describe the same physical contact.
+		if (hits->first[i] > 1 || hits->first[i] + 0.00001f < time ||
+			victimEntityNum[i] == ENTITYNUM_NONE) continue;
+		const gentity_t *victim = &g_entities[victimEntityNum[i]];
+		if (victim != guard && JAR_OpposingSaberPair(attacker, victim))
+			JAR_CancelParriedDamage(attacker, victim);
 	}
 }
 
