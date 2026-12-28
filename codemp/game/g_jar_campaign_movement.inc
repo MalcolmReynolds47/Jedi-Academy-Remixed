@@ -16,9 +16,9 @@ static float JAR_CampaignMoveRoll(const jarCampaignRandom_t *rules, const char *
 	return (decision % 101) / 100.0f;
 }
 
-static void JAR_CampaignPrepareMovement(void)
+void JAR_CampaignPrepareMovement(void)
 {
-	const jarCampaignRandom_t *rules = JAR_CampaignRandom();
+	const jarCampaignRandom_t *rules = JAR_CampaignLiveRules();
 	memset(&campaignMovement, 0, sizeof(campaignMovement));
 	if (!rules || !(rules->flags & JAR_CR_MOVEMENT) || level.gametype != GT_FFA ||
 		level.maxclients < 2 || level.maxclients > 4 || trap->Cvar_VariableIntegerValue("jar_sandbox"))

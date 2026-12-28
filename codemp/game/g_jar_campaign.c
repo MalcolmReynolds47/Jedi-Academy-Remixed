@@ -32,7 +32,7 @@ typedef struct {
     int autoAt, autoAttempts, saveSlot, restoreSlot, retrySlot, savedAt, loadSlot, nextSlots;
     int bountyNext;
     qboolean bountyFormed;
-    qboolean checkpointPending, resumeEmpty, retryWaiting;
+    qboolean checkpointPending, resumeEmpty, retryWaiting, shownEditable;
     int recovery, earlyUntil;
     qboolean earlyFailure, arrivalValid, retryUncertain, recoveredSelection, managed;
     jarCampaignSave_t arrival;
@@ -58,8 +58,17 @@ qboolean JAR_CampaignRestoring(void) { return story.active && story.restoring; }
 static const char organizer[] = "00000000000000000000000000000001";
 
 qboolean JAR_CampaignActive(void) { return story.active; }
+// Entity placement, audio and the shot sequence use the rules that built
+// this map. A later host edit must never reroll them in an existing world.
 const jarCampaignRandom_t *JAR_CampaignRandom(void) {
     return story.active && story.save.random.flags ? &story.save.random : NULL;
+}
+
+// Only movement and the client view can safely consume an edit immediately.
+// A zero mask is an explicit Off, including on a previously randomized map.
+const jarCampaignRandom_t *JAR_CampaignLiveRules(void) {
+    if (!story.active) return NULL;
+    return story.save.hasOverride ? &story.save.overrideRules : &story.save.random;
 }
 
 const char *JAR_CampaignMapName(void) {
@@ -172,6 +181,16 @@ static qboolean PartyInMission(void) {
         !story.save.progress.ending && !story.save.progress.selecting && PlayableChapter();
 }
 
+// Settings are also available during introductions and briefings. Movement
+// and view effects already have their own map and cutscene eligibility checks.
+static qboolean TerminalObjectiveFailed(void);
+static qboolean RulesEditable(void) {
+    return level.maxclients > 1 && !JAR_CampaignWaiting() && !story.restoring &&
+        !story.failure && !story.resumeEmpty && !story.retryWaiting && !TerminalObjectiveFailed() &&
+        story.departure < 0 && story.saveSlot < 0 && story.loadSlot < 0 &&
+        !story.autosave && !story.checkpointPending;
+}
+
 static int PartyRoles(void) {
     const int host = Host();
     int roles = 0;
@@ -206,6 +225,10 @@ static void SendMenu(int n) {
         Com_sprintf(state,sizeof(state)," %d",story.earlyFailure ? JAR_CM_RETRY_PAUSED : JAR_CM_RETRY_WAITING);
     trap->SendServerCommand(n, va("jar_mission \"%s\" %d %d %d%s", data, actions,
         !story.failure && PlayableChapter() && story.lead >= 0 && n != story.lead, PartyRoles(), state));
+    const jarCampaignRandom_t *generated = &story.save.random, *target = JAR_CampaignLiveRules();
+    trap->SendServerCommand(n, va("jar_rules %d %d %d:%d:%d %d:%d:%d", row.serial,
+        n == Host() && RulesEditable(), generated->flags, generated->seed, generated->mode,
+        target->flags, target->seed, target->mode));
 }
 
 static void UpdateMenu(void) {
@@ -665,6 +688,18 @@ static void QueueMap(int slot, int mode, const jarCampaignSave_t *selected, cons
     trap->SendConsoleCommand(EXEC_APPEND,va("map %s\n",name));
 }
 
+// Called only for a fresh map, after exporting the party's chosen equipment.
+// Keep both the old map and its rules intact if the new save cannot commit.
+static void SetMapRules(jarCampaignSave_t *entry, const jarCampaignRandom_t *rules) {
+    if (!JAR_CR_Same(rules,&entry->random)) {
+        JAR_LoadoutRestartArsenal(entry,rules);
+        entry->random = *rules;
+        entry->nextShot = 0;
+    }
+    entry->hasOverride = 0;
+    memset(&entry->overrideRules,0,sizeof(entry->overrideRules));
+}
+
 static qboolean SaveProgress(int destination, qboolean arrival) {
     jarCampaignSave_t next = story.save;
     qboolean captured[JAR_CS_RECORDS] = {qfalse};
@@ -685,6 +720,7 @@ static qboolean SaveProgress(int destination, qboolean arrival) {
             if (!captured[r] && !JAR_LoadoutTransition(&next.character[r],destination)) return qfalse;
     }
     next.worldVersion = next.worldBytes = 0;
+    if (destination >= 0 && next.hasOverride) SetMapRules(&next,&next.overrideRules);
     if (destination < 0 && !arrival && (next.progress.selecting || next.progress.ending))
         return SaveResult(&next);
     const jarCampaignSave_t *expected = arrival && !story.retrySlot && story.save.generation ? &story.save : NULL;
@@ -885,6 +921,32 @@ static int Number(int arg) {
     return v;
 }
 
+static qboolean ReadRules(jarCampaignRandom_t *rules) {
+    char serial[16], text[32];
+    if (trap->Argc() != 3 || level.maxclients <= 1) return qfalse;
+    trap->Argv(1,serial,sizeof(serial));
+    trap->Argv(2,text,sizeof(text));
+    return !strcmp(serial,va("%d",story.serial)) && JAR_CR_Decode(text,rules) &&
+        !strcmp(text,va("%d:%d:%d",rules->flags,rules->seed,rules->mode));
+}
+
+static void ApplyRules(int n) {
+    jarCampaignRandom_t rules;
+    if (n != Host() || !RulesEditable() || !ReadRules(&rules)) {
+        const int request = trap->Argc() > 1 ? Number(1) : 0;
+        SendMenu(n);
+        trap->SendServerCommand(n,va("jar_rules_result %d 0",request > 0 ? request : 0));
+        return;
+    }
+    const int request = story.serial;
+    story.save.hasOverride = !JAR_CR_Same(&rules,&story.save.random);
+    if (story.save.hasOverride) story.save.overrideRules = rules;
+    else memset(&story.save.overrideRules,0,sizeof(story.save.overrideRules));
+    JAR_CampaignPrepareMovement();
+    UpdateMenu();
+    trap->SendServerCommand(n,va("jar_rules_result %d 1",request));
+}
+
 // Never move a teammate on someone else's request. Re-evaluate both
 // characters and use the same collision checks as a late join.
 static const char *CatchUp(gentity_t *player) {
@@ -958,16 +1020,14 @@ qboolean JAR_CampaignCommand(gentity_t *ent, const char *cmd) {
         int slot = Number(1);
         if (slot>=0 && slot<JAR_CS_SLOTS && !story.changing && !story.restoring &&
             story.loadSlot<0 && story.saveSlot<0) story.loadSlot = slot;
+    } else if (!Q_stricmp(cmd,"jar_campaign_apply")) {
+        ApplyRules(n);
     } else if (!Q_stricmp(cmd,"jar_campaign_restart")) {
         if (trap->Argc()==1) {
             RestartChapter(n,NULL);
         } else if (trap->Argc()==3) {
-            char serial[16], text[32];
             jarCampaignRandom_t rules;
-            trap->Argv(1,serial,sizeof(serial));
-            trap->Argv(2,text,sizeof(text));
-            if (level.maxclients <= 1 || strcmp(serial,va("%d",story.serial)) ||
-                !JAR_CR_Decode(text,&rules) || strcmp(text,va("%d:%d:%d",rules.flags,rules.seed,rules.mode))) {
+            if (!ReadRules(&rules)) {
                 trap->SendServerCommand(n,"print \"Check the settings and confirm the current mission again.\n\"");
             } else {
                 RestartChapter(n,&rules);
@@ -1025,7 +1085,9 @@ void JAR_CampaignFrame(void) {
     // A guest can load first and briefly lead during the setup window.
     // Publish the actual roles even when no scene or equipment flag changed.
     const int roles = PartyRoles();
-    if (story.actions != actions || story.shownRoster != roles) {
+    const qboolean editable = RulesEditable();
+    if (story.actions != actions || story.shownRoster != roles || story.shownEditable != editable) {
+        story.shownEditable = editable;
         story.shownRoster = roles;
         story.actions = actions;
         for (int n=0; n<level.maxclients; ++n) SendMenu(n);

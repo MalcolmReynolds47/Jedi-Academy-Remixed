@@ -13,7 +13,8 @@ static inline int JAR_MP_CampaignMenu(const char *command) {
  static const char *const actions[] = {
   "jar_campaign_goals", "jar_campaign_skip", "jar_campaign_choose",
   "jar_campaign_defaults", "jar_loadout", "jar_campaign_slots",
-  "jar_campaign_save", "jar_campaign_load", "jar_campaign_restart", "jar_campaign_catchup"
+  "jar_campaign_save", "jar_campaign_load", "jar_campaign_restart", "jar_campaign_catchup",
+  "jar_campaign_apply"
  };
  for (unsigned i=0; i<sizeof(actions)/sizeof(actions[0]); ++i)
   if (!strcmp(command,actions[i])) return 1;

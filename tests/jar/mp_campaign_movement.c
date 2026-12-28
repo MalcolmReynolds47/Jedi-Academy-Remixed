@@ -15,7 +15,7 @@ static jarCampaignRandom_t rules;
 static const char *name, *checksum;
 static qboolean blocked, locked, restoring, waiting, controlled, unmanaged, sandbox;
 
-const jarCampaignRandom_t *JAR_CampaignRandom(void) { return rules.flags ? &rules : NULL; }
+const jarCampaignRandom_t *JAR_CampaignLiveRules(void) { return &rules; }
 const char *JAR_CampaignMapName(void) { return name; }
 qboolean JAR_CampaignWaiting(void) { return waiting; }
 qboolean JAR_CampaignRestoring(void) { return restoring; }

@@ -308,11 +308,8 @@ static void RestartChapter(int n, const jarCampaignRandom_t *rules) {
     // Only the confirmed host action can change the roll. Prepare a copy
     // of the original entry so failed writes leave the live map, inventory
     // and next shot untouched. The next load will rebuild the map and media.
-    if (rules && !JAR_CR_Same(rules,&next.random)) {
-        JAR_LoadoutRestartArsenal(&next,rules);
-        next.random = *rules;
-        next.nextShot = 0;
-    }
+    // Ordinary restarts also rebuild the map, with the last accepted edit.
+    SetMapRules(&next,rules ? rules : JAR_CampaignLiveRules());
     next.players = PartySize();
     const jarCampaignWriteResult_t result = WritePartySave(0,&next,NULL,NULL);
     if (result == JAR_CS_WRITE_UNCERTAIN) return;

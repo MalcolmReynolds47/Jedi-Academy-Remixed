@@ -293,6 +293,7 @@ static void TitleScene(const refdef_t *view)
 }
 
 static char publicRules[48], displayedRules[48], retryState[8];
+static char targetRules[48], editRules[8], rulesResult[32];
 const char *CG_ConfigString(int index)
 {
 	assert(index == CS_SERVERINFO);
@@ -317,6 +318,12 @@ static void SetCvar(const char *name, const char *value)
 	}
 	if (!strcmp(name,"ui_jarRemixActive"))
 		Q_strncpyz(displayedRules,value,sizeof(displayedRules));
+	if (!strcmp(name,"ui_jarRemixTarget"))
+		Q_strncpyz(targetRules,value,sizeof(targetRules));
+	if (!strcmp(name,"ui_jarRemixEdit"))
+		Q_strncpyz(editRules,value,sizeof(editRules));
+	if (!strcmp(name,"ui_jarRemixResult"))
+		Q_strncpyz(rulesResult,value,sizeof(rulesResult));
 	if (!strcmp(name,"ui_jarCampaignRetry"))
 		Q_strncpyz(retryState,value,sizeof(retryState));
 }
@@ -397,12 +404,33 @@ static void MissionHUD(void)
 		Q_strncpyz(publicRules,"31:2147483647:1",sizeof(publicRules));
 		assert(CG_JARMissionCommand("jar_mission") && CG_JARMissionActive());
 		assert(!strcmp(displayedRules,publicRules));
+		Q_strncpyz(words[1],"2",MAX_QPATH);
+		Q_strncpyz(words[2],host ? "1" : "0",MAX_QPATH);
+		Q_strncpyz(words[3],publicRules,MAX_QPATH);
+		Q_strncpyz(words[4],"8192:16777217:0",MAX_QPATH);
+		assert(CG_JARMissionCommand("jar_rules") && !missionHasTarget && !*editRules);
+		Q_strncpyz(words[1],"1",MAX_QPATH);
+		assert(CG_JARMissionCommand("jar_rules") && missionHasTarget);
+		assert(!strcmp(editRules,words[2]) && !strcmp(targetRules,words[4]));
+		assert(missionTarget.seed == 16777217 && missionTarget.flags == JAR_CR_BRIGHTNESS);
+		Q_strncpyz(words[4],"0:7:0",MAX_QPATH);
+		assert(CG_JARMissionCommand("jar_rules") && missionTarget.seed == 16777217);
+		Q_strncpyz(words[4],"0:0:0",MAX_QPATH);
+		assert(CG_JARMissionCommand("jar_rules") && !missionTarget.flags);
+		assert(!strcmp(targetRules,"0:0:0") && !strcmp(displayedRules,publicRules));
+		argc = 3;
+		assert(CG_JARMissionCommand("jar_rules_result") && !strcmp(rulesResult,host ? "1 1" : "1 0"));
+		argc = 5;
+		Q_strncpyz(words[2],"0",MAX_QPATH);
+		Q_strncpyz(words[3],"0",MAX_QPATH);
+		Q_strncpyz(words[4],"23",MAX_QPATH);
 		cgs.gametype = GT_DUEL;
 		assert(!CG_JARMissionActive());
 		assert(missionViewChanged && missionViewMap == row.progress.current);
 		cgs.gametype = GT_FFA;
 		CG_JARMissionReset();
 		assert(!CG_JARMissionActive() && !*displayedRules);
+		assert(!missionHasTarget && !*targetRules && !*editRules && !*rulesResult);
 	}
 	assert(missionViewMap == JAR_CP_INVALID);
 	CheckMissionInput(qfalse);

@@ -12,6 +12,7 @@ qboolean JAR_CampaignMember(int slot);
 int JAR_CampaignRecord(const gentity_t *player);
 qboolean JAR_CampaignConsole(const char *command);
 void JAR_CampaignPrepareShots(void);
+void JAR_CampaignPrepareMovement(void);
 qboolean JAR_CampaignDepartedShot(const gentity_t *target, const gentity_t *attacker,
     const gentity_t *shot, int mod, qboolean splash);
 
@@ -19,6 +20,7 @@ void JAR_CampaignBegin(const char *map);
 void JAR_CampaignReleaseCheckpoint(void);
 qboolean JAR_CampaignActive(void);
 const jarCampaignRandom_t *JAR_CampaignRandom(void);
+const jarCampaignRandom_t *JAR_CampaignLiveRules(void);
 const char *JAR_CampaignMapName(void);
 uint32_t JAR_CampaignNextShot(void);
 qboolean JAR_CampaignWaiting(void);

@@ -3,6 +3,7 @@
 #include "cgame/cg_local.h"
 #include "cgame/cg_jar_scenes.h"
 #include "game/jar_campaign_menu.h"
+#include "game/jar_campaign_random.h"
 #include "qcommon/jar_cinematics.h"
 #include <assert.h>
 
@@ -15,6 +16,8 @@ cgameImport_t *trap = &imports;
 static int missionViewMap, serial, catcher, security, rectangles, lights;
 static int traces, debug;
 static qboolean missionViewChanged;
+static qboolean missionHasTarget;
+static jarCampaignRandom_t missionTarget;
 static struct { int flags, movie, voteState; } jarClientScene;
 static char selection[64], campaign[] = "1", sandbox[] = "0", info[] = "server";
 static const char *map;
@@ -114,6 +117,16 @@ int main(void)
 	snapshot.ps.stats[STAT_HEALTH] = 100;
 	snapshot.ps.pm_type = PM_NORMAL;
 	cg.predictedPlayerState = snapshot.ps;
+	// Live rules work without rewriting the generated map or video settings.
+	Prepare(JAR_CP_T1_FATAL, JAR_CR_AMMO, 4, 1);
+	missionHasTarget = qtrue;
+	missionTarget = (jarCampaignRandom_t){ JAR_CR_VIEW, 73, 0 };
+	Check(83, 1.210f, 1, 40);
+	missionViewChanged = qtrue;
+	missionTarget = (jarCampaignRandom_t){ 0, 0, 0 };
+	Unchanged();
+	assert(!strcmp(selection, "2:4:1"));
+	missionHasTarget = qfalse;
 	// Reference values from SP's live-cvars-v1 and live-cvars-reroll-v1.
 	for (int seat = 0; seat < 2; ++seat) {
 		cg.clientNum = cg.predictedPlayerState.clientNum = snapshot.ps.clientNum = seat;

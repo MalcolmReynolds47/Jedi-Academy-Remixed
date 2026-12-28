@@ -9,6 +9,10 @@ static int missionSerial, missionOpen, missionNoticeUntil, missionCount, mission
 static char missionNotice[640];
 static int missionViewMap = JAR_CP_INVALID;
 static qboolean missionViewChanged, betweenMissions;
+// Generated rules stay in serverinfo. Only a matching reliable mission
+// update can change the player's live view, never a local UI cvar.
+static qboolean missionHasTarget;
+static jarCampaignRandom_t missionTarget;
 
 // The co-op campaign uses the FFA game type. Only a validated mission row
 // distinguishes the party from ordinary competitors on that same map.
@@ -22,12 +26,14 @@ qboolean CG_JARBetweenMissions(void) {
 
 void CG_JARMissionReset(void) {
     betweenMissions = qfalse;
+    missionHasTarget = qfalse;
     missionViewMap = JAR_CP_INVALID;
     missionViewChanged = qtrue;
     missionOpen = missionSerial = missionNoticeUntil = missionCount = 0;
     *missionNotice = '\0';
     const char *const fields[] = {"ui_jarMission", "ui_jarPartyRoles", "ui_jarCatchUp", "ui_jarLoadoutData", "ui_jarCampaignSlotsReady",
-        "ui_jarCampaignActions", "ui_jarCampaignRetry", "ui_jarObjectiveCount", "ui_jarObjectiveRevision", "ui_jarRemixActive"};
+        "ui_jarCampaignActions", "ui_jarCampaignRetry", "ui_jarObjectiveCount", "ui_jarObjectiveRevision",
+        "ui_jarRemixActive", "ui_jarRemixTarget", "ui_jarRemixEdit", "ui_jarRemixResult"};
     for (int i=0; i<ARRAY_LEN(fields); ++i) trap->Cvar_Set(fields[i],"");
 }
 
@@ -44,7 +50,33 @@ static qboolean CampaignLabel(const char *name, const char *section, char *out, 
     return qtrue;
 }
 
+static qboolean CampaignRuleWord(int index, jarCampaignRandom_t *rules) {
+    const char *word = CG_Argv(index);
+    return JAR_CR_Decode(word,rules) && !strcmp(word,va("%d:%d:%d",rules->flags,rules->seed,rules->mode));
+}
+
 qboolean CG_JARMissionCommand(const char *cmd) {
+    if (!Q_stricmp(cmd,"jar_rules")) {
+        jarCampaignRandom_t generated, target;
+        if (!CG_JARMissionActive() || trap->Cmd_Argc() != 5 ||
+            strcmp(CG_Argv(1),va("%d",missionSerial)) ||
+            (strcmp(CG_Argv(2),"1") && strcmp(CG_Argv(2),"0")) ||
+            !CampaignRuleWord(3,&generated) || !CampaignRuleWord(4,&target)) return qtrue;
+        missionTarget = target;
+        missionHasTarget = missionViewChanged = qtrue;
+        trap->Cvar_Set("ui_jarRemixActive",generated.flags ? CG_Argv(3) : "");
+        trap->Cvar_Set("ui_jarRemixTarget",CG_Argv(4));
+        trap->Cvar_Set("ui_jarRemixEdit",CG_Argv(2));
+        return qtrue;
+    }
+    if (!Q_stricmp(cmd,"jar_rules_result")) {
+        int request;
+        if (CG_JARMissionActive() && trap->Cmd_Argc() == 3 &&
+            JAR_CR_Number(CG_Argv(1),&request) && request > 0 &&
+            (!strcmp(CG_Argv(2),"1") || !strcmp(CG_Argv(2),"0")))
+            trap->Cvar_Set("ui_jarRemixResult",va("%d %s",request,CG_Argv(2)));
+        return qtrue;
+    }
     if (!Q_stricmp(cmd,"jar_mission")) {
         jarCampaignMenu_t row;
         char text[JAR_CM_ROW_BYTES];
@@ -52,6 +84,9 @@ qboolean CG_JARMissionCommand(const char *cmd) {
         missionViewChanged = qtrue;
         Q_strncpyz(text,CG_Argv(1),sizeof(text));
         if (!JAR_CM_Parse(text,&row)) return qtrue;
+        missionHasTarget = qfalse;
+        trap->Cvar_Set("ui_jarRemixTarget","");
+        trap->Cvar_Set("ui_jarRemixEdit","");
         jarCampaignRandom_t r;
         const char *rules = Info_ValueForKey(CG_ConfigString(CS_SERVERINFO),"jar_remix");
         trap->Cvar_Set("ui_jarRemixActive",JAR_CR_Decode(rules,&r) && r.flags ? rules : "");

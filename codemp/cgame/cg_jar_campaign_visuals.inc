@@ -43,8 +43,9 @@ static void CG_JARPrepareView(void)
 		missionViewMap == JAR_CP_T1_INTER || missionViewMap == JAR_CP_YAVIN1 ||
 		cgs.maxclients < 1 || cgs.maxclients > JAR_CM_SEATS) return;
 	const char *info = CG_ConfigString(CS_SERVERINFO);
-	if (!JAR_CR_Decode(Info_ValueForKey(info, "jar_remix"), &rules) ||
-		!(rules.flags & JAR_CR_VIEW) || strcmp(Info_ValueForKey(info, "jar_campaign"), "1") ||
+	if (missionHasTarget) rules = missionTarget;
+	else if (!JAR_CR_Decode(Info_ValueForKey(info, "jar_remix"), &rules)) return;
+	if (!(rules.flags & JAR_CR_VIEW) || strcmp(Info_ValueForKey(info, "jar_campaign"), "1") ||
 		atoi(Info_ValueForKey(info, "jar_sandbox")) ||
 		JAR_CP_MapId(Info_ValueForKey(info, "mapname")) != missionViewMap) return;
 
