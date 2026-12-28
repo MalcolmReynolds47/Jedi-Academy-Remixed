@@ -5083,6 +5083,8 @@ blockStuff:
 				{
 					if (WP_SabersCheckLock(self, otherOwner))
 					{
+						if (campaignContact)
+							JAR_StopSaberHits(self, otherOwner, hits, contact.time, qtrue);
 						self->client->ps.saberBlocked = BLOCKED_NONE;
 						otherOwner->client->ps.saberBlocked = BLOCKED_NONE;
 						return didHit;
@@ -5099,7 +5101,7 @@ blockStuff:
 		if (campaignContact)
 		{
 			JAR_SaberResolve(self, otherOwner, attackStr, rSaberNum, rBladeNum, &contact);
-			JAR_StopSaberHits(self, otherOwner, hits, contact.time);
+			JAR_StopSaberHits(self, otherOwner, hits, contact.time, qfalse);
 			self->client->ps.saberAttackWound = level.time + g_saberDmgDelay_Wound.integer;
 			return didHit;
 		}
@@ -5694,7 +5696,7 @@ void G_SPSaberDamageTraceLerped( gentity_t *self, int saberNum, int bladeNum, ve
 					trap->Print("Jedi swept guard %d:%d:%d vs %d at %d\n", self->s.number,
 						saberNum, bladeNum, guard->s.number, level.time);
 				JAR_SaberResolve(self, guard, power, saberNum, bladeNum, &hit);
-				JAR_StopSaberHits(self, guard, hits, hit.time);
+				JAR_StopSaberHits(self, guard, hits, hit.time, qfalse);
 				self->client->ps.saberIdleWound = level.time + g_saberDmgDelay_Idle.integer;
 				self->client->ps.saberAttackWound = level.time + g_saberDmgDelay_Wound.integer;
 			}

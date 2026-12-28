@@ -1740,25 +1740,30 @@ static void BystanderHits(gentity_t *a, gentity_t *d, gentity_t *other, const ja
 	CHECK(!JAR_StartSaberHits(&order, a, cut));
 	ps->saberInFlight = qfalse;
 	enum { LATE, TIE, MODEL, TURN, PRIOR_BLADE, EARLY, MIXED, START, BEYOND, WIN, BOT, ALLY, LEGACY, CASES };
+	enum { PARRY, LOCK_NEIGHBOR, LOCK_PARTNER };
+	for (int mode = PARRY; mode <= LOCK_PARTNER; ++mode)
 	for (int test = 0; test < CASES; ++test)
 	{
+		const qboolean lock = mode != PARRY;
+		if (lock && test == WIN) continue;
+		gentity_t *victim = mode == LOCK_PARTNER ? d : other;
 		ps->saberMove = LS_A_TL2BR;
 		ps->saberBlocked = BLOCKED_NONE;
 		ps->saberEventFlags = 0;
 		CHECK(JAR_StartSaberHits(&order, a, cut));
 		numVictims = test == PRIOR_BLADE;
-		victimEntityNum[0] = other->s.number;
+		victimEntityNum[0] = victim->s.number;
 		victimHitEffectDone[0] = test == PRIOR_BLADE;
 		totalDmg[0] = test == PRIOR_BLADE ? 3 : 0;
-		other->client->g2LastSurfaceHit = 7;
-		other->client->g2LastSurfaceTime = level.time - 1;
+		victim->client->g2LastSurfaceHit = 7;
+		victim->client->g2LastSurfaceTime = level.time - 1;
 		if (test == PRIOR_BLADE) ps->saberEventFlags = SEF_HITOBJECT;
 		JAR_BeginSaberBlade(a);
 		numVictims = 1;
 		totalDmg[0] += 18;
 		ps->saberEventFlags |= SEF_HITOBJECT;
-		other->client->g2LastSurfaceHit = 9;
-		other->client->g2LastSurfaceTime = level.time;
+		victim->client->g2LastSurfaceHit = 9;
+		victim->client->g2LastSurfaceTime = level.time;
 		// An eight-unit motion can use a sixteen-unit box trace. Use
 		// the actual model impact, even if the hull was entered earlier.
 		const vec3_t start = {0, 0, 0}, end = {0, 8, 0};
@@ -1782,21 +1787,23 @@ static void BystanderHits(gentity_t *a, gentity_t *d, gentity_t *other, const ja
 			tr.endpos[1] = 5;
 			JAR_RecordSaberHit(&order, 0, &tr, start, end, &surface);
 		}
-		if (test != WIN) JAR_SaberResolve(a, d, 1, 0, 0, hit);
-		if (test == BOT) other->r.svFlags |= SVF_BOT;
+		// A successful lock exits the attack branch with no bounce.
+		if (!lock && test != WIN) JAR_SaberResolve(a, d, 1, 0, 0, hit);
+		if (test == BOT) victim->r.svFlags |= SVF_BOT;
 		if (test == ALLY) a->client->playerTeam = NPCTEAM_PLAYER;
-		JAR_StopSaberHits(a, d, test == LEGACY ? NULL : &order, hit->time);
+		JAR_StopSaberHits(a, d, test == LEGACY ? NULL : &order, hit->time, lock);
+		if (lock) CHECK(ps->saberMove == LS_A_TL2BR && ps->saberBlocked == BLOCKED_NONE);
 		CHECK((victimEntityNum[0] == ENTITYNUM_NONE) == (test <= TURN));
 		CHECK(!!(ps->saberEventFlags & SEF_HITOBJECT) == (test > TURN));
 		if (test == PRIOR_BLADE) CHECK(totalDmg[0] == 3);
 		if (test == PRIOR_BLADE || test == MODEL)
 		{
-			CHECK(other->client->g2LastSurfaceHit == 7);
-			CHECK(other->client->g2LastSurfaceTime == level.time - 1);
+			CHECK(victim->client->g2LastSurfaceHit == 7);
+			CHECK(victim->client->g2LastSurfaceTime == level.time - 1);
 		}
 		if (test > PRIOR_BLADE) CHECK(totalDmg[0] == 18);
 		a->client->playerTeam = NPCTEAM_ENEMY;
-		other->r.svFlags &= ~SVF_BOT;
+		victim->r.svFlags &= ~SVF_BOT;
 	}
 	numVictims = 0;
 	d_saberSPStyleDamage.integer = damage;

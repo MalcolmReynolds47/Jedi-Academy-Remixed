@@ -961,11 +961,15 @@ static qboolean JAR_OpposingSaberPair(const gentity_t *actor, const gentity_t *o
 // SP applies only body hits preceding the stopping blade. Preserve a
 // continuing attack, prior blades, allies, scenery and other MP fights.
 static void JAR_StopSaberHits(gentity_t *attacker, const gentity_t *guard,
-	const jarSaberHits_t *hits, float time)
+	const jarSaberHits_t *hits, float time, qboolean startedLock)
 {
 	const playerState_t *ps = &attacker->client->ps;
-	if (!hits || !numVictims || ps->saberBlocked != BLOCKED_BOUNCE_MOVE ||
-		BG_SaberInAttackPure(ps->saberMove) || !JAR_OpposingSaberPair(attacker, guard))
+	// A new lock stops the cut without queuing a rebound. Its partner
+	// also keeps only hits preceding the contact, as in SP.
+	if (!hits || !numVictims) return;
+	if (!startedLock && (ps->saberBlocked != BLOCKED_BOUNCE_MOVE || BG_SaberInAttackPure(ps->saberMove)))
+		return;
+	if (!JAR_OpposingSaberPair(attacker, guard))
 		return;
 	for (int i = 0; i < numVictims; ++i)
 	{
@@ -973,7 +977,7 @@ static void JAR_StopSaberHits(gentity_t *attacker, const gentity_t *guard,
 		if (hits->first[i] > 1 || hits->first[i] + 0.00001f < time ||
 			victimEntityNum[i] == ENTITYNUM_NONE) continue;
 		const gentity_t *victim = &g_entities[victimEntityNum[i]];
-		if (victim != guard && JAR_OpposingSaberPair(attacker, victim))
+		if ((startedLock || victim != guard) && JAR_OpposingSaberPair(attacker, victim))
 			JAR_CancelParriedDamage(attacker, victim);
 	}
 }
