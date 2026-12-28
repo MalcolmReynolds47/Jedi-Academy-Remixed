@@ -21,6 +21,22 @@ from mp_network_smoke import player_origin, send
 STYLES = {1: 'fast', 2: 'medium', 3: 'strong'}
 
 
+def finale_menu(wire, seat, size):
+    """Verify who controls the party during the fight and return the final menu."""
+    party = sum(1 << (4 * n) for n in range(size))
+    rows = re.findall(r'jar_mission "([0-9 -]+)" (\d+) \d+ (\d+)', wire)
+    assert rows and int(rows[-1][2]) & 0x1111 == party, seat
+    for raw, actions, roles in rows:
+        if int(roles) & 0x1111 != party:
+            continue  # A cold restore can start without the last guest.
+        # A downed host can lose the lead while retaining decisions and saves.
+        assert int(roles) & 0x4444 == 4, (seat, roles)
+        assert int(raw.split()[8]) == int(seat == 0), (seat, raw)
+        if size > 1:
+            assert bool(int(actions) & 16) == (seat == 0 and bool(int(actions) & 8)), (seat, actions)
+    return list(map(int, rows[-1][0].split()))
+
+
 def stair_approach(seat, origin, target=None):
     """Walk around the altar's side ledge on the way in or out."""
     x, y, z = origin
@@ -279,11 +295,10 @@ class Duel(Party):
         rows = []
         for n in range(len(self.clients)):
             wire = (self.server.results / f'Crew{n}-wire.log').read_text(errors='replace')
-            row = list(map(int, re.findall(r'jar_mission "([^"]+)"', wire)[-1].split()))
+            row = finale_menu(wire, n, len(self.clients))
             assert row[5:8] == [expected, expected, 0] and row[-1] == -1, row
             assert (row[2] | row[3] << 32).bit_count() == 34
             rows.append(row)
-        assert sum(row[8] for row in rows) == 1
         return rows
 
     def await_regroup(self, cue):
