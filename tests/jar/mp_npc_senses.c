@@ -52,6 +52,7 @@ qboolean ShotThroughGlass(trace_t *t, gentity_t *e, vec3_t p, int mask)
     return qfalse;
 }
 static qboolean wall;
+static gentity_t *blockingPlayer;
 static int traces;
 
 void CalcEntitySpot(const gentity_t *ent, const spot_t spot, vec3_t point)
@@ -69,6 +70,10 @@ static void mapTrace(trace_t *result, const vec3_t start, const vec3_t mins, con
     *result = (trace_t){0};
     result->fraction = wall ? 0.5f : 1.0f;
     result->entityNum = ENTITYNUM_WORLD;
+    if (blockingPlayer && VectorCompare(end, NPCS.NPC->enemy->r.currentOrigin)) {
+        result->fraction = .5f;
+        result->entityNum = blockingPlayer->s.number;
+    }
 }
 
 static int sense(gentity_t *listener, qboolean sight, qboolean sound, int ignore)
@@ -546,7 +551,47 @@ static void returnTargets(gentity_t *self)
         campaign = qtrue;
         assert(!JAR_JediReturnTarget(shooter, &shot, forward));
     }
-    for (int i = 0; i < 3; ++i) {
+    // A fourth player steps halfway between the Jedi and the current
+    // opponent. Keep the original focus even when the shooter steps in.
+    g_entities[3].inuse = qtrue;
+    for (int seat = 0; seat < 4; ++seat) {
+        gentity_t *front = &g_entities[seat], *current = &g_entities[(seat+1)%4];
+        gentity_t *shooter = &g_entities[(seat+2)%4], *other = &g_entities[(seat+3)%4];
+        self->enemy = current;
+        blockingPlayer = front;
+        VectorSet(current->r.currentOrigin, 320, 320, 0);
+        VectorSet(front->r.currentOrigin, 160, 160, 0);
+        VectorSet(shooter->r.currentOrigin, 540, 0, 0);
+        VectorSet(other->r.currentOrigin, 620, -460, 0);
+        shot.r.ownerNum = seat;
+        shot.parent = front;
+        assert(JAR_JediReturnTarget(self, &shot, forward) == front);
+        shot.r.ownerNum = shooter->s.number;
+        shot.parent = shooter;
+        assert(JAR_JediReturnTarget(self, &shot, forward) == front);
+        wall = qtrue; // The front player's own center is behind cover.
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        wall = qfalse;
+        front->client->ps.powerups[PW_CLOAKED] = level.time + 1;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        front->client->ps.powerups[PW_CLOAKED] = 0;
+        front->health = 0;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        front->health = 100;
+        // The alternate roll can still pick a closer player off to one side.
+        VectorSet(other->r.currentOrigin, 110, -90, 0);
+        for (unsigned i = 0; i < 64; ++i) {
+            const int seed = (int)(i * 2654435761u);
+            Rand_Init(seed);
+            const int keep = Q_irand(0, 3);
+            Rand_Init(seed);
+            assert(JAR_JediReturnTarget(self, &shot, forward) == (keep ? front : other));
+            assert(self->enemy == current && shot.r.ownerNum == shooter->s.number);
+        }
+    }
+    blockingPlayer = NULL;
+    g_entities[3].inuse = qfalse;
+    for (int i = 0; i < 4; ++i) {
         VectorSet(g_entities[i].r.currentOrigin, 120, 0, 0);
     }
     self->client->ps.saberEntityNum = 0;
@@ -555,7 +600,7 @@ static void returnTargets(gentity_t *self)
 
 static void reconsider(void)
 {
-    static gclient_t clients[4];
+    static gclient_t clients[5];
     static gNPC_t info;
     gentity_t *self = &g_entities[MAX_CLIENTS];
     imports.InPVS = visibleCluster;
@@ -565,7 +610,7 @@ static void reconsider(void)
     level.time = 10000;
     memset(self, 0, sizeof(*self));
     self->inuse = qtrue;
-    self->client = NPCS.client = &clients[3];
+    self->client = NPCS.client = &clients[4];
     self->NPC = NPCS.NPCInfo = &info;
     NPCS.NPC = self;
     self->s.number = MAX_CLIENTS;
@@ -582,7 +627,7 @@ static void reconsider(void)
     for (int b = 0; b < 3; ++b)
     {
         if (a == b) continue;
-        for (int i = 0; i < 3; ++i)
+        for (int i = 0; i < 4; ++i)
         {
             gentity_t *player = &g_entities[i];
             memset(player, 0, sizeof(*player));
@@ -592,7 +637,7 @@ static void reconsider(void)
             memset(player->client, 0, sizeof(*player->client));
             player->client->pers.connected = CON_CONNECTED;
             player->client->playerTeam = NPCTEAM_PLAYER;
-            player->inuse = qtrue;
+            player->inuse = i < 3;
             player->health = 100;
             VectorSet(player->r.currentOrigin, 120, 0, 0);
         }

@@ -195,7 +195,7 @@ static inline void JAR_JediDefendedBeam(gentity_t *self, gentity_t *shooter)
 // A skilled saber user can send an incoming bolt at the opponent they are
 // already fighting. Do not retarget the AI or redirect a scripted attack.
 static inline qboolean JAR_JediReturnVisible(const gentity_t *self, const gentity_t *target,
-	const vec3_t forward)
+	const vec3_t forward, const gentity_t **blocker)
 {
 	if (!NPC_PlayerInPlay(target) || target->s.eType != ET_PLAYER || (target->r.svFlags & SVF_BOT) ||
 		target->client->ps.pm_type != PM_NORMAL || (target->client->ps.pm_flags & PMF_FOLLOW) ||
@@ -211,7 +211,11 @@ static inline qboolean JAR_JediReturnVisible(const gentity_t *self, const gentit
 	trace_t tr;
 	trap->Trace(&tr, self->r.currentOrigin, NULL, NULL, target->r.currentOrigin,
 		self->s.number, MASK_SHOT, qfalse, 0, 0);
-	return !tr.allsolid && !tr.startsolid && (tr.fraction == 1.0f || tr.entityNum == target->s.number);
+	if (tr.allsolid || tr.startsolid) return qfalse;
+	if (tr.fraction == 1.0f || tr.entityNum == target->s.number) return qtrue;
+	if (blocker && tr.entityNum >= 0 && tr.entityNum < level.maxclients)
+		*blocker = &g_entities[tr.entityNum];
+	return qfalse;
 }
 
 // Called only when a block already earned an aimed reflection. Keep MP's
@@ -232,19 +236,26 @@ static inline const gentity_t *JAR_JediReturnTarget(gentity_t *self, const genti
 	// on frontal contact. Keep the ordinary MP response otherwise.
 	vec3_t point;
 	VectorCopy(shot->r.currentOrigin, point);
-	if (!InFront(point, self->r.currentOrigin, self->client->ps.viewangles, SABER_REFLECT_MISSILE_CONE) ||
-		!JAR_JediReturnVisible(self, self->enemy, forward)) return NULL;
+	if (!InFront(point, self->r.currentOrigin, self->client->ps.viewangles, SABER_REFLECT_MISSILE_CONE))
+		return NULL;
+
+	// A player crossing the return lane can intercept the shot meant
+	// for the current opponent. Require a clear shot at that player too.
+	const gentity_t *best = self->enemy, *blocker = NULL;
+	if (!JAR_JediReturnVisible(self, best, forward, &blocker)) {
+		if (!blocker || !JAR_JediReturnVisible(self, blocker, forward, NULL)) return NULL;
+		best = blocker;
+	}
 
 	// SP prefers the current enemy on three rolls in four. For the other
 	// roll use the closest visible player in the cone, independent of slot.
-	const gentity_t *best = self->enemy;
 	if (!Q_irand(0, 3)) {
 		float distance = DistanceSquared(best->r.currentOrigin, self->r.currentOrigin);
 		for (int i = 0; i < level.maxclients; ++i) {
 			const gentity_t *other = &g_entities[i];
 			if (other == self->enemy || !NPC_PlayerInPlay(other)) continue;
 			const float d = DistanceSquared(other->r.currentOrigin, self->r.currentOrigin);
-			if (d < distance && d <= 1024 * 1024 && JAR_JediReturnVisible(self, other, forward)) {
+			if (d < distance && d <= 1024 * 1024 && JAR_JediReturnVisible(self, other, forward, NULL)) {
 				best = other;
 				distance = d;
 			}

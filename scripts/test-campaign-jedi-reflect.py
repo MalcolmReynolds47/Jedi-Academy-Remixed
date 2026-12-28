@@ -2,10 +2,12 @@
 """Measure a rank-three Jedi's return when the shooter is a second opponent.
 
 The stock cultist chooses an opponent before we pause pursuit.
-Both clients must witness the same incoming bolt, clash and new trajectory.
+All clients must witness the same incoming bolt, clash and new trajectory.
 Use --shooter 0 to mirror the room or --baseline for shooter-only builds.
 With --distant, move the chosen opponent beyond the shooter and require
 both the preferred target and the occasional closer alternative.
+With --screen, a fourth player blocks the line to the chosen opponent.
+Require a shared impact on that player without changing the AI's focus.
 """
 import argparse
 from importlib import import_module
@@ -32,40 +34,61 @@ def bearing_error(a, b):
     return math.degrees(math.atan2(abs(a[0]*b[1] - a[1]*b[0]), a[0]*b[0] + a[1]*b[1]))
 
 
+def check_screen(samples, focus):
+    guard, = samples[0]['npc']
+    assert all(s['npc'] == [guard] and s['weapon'] == 5 for s in samples)
+    directions = [[a-b for a, b in zip(s['pos'], guard[1:4])] for s in samples]
+    far, front = directions[focus], directions[3]
+    # The fourth player must be the nearest and physically block the
+    # centerline, within the 15-unit half-width of a standing player.
+    assert min(math.hypot(*d) for d in directions[:3]) > math.hypot(*front) + 45
+    fraction = sum(a*b for a, b in zip(far, front)) / sum(a*a for a in far)
+    assert .3 < fraction < .8 and math.dist(front, [a*fraction for a in far]) < 15, directions
+
+
 def measurements(report):
     shooter = report['shooter']
     views = report['views']
-    assert len(views) == 2 and shooter in (0, 1)
+    screen = report.get('screen', False)
+    assert len(views) == (4 if screen else 2) and shooter in (0, 1)
     points = []
     for row in report['trace']:
         tick, actor, owner, bolt, rank, moving, effective, blade, result = row
         if owner != shooter or moving or (rank, effective, result) != (3, 3, 3):
             continue
-        pair = [lane.witness(v, row, down_lane=False) for v in views]
-        if not all(pair):
+        peers = [lane.witness(v, row, down_lane=False) for v in views]
+        if not all(peers):
             continue
-        assert all(pair[0][key] == pair[1][key] for key in ('launch', 'clash', 'output')), pair
-        shot = pair[0]['output']
-        assert pair[0]['launch'][2] < shot[2] - 300 and shot[5] < 0, pair
-        toward, hits = [], []
-        for view, proof in zip(views, pair):
+        assert all(peers[0][key] == peer[key] for peer in peers[1:] for key in ('launch', 'clash', 'output')), peers
+        shot = peers[0]['output']
+        assert peers[0]['launch'][2] < shot[2] - 300 and shot[5] < 0, peers
+        toward, hits, samples = [], [], []
+        for view, proof in zip(views, peers):
             sample, = [f for f in view if f['t'] == proof['observed']]
+            samples.append(sample)
             toward.append([a-b for a, b in zip(sample['pos'], shot[2:5])])
             hits.append(sorted({e[1] for f in view if tick < f['t'] <= tick+395
                                 for e in f['impacts'] if e[0] == bolt}))
-        separation = bearing_error(*toward)
-        near = shooter if report.get('distant') else 1-shooter
-        assert separation > 35 and math.hypot(*toward[1-near]) > math.hypot(*toward[near]) + 45
+        if screen:
+            check_screen(samples, 1-shooter)
+        else:
+            near = shooter if report.get('distant') else 1-shooter
+            assert math.hypot(*toward[1-near]) > math.hypot(*toward[near]) + 45
+        # The blocked opponent shares the fourth player's bearing.
+        # Distinguish the two by the actual impact below.
+        target = 3 if screen else 1-shooter
+        separation = bearing_error(toward[shooter], toward[target])
+        assert separation > 35
         error = [bearing_error(v, shot[5:8]) for v in toward]
-        aim = error.index(min(error))
-        assert error[aim] < 21 and error[aim]+10 < error[1-aim], (row, error)
+        aim = min((shooter, target), key=error.__getitem__)
+        assert error[aim] < 21 and error[aim]+10 < max(error[shooter], error[target]), (row, error)
         assert all(hit in ([], [aim], [-1]) for hit in hits), (row, aim, hits)
-        points.append(dict(row=row, peers=pair, separation=separation, error=error, hits=hits, aim=aim))
+        points.append(dict(row=row, peers=peers, separation=separation, error=error, hits=hits, aim=aim))
     return points
 
 
 def shared_impacts(points):
-    return {p['aim'] for p in points if p['hits'] == [[p['aim']], [p['aim']]]}
+    return {p['aim'] for p in points if p['hits'] == [[p['aim']]] * len(p['peers'])}
 
 
 def verify(report):
@@ -75,7 +98,11 @@ def verify(report):
     assert report['challenge'] == report['before'] == report['after']
     actor, focus = report['before']
     assert focus == 1-shooter and all(p['row'][1] == actor for p in points)
-    expected = {shooter} if report['baseline'] else ({0, 1} if report.get('distant') else {focus})
+    expected = {3 if report.get('screen') else focus}
+    if report['baseline']:
+        expected = {shooter}
+    elif report.get('distant'):
+        expected = {0, 1}
     assert {p['aim'] for p in points} == expected, ('Missing or unexpected direction', points)
     if not report['baseline']:
         assert shared_impacts(points) == expected, ('Missing shared impact', expected)
@@ -88,9 +115,11 @@ def verify(report):
 def run(args):
     with mission(args, lane.LEVEL, fixture=setup, d_npcfreeze=1, g_npcspskill=2, sv_fps=40) as server:
         server.command('set g_debugDamage 2')
-        p = Party(server, 2)
+        p = Party(server, args.players)
+        assert [c[3]['slot'] for c in p.clients] == list(range(args.players))
         shooter, focus = args.shooter, 1-args.shooter
-        report = dict(shooter=shooter, baseline=args.baseline, distant=args.distant, views=[[], []], trace=[])
+        report = dict(shooter=shooter, baseline=args.baseline, distant=args.distant, screen=args.screen,
+                      views=[[] for _ in p.clients], trace=[])
 
         def observe():
             row, = re.findall(r'NPC (\d+) target (-?\d+) action ', server.command('jar_squad'))
@@ -113,8 +142,13 @@ def run(args):
                 p.controller = seat
                 p.hold('gunshot 5 0 2200 6 31', .85)
                 assert frame(client)[0] == 5
+                if args.screen:
+                    send(client, f'setviewpos 400 {seat*350} 25 0')
             p.controller = shooter
-            send(p.clients[shooter], 'setviewpos 400 0 25 0')
+            if args.screen:
+                p.pump(.9)
+            else:
+                send(p.clients[shooter], 'setviewpos 400 0 25 0')
             send(p.clients[focus], 'setviewpos 1938 0 25 0')
             p.pump(.8)
             server.command('set d_npcfreeze 0')
@@ -125,11 +159,15 @@ def run(args):
             assert report['challenge'][1] == focus
             guard, = lane.sample(p, shooter)['npc']
             x, y = (round(v) for v in guard[1:3])
-            # The teleport impulse moves both players about 100 units east.
+            # The teleport impulse moves players about 100 units east.
             depth, offset = (538, 445) if args.distant else (338, 245)
-            side = offset if shooter else -offset
+            side = 1 if shooter else -1
+            if args.screen:
+                depth, offset = 420, 315
+                send(p.clients[2], f'setviewpos {x-730} {y-490*side} 25 0')
+                send(p.clients[3], f'setviewpos {x-263} {y+158*side} 25 0')
             send(p.clients[shooter], f'setviewpos {x-640} {y} 25 0')
-            send(p.clients[focus], f'setviewpos {x-depth} {y+side} 25 0')
+            send(p.clients[focus], f'setviewpos {x-depth} {y+offset*side} 25 0')
             p.pump(1)
             report['before'] = observe()
             assert report['before'] == report['challenge']
@@ -144,7 +182,11 @@ def run(args):
                 watch(.64)
                 report['trace'] = lane.trace(p.log())
                 points = measurements(report)
-                if len(points) >= 3 and (not args.distant or shared_impacts(points) == {0, 1}):
+                if args.distant and shared_impacts(points) != {0, 1}:
+                    continue
+                if args.screen and 3 not in shared_impacts(points):
+                    continue
+                if len(points) >= 3:
                     break
             report['after'] = observe()
             assert not p.entering and 'MOD_TELEFRAG' not in p.log() and min(p.frames) > 20
@@ -163,6 +205,7 @@ def main():
     case = parser.add_mutually_exclusive_group()
     case.add_argument('--baseline', action='store_true')
     case.add_argument('--distant', action='store_true')
+    case.add_argument('--screen', action='store_true')
     parser.add_argument('--shooter', type=int, choices=(0, 1), default=1)
     args = parser.parse_args()
     if not __debug__:
@@ -174,7 +217,7 @@ def main():
         parser.error('Pass --game-data --package --build --results or --replay FILE')
     ensure_test_desktop()
     require_private_desktop()
-    args.players = 2
+    args.players = 4 if args.screen else 2
     args.results.mkdir(parents=True)
     run(args)
 
