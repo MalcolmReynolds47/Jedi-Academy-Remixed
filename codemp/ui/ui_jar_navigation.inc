@@ -20,7 +20,8 @@ static int PendingSettings(void){
   Value(va("ui_jarMP_%s",displayNames[i]),v,sizeof(v));
   if(strcmp(v,displayOriginals[i])){++count;video=qtrue;}
  }
- Com_sprintf(pendingInfo,sizeof(pendingInfo),"%d pending%s",count,sound?"  /  sound + video restart":video?"  /  video restart":"");
+ if(count)Com_sprintf(pendingInfo,sizeof(pendingInfo),"%d pending%s",count,sound?"  /  sound + video restart":video?"  /  video restart":"");
+ else Q_strncpyz(pendingInfo,"All changes applied",sizeof(pendingInfo));
  return count;
 }
 static void ShowInvalid(int i){

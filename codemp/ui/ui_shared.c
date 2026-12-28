@@ -5965,6 +5965,9 @@ void Item_OwnerDraw_Paint(itemDef_t *item) {
 
 
 #include "ui/jar_item_motion.inc"
+#ifdef UI_BUILD
+#include "ui_jar_chrome.inc"
+#endif
 
 void Item_Paint(itemDef_t *item)
 {
@@ -6338,6 +6341,9 @@ void Item_Paint(itemDef_t *item)
 	}
 
 	// paint the rect first..
+#ifdef UI_BUILD
+	if (JAR_PaintItem(parent, item)) return;
+#endif
 	Window_Paint(&item->window, parent->fadeAmount , parent->fadeClamp, parent->fadeCycle);
 
 	// Draw box to show rectangle extents, in debug mode
@@ -6615,6 +6621,14 @@ void Menu_Paint(menuDef_t *menu, qboolean forcePaint) {
 		menu->window.flags |= WINDOW_FORCED;
 	}
 
+	// Draw the chart only on full pages built by JA:R. Native artwork,
+	// owner draws and transparent gameplay previews retain their own pass.
+#ifdef UI_BUILD
+	if (menu->fullScreen && Menu_JARKeys(menu) && jarChart) {
+		JAR_PaintPage(menu);
+	} else
+#endif
+	{
 	// draw the background if necessary
 	if (menu->fullScreen) {
 		// implies a background shader
@@ -6627,6 +6641,7 @@ void Menu_Paint(menuDef_t *menu, qboolean forcePaint) {
 
 	// paint the background and or border
 	Window_Paint(&menu->window, menu->fadeAmount, menu->fadeClamp, menu->fadeCycle );
+	}
 
 	// Loop through all items for the menu and paint them
 	for (i = 0; i < menu->itemCount; i++)

@@ -410,7 +410,7 @@ static void CampaignEditRules(const jarCampaignRandom_t *current) {
         Scale(Add(m,"confirmRules","Confirm restart",174,440,130,32,"uiScript jarCampaignConfirmRules ;"),.71f);
         Scale(Add(m,"restartRules","Restart...",312,440,120,32,"uiScript jarCampaignReview ;"),.71f);
         Scale(Add(m,"liveApply","Apply changes",444,440,164,32,"uiScript jarCampaignLive ;"),.76f);
-        Scale(Add(m,"timing","",340,37,268,24,NULL),.7f);
+        Scale(Add(m,"timing","",340,37,208,24,NULL),.7f);
         Scale(Add(m,"apply","Enable and return",384,440,224,32,"uiScript jarCampaignApply ;"),.72f);
         CampaignFooter(m,"uiScript jarCampaignBack ;");
     }
@@ -975,6 +975,8 @@ static void CampaignRefresh(menuDef_t *m) {
         const qboolean host = !Q_stricmp(page,"jarMPCampaignHost");
         if (host) {
             CampaignLabel(m,"remix",campaign.enabled?"Randomizer   /   On":"Randomizer   /   Off",.74f);
+            itemDef_t *toggle = Menu_FindItemByName(m,"remix");
+            if (toggle) Color(campaign.enabled ? jarAccent : jarEdge,toggle->window.borderColor);
             Com_sprintf(campaign.remix,sizeof(campaign.remix),"New campaign   /   Seed %d   /   %s. Saves keep their settings.",
                         campaign.rules.seed,campaign.rules.mode?"Per event":"Fixed");
             CampaignLabel(m,"dropIn",campaign.enabled ? campaign.remix :

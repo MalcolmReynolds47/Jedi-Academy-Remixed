@@ -22,6 +22,7 @@ static const vec4_t jarBackground=JAR_UI_BACKGROUND,jarPanel=JAR_UI_PANEL,jarEdg
 static char jarReturn[64]="main",jarStatus[192],controlsReturn[64];
 static const char *sessionReturn;
 static int jarFont;static qhandle_t jarCursor;
+qhandle_t jarPlates, jarSymbols, jarChart;
 // Only replace known frame artwork. Informative images (Siege objectives,
 // Force/weapon icons, gamma ramps and map previews) keep their native shader.
 static const char*chromeShaders[]={
@@ -44,6 +45,7 @@ static itemDef_t*Add(menuDef_t*m,const char*name,const char*text,float x,float y
 static void Scale(itemDef_t*i,float scale){if(i)i->textscale=scale;}
 static void Line(menuDef_t*m,const char*name,float y){itemDef_t*i=Add(m,name,NULL,32,y,576,1,NULL);if(i){i->window.style=WINDOW_STYLE_FILLED;i->window.flags|=WINDOW_BACKCOLORSET;Color(jarEdge,i->window.backColor);}}
 static void Base(menuDef_t*m){
+ Color(jarMuted,m->disableColor);
  m->window.style=WINDOW_STYLE_FILLED;m->window.background=0;m->window.flags|=WINDOW_BACKCOLORSET;Color(jarBackground,m->window.backColor);Color(jarAccent,m->focusColor);Color(jarMuted,m->descColor);m->appearanceIncrement=0;
  for(int n=0;n<m->itemCount;++n){itemDef_t*i=m->items[n];if(i->type==ITEM_TYPE_MODEL)continue;
   if((i->window.flags&WINDOW_DECORATION)&&i->window.name&&strstr(i->window.name,"_undertext"))i->text=NULL;
@@ -73,6 +75,10 @@ static int SettingsPage(const char*name);
 static char pendingInfo[128];
 static void SettingsTabs(menuDef_t*m){
  itemDef_t*subtitle=Menu_FindItemByName(m,"jarSubtitle");if(subtitle)subtitle->text=NULL;
+ const char*headings[]={"CAMERA","CONSOLE","INTERFACE","GRAPHICS","TEXTURES","DETAIL","DISPLAY","EFFECTS","COMBAT"};
+ itemDef_t*title=Menu_FindItemByName(m,"jarTitle");
+ int page=SettingsPage(m->window.name);
+ if(title && page>=0 && page<ARRAY_LEN(headings))title->text=headings[page];
  const char*ids[]={"camera","console","interface","graphics","textures","detail","display","effects","combat"};const char*labels[]={"Camera","Console","Interface","Graphics","Textures","Detail","Display","Effects","Combat"};
  for(int n=0;n<ARRAY_LEN(ids);++n){
   itemDef_t*item=Add(m,va("%sTab",ids[n]),labels[n],32+n*64,74,60,26,va("uiScript jarSettingsPage %s ;",ids[n]));
@@ -83,7 +89,7 @@ static void SettingsTabs(menuDef_t*m){
    item->window.borderSize=2;
   }
  }
- itemDef_t*pending=Add(m,"pending","",280,39,328,26,NULL);
+ itemDef_t*pending=Add(m,"pending","",280,35,266,26,NULL);
  if(pending){pending->text=pendingInfo;pending->textscale=.68f;}
 }
 static qboolean Active(void){uiClientState_t s={0};trap->GetClientState(&s);return s.connState==CA_ACTIVE;}
@@ -172,6 +178,7 @@ static void DisplayPages(void){
  menuDef_t*m=Menus_FindByName("jarMPDisplay");if(!m){m=Page("jarMPDisplay","JA:R SETTINGS","MULTIPLAYER");if(m){SettingsTabs(m);
   static const jarMenuChoice_t resolution[]=JAR_RESOLUTION_CHOICES,window[]=JAR_WINDOW_CHOICES,border[]=JAR_BORDER_CHOICES;
   Choice(m,"mode","Resolution: ","ui_jarMP_r_mode",130,resolution,ARRAY_LEN(resolution));
+  Rect(Menu_FindItemByName(m,"mode"),32,130,330,30);
   Field(m,"width","Custom width: ","ui_jarMP_r_customwidth",170,5,qtrue);Field(m,"height","Custom height: ","ui_jarMP_r_customheight",210,5,qtrue);
   Choice(m,"window","Window mode: ","ui_jarMP_r_fullscreen",250,window,ARRAY_LEN(window));Choice(m,"border","Window border: ","ui_jarMP_r_noborder",290,border,ARRAY_LEN(border));
   Scale(Add(m,"displayHelp","Size edits choose Custom. Borderless fullscreen uses the desktop size.",32,336,576,20,NULL),.6f);
@@ -476,6 +483,9 @@ static void PauseConfirm(const char *page, const char *title, const char *prompt
 }
 
 void UI_JAR_LoadMenus(void){
+ jarPlates=trap->R_RegisterShaderNoMip("jar/menu/plates.png");
+ jarSymbols=trap->R_RegisterShaderNoMip("jar/menu/symbols.png");
+ jarChart=trap->R_RegisterShaderNoMip("jar/menu/chart.png");
  jarFont=trap->R_RegisterFont("arialnb");jarCursor=trap->R_RegisterShaderNoMip("jar/icons/cursor");
  for(int n=0;n<ARRAY_LEN(chromeShaders);++n)chromeHandles[n]=trap->R_RegisterShaderNoMip(chromeShaders[n]);
  for(int n=0;n<ARRAY_LEN(clientSettings);++n)trap->Cvar_Register(NULL,clientSettings[n].name,clientSettings[n].value,CVAR_ARCHIVE|(!strcmp(clientSettings[n].name,"jar_continuousFists")?CVAR_USERINFO:0));

@@ -155,7 +155,12 @@ static int WriteThumbnail(const void* data,int length,fileHandle_t f){
  ++thumbnailWrites;return length;
 }
 static void Close(fileHandle_t f){assert(f>0&&f<=5);}
-static qhandle_t Shader(const char*n){if(!strcmp(n,"jar/icons/cursor"))return 9;if(!strcmp(n,"levelshots/gm_construct"))return 201;if(!strcmp(n,"levelshots/gm_flatgrass"))return 202;if(!strncmp(n,"jar/mapshots/",13))return 203;for(int k=0;k<ARRAY_LEN(chromeShaders);++k)if(!strcmp(n,chromeShaders[k]))return 100+k;assert(0);return 0;}
+static qhandle_t Shader(const char*n){
+ if(!strcmp(n,"jar/menu/plates.png"))return 10;
+ if(!strcmp(n,"jar/menu/symbols.png"))return 11;
+ if(!strcmp(n,"jar/menu/chart.png"))return 12;
+ if(!strcmp(n,"jar/icons/cursor"))return 9;if(!strcmp(n,"levelshots/gm_construct"))return 201;if(!strcmp(n,"levelshots/gm_flatgrass"))return 202;if(!strncmp(n,"jar/mapshots/",13))return 203;for(int k=0;k<ARRAY_LEN(chromeShaders);++k)if(!strcmp(n,chromeShaders[k]))return 100+k;assert(0);return 0;
+}
 void UI_DrawHandlePic(float x,float y,float w,float h,qhandle_t shader){assert(shader==9&&fabsf(w*3-h*2)<.001f);}
 static qhandle_t Font(const char*n){assert(!strcmp(n,"arialnb"));return 42;}
 void*UI_Alloc(int n){void*p=calloc(1,n);assert(p);return p;}
