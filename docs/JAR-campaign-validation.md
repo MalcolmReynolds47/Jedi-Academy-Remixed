@@ -1,5 +1,75 @@
 # Solo and co-op campaign verification
 
+## Four-player checks after 1.484.2
+
+On December 28, 2026 (UTC), four automated clients ran with separate
+profiles on one computer. These checks used successive MP development
+builds. The solo comparison used the local source and recorded motion.
+
+### Fighting in a crowd
+
+- With cheats off, the party defeated a Reborn Master, Alora and
+  dual-saber Alora in three test rooms. The four clients agreed on
+  1,575 shared NPC poses, 160 distinct saber hit events and 85 clashes.
+  In 17 snapshots a player stood between a teammate and a guarding Jedi
+  while at least two players swung. All four swung together for 14
+  snapshots in the dual-saber fight.
+- Earlier fights showed hit effects on protected teammates without
+  damage. Two paired tests isolated 12 false hits at 20 Hz and 47 at
+  40 Hz. Both dropped to zero. Optional friendly blade clashes still
+  worked. Throws by player four passed on both sides of a teammate and
+  hit an enemy. A direct collision brought the saber back early.
+- A cultist faced one player while another fired. With two players
+  staggered between the cultist and its opponent, three aimed returns
+  went toward the shooter and missed. After the fix all four clients
+  saw six returns hit the nearer player across two mirrored setups.
+  The cultist kept its opponent. Positions and health were controlled.
+- A scepter strike knocked down all four players. Holding a diagonal
+  started a forward or backward roll after 1.1 seconds. Previously those
+  players waited 5.15 seconds for an ordinary recovery. Sideways and
+  idle controls kept their original timing.
+- Three Classic clients and one Rend2 client approached the same Jedi
+  from different directions. One run used ordinary play at 20 Hz and
+  the other used seed 74 at 40 Hz. In nine shared snapshots all four
+  swung while player four stood between the host and the Jedi. Across
+  368 shared snapshots, each player's position, velocity and view
+  angles matched all three observers. Neither run logged a prediction
+  miss. An earlier direct collision with a stationary teammate did
+  produce a 0.11-unit correction on the host. That remains open.
+  A two-client free-for-all control matched over 1,389 shared ticks.
+
+### Returning to the party
+
+- Player four left a seeded Hoth test room with a flechette gun and
+  296 blaster rounds. The other three crossed the exit on foot. The
+  returning player kept the gun and rounds, including after a seat
+  swap and a reload. The next shot matched the saved sequence.
+- At the mission board, player four or the host left during equipment
+  selection. The other players traveled once when everyone present
+  was ready. Confirmed choices survived. A player who left the last
+  offer unanswered received the offered defaults and kept their
+  appearance. Everyone got one Force upgrade, including after a reload.
+  The ordinary control had no randomizer bonuses.
+- Four players finished both Korriban routes. On the light route, saving
+  with four players and reloading with three took Tavion from 764/820
+  health to 634/680. The fourth player's return restored exactly 764/820.
+  A second run saved after player four left. A fresh server restored
+  679/680 with three and 819/820 with four, whether the guest joined
+  before or after loading. The guest kept their strong stance and gear.
+- On the dark route, the original fourth player joined after the scepter
+  beam and kept their medium stance and gear. The protagonist changed
+  after the host fell. Save control stayed with the host. Each route
+  reached credits once and reopened with 34 missions complete. These
+  runs used a mission entry fixture and setup positions, then ordinary
+  damage, player controls and scripted boss transitions.
+- Across the last two routes, 23 blade contacts after the returning
+  guest joined gave 43 directional choices. All matched the solo
+  choices with the same motion. Using the older solo motion estimate
+  changed 14 of 21 rebounds. In two dark-route exchanges the NPC
+  defended against player four and switched opponents 25 ms later.
+
+Human play and separate computers remain untested in this series.
+
 ## Campaign combat and travel after 1.484.2
 
 On December 28, 2026 (UTC), two or three automated clients used separate
@@ -191,6 +261,14 @@ profiles, with results stored separately.
 
 | Script in `scripts` | Coverage |
 |---|---|
+| `test-campaign-rules-travel.py --case four` | Seeded Hoth travel with a returning fourth player, a seat swap and a four-player restore |
+| `test-campaign-party-ready.py` | Leave before or after confirming equipment, as host or fourth player. Use `--ordinary` for a control |
+| `test-campaign-party-sabers.py` | Four players, close cuts and throws near a teammate. Add `--friendly` for blade clashes and `--seeded` for custom rules |
+| `test-campaign-getup.py --rate 40 --seeded --equal --mirror` | Compare two diagonal recoveries with side and idle controls after one slam |
+| `test-campaign-jedi-reflect.py --screen` | Place a fourth player on the return path. Use `--staggered` separately for two intervening players |
+| `test-mp-rendered-party.py --rate 40 --seeded` | Compare four rendered views of a Jedi fight, including saber reactions, player movement and local prediction |
+| `test-campaign-korriban.py --players 4 --sides dark --cold-resume --late-guest --remix 8822:73:1` | Save with all four players, start a new server with three, then restore the fourth player in the tomb |
+| `test-campaign-korriban.py --players 4 --sides light --cold-resume --late-guest --save-after-drop --remix 8822:74:0` | Save with three players after wounding Tavion. Load with three, bring the fourth player back and retry with all four |
 | `test-campaign-rules-travel.py` | Hoth exit, changed seats, guest-led travel, host restart and off or seeded saves |
 | `test-campaign-jedi-reflect.py --shooter 0` | Pair both views of a stock Jedi returning bolts toward a different opponent |
 | `test-campaign-jedi-reflect.py --baseline` | Confirm the earlier shooter-only behavior on 1.484.2 |
