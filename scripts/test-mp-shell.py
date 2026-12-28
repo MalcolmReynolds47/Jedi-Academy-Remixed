@@ -569,6 +569,74 @@ def remix(lab,report):
     coop(lab,report,custom=True)
 
 
+def live_rules(lab,report):
+    """Use real menus on a default-off server with a read-only second seat."""
+    host=Control(lab,report,network=True,home=lab.host)
+    host.capture('main')
+    host.click('campaign',129,174)
+    host.click('quick-randomizer',275,455)
+    host.click('draft',140,208)
+    host.esc('discard-to-host')
+    host.final_click('start',135,309)
+    guest=direct_join(lab,report,'Guest','campaign')
+    both=[host.name,guest.name]
+    initial=wait_status(lab,both,jar_campaign=1,sv_maxclients=4)
+    assert not initial.get('jar_remix')
+    for c in (host,guest):
+        c.w.cvar('ui_jarRemixTarget','0:0:0')
+        c.w.cvar('ui_jarRemixEdit',str(int(c is host)))
+        c.esc('pause-off')
+    guest.click('rules-off',90,129)
+    serial=host.inspect('ui_jarMission')['ui_jarMission'].split()[0]
+    offset=len(guest.p.text())
+    guest.p.do(f'cmd jar_campaign_apply {serial} 31:123:0')
+    guest.w.wait_text(offset,'Only the campaign host can do that.')
+    host.p.do(f'cmd jar_campaign_apply {serial} 32:1:0')
+    host.w.cvar('ui_jarRemixResult',serial+' 0')
+    host.check(ui_jarRemixTarget='0:0:0')
+    host.click('edit-off',295,129)
+    host.click('world',143,208)
+    host.click('view',394,88)
+    host.click('brightness',143,208)
+    host.w.click(167,143)
+    for ch in '16777217':
+        host.w.post(WM_CHAR,ord(ch),1)
+    host.w.cvar('ui_jarRemixSeed','16777217')
+    tap(host.w,0x0d)
+    target='8193:16777217:0'
+    host.capture('ready-to-apply')
+    offsets=[len(c.p.text()) for c in (host,guest)]
+    host.w.click(520,455)
+    host.w.cvar('ui_jarRemixResult',serial+' 1')
+    for c in (host,guest):
+        c.w.cvar('ui_jarRemixTarget',target)
+        c.check(ui_jarRemixActive='',ui_jarRemixEdit=int(c is host))
+    host.capture('applied')
+    guest.capture('rules-live')
+    guest.click('rules-queued',513,455)
+    guest.esc('guest-pause')
+    host.esc('host-pause')
+    host.click('party-rules',94,129)
+    host.esc('party-return')
+    host.p.do(f'cmd jar_campaign_apply {serial} 0:0:0')
+    host.w.cvar('ui_jarRemixResult',serial+' 0')
+    host.check(ui_jarRemixTarget=target)
+    host.click('edit-again',295,129)
+    host.check(ui_jarRemixSeed='16777217')
+    host.click('clear',228,455)
+    host.w.click(520,455)
+    for c,offset in zip((host,guest),offsets):
+        c.w.cvar('ui_jarRemixTarget','0:0:0')
+        assert 'CM_LoadMap(' not in c.p.text()[offset:]
+    host.capture('off-again')
+    final=wait_status(lab,both,jar_campaign=1,sv_maxclients=4)
+    assert not final.get('jar_remix') and final['mapname']==initial['mapname']
+    report['verified']=dict(map=initial['mapname'],live=target,guest_denied=True,
+                            rejected_invalid_and_stale=True,cleared=True,no_map_reload=True)
+    guest.close()
+    lab.stop(host.p)
+
+
 def coop(lab,report,*,resume=False,custom=False):
     c=Control(lab,report,network=True,home=lab.host)
     c.click('campaign',129,174)
@@ -771,7 +839,7 @@ def picker(lab,report):
             owner.wait('JA:R host: Server stopped.',25)
             assert server_status(port)==({},[])
 
-CASES={case.__name__:case for case in (pages,configuration,solo,hosted,practice,multiplayer,classic_join,campaign,coop,remix,picker,
+CASES={case.__name__:case for case in (pages,configuration,solo,hosted,practice,multiplayer,classic_join,campaign,coop,remix,live_rules,picker,
                                         campaign_rejoin,campaign_switch,sandbox_rejoin,duplicate_host)}
 
 

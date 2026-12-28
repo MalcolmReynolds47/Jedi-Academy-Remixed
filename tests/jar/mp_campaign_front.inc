@@ -118,7 +118,8 @@ static void CampaignTestSummary(menuDef_t *pause, jarCampaignMenu_t *row) {
         const char *heading = Menu_FindItemByName(page,"jarSubtitle")->text;
         assert(strstr(heading,"2147483647") && strstr(heading,"Per event") && strstr(heading,"19 of 19"));
         for (int i=0; i<page->itemCount; ++i)
-            if (page->items[i]->action) assert(!strcmp(page->items[i]->window.name,"back"));
+            if (page->items[i]->action && (page->items[i]->window.flags & WINDOW_VISIBLE))
+                assert(!strcmp(page->items[i]->window.name,"back"));
         // Delayed settings and menu actions cannot turn this view into a draft.
         const char *blocked[] = {"jarCampaignOptions","jarCampaignApply","jarCampaignConfirmRules",
                                  "jarCampaignControl","jarCampaignSave","jarCampaignRule","jarCampaignDisable"};
@@ -315,6 +316,59 @@ static void CampaignTestRestartRules(menuDef_t *pause, jarCampaignMenu_t *row) {
     focused = pause;
     Set("ui_jarRemixActive","");
     MissionTestRow(row);
+}
+
+static void CampaignTestLive(menuDef_t *pause, jarCampaignMenu_t row) {
+    const int before = commands;
+    assert(focused == pause && row.host && row.serial == 73);
+    Set("ui_jarCampaignActions","0");
+    Set("ui_jarRemixActive","");
+    Set("ui_jarRemixTarget","0:0:0");
+    Set("ui_jarRemixEdit","1");
+    UI_JAR_Refresh();
+    assert(MissionTestVisible("campRules") && MissionTestVisible("editRules"));
+    CampaignTestRun("jarCampaignOptions","");
+    assert(campaign.live && campaign.direct && !campaign.draft.flags);
+    assert(MissionTestVisible("liveApply") && !MissionTestVisible("restartRules"));
+    CampaignTestRun("jarCampaignRule","ammo");
+    CampaignTestRun("jarCampaignTab","viewRules");
+    CampaignTestRun("jarCampaignRule","brightness");
+    Set("ui_jarRemixSeed","2147483648");
+    CampaignTestRun("jarCampaignLive","");
+    assert(commands == before && !campaign.request);
+    Set("ui_jarRemixSeed","16777217");
+    CampaignTestRun("jarCampaignLive","");
+    assert(campaign.request == 73 && !strcmp(command,"cmd jar_campaign_apply 73 8194:16777217:0\n"));
+    CampaignTestRun("jarCampaignLive","");
+    assert(commands == before+1 && !*V("ui_jarRemixActive"));
+    ++row.serial;
+    Set("ui_jarRemixTarget","8194:16777217:0");
+    Set("ui_jarRemixResult","73 1");
+    MissionTestRow(&row);
+    UI_JAR_Refresh();
+    assert(!campaign.request && campaign.serial == 74 && strstr(campaign.status,"Applied"));
+    CampaignTestRun("jarCampaignBack","");
+    assert(focused == pause);
+    row.host = 0;
+    MissionTestRow(&row);
+    Set("ui_jarRemixEdit","0");
+    CampaignTestRun("jarCampaignOptions","");
+    assert(focused == pause && !MissionTestVisible("editRules"));
+    CampaignTestRun("jarCampaignSummary","");
+    assert(MissionTestVisible("compare"));
+    assert(!strcmp(Menu_FindItemByName(focused,"ammo")->text,"Off"));
+    assert(!strcmp(Menu_FindItemByName(focused,"brightness")->text,"On"));
+    CampaignTestRun("jarCampaignCompare","");
+    assert(!strcmp(Menu_FindItemByName(focused,"ammo")->text,"On"));
+    CampaignTestRun("jarCampaignLive","");
+    CampaignTestRun("jarCampaignBack","");
+    assert(focused == pause && commands == before+1);
+    row.host = 1;
+    row.serial = 73;
+    MissionTestRow(&row);
+    Set("ui_jarRemixTarget","");
+    Set("ui_jarRemixEdit","");
+    Set("ui_jarRemixResult","");
 }
 
 static void TestCampaignFront(menuDef_t *pause) {
@@ -753,6 +807,7 @@ static void TestCampaignFront(menuDef_t *pause) {
     assert(focused==pause && commands==before+1 && !strcmp(command,"cmd jar_campaign_restart\n"));
     CampaignTestSummary(pause,&row);
     CampaignTestRestartRules(pause,&row);
+    CampaignTestLive(pause,row);
     Set("ui_jarCampaignActions","1");
     CampaignTestRun("jarCampaignControl","");
     assert(MissionTestVisible("skip") && !MissionTestVisible("defaults"));

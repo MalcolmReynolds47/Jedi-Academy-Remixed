@@ -350,7 +350,7 @@ def restart_rules(lab, players, profile, report, args):
         else:
             window.cvar('ui_jarRemixSeed', '73')
             window.click(273, 456)
-        window.click(496, 456)
+        window.click(366, 456)  # Review restart, separate from non-disruptive Apply.
         host.screenshot(action+'-review')
         assert generations() == seals and restarts() == count and active_rules() == old
         offsets = [len(p.text()) for p in players]
