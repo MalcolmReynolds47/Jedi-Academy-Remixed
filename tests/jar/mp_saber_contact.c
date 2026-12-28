@@ -1695,6 +1695,117 @@ static void CommittedCasts(void)
 	numVictims = 0;
 }
 
+static qboolean crowdedGuards;
+static int guardQueries;
+
+static int GuardBoxes(const vec3_t mins, const vec3_t maxs, int *list, int count)
+{
+	CHECK(count >= 2 && mins[0] < 28 && maxs[0] > 28);
+	++guardQueries;
+	if (crowdedGuards) return count;
+	list[0] = 92;
+	list[1] = 91;
+	return 2;
+}
+
+static void GuardWall(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3_t maxs,
+	const vec3_t end, int pass, int mask, int capsule, int flags, int lod)
+{
+	// Both defenders stand on the far side of the test plane.
+	BarrierTrace(tr, start, mins, maxs, end, pass == 2 ? 1 : pass, mask, capsule, flags, lod);
+}
+
+static void MissedGuards(void)
+{
+	// The vertical blade at x=28 fits between the regular x=24,32
+	// damage samples even with their two-unit radius.
+	gameImport_t imports = {0}, *saved = trap;
+	imports.Trace = GuardWall;
+	imports.EntitiesInBox = GuardBoxes;
+	trap = &imports;
+	const int previous = level.previousTime;
+	level.previousTime = level.time - 25;
+	memset(clients, 0, sizeof(clients));
+	memset(&npc, 0, sizeof(npc));
+	for (int i = 0; i < 3; ++i)
+	{
+		const int num = i ? i : MAX_CLIENTS;
+		gentity_t *actor = &g_entities[num];
+		memset(actor, 0, sizeof(*actor));
+		actor->s.number = num;
+		actor->s.eType = i ? ET_PLAYER : ET_NPC;
+		actor->inuse = qtrue;
+		actor->health = 100;
+		actor->NPC = i ? NULL : &npc;
+		gclient_t *cl = actor->client = &clients[i];
+		cl->playerTeam = i ? NPCTEAM_PLAYER : NPCTEAM_ENEMY;
+		cl->ps.clientNum = num;
+		cl->ps.weapon = WP_SABER;
+		cl->ps.saberMove = i ? LS_READY : LS_A_TL2BR;
+		cl->ps.weaponstate = i ? WEAPON_READY : WEAPON_FIRING;
+		cl->ps.saberEntityNum = 90 + i;
+		cl->ps.fd.forcePowerLevel[FP_SABER_DEFENSE] = 2;
+		cl->ps.origin[0] = i ? 48 : 0;
+		cl->saber[0].model[0] = 's';
+		cl->saber[0].numBlades = 1;
+		gentity_t *box = &g_entities[90 + i];
+		memset(box, 0, sizeof(*box));
+		box->s.number = 90 + i;
+		box->r.contents = CONTENTS_LIGHTSABER;
+		box->inuse = box->r.linked = qtrue;
+		box->r.ownerNum = num;
+	}
+	gentity_t *a = &g_entities[MAX_CLIENTS], *d = &g_entities[1];
+	bladeInfo_t *first = &clients[1].saber[0].blade[0];
+	bladeInfo_t *other = &clients[2].saber[0].blade[0];
+	jarBladeContact_t hit;
+	Blade(&clients[0].saber[0].blade[0], 0, -22, 22, 12, 1, 0, 0);
+	Blade(first, 28, 0, 0, 0, 0, 0, 1);
+	Blade(other, 28, 0, 0, 0, 0, 0, 1);
+	g_entities[92].r.contents = 0;
+	barrierEntity = ENTITYNUM_WORLD;
+	barrierX = 60;
+	CHECK(JAR_MissedSaberGuard(a, 0, 0, 1, &hit) == d);
+	CHECK(fabsf(hit.time - 16.0f / 44) < .001f && fabsf(hit.position[0] - 28) < .001f);
+	crowdedGuards = qtrue;
+	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, &hit));
+	crowdedGuards = qfalse;
+	d->client->ps.saberEntityNum = 93;
+	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, &hit));
+	d->client->ps.saberEntityNum = 91;
+	bladeInfo_t *cut = &clients[0].saber[0].blade[0];
+	// Do not replay a previous impact or search across a discontinuity.
+	Blade(cut, 0, -5, 22, 12, 1, 0, 0);
+	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, &hit));
+	guardQueries = 0;
+	Blade(cut, 0, -43, 22, 12, 1, 0, 0);
+	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, &hit));
+	Blade(cut, 0, -22, 22, 12, 1, 0, 0);
+	cut->trail.lastTime = 0;
+	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, &hit));
+	CHECK(guardQueries == 0);
+	cut->trail.lastTime = level.previousTime;
+	barrierX = 12;
+	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, &hit));
+	barrierX = 40;
+	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, &hit));
+	barrierX = 60;
+	Blade(first, 28, 0, 0, 19, 0, 0, 1);
+	CHECK(!JAR_MissedSaberGuard(a, 0, 0, 1, &hit));
+	Blade(first, 28, 0, 0, 0, 0, 0, 1);
+	g_entities[92].r.contents = CONTENTS_LIGHTSABER;
+	// Both guards are reachable. Prefer first impact over list order.
+	// Use the same view and vertical plane for both candidates.
+	Blade(other, 28, 8, 8, 0, 0, 0, 1);
+	CHECK(JAR_MissedSaberGuard(a, 0, 0, 1, &hit) == d);
+	Blade(other, 28, -8, -8, 0, 0, 0, 1);
+	CHECK(JAR_MissedSaberGuard(a, 0, 0, 1, &hit) == &g_entities[2]);
+	Blade(other, 28, 0, 0, 0, 0, 0, 1);
+	CHECK(JAR_MissedSaberGuard(a, 0, 0, 1, &hit) == d);
+	level.previousTime = previous;
+	trap = saved;
+}
+
 static void Exchange(void)
 {
 	gentity_t *a = &g_entities[MAX_CLIENTS], *d = &g_entities[1];
@@ -2508,6 +2619,7 @@ int main(void)
 	OffhandParries();
 	CommittedCasts();
 	SharedLock();
+	MissedGuards();
 #else
 	cgs.gametype = GT_FFA;
 	LockPrediction();

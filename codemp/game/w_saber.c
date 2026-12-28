@@ -5644,6 +5644,30 @@ void G_SPSaberDamageTraceLerped( gentity_t *self, int saberNum, int bladeNum, ve
 			}
 		}
 
+		if (!saberHitWall && !saberHitSaber && (clipmask & CONTENTS_LIGHTSABER) &&
+			!self->client->ps.saberInFlight && self->client->ps.saberAttackWound < level.time &&
+			BG_SaberInAttackPure(self->client->ps.saberMove) && SaberAttacking(self) &&
+			!self->client->ps.duelInProgress && JAR_CampaignActive() && !JAR_SceneActive())
+		{
+			const int power = G_PowerLevelForSaberAnim(self, saberNum, qfalse);
+			jarBladeContact_t hit;
+			gentity_t *guard = JAR_MissedSaberGuard(self, saberNum, bladeNum, power, &hit);
+			if (guard)
+			{
+				saberDoClashEffect = saberHitSaber = qtrue;
+				VectorCopy(hit.position, saberClashPos);
+				VectorCopy(hit.normal, saberClashNorm);
+				saberClashEventParm = 1;
+				saberHitFraction = hit.time;
+				if (d_JediAI.integer >= 2)
+					trap->Print("Jedi swept guard %d:%d:%d vs %d at %d\n", self->s.number,
+						saberNum, bladeNum, guard->s.number, level.time);
+				JAR_SaberResolve(self, guard, power, saberNum, bladeNum, &hit);
+				self->client->ps.saberIdleWound = level.time + g_saberDmgDelay_Idle.integer;
+				self->client->ps.saberAttackWound = level.time + g_saberDmgDelay_Wound.integer;
+			}
+		}
+
 		//do the trace at the end last
 		//Special check- adjust for length of blade not being a multiple of 12
 		/*

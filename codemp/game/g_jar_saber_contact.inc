@@ -337,6 +337,14 @@ static qboolean JAR_ResetBladeTrail(bladeInfo_t *blade, const vec3_t end, qboole
 	return qtrue;
 }
 
+static qboolean JAR_BladeHasTrail(const bladeInfo_t *blade, int sampleTime)
+{
+	return blade->storageTime == sampleTime && blade->trail.lastTime > 0 &&
+		blade->trail.lastTime <= level.time && level.time - blade->trail.lastTime <= 100 &&
+		VectorLengthSquared(blade->muzzleDirOld) >= 0.5f &&
+		DistanceSquared(blade->muzzlePointOld, blade->muzzlePoint) <= 64.0f * 64.0f;
+}
+
 static qboolean JAR_BladeSweep(const bladeInfo_t *blade, jarBladeSweep_t *sweep, int sampleTime)
 {
 	if (blade->lengthMax <= 0 || blade->storageTime <= 0 || blade->storageTime > level.time ||
@@ -350,10 +358,7 @@ static qboolean JAR_BladeSweep(const bladeInfo_t *blade, jarBladeSweep_t *sweep,
 	sweep->arc = 0;
 	VectorCopy(current, sweep->direction);
 	VectorCopy(blade->muzzlePoint, sweep->base);
-	if (blade->storageTime == sampleTime && blade->trail.lastTime > 0 &&
-		blade->trail.lastTime <= level.time && level.time - blade->trail.lastTime <= 100 &&
-		VectorLengthSquared(blade->muzzleDirOld) >= 0.5f &&
-		DistanceSquared(blade->muzzlePointOld, blade->muzzlePoint) <= 64.0f * 64.0f)
+	if (JAR_BladeHasTrail(blade, sampleTime))
 	{
 		// Like SP's subdivided swing, retain the blade length along the
 		// arc. Interpolating just the tip halves the reach at 120 degrees.
@@ -462,6 +467,8 @@ static float JAR_BladeGraze(const jarBladeSweep_t pair[2], float lo, float hi,
 	return JAR_BladeGap(pair, time, NULL) <= reachSquared ? time : -1;
 }
 
+static const float jarBladeTouch = 6.0f;
+
 static qboolean JAR_BladeContactRange(const bladeInfo_t *blade, const gclient_t *defender,
 	jarBladeContact_t *hit, qboolean passive)
 {
@@ -469,10 +476,10 @@ static qboolean JAR_BladeContactRange(const bladeInfo_t *blade, const gclient_t 
 	const int skill = Q_max(0, Q_min(2, g_npcspskill.integer));
 	// A committed caster cannot move to meet a near miss. Use the same
 	// physical contact distance as realistic combat, without skill bonuses.
-	const float reach = passive || g_saberRealisticCombat.integer ? 6.0f : 8.0f + 2*skill;
+	const float reach = passive || g_saberRealisticCombat.integer ? jarBladeTouch : 8.0f + 2*skill;
 	// SP uses a wider distance for deciding whether to retry a body
 	// trace. A close pass can still protect the target without a clash.
-	const float cover = passive || g_saberRealisticCombat.integer ? 6.0f : 12.0f + 4*skill;
+	const float cover = passive || g_saberRealisticCombat.integer ? jarBladeTouch : 12.0f + 4*skill;
 	qboolean seen = qfalse, clear = qtrue;
 	float initialGap = Q3_INFINITE;
 	hit->passedGuard = qfalse;
@@ -594,16 +601,21 @@ static qboolean JAR_CommittedTombCast(gentity_t *actor)
 		!JAR_SceneActive() && !TIMER_Done(actor, timer);
 }
 
-static gentity_t *JAR_SaberTraceOwner(const trace_t *tr)
+static gentity_t *JAR_SaberBoxOwner(int number)
 {
-	if (tr->entityNum < 0 || tr->entityNum >= ENTITYNUM_WORLD ||
-		(tr->fraction == 1 && !tr->startsolid)) return NULL;
-	const gentity_t *box = &g_entities[tr->entityNum];
+	if (number < 0 || number >= ENTITYNUM_WORLD) return NULL;
+	const gentity_t *box = &g_entities[number];
 	if (!(box->r.contents & CONTENTS_LIGHTSABER) || box->r.contents == -1 ||
 		!box->inuse || box->takedamage || box->r.ownerNum < 0 || box->r.ownerNum >= ENTITYNUM_WORLD)
 		return NULL;
 	gentity_t *owner = &g_entities[box->r.ownerNum];
 	return owner->inuse && owner->client ? owner : NULL;
+}
+
+static gentity_t *JAR_SaberTraceOwner(const trace_t *tr)
+{
+	if (tr->fraction == 1 && !tr->startsolid) return NULL;
+	return JAR_SaberBoxOwner(tr->entityNum);
 }
 
 // SP retries without the blade volume. Restrict the retry to the same
@@ -628,6 +640,55 @@ static qboolean JAR_SaberObstructed(const gentity_t *attacker, int saber,
 	// The defending blade can also project through the barrier.
 	return JAR_SaberBarrier(attacker, hit) ||
 		(guard && !guard->client->ps.saberInFlight && JAR_SaberBarrier(guard, hit));
+}
+
+// The normal damage traces run eight units apart. A nearly edge-on
+// linked blade can fit between them. On a miss, look for that blade
+// without widening its box to bolts or changing the body damage grid.
+static gentity_t *JAR_MissedSaberGuard(gentity_t *actor, int saber, int index, int power,
+	jarBladeContact_t *best)
+{
+	const bladeInfo_t *cut = &actor->client->saber[saber].blade[index];
+	if (power < FORCE_LEVEL_1 || !JAR_BladeHasTrail(cut, level.time) ||
+		cut->trail.lastTime != level.previousTime || !JAR_SaberFighter(actor, qfalse) ||
+		BG_SabersOff(&actor->client->ps) || JAR_CommittedTombCast(actor))
+		return NULL;
+
+	// Every point in the swing is at most one blade length from the
+	// moving hilt. The supplemental pass requires physical contact.
+	const float reach = cut->lengthMax * VectorLength(cut->muzzleDir) + jarBladeTouch;
+	vec3_t mins, maxs;
+	for (int i = 0; i < 3; ++i)
+	{
+		mins[i] = fminf(cut->muzzlePointOld[i], cut->muzzlePoint[i]) - reach;
+		maxs[i] = fmaxf(cut->muzzlePointOld[i], cut->muzzlePoint[i]) + reach;
+	}
+	int nearby[128];
+	const int count = trap->EntitiesInBox(mins, maxs, nearby, ARRAY_LEN(nearby));
+	// A truncated list cannot identify the first contact reliably.
+	if (count == ARRAY_LEN(nearby)) return NULL;
+	gentity_t *found = NULL;
+	for (int i = 0; i < count; ++i)
+	{
+		gentity_t *owner = JAR_SaberBoxOwner(nearby[i]);
+		if (!owner || owner == actor || owner->client->ps.saberEntityNum != nearby[i] ||
+			JAR_SaberAllies(actor, owner) || OnSameTeam(actor, owner) ||
+			JAR_CommittedTombCast(owner) || !JAR_SaberExchange(actor, owner, power, saber))
+			continue;
+		jarBladeContact_t hit;
+		// Never resurrect a preceding contact when the blades already started together.
+		if (!JAR_BladeContactRange(cut, owner->client, &hit, qtrue) || hit.time <= 0 ||
+			(found && (hit.time > best->time || (hit.time == best->time && owner->s.number > found->s.number))))
+			continue;
+		trace_t trace = {0};
+		trace.entityNum = nearby[i];
+		VectorCopy(hit.position, trace.endpos);
+		if (JAR_SaberObstructed(actor, saber, &trace, owner))
+			continue;
+		found = owner;
+		*best = hit;
+	}
+	return found;
 }
 
 // SP WP_GetSaberDeflectionAngle projects the reverse swing onto the plane
