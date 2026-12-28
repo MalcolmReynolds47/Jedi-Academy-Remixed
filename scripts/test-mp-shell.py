@@ -22,11 +22,14 @@ MODES=[('ffa',0),('duel',3),('powerduel',4),('team',6),('siege',7),('ctf',8)]
 
 
 class Control:
-    def __init__(self, lab, report, name='Pilot', *, network=False, home=None, settings=(), renderer='rdjar-mp-vanilla'):
+    def __init__(self, lab, report, name='Pilot', *, network=False, home=None, settings=(), renderer=None):
         isolation.require_private_desktop()
         self.lab=lab
         self.report=report
         self.name=name
+        renderer=renderer or report.get('renderer','rdjar-mp-vanilla')
+        self.size=tuple(map(int,report.get('size','800x600').split('x')))
+        custom={} if self.size==(800,600) else dict(r_mode=-1,r_customwidth=self.size[0],r_customheight=self.size[1])
         self.log=[]
         self.results=lab.results
         self.report['clients'][name]=self.log
@@ -42,7 +45,7 @@ class Control:
         self.p = p = lab.suite['Player'](name,lab.mod,home or lab.game/name,self.results,
                                       lab.port if name=='Pilot' else lab.suite['free_port'](),'\n'.join(config),
                                       startup={'in_nograb':1,'net_enabled':int(network),'cl_motd':0,'cl_allowDownload':0,
-                                               'sv_master1':'','sv_master2':'','sv_master3':'','sv_master4':'','sv_master5':''},
+                                               'sv_master1':'','sv_master2':'','sv_master3':'','sv_master4':'','sv_master5':'',**custom},
                                       renderer=renderer,poll_commands=False)
         self.report['pids'].append(p.process.pid)
         self.w=None
@@ -51,6 +54,9 @@ class Control:
         p.do('wait 8')
         self.w=ContextWindow(p,sync_mouse=True)
         p.wait('SDL audio driver is "dummy"',10)
+        drivers=re.findall(r'Trying to load "(rdjar-mp-[a-z0-9]+)_x86_64\.dll"',p.text())
+        assert drivers and set(drivers)=={renderer}, (renderer,drivers)
+        self.report.setdefault('loaded',{})[name]=drivers
 
     def close(self):
         if getattr(self,'closed',False):
@@ -69,6 +75,9 @@ class Control:
         shot=self.p.profile/'screenshots'/(label+'.png')
         dest=self.results/(self.p.name+'-'+label+'.png')
         shutil.copyfile(shot,dest)
+        from PIL import Image
+        with Image.open(dest) as frame:
+            assert frame.size==self.size, (label,frame.size,self.size)
         print(self.p.name,label,action,flush=True)
         self.log.append(dict(page=label,action=action))
         return dest
@@ -77,8 +86,8 @@ class Control:
         from PIL import Image, ImageChops
         def title(label):
             with Image.open(self.results/f'{self.name}-{label}.png') as shot:
-                assert shot.size==(800,600)
-                return shot.crop((36,32,592,85)).convert('RGB')
+                w,h=self.size
+                return shot.crop((round(.045*w),round(32*h/600),round(.74*w),round(85*h/600))).convert('RGB')
         for label,returns in expected.items():
             base=title(label)
             for other in returns:
@@ -543,14 +552,14 @@ def view_randomizer(peer,previous,rules):
     # accent-colored value in the same place for owner and guest.
     shot=peer.click('party-randomizer',89,129)
     with Image.open(shot) as image:
-        assert image.size==(800,600)
+        sx,sy=image.width/640,image.height/480
         rgb=image.convert('RGB')
         values=[]
         for x,y,rows in ((176,154,8),(376,154,5),(576,154,4),(576,298,2)):
             for row in range(rows):
-                top=round((y+26*row)*1.25)
-                left=round(x*1.25)
-                cell=rgb.crop((left-1,top,left+39,top+27))
+                top=round((y+26*row)*sy)
+                left=round(x*sx)
+                cell=rgb.crop((left,top,left+round(31*sx),top+round(21*sy)))
                 pixels=cell.get_flattened_data() if hasattr(cell,'get_flattened_data') else cell.getdata()
                 count=sum(blue>145 and green>red+38 for red,green,blue in pixels)
                 assert count>=6, (peer.name,x,y,row,count)
@@ -567,6 +576,69 @@ def view_randomizer(peer,previous,rules):
 
 def remix(lab,report):
     coop(lab,report,custom=True)
+
+
+def navigation(lab,report):
+    """Exercise keyboard focus away from the pointer and isolated user settings."""
+    from mp_listen_context_players import WM_KEYDOWN, WM_KEYUP
+    c=Control(lab,report,settings=('set jar_cameraPreset 0','set cg_fov 80'))
+    def key(label,code,shift=False):
+        c.w.focus()
+        if shift:
+            c.w.key(0x10,True)
+        # Extended-key bit distinguishes cursor keys from the numeric pad.
+        scan=c.w.user32.MapVirtualKeyW(code,0) << 16
+        if code in (0x25,0x27):
+            scan|=1<<24
+        c.w.post(WM_KEYDOWN,code,scan|1)
+        c.w.post(WM_KEYUP,code,scan|0xc0000001)
+        if shift:
+            c.w.key(0x10,False)
+        c.p.do('wait 3')
+        c.capture(label,('Shift+' if shift else '')+hex(code))
+
+    c.capture('main')
+    c.w.point(438,175)
+    c.capture('hover')
+    key('keyboard',0x09)
+    key('camera',0x0d)
+    c.check(ui_jarMP_jar_cameraPreset=0)
+    c.w.point(574,88)
+    key('preset',0x09)
+    key('field',0x09)
+    key('reverse',0x09,True)
+    key('comfort',0x27)
+    c.check(ui_jarMP_jar_cameraPreset=1,jar_cameraPreset=0)
+    key('legacy',0x25)
+    c.check(ui_jarMP_jar_cameraPreset=0)
+    key('pending',0x0d)
+    c.check(ui_jarMP_jar_cameraPreset=1)
+    c.click('revert',277,455)
+    c.check(ui_jarMP_jar_cameraPreset=0,jar_cameraPreset=0)
+    c.click('change',155,141)
+    c.click('apply',520,455)
+    c.check(jar_cameraPreset=1)
+    for n,page in enumerate(('console','interface','graphics','textures','detail','display','effects','combat'),1):
+        c.click(page,62+n*64,88)
+    c.esc('settings-home')
+    c.click('randomizer',357,456)
+    c.click('world',141,209)
+    c.click('sound',254,87)
+    c.esc('host')
+    c.esc('campaign')
+    c.click('saves',134,306)
+    c.esc('campaign-return')
+    c.esc('home')
+    c.click('connect',133,349)
+    c.click('address',191,170)
+    c.w.post(WM_CHAR,ord('x'),1)
+    c.w.cvar('ui_jarJoinAddress','x')
+    c.capture('editing')
+    tap(c.w,0x0d)
+    c.esc('connect-home')
+    c.verify_titles({'main':['settings-home','home','connect-home'],'campaign':['campaign-return']})
+    report['verified']=dict(keyboard=True,apply_and_revert=True,fields=True)
+    c.close()
 
 
 def live_rules(lab,report):
@@ -853,7 +925,7 @@ def picker(lab,report):
             owner.wait('JA:R host: Server stopped.',25)
             assert server_status(port)==({},[])
 
-CASES={case.__name__:case for case in (pages,configuration,solo,hosted,practice,multiplayer,classic_join,campaign,coop,remix,live_rules,picker,
+CASES={case.__name__:case for case in (pages,configuration,navigation,solo,hosted,practice,multiplayer,classic_join,campaign,coop,remix,live_rules,picker,
                                         campaign_rejoin,campaign_switch,sandbox_rejoin,duplicate_host)}
 
 
@@ -861,7 +933,7 @@ def private_run(args):
     isolation.ensure_test_desktop()
     isolation.require_private_desktop()
     # Independent manager processes reserve the party name across test desktops.
-    report=dict(pids=[],clients={},drivers={},party='qa'+secrets.token_hex(6),
+    report=dict(pids=[],clients={},drivers={},party='qa'+secrets.token_hex(6),renderer=args.renderer,size=args.size,
                 private_desktop=True,noninteractive=not isolation.station_desktop()[2])
     try:
         with laboratory(args) as lab:
@@ -878,7 +950,11 @@ def main():
     for arg in ('results','package','game-data','build'):
         parser.add_argument('--'+arg,type=Path,required=True)
     parser.add_argument('--case',choices=CASES,default='pages')
+    parser.add_argument('--renderer',choices=('rdjar-mp-vanilla','rdjar-mp-rend2'),default='rdjar-mp-vanilla')
+    parser.add_argument('--size',choices=('800x600','1280x720','1280x1024','1920x1080'),default='800x600')
     args=parser.parse_args()
+    if args.case=='picker' and (args.size!='800x600' or args.renderer!='rdjar-mp-vanilla'):
+        parser.error('The picker fixture uses its own video modes')
     for arg in ('results','package','game_data','build'):
         setattr(args,arg,getattr(args,arg).resolve())
     if 'JAR_TEST_DESKTOP' in os.environ:
