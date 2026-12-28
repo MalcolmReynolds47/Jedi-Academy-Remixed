@@ -4515,9 +4515,12 @@ static void Jedi_CombatIdle( int enemy_dist )
 					&& NPCS.NPC->client->NPC_class != CLASS_BOBAFETT
 					&& !NPCS.NPC->client->ps.saberHolstered
 					&& !Q_irand( 0, 5 ) )
-				{//taunt even more, turn off the saber
-					//FIXME: don't do this if health low?
-					WP_DeactivateSaber( NPCS.NPC, qfalse );
+				{
+					const jarJediTaunt_t taunt = JAR_JediIdleTaunt(NPCS.NPC);
+					if (taunt == JAR_TAUNT_DEFER)
+						return;
+					if (taunt == JAR_TAUNT_HOLSTER)
+						WP_DeactivateSaber( NPCS.NPC, qfalse );
 					//Don't attack for a bit
 					NPCS.NPCInfo->stats.aggression = 3;
 					//FIXME: maybe start strafing?

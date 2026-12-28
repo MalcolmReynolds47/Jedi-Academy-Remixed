@@ -763,6 +763,50 @@ static void boltGuard(void)
 	}
 }
 
+static void idleTaunt(void)
+{
+	imports.ICARUS_IsRunning = scriptRunning;
+	imports.ICARUS_TaskIDPending = taskPending;
+	approach(BOTH_STAND1, 0);
+	playerState_t *ps = &client.ps;
+	client.playerTeam = NPCTEAM_ENEMY;
+	client.enemyTeam = NPCTEAM_PLAYER;
+	brain.scriptFlags = SCF_LOOK_FOR_ENEMIES;
+	ps->saberEntityNum = 300;
+	ps->fd.saberAnimLevel = SS_MEDIUM;
+	CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_DEFER); // Physical parry.
+	ps->saberMove = LS_READY;
+	ps->saberBlocked = BLOCKED_TOP_PROJ;
+	CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_DEFER); // Incoming bolt.
+	ps->saberBlocked = BLOCKED_NONE;
+	ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + 1;
+	CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_DEFER);
+	ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] = level.time;
+	ps->saberMove = LS_REFLECT_LL;
+	ps->weaponTime = 1;
+	CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_DEFER);
+	ps->weaponTime = 0;
+	CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_HOLSTER);
+	ps->fd.saberAnimLevel = SS_STAFF;
+	CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_LIT);
+	ps->fd.saberAnimLevel = SS_DUAL;
+	CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_LIT);
+	ps->weaponTime = 100;
+	CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_DEFER);
+	pendingTask = TID_ANIM_UPPER;
+	CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_HOLSTER);
+	pendingTask = -1;
+	runningScript = qtrue;
+	CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_HOLSTER);
+	runningScript = qfalse;
+	autonomous = qfalse;
+	CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_HOLSTER);
+	autonomous = qtrue;
+	campaign = qfalse;
+	CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_HOLSTER);
+	campaign = qtrue;
+}
+
 static void parryCounter(void)
 {
 	imports.ICARUS_IsRunning = scriptRunning;
@@ -1698,6 +1742,7 @@ int main(void)
 	party();
 	projection();
 	boltGuard();
+	idleTaunt();
 	parryCounter();
 	openingDistance();
 	specialRanks();

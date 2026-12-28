@@ -98,6 +98,25 @@ static inline qboolean JAR_JediFreeToChoose(gentity_t *self)
 	return qtrue;
 }
 
+typedef enum {
+	JAR_TAUNT_HOLSTER, JAR_TAUNT_DEFER, JAR_TAUNT_LIT
+} jarJediTaunt_t;
+
+// MP's hand gesture skips saber movement, including the countdown that
+// lets the next bolt interrupt a taunt. Finish the guard first. SP's
+// Jedi_CombatIdle also keeps dual and staff blades lit during a taunt.
+static inline jarJediTaunt_t JAR_JediIdleTaunt(gentity_t *self)
+{
+	if (!JAR_JediCanTimeGuard(self) || !JAR_JediFreeToChoose(self))
+		return JAR_TAUNT_HOLSTER;
+	const playerState_t *ps = &self->client->ps;
+	if (ps->weaponTime > 0 || ps->saberBlocked != BLOCKED_NONE ||
+		ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] > level.time)
+		return JAR_TAUNT_DEFER;
+	const int style = ps->fd.saberAnimLevel;
+	return style == SS_DUAL || style == SS_STAFF ? JAR_TAUNT_LIT : JAR_TAUNT_HOLSTER;
+}
+
 // MP scans missiles before the Jedi think. SP checks after it. Carry a
 // fresh direction to movement only while that same actor can still guard.
 static inline qboolean JAR_JediBoltReady(gentity_t *self)
