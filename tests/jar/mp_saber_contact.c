@@ -2263,6 +2263,20 @@ static void RepeatJediParry(void)
 				SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD | SETANIM_FLAG_HOLDLESS | SETANIM_FLAG_RESTART);
 			CHECK(ps->torsoFlip && ps->torsoTimer == 49);
 		}
+
+		// The AI can select a direction before either blade touches.
+		// A ready move may still be showing the last parry's clip.
+		ps->torsoTimer = ps->torsoFlip = 0;
+		ps->saberBlocked = test == NOT_QUEUED ? BLOCKED_TOP_PROJ : BLOCKED_TOP;
+		for (int ready = 0; ready < 2; ++ready) {
+			ps->saberMove = ready ? LS_READY : LS_PARRY_UP;
+			CHECK(PM_CampaignSwingGuard(ps) == (test == LIVE ? d : NULL));
+			CHECK(PM_RestartSaberContact(ps, LS_PARRY_UP, reactionClip) == (test == LIVE));
+			CHECK(!PM_RestartSaberContact(ps, LS_PARRY_UP, BOTH_STAND1));
+		}
+		ps->saberMove = LS_A_TL2BR;
+		CHECK(!PM_CampaignSwingGuard(ps));
+		CHECK(!PM_RestartSaberContact(ps, LS_PARRY_UP, reactionClip));
 	}
 	reactionClip = 0;
 	campaign = qtrue;

@@ -75,10 +75,9 @@ static qboolean PM_CampaignChainDone(const playerState_t *ps, const saberInfo_t 
 #ifdef _GAME
 // NPCs are simulated only on the server. The request must still belong
 // to the live actor that will play it, including on a reused entity slot.
-static gentity_t *PM_CampaignJediParry(const playerState_t *ps)
+static gentity_t *PM_CampaignGuardActor(const playerState_t *ps)
 {
 	if (ps->clientNum < MAX_CLIENTS || ps->clientNum >= ENTITYNUM_WORLD ||
-		ps->saberBlocked != BLOCKED_BOUNCE_MOVE || !PM_SaberInParry(ps->saberMove) ||
 		ps->duelInProgress || ps->saberInFlight || ps->saberHolstered >= 2 ||
 		ps->weaponstate == WEAPON_RAISING || ps->weaponstate == WEAPON_DROPPING ||
 		ps->forceHandExtend != HANDEXTEND_NONE || ps->saberLockTime > level.time)
@@ -89,6 +88,23 @@ static gentity_t *PM_CampaignJediParry(const playerState_t *ps)
 		return NULL;
 	return actor;
 }
+
+static gentity_t *PM_CampaignJediParry(const playerState_t *ps)
+{
+	if (ps->saberBlocked != BLOCKED_BOUNCE_MOVE || !PM_SaberInParry(ps->saberMove))
+		return NULL;
+	return PM_CampaignGuardActor(ps);
+}
+
+// The AI can guard a swing just before the blades touch. Only apply
+// campaign timing from ready or a prior parry, never during an attack.
+static gentity_t *PM_CampaignSwingGuard(const playerState_t *ps)
+{
+	if (ps->saberBlocked < BLOCKED_UPPER_RIGHT || ps->saberBlocked > BLOCKED_TOP ||
+		(ps->saberMove != LS_READY && !PM_SaberInParry(ps->saberMove)))
+		return NULL;
+	return PM_CampaignGuardActor(ps);
+}
 #endif
 
 // The server can queue the same reaction just as the previous one ends.
@@ -96,6 +112,13 @@ static gentity_t *PM_CampaignJediParry(const playerState_t *ps)
 // restart BG_SetAnim skips a matching part even when its timer expired.
 static qboolean PM_RestartSaberContact(const playerState_t *ps, int move, int anim)
 {
+#ifdef _GAME
+	// A repeated prediction can arrive after the move returned to ready
+	// while the old style-specific guard is still on the torso or legs.
+	if (ps->clientNum >= MAX_CLIENTS && PM_SaberInParry(move) &&
+		(ps->torsoAnim == anim || ps->legsAnim == anim) && PM_CampaignSwingGuard(ps))
+		return qtrue;
+#endif
 	if ((ps->saberBlocked != BLOCKED_BOUNCE_MOVE && ps->saberBlocked != BLOCKED_PARRY_BROKEN) ||
 		move != ps->saberMove || move < LS_B1_BR || move > LS_PARRY_LL ||
 		(ps->torsoAnim != anim && ps->legsAnim != anim) || ps->duelInProgress)

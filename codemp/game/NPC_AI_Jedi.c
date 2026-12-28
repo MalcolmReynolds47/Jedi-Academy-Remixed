@@ -3480,16 +3480,12 @@ static qboolean Jedi_DefendSwing(jediSwing_t *swing, qboolean campaign)
 			WP_ActivateSaber(NPCS.NPC);
 		}
 
-		// Jedi_SaberBlockGo already rolled the defensive cooldown. Use
-		// the same result for the animation and the next AI decision.
-		if (campaign) {
-			parryReCalcTime = JAR_JediGuardDuration(
-				(int64_t)self->client->ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] - level.time);
-			if (d_JediAI.integer)
-				trap->Print("Jedi recovery %d target %d evasion %d delay %d skill %d\n",
-					self->s.number, attacker->s.number, evasionType, parryReCalcTime, g_npcspskill.integer);
-		} else
-			parryReCalcTime = Jedi_ReCalcParryTime( NPCS.NPC, evasionType );
+		// SP rolls the hold and rethink after the defense cooldown.
+		// A quick initial response need not be a short guard.
+		parryReCalcTime = Jedi_ReCalcParryTime(self, evasionType);
+		if (campaign && d_JediAI.integer)
+			trap->Print("Jedi recovery %d target %d evasion %d delay %d skill %d\n",
+				self->s.number, attacker->s.number, evasionType, parryReCalcTime, g_npcspskill.integer);
 		TIMER_Set( NPCS.NPC, "parryReCalcTime", Q_irand( 0, parryReCalcTime ) );
 		if ( d_JediAI.integer )
 		{

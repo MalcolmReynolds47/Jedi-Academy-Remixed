@@ -3243,11 +3243,20 @@ void PM_WeaponLightsaber(void)
 	// Now we react to a block action by the player's lightsaber.
 	if ( pm->ps->saberBlocked )
 	{
-		if ( pm->ps->saberBlocked >= BLOCKED_UPPER_RIGHT
-			&& pm->ps->saberBlocked < BLOCKED_UPPER_RIGHT_PROJ)
-		{//hold the parry for a bit
-			pm->ps->weaponTime = bg_parryDebounce[pm->ps->fd.forcePowerLevel[FP_SABER_DEFENSE]]+200;
+		qboolean holdParry = pm->ps->saberBlocked >= BLOCKED_UPPER_RIGHT &&
+			pm->ps->saberBlocked < BLOCKED_UPPER_RIGHT_PROJ;
+#ifdef _GAME
+		const gentity_t *guard = PM_CampaignSwingGuard(pm->ps);
+		if (guard)
+		{
+			// SP PM_SaberBlocking chooses weapon recovery independently
+			// of the defense deadline and the length of the animation.
+			pm->ps->weaponTime = JAR_JediGuardTime(guard, EVASION_PARRY, g_npcspskill.integer);
+			holdParry = qfalse;
 		}
+#endif
+		if (holdParry)
+			pm->ps->weaponTime = bg_parryDebounce[pm->ps->fd.forcePowerLevel[FP_SABER_DEFENSE]]+200;
 		switch ( pm->ps->saberBlocked )
 		{
 			case BLOCKED_BOUNCE_MOVE:
@@ -3362,8 +3371,8 @@ void PM_WeaponLightsaber(void)
 				pm->ps->saberBlocked = BLOCKED_NONE;
 				break;
 		}
-		if ( pm->ps->saberBlocked >= BLOCKED_UPPER_RIGHT
-			&& pm->ps->saberBlocked < BLOCKED_UPPER_RIGHT_PROJ)
+		if (holdParry && pm->ps->saberBlocked >= BLOCKED_UPPER_RIGHT &&
+			pm->ps->saberBlocked < BLOCKED_UPPER_RIGHT_PROJ)
 		{//hold the parry for a bit
 			if ( pm->ps->torsoTimer < pm->ps->weaponTime )
 			{
