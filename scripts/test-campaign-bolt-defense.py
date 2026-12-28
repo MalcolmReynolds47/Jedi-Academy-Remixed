@@ -75,7 +75,7 @@ def response(row, rank, baseline, actors):
     assert effective == expected and result == action, row
 
 
-def witness(view, row):
+def witness(view, row, *, down_lane=True):
     tick, actor, owner, bolt, rank, moving, effective, saber, result = row
     # The two peers can be one snapshot apart. Match wire values and the
     # same authoritative launch and block, never just nearby effects.
@@ -110,7 +110,7 @@ def witness(view, row):
                 continue
             out, = bounced
             assert not impact and 2297 <= math.hypot(*out[5:8]) <= 2303, (row, out)
-            if result == 3:
+            if result == 3 and down_lane:
                 # Aimed reflection back down the lane allows the stock scatter.
                 assert out[5] < -1900, (row, out)
         assert math.dist(out[2:5], clash[1:]) < 3, (row, out, clash)
