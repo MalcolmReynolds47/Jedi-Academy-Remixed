@@ -10,17 +10,20 @@ equipment and revivals. The installed guide is in JediAcademyRemixedMP.
 
 ## Optional co-op randomizer
 
-Choose **Campaign → Host co-op**. Leave **Randomizer** off for normal play.
-Turn it on for a seeded mix of enemy squads, pickups and bonus weapons,
-or choose **Randomizer settings** to customize any of 19 options. Your
-party's checkpoint remembers the rules. Use a new party name to try a
-different campaign without replacing your current automatic checkpoint.
+Choose **Randomizer** on the main menu to customize the 19 co-op options.
+Under **Campaign → Host co-op** the randomizer starts off. Turn it on
+for a seeded mix of enemy squads, pickups and bonus weapons. To try a
+new campaign without replacing an automatic checkpoint, switch parties first.
 
-Everyone should run the same version. Guests can check the seed and
-rules in the pause menu. To change them, the host opens **Campaign →
-Randomizer settings**, edits the rules and chooses **Review restart**
-then **Confirm restart**. This restarts the mission for everyone.
-The separate **Restart mission** button keeps the current rules.
+During a mission the host can press **Esc → Edit randomizer** and choose
+**Apply changes**. Everyone stays connected. View and Movement take effect
+during supported gameplay. World and Sound wait for the next map or a
+confirmed mission restart. **Save in a slot** keeps the accepted rules
+for a later load. Existing saves retain their own rules.
+
+Use the same build on every computer. Guests can press **Esc → View
+randomizer** to compare the current map with any queued changes.
+**Display** and **Interface** open directly from the main and pause menus.
 
 See the [campaign guide](docs/JAR-campaign.md#optional-co-op-randomizer)
 for the two roll modes, eligible missions and save behavior.
