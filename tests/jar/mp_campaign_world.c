@@ -478,8 +478,17 @@ static void changeWorld(void)
 	key->r.linked = qtrue;
 	actor = NPC_Spawn_Do(spawner);
 	oldActor = actor->s.number;
-	jarCWIdentity[oldActor].fight.baseHealth = 250;
-	jarCWIdentity[oldActor].fight.fraction = 515789;
+	// The fourth player leaves after a wound in the tomb. Saving just
+	// the rounded 634/680 would grant the boss a point on their return.
+	jarEncounter_t *fight = &jarCWIdentity[oldActor].fight;
+	int hp = 400;
+	int maximum = CampaignBossMaximum(fight, 4, 400, &hp);
+	CHECK(maximum == 820 && hp == 820);
+	hp = 764;
+	maximum = CampaignBossMaximum(fight, 3, maximum, &hp);
+	CHECK(maximum == 680 && hp == 634);
+	actor->client->ps.stats[STAT_MAX_HEALTH] = maximum;
+	actor->health = actor->client->ps.stats[STAT_HEALTH] = hp;
 	// Save an active lock on player zero. The two returning players
 	// exchange seats on restore. No shot may follow the recycled slot.
 	actor->s.weapon = actor->client->ps.weapon = WP_ROCKET_LAUNCHER;
@@ -490,7 +499,6 @@ static void changeWorld(void)
 	actor->NPC->jetLockTarget = 1;
 	actor->s.surfacesOff = 1;
 	actor->s.surfacesOn = 2;
-	actor->health = actor->client->ps.stats[STAT_HEALTH] = 63;
 	actor->client->ps.stats[STAT_ARMOR] = 27;
 	actor->client->ps.ammo[1] = 61;
 	actor->client->ps.velocity[1] = -160;
@@ -581,14 +589,18 @@ static void verifyWorld(int restoredTime)
 	CHECK(counter->attackDebounceTime == restoredTime + 100 && counter->genericValue7 == 522);
 	CHECK(pickup->s.eFlags & EF_NODRAW);
 	CHECK(!pickup->r.linked && !pickup->touch && pickup->nextthink == restoredTime + 5000);
-	CHECK(actor && actor->s.number != oldActor && actor->think == Think && actor->health == 63);
+	CHECK(actor && actor->s.number != oldActor && actor->think == Think && actor->health == 634);
 	CHECK(restoredSurfaces == 3 && actor->s.surfacesOff == 1 && actor->s.surfacesOn == 2);
 	CHECK(actor->client->ps.weapon == WP_ROCKET_LAUNCHER);
 	CHECK(actor->client->ps.weaponstate == WEAPON_READY && !actor->client->ps.weaponChargeTime);
 	CHECK(actor->client->ps.rocketLockIndex == ENTITYNUM_NONE);
 	CHECK(!actor->NPC->attackHoldTime && !actor->NPC->jetLockTarget);
-	CHECK(jarCWIdentity[actor->s.number].fight.baseHealth == 250);
-	CHECK(jarCWIdentity[actor->s.number].fight.fraction == 515789);
+	jarEncounter_t fight = jarCWIdentity[actor->s.number].fight;
+	int hp = actor->health;
+	int maximum = actor->client->ps.stats[STAT_MAX_HEALTH];
+	CHECK(fight.baseHealth == 400 && fight.fraction == 931707);
+	CHECK(maximum == 680 && actor->client->ps.stats[STAT_HEALTH] == hp);
+	CHECK(CampaignBossMaximum(&fight, 4, maximum, &hp) == 820 && hp == 764);
 	CHECK(actor->client->ps.stats[STAT_ARMOR] == 27 && actor->client->ps.ammo[1] == 61);
 	CHECK(actor->client->ps.velocity[1] == -160 && actor->client->ps.torsoTimer == 300);
 	CHECK(actor->client->ps.commandTime == restoredTime && !actor->client->ps.slopeRecalcTime);
