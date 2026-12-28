@@ -864,6 +864,10 @@ static void JAR_ParriedPlayer(gentity_t *defender, gentity_t *attacker)
 	// MP clears the old goal inside G_SetEnemy. Clearing first would
 	// replay the first sighting script and impose a new attack delay.
 	G_SetEnemy(defender, attacker);
+	// NPC_PickEnemy skips the last opponent. A parry can bring that
+	// player back into focus before the next scheduled enemy check.
+	if (defender->enemy == attacker && defender->lastEnemy == attacker)
+		defender->lastEnemy = NULL;
 	if (d_JediAI.integer >= 2 && defender->enemy == attacker)
 		trap->Print("Jedi focus %d after parry at %d opponent %d attacker %d\n",
 			defender->s.number, level.time, opponent->s.number, attacker->s.number);

@@ -2438,6 +2438,8 @@ static void ParriedOpponent(void)
 		d->client->NPC_class = CLASS_REBORN;
 		d->enemy = test == CURRENT ? a : test == NO_FOCUS ? NULL : other;
 		gentity_t *original = d->enemy;
+		gentity_t *prior = test == QUEUED ? &g_entities[(seat + 2) % JAR_CS_PLAYERS] : a;
+		d->lastEnemy = prior;
 		a->client->ps.weaponstate = WEAPON_FIRING;
 		a->client->ps.saberMove = LS_A_TL2BR;
 		playerState_t *guard = &d->client->ps;
@@ -2462,6 +2464,7 @@ static void ParriedOpponent(void)
 		CHECK(guard->saberEventFlags & SEF_PARRIED);
 		CHECK(switches == (test <= COVERING));
 		CHECK(d->enemy == (test <= COVERING ? a : original));
+		CHECK(d->lastEnemy == (test <= COVERING && prior == a ? NULL : prior));
 		if (test == QUEUED) CHECK(guard->saberMove == LS_PARRY_UL);
 	}
 	scripted = qfalse;
