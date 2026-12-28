@@ -28,14 +28,17 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "cg_local.h"
 #include "cg_jar_scenes.h"
+#include "game/bg_jar_campaign_rules.h"
 #include "game/jar_mp_emplaced.h"
 #include "qcommon/jar_combat.h"
 #include "../game/jar_mp_prop.h"
 #include "../game/jar_mp_crystal_crate.h"
 #include "cg_jar_vehicle_prediction.inc"
 #include "cg_jar_slope_prediction.h"
+#include "cg_jar_party_prediction.h"
 
 static jarSlopeHistory_t jarSlopeHistory;
+static jarPartyTrace_t jarPartyTrace;
 
 static	pmove_t		cg_pmove;
 #include "cg_jar_gel_prediction.inc"
@@ -241,10 +244,11 @@ extern void BG_VehicleAdjustBBoxForOrientation( Vehicle_t *veh, vec3_t origin, v
 										int clientNum, int tracemask,
 										void (*localTrace)(trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int passEntityNum, int contentMask)); // bg_pmove.c
 static void CG_ClipMoveToEntities ( const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end,
-							int skipNumber, int skipSecond, int mask, trace_t *tr, qboolean g2Check, qboolean strictPair ) {
+							int skipNumber, int skipSecond, int mask, trace_t *tr, qboolean g2Check, qboolean strictPair,
+							const jarPartyTrace_t *party ) {
 	int			i, x, zd, zu;
 	trace_t		trace, oldTrace;
-	entityState_t	*ent;
+	const entityState_t	*ent;
 	clipHandle_t 	cmodel;
 	vec3_t		bmins, bmaxs;
 	vec3_t		origin, angles;
@@ -256,9 +260,22 @@ static void CG_ClipMoveToEntities ( const vec3_t start, const vec3_t mins, const
 		ignored = &cg_entities[skipNumber];
 	}
 
-	for ( i = 0 ; i < cg_numSolidEntities ; i++ ) {
-		cent = cg_solidEntities[ i ];
-		ent = &cent->currentState;
+	// A player may just have joined, gone down, or been revived. Replace
+	// the player portion of the list, including additions and removals.
+	const int players = party ? party->count : 0;
+	for ( i = 0 ; i < players + cg_numSolidEntities ; i++ ) {
+		if (i < players) {
+			ent = party->bodies[i];
+			cent = &cg_entities[ent->number];
+		} else {
+			cent = cg_solidEntities[i - players];
+			ent = &cent->currentState;
+			if (party) {
+				const int slot = (int)(cent - cg_entities);
+				if (slot < MAX_CLIENTS && !party->rider[slot])
+					continue;
+			}
+		}
 
 		if ( ent->number == skipNumber || ent->number == skipSecond ) {
 			continue;
@@ -305,7 +322,15 @@ static void CG_ClipMoveToEntities ( const vec3_t start, const vec3_t mins, const
 			cmodel = trap->CM_TempModel( bmins, bmaxs, 0 );
 			VectorCopy( vec3_origin, angles );
 
-			VectorCopy( cent->lerpOrigin, origin );
+			if (i < players) {
+				// The previous frame's lerpOrigin includes display smoothing.
+				// Player trajectories already limit how far ahead we can look.
+				BG_EvaluateTrajectory(&ent->pos, cg_pmove.cmd.serverTime, origin);
+				if (!CG_JAR_PartyClear(party->start, cg_pmove.mins, cg_pmove.maxs, origin, bmins, bmaxs))
+					VectorCopy(ent->pos.trBase, origin);
+			} else {
+				VectorCopy( cent->lerpOrigin, origin );
+			}
 		}
 
 
@@ -398,7 +423,7 @@ void CG_JAR_RopeTrace(trace_t* result,const vec3_t start,const vec3_t mins,const
  const int mask=MASK_SOLID|CONTENTS_BODY;
  trace_t t;trap->CM_Trace(&t,start,end,mins,maxs,0,mask,0);
  t.entityNum=t.fraction!=1?ENTITYNUM_WORLD:ENTITYNUM_NONE;
- CG_ClipMoveToEntities(start,mins,maxs,end,first,second,mask,&t,qfalse,qtrue);*result=t;
+ CG_ClipMoveToEntities(start,mins,maxs,end,first,second,mask,&t,qfalse,qtrue,NULL);*result=t;
 }
 // A destination must clear the world and every other visible body. The
 // authoritative grant already checked server-only and out-of-PVS collision.
@@ -408,20 +433,33 @@ static qboolean CG_JAR_TeleportArrivalClear(const vec3_t origin, const vec3_t mi
     trap->CM_Trace(&trace, origin, origin, mins, maxs, 0, MASK_PLAYERSOLID, 0);
     if (trace.startsolid || trace.allsolid || trace.fraction < 1) return qfalse;
     trace.entityNum = ENTITYNUM_NONE;
-    CG_ClipMoveToEntities(origin, mins, maxs, origin, vehicle, pilot, MASK_PLAYERSOLID, &trace, qfalse, qtrue);
+    CG_ClipMoveToEntities(origin, mins, maxs, origin, vehicle, pilot, MASK_PLAYERSOLID, &trace, qfalse, qtrue, NULL);
     return !trace.startsolid && !trace.allsolid && trace.fraction == 1;
 }
 
-void	CG_Trace( trace_t *result, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end,
-					 int skipNumber, int mask ) {
+static void CG_TraceWithPlayers(trace_t *result, const vec3_t start, const vec3_t mins, const vec3_t maxs,
+                               const vec3_t end, int skipNumber, int mask, const jarPartyTrace_t *party) {
 	trace_t	t;
 
 	trap->CM_Trace ( &t, start, end, mins, maxs, 0, mask, 0);
 	t.entityNum = t.fraction != 1.0 ? ENTITYNUM_WORLD : ENTITYNUM_NONE;
 	// check all other solid models
-	CG_ClipMoveToEntities (start, mins, maxs, end, skipNumber, ENTITYNUM_NONE, mask, &t, qfalse, qfalse);
+	CG_ClipMoveToEntities (start, mins, maxs, end, skipNumber, ENTITYNUM_NONE, mask, &t, qfalse, qfalse, party);
 
 	*result = t;
+}
+
+void CG_Trace(trace_t *result, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end,
+              int skipNumber, int mask) {
+	CG_TraceWithPlayers(result, start, mins, maxs, end, skipNumber, mask, NULL);
+}
+
+static void CG_JAR_PartyTrace(trace_t *result, const vec3_t start, const vec3_t mins, const vec3_t maxs,
+                              const vec3_t end, int skipNumber, int mask) {
+	const qboolean movement = mask == MASK_PLAYERSOLID && mins && maxs && skipNumber == cg.clientNum;
+	if (movement)
+		CG_JAR_PartyStep(&jarPartyTrace, cg_pmove.cmd.serverTime, cg_pmove.ps->origin);
+	CG_TraceWithPlayers(result, start, mins, maxs, end, skipNumber, mask, movement ? &jarPartyTrace : NULL);
 }
 
 /*
@@ -436,7 +474,7 @@ void	CG_G2Trace( trace_t *result, const vec3_t start, const vec3_t mins, const v
 	trap->CM_Trace ( &t, start, end, mins, maxs, 0, mask, 0);
 	t.entityNum = t.fraction != 1.0 ? ENTITYNUM_WORLD : ENTITYNUM_NONE;
 	// check all other solid models
-	CG_ClipMoveToEntities (start, mins, maxs, end, skipNumber, ENTITYNUM_NONE, mask, &t, qtrue, qfalse);
+	CG_ClipMoveToEntities (start, mins, maxs, end, skipNumber, ENTITYNUM_NONE, mask, &t, qtrue, qfalse, NULL);
 
 	*result = t;
 }
@@ -1056,27 +1094,18 @@ void CG_PredictPlayerState( void ) {
 	// the server time is beyond our current cg.time,
 	// because predicted player positions are going to
 	// be ahead of everything else anyway
-	if ( cg.nextSnap && !cg.nextFrameTeleport && !cg.thisFrameTeleport ) {
-		if (!slopeReplay)
-			cg.nextSnap->ps.slopeRecalcTime = cg.predictedPlayerState.slopeRecalcTime;
-		cg.predictedPlayerState = cg.nextSnap->ps;
-		if (CG_Piloting(cg.nextSnap->ps.m_iVehicleNum))
-		{
-			cg.predictedVehicleState = cg.nextSnap->vps;
-		}
-		cg.physicsTime = cg.nextSnap->serverTime;
-		CG_UseGelSnapshot(cg.nextSnap);
-	} else {
-		if (!slopeReplay)
-			cg.snap->ps.slopeRecalcTime = cg.predictedPlayerState.slopeRecalcTime;
-		cg.predictedPlayerState = cg.snap->ps;
-		if (CG_Piloting(cg.snap->ps.m_iVehicleNum))
-		{
-			cg.predictedVehicleState = cg.snap->vps;
-		}
-		cg.physicsTime = cg.snap->serverTime;
-		CG_UseGelSnapshot(cg.snap);
-	}
+	snapshot_t *base = cg.nextSnap && !cg.nextFrameTeleport && !cg.thisFrameTeleport ? cg.nextSnap : cg.snap;
+	if (!slopeReplay)
+		base->ps.slopeRecalcTime = cg.predictedPlayerState.slopeRecalcTime;
+	cg.predictedPlayerState = base->ps;
+	if (CG_Piloting(base->ps.m_iVehicleNum))
+		cg.predictedVehicleState = base->vps;
+	cg.physicsTime = base->serverTime;
+	CG_UseGelSnapshot(base);
+
+	const qboolean partyReplay = PM_CampaignPlayer(&base->ps) && CG_JAR_BeginPartyTrace(&jarPartyTrace, base, cg.clientNum);
+	if (partyReplay)
+		cg_pmove.tracemask = MASK_PLAYERSOLID; // The previous prediction may still be dead.
 
 	if (slopeReplay)
 		CG_JAR_BeginSlopeReplay(&jarSlopeHistory, &cg.predictedPlayerState, cg.clientNum, current);
@@ -1316,7 +1345,10 @@ void CG_PredictPlayerState( void ) {
 		const int enemy = cg_pmove.ps->saberLockEnemy;
 		const int frame = cg_pmove.ps->saberLockFrame, until = cg_pmove.ps->saberLockTime;
 		const int events = cg_pmove.ps->eventSequence;
+		if (partyReplay)
+			cg_pmove.trace = CG_JAR_PartyTrace;
 		Pmove (&cg_pmove);
+		cg_pmove.trace = CG_Trace;
 		if (traceLock)
 		{
 			const playerState_t *ps = cg_pmove.ps;
