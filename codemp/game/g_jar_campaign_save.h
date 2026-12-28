@@ -38,8 +38,10 @@ typedef struct jarCampaignCharacter_s {
 
 typedef struct jarCampaignSave_s {
     jarCampaignProgress_t progress;
-    jarCampaignRandom_t random;
+    jarCampaignRandom_t random; // Rules that generated this map and its shot sequence.
     uint32_t nextShot;        // Per-event mode only. Reset at mission entry.
+    int hasOverride;           // A host edit may explicitly select Off.
+    jarCampaignRandom_t overrideRules; // Complete target, separate from the generated world.
     int players;              // 1..4 for public slot summary
     int records;              // players..16, includes offline profiles
     jarCampaignCharacter_t character[JAR_CS_RECORDS];

@@ -353,6 +353,88 @@ void RandomSettings() {
     memory.disk.clear();
 }
 
+void RuleOverrides() {
+    const jarCampaignRandom_t off = {}, seeded = {JAR_CR_MASK,16777217,1}, other = {JAR_CR_MASK,INT_MAX,1};
+    const struct { jarCampaignRandom_t generated, target; } edits[] = {
+        {off, seeded}, {seeded, off}, {seeded, other}, {seeded, {JAR_CR_VIEW,0,0}}
+    };
+    const unsigned char world[] = {7,8,9};
+    unsigned char restored[sizeof(world)] = {};
+    for (const auto &edit : edits) {
+        Save entry = Fixture(), loaded = {}, arrival = {};
+        entry.random = edit.generated;
+        Save before = entry;
+        before.worldBytes = sizeof(world);
+        before.worldVersion = JAR_CS_PARTY_FORMAT;
+        before.nextShot = before.random.flags ? 0xf1234567u : 0;
+        CHECK(JAR_CS_Write(party,0,&before,world));
+        const auto original = memory.disk;
+        CHECK(JAR_CS_Get(original.at(firstCommit).data()+4) == (before.random.flags ? 2u : 1u));
+        Save edited = before;
+        edited.hasOverride = 1;
+        edited.overrideRules = edit.target;
+        CHECK(JAR_CS_Write(party,0,&edited,world));
+        CHECK(JAR_CS_Get(memory.disk.at(secondCommit).data()+4)==3);
+        CHECK(memory.disk.at(indexFile) == original.at(indexFile));
+        CHECK(JAR_CS_Arrival(party,0,&edited,&entry,1));
+        CHECK(JAR_CS_Read(party,0,&loaded,restored,sizeof(restored)));
+        CHECK(!std::memcmp(restored,world,sizeof(world)) && loaded.nextShot==before.nextShot);
+        CHECK(JAR_CR_Same(&loaded.random,&edit.generated) && loaded.hasOverride==1);
+        CHECK(JAR_CR_Same(&loaded.overrideRules,&edit.target));
+        CHECK(JAR_CS_Arrival(party,0,&loaded,&arrival,0) && Metadata(arrival)==Metadata(entry));
+        CHECK(JAR_CS_Previous(party,0,&arrival,nullptr,0) && Metadata(arrival)==Metadata(before));
+
+        // Even a valid checksum cannot authorize malformed rules, a truncated
+        // target or a v3 body labeled as the previous codec.
+        const auto both = memory.disk;
+        for (int fault = 0; fault < 4; ++fault) {
+            memory.disk = both;
+            auto &body = memory.disk.at(second);
+            auto &marker = memory.disk.at(secondCommit);
+            int n = static_cast<int>(JAR_CS_Get(marker.data()+20));
+            if (fault==0) JAR_CS_Put(body.data()+n-12,JAR_CR_WIDE);
+            if (fault==1) std::memcpy(body.data()+n-12,body.data()+n-28,12);
+            if (fault==2) {
+                body.erase(body.begin()+n-4,body.begin()+n);
+                n -= 4;
+                JAR_CS_Put(marker.data()+20,n);
+            }
+            if (fault==3) JAR_CS_Put(marker.data()+4,2);
+            JAR_CS_Put(marker.data()+24,JAR_CS_CRC(0,body.data(),n));
+            JAR_CS_Put(marker.data()+60,JAR_CS_CRC(0,marker.data(),60));
+            CHECK(JAR_CS_Read(party,0,&loaded,nullptr,0) && loaded.recovered);
+            CHECK(!loaded.hasOverride && loaded.generation==1 && Metadata(loaded)==Metadata(before));
+        }
+
+        // Clearing the override restores the original encoding, including seals.
+        memory.disk.clear();
+        edited.hasOverride = 0;
+        CHECK(JAR_CS_Write(party,0,&edited,world) && memory.disk==original);
+        memory.disk.clear();
+    }
+
+    Save bad = Fixture();
+    bad.hasOverride = 1;
+    CHECK(!JAR_CS_Write(party,0,&bad,nullptr)); // Off to Off
+    bad.overrideRules = {JAR_CR_WIDE,1,0};
+    CHECK(!JAR_CS_Write(party,0,&bad,nullptr));
+    bad.overrideRules = seeded;
+    bad.hasOverride = 2;
+    CHECK(!JAR_CS_Write(party,0,&bad,nullptr));
+    bad.hasOverride = 1;
+    bad.nextShot = 42; // Pending shots cannot advance the generated world's sequence.
+    CHECK(!JAR_CS_Write(party,0,&bad,nullptr) && memory.disk.empty());
+
+    // A briefing may be saved with a decision still pending and no world.
+    Save briefing = Fixture(), resumed = {};
+    briefing.hasOverride = 1;
+    briefing.overrideRules = seeded;
+    CHECK(JAR_CS_Write(party,0,&briefing,nullptr));
+    CHECK(JAR_CS_Read(party,0,&resumed,nullptr,0) && !resumed.worldBytes && !resumed.random.flags);
+    CHECK(resumed.hasOverride && JAR_CR_Same(&resumed.overrideRules,&seeded));
+    memory.disk.clear();
+}
+
 void Slots() {
     Save s = Fixture(), loaded = {};
     CHECK(JAR_CS_Write(party, 0, &s, nullptr));
@@ -1469,6 +1551,7 @@ int main(int argc, char **argv) {
         GuestRecords();
         ValidateFields();
         RandomSettings();
+        RuleOverrides();
         Slots();
         Failures();
         CommitReadback();

@@ -8,7 +8,7 @@
 #include <string.h>
 
 enum {
-    JAR_CS_CLASSIC = 1, JAR_CS_FORMAT = 2, JAR_CS_META_MAX = 12 * 1024,
+    JAR_CS_CLASSIC = 1, JAR_CS_RANDOM = 2, JAR_CS_FORMAT = 3, JAR_CS_META_MAX = 12 * 1024,
     JAR_CS_SEAL_BYTES = 64, JAR_CS_BLOCK = 16 * 1024,
     JAR_CS_PATH = 48, JAR_CS_STAMP = 26
 };
@@ -130,11 +130,18 @@ static int JAR_CS_WorldValid(int version, int bytes) {
     return version > 0 && bytes > 0 && bytes <= JAR_CS_WORLD_MAX;
 }
 
+static int JAR_CS_SaveFormat(const jarCampaignSave_t *s) {
+    if (s->hasOverride) return JAR_CS_FORMAT;
+    return s->random.flags ? JAR_CS_RANDOM : JAR_CS_CLASSIC;
+}
+
 static int JAR_CS_Valid(const jarCampaignSave_t *s) {
     int i;
     if (!s || !JAR_CP_Validate(&s->progress) || s->players < 1 || s->players > JAR_CS_PLAYERS ||
         s->records < s->players || s->records > JAR_CS_RECORDS ||
         !JAR_CS_WorldValid(s->worldVersion, s->worldBytes) || !JAR_CR_Valid(&s->random) ||
+        (s->hasOverride && (s->hasOverride != 1 || !JAR_CR_Valid(&s->overrideRules) ||
+                           JAR_CR_Same(&s->overrideRules,&s->random))) ||
         (s->nextShot && (!(s->random.flags & JAR_CR_SHOTS) || !s->random.mode))) return 0;
     for (i = 0; i < s->records; ++i) {
         const jarCampaignCharacter_t *c = &s->character[i];
@@ -243,12 +250,18 @@ static int JAR_CS_Metadata(jarCampaignSave_t *s, unsigned char *bytes, int size,
             !JAR_CS_Int(&io, c->ammo, JAR_CS_AMMO) || !JAR_CS_Int(&io, &c->weapon, 1) ||
             !JAR_CS_U32(&io, &c->weapons) || !JAR_CS_U32(&io, &c->holdables)) return 0;
     }
-    // Keep ordinary saves byte-compatible, including the entry companion.
-    // A different seal version protects randomized slots from older writers.
-    if (writing ? s->random.flags != 0 : io.used != size) {
-        if (!JAR_CS_Int(&io,&s->random.flags,1) || !s->random.flags ||
+    // Unedited maps retain their original v1/v2 bytes. Only v3 includes a
+    // second triplet. Either triplet may be Off, so presence is structural.
+    if (writing ? s->random.flags || s->hasOverride : io.used != size) {
+        if (!JAR_CS_Int(&io,&s->random.flags,1) ||
             !JAR_CS_Int(&io,&s->random.seed,1) || !JAR_CS_Int(&io,&s->random.mode,1) ||
             !JAR_CS_U32(&io,&s->nextShot)) return 0;
+        if (!writing) s->hasOverride = io.used != size;
+        if (s->hasOverride) {
+            if (!JAR_CS_Int(&io,&s->overrideRules.flags,1) ||
+                !JAR_CS_Int(&io,&s->overrideRules.seed,1) ||
+                !JAR_CS_Int(&io,&s->overrideRules.mode,1)) return 0;
+        } else if (!s->random.flags) return 0;
     }
     return io.used;
 }
@@ -371,7 +384,7 @@ static int JAR_CS_Probe(const char *key, int slot, int bank, jarCsSeal_t *seal) 
     if (JAR_CS_Get(bytes+60) != JAR_CS_CRC(0, bytes, 60)) return JAR_CS_DAMAGED;
     seal->sealCRC = JAR_CS_Get(bytes+60);
     if (memcmp(bytes, "JACS", 4) ||
-        (JAR_CS_Get(bytes+4) != JAR_CS_CLASSIC && JAR_CS_Get(bytes+4) != JAR_CS_FORMAT) || bytes[8] != slot ||
+        JAR_CS_Get(bytes+4) < JAR_CS_CLASSIC || JAR_CS_Get(bytes+4) > JAR_CS_FORMAT || bytes[8] != slot ||
         bytes[9] != bank || memcmp(bytes+40, key, 17)) return JAR_CS_FOREIGN;
     seal->format = (int)JAR_CS_Get(bytes+4);
     if (JAR_CS_Get(bytes+20) > JAR_CS_META_MAX || !JAR_CS_Get(bytes+20) ||
@@ -427,7 +440,7 @@ static int JAR_CS_TryBank(int slot, int bank, const jarCsSeal_t *seal, jarCampai
     ok = ok && !shortRead &&
          JAR_CS_CRC(0, meta, seal->metaBytes) == seal->metaCRC &&
          JAR_CS_Metadata(s, meta, seal->metaBytes, 0) == seal->metaBytes &&
-         seal->format == (s->random.flags ? JAR_CS_FORMAT : JAR_CS_CLASSIC) &&
+         seal->format == JAR_CS_SaveFormat(s) &&
          JAR_CS_Valid(s);
     while (ok && done < seal->worldBytes) {
         const int left = seal->worldBytes - done;
@@ -677,7 +690,7 @@ static jarCampaignWriteResult_t JAR_CS_WriteTracked(const char *party, int slot,
     // A missing retry pair must not make its surviving sibling disposable.
     if (expected && (!expected->generation || previous.generation != expected->generation ||
                      previous.sealCRC != expected->sealCRC)) return JAR_CS_WRITE_FAILED;
-    seal.format = s->random.flags ? JAR_CS_FORMAT : JAR_CS_CLASSIC;
+    seal.format = JAR_CS_SaveFormat(s);
     seal.metaBytes = JAR_CS_Metadata(s, meta, JAR_CS_META_MAX, 1);
     if (!seal.metaBytes) return JAR_CS_WRITE_FAILED;
     seal.metaCRC = JAR_CS_CRC(0, meta, seal.metaBytes);
