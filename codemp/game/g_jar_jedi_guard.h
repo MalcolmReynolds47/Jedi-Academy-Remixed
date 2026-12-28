@@ -321,11 +321,27 @@ static inline qboolean JAR_JediBladeImpact(const gentity_t *defender, const gent
 	const qboolean held = saber || !attacker->client->ps.saberInFlight;
 	const int mask = held ? MASK_SHOT | CONTENTS_SHOTCLIP : MASK_SHOT;
 	trap->Trace(&tr, edge, mins, maxs, end, attacker->s.number, mask, qfalse, 0, 0);
-	// A sweep can leave one player and hit another. The server keeps
-	// startsolid across hits, so resolve who actually overlaps the blade.
-	if (tr.startsolid && !tr.allsolid && tr.fraction < 1.0f)
-		trap->Trace(&tr, edge, mins, maxs, edge, attacker->s.number, mask, qfalse, 0, 0);
 	const qboolean touching = tr.startsolid || tr.allsolid;
+	if (touching) {
+		// The four-unit box can straddle two fighters. A blade inside
+		// either body takes precedence over the prediction margin.
+		trace_t tip;
+		trap->Trace(&tip, edge, NULL, NULL, edge, attacker->s.number, mask, qfalse, 0, 0);
+		if (tip.startsolid || tip.allsolid)
+			tr = tip;
+		else if ((!tr.allsolid && tr.fraction < 1.0f) ||
+			(tr.entityNum >= 0 && tr.entityNum < level.maxclients)) {
+			// In the gap, test this defender alone. A merged sweep can
+			// carry startsolid from a player and a later hit on the Jedi.
+			vec3_t lo, hi;
+			VectorAdd(edge, mins, lo);
+			VectorAdd(edge, maxs, hi);
+			if (!defender->r.linked || !(defender->r.contents & mask) ||
+				!trap->EntityContact(lo, hi, (const sharedEntity_t *)defender, qfalse))
+				return qfalse;
+			tr.entityNum = defender->s.number;
+		}
+	}
 	if (tr.entityNum != defender->s.number || (!touching && tr.fraction >= 1.0f))
 		return qfalse;
 

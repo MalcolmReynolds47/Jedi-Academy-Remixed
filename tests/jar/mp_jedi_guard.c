@@ -238,10 +238,16 @@ static void party(void)
 // Synthetic defender at x=0 with 15 units of half-width. Use the same
 // four-unit blade hull as the server and allow an intervening obstruction.
 enum { DEFENDER = MAX_CLIENTS + 1, GUEST = 1, OTHER = 2, SCREEN = 3 };
-static int startBody = ENTITYNUM_NONE;
+static int startBody = ENTITYNUM_NONE, screenX;
 static int contact = DEFENDER, coverX, expectThrow, coverChecks;
 static gentity_t guest;
 static gclient_t guestClient;
+static qboolean defenderBox(const vec3_t lo, const vec3_t hi, const sharedEntity_t *ent, int capsule)
+{
+	CHECK(ent == (const sharedEntity_t *)&actor && !capsule);
+	return lo[0] <= 15 && hi[0] >= -15;
+}
+
 static void trace(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3_t maxs,
 	const vec3_t end, int pass, int mask, int capsule, int flags, int lod)
 {
@@ -261,6 +267,17 @@ static void trace(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3
 	}
 	CHECK(!flags && (pass == GUEST || pass == OTHER));
 	CHECK(mask == (expectThrow ? MASK_SHOT : MASK_SHOT | CONTENTS_SHOTCLIP));
+	if (!mins) {
+		CHECK(!maxs && VectorCompare(start, end));
+		tr->entityNum = startBody;
+		if (startBody == ENTITYNUM_NONE) {
+			if (start[0] <= 15) tr->entityNum = DEFENDER;
+			else if (screenX && fabsf(start[0] - screenX) <= 15) tr->entityNum = SCREEN;
+		}
+		tr->allsolid = tr->startsolid = tr->entityNum != ENTITYNUM_NONE;
+		tr->fraction = tr->allsolid ? 0 : 1;
+		return;
+	}
 	CHECK(mins[0] == -4 && maxs[0] == 4);
 	CHECK(Distance(start, end) <= start[0] + 4.001f);
 	tr->entityNum = contact;
@@ -344,6 +361,20 @@ static void competingSwings(void)
 			contact = DEFENDER;
 			startBody = ENTITYNUM_NONE;
 		}
+		// Two players 33 units apart have a three-unit gap. Their
+		// padded boxes overlap, regardless of which body is seen first.
+		screenX = 33;
+		for (int order = 0; order < 2; ++order) {
+			contact = order ? DEFENDER : SCREEN;
+			jarJediImpact_t best = pair;
+			CHECK(!incomingCut(challenger, 18.5f, 5, &best)); // Inside screen.
+			CHECK(best.attacker == players[winner]);
+			CHECK(incomingCut(challenger, 16.5f, 5, &best)); // Clear gap.
+			CHECK(best.attacker == challenger && best.leadMs == 0);
+			CHECK(incomingCut(challenger, 14.5f, 5, &best)); // Inside Jedi.
+		}
+		contact = DEFENDER;
+		screenX = 0;
 		for (int touch = 0; touch < 2; ++touch) {
 			// The farther cut arrives first (20 vs 40 ms). If both
 			// blades already touch, the shorter gap wins instead.
@@ -383,6 +414,10 @@ static void projection(void)
 	jarJediImpact_t best = {0};
 	const vec3_t edge = {30, 0, 24};
 	imports.Trace = trace;
+	imports.EntityContact = defenderBox;
+	level.maxclients = 4;
+	actor.r.linked = qtrue;
+	actor.r.contents = CONTENTS_BODY;
 	actor.s.number = DEFENDER;
 	guest.s.number = GUEST;
 	guest.client = &guestClient;
