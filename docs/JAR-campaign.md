@@ -169,12 +169,19 @@ and phase changes still work at the last health point.
 
 A saber parry depends on where the blades meet and how they move
 through contact. A turning cut can catch the guard between snapshots.
-When a parry stops a swing, it can also protect a fighter behind the
-guard. Hits that landed earlier still count. Heavy attacks can still
+If two players try to parry the same swing, the first blade that can
+stop it protects the player behind it. A saber lock can stop the cut
+too. Hits that landed earlier still count. Heavy attacks can still
 break a weak defense.
 
-If two players swing at once, a Jedi can turn aside the cut that will
-arrive first. After a successful parry the Jedi may turn on that
+You can fight shoulder to shoulder without wounding your teammates.
+The host can enable friendly blade clashes with `g_friendlySaber 1`.
+Leave room for a saber throw. It can pass beside a teammate, but a
+direct collision sends it back early.
+
+If two players swing at once, a Jedi can turn aside the more urgent
+threat. A blade caught on another player can leave the Jedi free to
+guard the other side. After a successful parry the Jedi may turn on that
 attacker. A dropped saber no longer draws their guard. A blade flying
 back to its owner can still be a threat.
 If your primary saber is away, you can still cut with a second saber.
@@ -191,9 +198,11 @@ to attack again.
 
 Watch your partner's position before firing past them. A Jedi with
 rank three in saber defense can send a bolt from the front toward the
-opponent they're fighting. A closer player in view can also draw the
-return. A taunting Jedi can still react to a shot, and dual and staff
-fighters can keep their blades lit through the gesture.
+opponent they're fighting. If you step between them, the Jedi can aim
+the return at you and keep fighting the original opponent. A closer
+player in view can also draw the return. A taunting Jedi can still
+react to a shot, and dual and staff fighters can keep their blades
+lit through the gesture.
 
 When blades lock with a Jedi, **tap Attack**. Release between presses.
 Holding the button won't repeat a push. Stronger opponents
@@ -205,6 +214,10 @@ A lock ends if either fighter leaves or falls off a ledge. A normal
 step down can keep the blades locked. You can save during a lock.
 Loading that checkpoint releases both fighters without pushing your
 character away from the saved position.
+
+After a knockdown, hold a movement direction to roll as you get up.
+Holding forward or back together with a strafe key gives you a forward
+or backward roll. Use the strafe key alone for a sideways roll.
 
 Troopers who turn to fight different players split into separate squads
 and regroup when their targets change.
