@@ -3296,18 +3296,31 @@ qboolean Item_ListBox_HandleKey(itemDef_t *item, int key, qboolean down, qboolea
 	return qfalse;
 }
 
+// Page() and the rebuilt main menu put their title first. Leave the
+// controls in stock menus and the cgame HUD on their native input path.
+static qboolean Menu_JARKeys(const menuDef_t *menu) {
+#ifdef UI_BUILD
+	const char *title = menu && menu->itemCount && menu->items[0] ? menu->items[0]->window.name : NULL;
+	return title && (!Q_stricmp(title, "jarTitle") || !Q_stricmp(title, "jarMainTitle"));
+#else
+	return qfalse;
+#endif
+}
+
+static qboolean Item_JARChoiceKey(itemDef_t *item, int key) {
+	return (key == A_ENTER || key == A_KP_ENTER || key == A_CURSOR_LEFT || key == A_CURSOR_RIGHT)
+		&& Menu_JARKeys((menuDef_t *)item->parent);
+}
+
 qboolean Item_YesNo_HandleKey(itemDef_t *item, int key) {
-  if (Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory) && item->window.flags & WINDOW_HASFOCUS && item->cvar)
-	{
-		if (key == A_MOUSE1 || key == A_ENTER || key == A_MOUSE2 || key == A_MOUSE3)
-		{
-	    DC->setCVar(item->cvar, va("%i", !DC->getCVarValue(item->cvar)));
-		  return qtrue;
-		}
-  }
+	if (!(item->window.flags & WINDOW_HASFOCUS) || !item->cvar) return qfalse;
+	if (!Item_JARChoiceKey(item, key) &&
+		(!Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory) ||
+		 (key != A_MOUSE1 && key != A_ENTER && key != A_MOUSE2 && key != A_MOUSE3))) return qfalse;
 
-  return qfalse;
-
+	const int value = key == A_CURSOR_LEFT ? 0 : key == A_CURSOR_RIGHT ? 1 : !DC->getCVarValue(item->cvar);
+	DC->setCVar(item->cvar, va("%i", value));
+	return qtrue;
 }
 
 int Item_Multi_CountSettings(itemDef_t *item) {
@@ -3390,17 +3403,17 @@ const char *Item_Multi_Setting(itemDef_t *item) {
 qboolean Item_Multi_HandleKey(itemDef_t *item, int key)
 {
 	multiDef_t *multiPtr = item->typeData.multi;
-	if (multiPtr)
+	if (multiPtr && multiPtr->count > 0 && (item->window.flags & WINDOW_HASFOCUS))
 	{
-		if (Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory) && item->window.flags & WINDOW_HASFOCUS)
+		const qboolean keyboard = Item_JARChoiceKey(item, key);
+		if (keyboard || Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory))
 		{
-			if (key == A_MOUSE1 || key == A_ENTER || key == A_MOUSE2 || key == A_MOUSE3 || key == A_MWHEELDOWN || key == A_MWHEELUP)
+			if (keyboard || key == A_MOUSE1 || key == A_ENTER || key == A_MOUSE2 || key == A_MOUSE3 || key == A_MWHEELDOWN || key == A_MWHEELUP)
 			{
 				int current = Item_Multi_FindCvarByValue(item);
 				int max = Item_Multi_CountSettings(item);
 
-				if (key == A_MOUSE2 || key == A_CURSOR_LEFT || key == A_MWHEELDOWN)	// Xbox uses CURSOR_LEFT
-			//	if (key == A_MOUSE2 || key == A_CURSOR_LEFT)	// Xbox uses CURSOR_LEFT
+				if (key == A_MOUSE2 || key == A_CURSOR_LEFT || key == A_MWHEELDOWN)
 				{
 					current--;
 					if ( current < 0 )
@@ -4064,64 +4077,35 @@ void Item_Action(itemDef_t *item) {
 
 
 
-itemDef_t *Menu_SetPrevCursorItem(menuDef_t *menu) {
-	qboolean wrapped = qfalse;
-	int oldCursor = menu->cursorItem;
-
-	if (menu->cursorItem < 0) {
-		menu->cursorItem = menu->itemCount-1;
-		wrapped = qtrue;
-	}
-
-	while (menu->cursorItem > -1)
-	{
-		menu->cursorItem--;
-		if (menu->cursorItem < 0) {
-			if (wrapped)
-			{
-				break;
-			}
-			wrapped = qtrue;
-			menu->cursorItem = menu->itemCount -1;
+// Search at most once around the page, even with no focusable items.
+// Item_SetFocus updates cursorItem on success. Left/right on a JA:R
+// button stays in its row, including the tabs above the settings.
+static itemDef_t *Menu_StepCursor(menuDef_t *menu, int step, const itemDef_t *row) {
+	int cursor = menu->cursorItem;
+	if (cursor < 0 || cursor >= menu->itemCount) cursor = step > 0 ? -1 : menu->itemCount;
+	for (int n = 0; n < menu->itemCount; ++n) {
+		cursor += step;
+		if (cursor < 0) cursor = menu->itemCount - 1;
+		if (cursor >= menu->itemCount) cursor = 0;
+		itemDef_t *item = menu->items[cursor];
+		if (row) {
+			const float y = row->window.rect.y + row->window.rect.h * .5f;
+			if (y < item->window.rect.y || y >= item->window.rect.y + item->window.rect.h) continue;
 		}
-
-		if (Item_SetFocus(menu->items[menu->cursorItem], DC->cursorx, DC->cursory)) {
-			Menu_HandleMouseMove(menu, menu->items[menu->cursorItem]->window.rect.x + 1, menu->items[menu->cursorItem]->window.rect.y + 1);
-			return menu->items[menu->cursorItem];
+		if (Item_SetFocus(item, DC->cursorx, DC->cursory)) {
+			Menu_HandleMouseMove(menu, item->window.rect.x + 1, item->window.rect.y + 1);
+			return item;
 		}
 	}
-	menu->cursorItem = oldCursor;
 	return NULL;
+}
 
+itemDef_t *Menu_SetPrevCursorItem(menuDef_t *menu) {
+	return Menu_StepCursor(menu, -1, NULL);
 }
 
 itemDef_t *Menu_SetNextCursorItem(menuDef_t *menu) {
-
-  qboolean wrapped = qfalse;
-	int oldCursor = menu->cursorItem;
-
-
-  if (menu->cursorItem == -1) {
-    menu->cursorItem = 0;
-    wrapped = qtrue;
-  }
-
-  while (menu->cursorItem < menu->itemCount) {
-
-    menu->cursorItem++;
-    if (menu->cursorItem >= menu->itemCount && !wrapped) {
-      wrapped = qtrue;
-      menu->cursorItem = 0;
-    }
-		if (Item_SetFocus(menu->items[menu->cursorItem], DC->cursorx, DC->cursory)) {
-			Menu_HandleMouseMove(menu, menu->items[menu->cursorItem]->window.rect.x + 1, menu->items[menu->cursorItem]->window.rect.y + 1);
-      return menu->items[menu->cursorItem];
-    }
-
-  }
-
-	menu->cursorItem = oldCursor;
-	return NULL;
+	return Menu_StepCursor(menu, 1, NULL);
 }
 
 static void Window_CloseCinematic(windowDef_t *window) {
@@ -4220,6 +4204,18 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 		return;
 	}
 
+#ifdef UI_BUILD
+	if (down && key == A_TAB && Menu_JARKeys(menu) && trap->Key_IsDown(A_SHIFT))
+		key = A_CURSOR_UP;
+	// A mission or host change can close an editor between keystrokes.
+	if (g_editingField && g_editItem && Menu_JARKeys((menuDef_t *)g_editItem->parent) &&
+		(g_editItem->parent != menu || g_editItem->disabled || !(g_editItem->window.flags & WINDOW_VISIBLE))) {
+		Leaving_EditField(g_editItem);
+		g_editingField = qfalse;
+		g_editItem = NULL;
+	}
+#endif
+
 	if (g_editingField && down)
 	{
 		if (!Item_TextField_HandleKey(g_editItem, key))
@@ -4236,7 +4232,8 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 			g_editItem = NULL;
 			Display_MouseMove(NULL, DC->cursorx, DC->cursory);
 		}
-		else if (key == A_TAB || key == A_CURSOR_UP || key == A_CURSOR_DOWN)
+		else if (key == A_TAB || key == A_CURSOR_UP || key == A_CURSOR_DOWN ||
+			((key == A_KP_8 || key == A_KP_2) && Menu_JARKeys(menu)))
 		{
 			return;
 		}
@@ -4264,11 +4261,11 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 		}
 	}
 
-	// Ignore if disabled
-	if (item && item->disabled)
-	{
-		return;
-	}
+	// A newly disabled selection must not swallow Escape or navigation.
+	if (item && (item->disabled || !(item->window.flags & WINDOW_VISIBLE)) && Menu_JARKeys(menu)) {
+		item->window.flags &= ~(WINDOW_HASFOCUS | WINDOW_MOUSEOVER);
+		item = NULL;
+	} else if (item && item->disabled) return;
 
 	if (item != NULL) {
 		if (Item_HandleKey(item, key, down))
@@ -4318,6 +4315,11 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 		case A_KP_8:
 		case A_CURSOR_UP:
 			Menu_SetPrevCursorItem(menu);
+			break;
+		case A_CURSOR_LEFT:
+		case A_CURSOR_RIGHT:
+			if (item && item->type == ITEM_TYPE_BUTTON && Menu_JARKeys(menu))
+				Menu_StepCursor(menu, key == A_CURSOR_LEFT ? -1 : 1, item);
 			break;
 
 		case A_ESCAPE:
