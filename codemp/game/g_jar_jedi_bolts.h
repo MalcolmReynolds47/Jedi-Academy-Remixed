@@ -226,7 +226,13 @@ static inline const gentity_t *JAR_JediReturnTarget(gentity_t *self, const genti
 	const gentity_t *shooter = &g_entities[shot->r.ownerNum];
 	if (shot->parent != shooter || !NPC_PlayerInPlay(shooter) || shooter->client->ps.pm_type != PM_NORMAL ||
 		shooter->client->ps.duelInProgress || JAR_MP_ActorControlled(shooter) ||
-		!JAR_JediCampaignGuard(self) || !JAR_JediFreeToChoose(self) ||
+		!JAR_JediCampaignGuard(self) || !JAR_JediFreeToChoose(self)) return NULL;
+
+	// A physical saber hit may come from behind. Like SP, aim only
+	// on frontal contact. Keep the ordinary MP response otherwise.
+	vec3_t point;
+	VectorCopy(shot->r.currentOrigin, point);
+	if (!InFront(point, self->r.currentOrigin, self->client->ps.viewangles, SABER_REFLECT_MISSILE_CONE) ||
 		!JAR_JediReturnVisible(self, self->enemy, forward)) return NULL;
 
 	// SP prefers the current enemy on three rolls in four. For the other

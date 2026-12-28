@@ -461,6 +461,7 @@ static void returnTargets(gentity_t *self)
     shot.s.pos.trType = TR_LINEAR;
     shot.s.weapon = WP_BLASTER;
     shot.clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
+    VectorSet(shot.r.currentOrigin, 18, -10, 16);
     self->client->ps.saberEntityNum = MAX_CLIENTS + 1;
     for (int seat = 0; seat < 3; ++seat) {
         gentity_t *shooter = &g_entities[seat], *current = &g_entities[(seat+1)%3];
@@ -490,6 +491,29 @@ static void returnTargets(gentity_t *self)
             assert(self->enemy == current && shot.r.ownerNum == seat);
         }
         assert(stays > 0 && stays < 64);
+        // SP checks where the bolt met the saber, ignoring pitch and
+        // contact height. A rejected return must leave the next roll alone.
+        Rand_Init(73);
+        const int next = Q_irand(0, 16383);
+        Rand_Init(73);
+        self->client->ps.viewangles[PITCH] = 30;
+        VectorSet(shot.r.currentOrigin, -18, 0, 16);
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        VectorSet(shot.r.currentOrigin, 0, 0, 32);
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        assert(Q_irand(0, 16383) == next);
+        for (int side = -1; side <= 1; side += 2) {
+            VectorSet(shot.r.currentOrigin, 0, side * 20, 16);
+            assert(!JAR_JediReturnTarget(self, &shot, forward));
+            // At radius 20, forward distance 4 is exactly the 0.2 cutoff.
+            VectorSet(shot.r.currentOrigin, 4, side * sqrtf(384.0f), -32);
+            assert(!JAR_JediReturnTarget(self, &shot, forward));
+            shot.r.currentOrigin[0] = 4.01f;
+            assert(JAR_JediReturnTarget(self, &shot, forward));
+        }
+        self->client->ps.viewangles[PITCH] = 0;
+        VectorSet(shot.r.currentOrigin, 18, -10, 16);
+
         shot.s.weapon = WP_DEMP2;
         assert(!JAR_JediReturnTarget(self, &shot, forward));
         shot.s.weapon = WP_BLASTER;
