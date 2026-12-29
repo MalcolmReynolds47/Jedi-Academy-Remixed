@@ -11,16 +11,34 @@ typedef struct {
 	float spread;
 } jarTrooperBolt_t;
 
+static inline qboolean NPC_CampaignGunner(const gentity_t *actor)
+{
+	return JAR_CampaignActor(actor) && JAR_MP_AutonomousNPC(actor) &&
+		actor->client->playerTeam == NPCTEAM_ENEMY && !actor->client->ps.m_iVehicleNum &&
+		actor->NPC->controlledTime <= level.time && actor->NPC->behaviorState != BS_CINEMATIC &&
+		!JAR_SceneActive() && !(actor->NPC->scriptFlags & (SCF_FIRE_WEAPON | SCF_FIRE_WEAPON_NO_ANIM));
+}
+
+static inline qboolean NPC_HazardPrimary(const gentity_t *actor)
+{
+	return NPC_CampaignGunner(actor) && actor->client->NPC_class == CLASS_HAZARD_TROOPER &&
+		actor->client->ps.weapon == WP_CONCUSSION && !(actor->NPC->scriptFlags & SCF_ALT_FIRE);
+}
+
+// Older saves have zero burst spacing for this weapon. Apply the SP
+// interval to each new shot without changing a pending cooldown.
+static inline int NPC_HazardInterval(const gentity_t *actor, int skill)
+{
+	if (!NPC_HazardPrimary(actor)) return 0;
+	return skill < 1 ? 2300 : skill == 1 ? 1800 : 1200;
+}
+
 // A trooper's primary E-11 bolt in SP gives the player time to react.
 // Leave directed fire, other weapon users and controlled actors alone.
 static inline qboolean NPC_TrooperBolt(const gentity_t *actor, qboolean alternate, int skill, jarTrooperBolt_t *bolt)
 {
-	if (alternate || !JAR_CampaignActor(actor) || !JAR_MP_AutonomousNPC(actor) ||
-		actor->s.weapon != WP_BLASTER || actor->client->playerTeam != NPCTEAM_ENEMY ||
-		(actor->client->NPC_class != CLASS_STORMTROOPER && actor->client->NPC_class != CLASS_SWAMPTROOPER) ||
-		actor->client->ps.m_iVehicleNum || actor->NPC->controlledTime > level.time ||
-		actor->NPC->behaviorState == BS_CINEMATIC || JAR_SceneActive() ||
-		(actor->NPC->scriptFlags & (SCF_FIRE_WEAPON | SCF_FIRE_WEAPON_NO_ANIM)))
+	if (alternate || !NPC_CampaignGunner(actor) || actor->s.weapon != WP_BLASTER ||
+		(actor->client->NPC_class != CLASS_STORMTROOPER && actor->client->NPC_class != CLASS_SWAMPTROOPER))
 		return qfalse;
 
 	const playerState_t *ps = &actor->client->ps;

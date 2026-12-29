@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "b_local.h"
 #include "g_nav.h"
 #include "g_jar_lock_roles.h"
+#include "g_jar_infantry.h"
 
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );
 extern void G_SetEnemy( gentity_t *self, gentity_t *enemy );
@@ -1075,8 +1076,18 @@ void ShootThink( void )
 		delay = NPCS.NPCInfo->burstSpacing;
 	}
 
+	int debounce = NPC_AttackDebounceForWeapon();
+	if (NPCS.client->ps.weapon == WP_CONCUSSION)
+	{
+		const int interval = NPC_HazardInterval(NPCS.NPC, g_npcspskill.integer);
+		if (interval)
+		{
+			if (interval > delay) delay = interval;
+			if (interval > debounce) debounce = interval;
+		}
+	}
 	NPCS.NPCInfo->shotTime = level.time + delay;
-	NPCS.NPC->attackDebounceTime = level.time + NPC_AttackDebounceForWeapon();
+	NPCS.NPC->attackDebounceTime = level.time + debounce;
 }
 
 /*
