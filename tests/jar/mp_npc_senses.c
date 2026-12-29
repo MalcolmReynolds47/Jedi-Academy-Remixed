@@ -558,6 +558,29 @@ static void returnTargets(gentity_t *self)
         wall = qtrue;
         assert(!JAR_JediReturnTarget(self, &shot, forward));
         wall = qfalse;
+        // A ceiling guard ignores alerts even after dropping. An actual
+        // block can answer the current enemy without picking a new one.
+        self->NPC->scriptFlags |= SCF_IGNORE_ALERTS;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        self->spawnflags |= JSF_AMBUSH;
+        self->client->noclip = qtrue;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        self->client->noclip = qfalse;
+        assert(!JAR_JediFreeToChoose(self));
+        for (int i = 0; i < 12; ++i)
+            assert(JAR_JediReturnTarget(self, &shot, forward) == current);
+        assert(self->enemy == current && shot.r.ownerNum == seat);
+        blockingPlayer = shooter;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        blockingPlayer = NULL;
+        self->NPC->scriptFlags |= SCF_LOCKED_ENEMY;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        self->NPC->scriptFlags &= ~SCF_LOCKED_ENEMY;
+        self->client->NPC_class = CLASS_KYLE;
+        assert(!JAR_JediReturnTarget(self, &shot, forward));
+        self->client->NPC_class = CLASS_REBORN;
+        self->spawnflags &= ~JSF_AMBUSH;
+        self->NPC->scriptFlags &= ~SCF_IGNORE_ALERTS;
         current->health = 0;
         assert(!JAR_JediReturnTarget(self, &shot, forward));
         current->health = 100;

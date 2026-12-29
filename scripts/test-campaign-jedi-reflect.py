@@ -6,6 +6,8 @@ All clients must witness the same incoming bolt, clash and new trajectory.
 Use --shooter 0 to mirror the room or --baseline for shooter-only builds.
 Use --rank-two for a medium defender. Require both broad deflections and
 aimed returns, including a shared impact on the original opponent.
+Use --ambusher staff or --ambusher dual to test a Reborn that must first
+spot an opponent, draw and land before the second player fires.
 With --distant, move the chosen opponent beyond the shooter and require
 both the preferred target and the occasional closer alternative.
 With --screen, a fourth player blocks the line to the chosen opponent.
@@ -30,7 +32,13 @@ from mp_network_smoke import send
 lane = import_module('test-campaign-bolt-defense')
 
 
-def setup(mod, rank_two=False):
+def setup(mod, rank_two=False, ambusher=None):
+    if ambusher:
+        flags = 18 if ambusher == 'staff' else 17
+        entity = ('{ "classname" "NPC_Reborn_New" "spawnflags" "%d" '
+                  '"origin" "2200 0 224" "angle" "180" }' % flags)
+        arena(mod, lane.LEVEL, [], extra_entities=[entity])
+        return
     profile = 'cultist_saber_med' if rank_two else 'cultist_saber'
     fields = f'"NPC_type" "{profile}" "NPC_targetname" "watch"'
     arena(mod, lane.LEVEL, [('spawner', fields, 2200, 0)])
@@ -167,6 +175,13 @@ def verify(report):
     assert report['challenge'] == report['before'] == report['after']
     actor, focus = report['before']
     assert focus == 1-shooter and all(p['row'][1] == actor for p in points)
+    if report.get('ambusher'):
+        assert report['hanging'] == [actor, -1]
+        for view in report['views']:
+            poses = [a for f in view if f['t'] < points[0]['row'][0] for a in f['npc'] if a[0] == actor]
+            assert poses[0][1:5] == [2200, 0, 224, 2]
+            assert any(60 < a[3] < 210 and not a[4] for a in poses)
+            assert any(a[3] < 26 and not a[4] for a in poses)
     absorbed = []
     if report.get('rank_two'):
         for row in report['trace']:
@@ -200,14 +215,14 @@ def verify(report):
 
 
 def run(args):
-    with mission(args, lane.LEVEL, fixture=lambda mod: setup(mod, args.rank_two),
+    with mission(args, lane.LEVEL, fixture=lambda mod: setup(mod, args.rank_two, args.ambusher),
                  d_npcfreeze=1, g_npcspskill=2, sv_fps=40) as server:
         server.command('set g_debugDamage 2')
         p = Party(server, args.players)
         assert [c[3]['slot'] for c in p.clients] == list(range(args.players))
         shooter, focus = args.shooter, 1-args.shooter
         report = dict(shooter=shooter, baseline=args.baseline, distant=args.distant, screen=args.screen, staggered=args.staggered,
-                      rank_two=args.rank_two, views=[[] for _ in p.clients], trace=[])
+                      rank_two=args.rank_two, ambusher=args.ambusher, views=[[] for _ in p.clients], trace=[])
 
         def observe():
             row, = re.findall(r'NPC (\d+) target (-?\d+) action ', server.command('jar_squad'))
@@ -239,8 +254,14 @@ def run(args):
                 send(p.clients[shooter], 'setviewpos 400 0 25 0')
             send(p.clients[focus], 'setviewpos 1938 0 25 0')
             p.pump(.8)
+            if args.ambusher:
+                report['hanging'] = observe()
+                watch(.18)
             server.command('set d_npcfreeze 0')
-            p.pump(.9)
+            if args.ambusher:
+                watch(1.45)
+            else:
+                p.pump(.9)
             server.command('set d_npcfreeze 1')
             p.pump(.42)
             report['challenge'] = observe()
@@ -310,8 +331,11 @@ def main():
     case.add_argument('--distant', action='store_true')
     case.add_argument('--screen', action='store_true')
     parser.add_argument('--staggered', action='store_true')
+    parser.add_argument('--ambusher', choices=('dual', 'staff'))
     parser.add_argument('--shooter', type=int, choices=(0, 1), default=1)
     args = parser.parse_args()
+    if args.ambusher and (args.screen or args.staggered or args.distant or args.rank_two):
+        parser.error('--ambusher uses the two-player near lane with a rank-three Reborn')
     if args.staggered:
         if args.screen or args.distant or args.rank_two:
             parser.error('--staggered is a separate four-player lane')

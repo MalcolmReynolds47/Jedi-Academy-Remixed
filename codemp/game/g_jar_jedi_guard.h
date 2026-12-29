@@ -78,15 +78,15 @@ static inline qboolean JAR_JediPendingContact(const gentity_t *self)
 	return block == BLOCKED_ATK_BOUNCE || block == BLOCKED_PARRY_BROKEN || JAR_JediPendingMove(self);
 }
 
-// An ambusher keeps SCF_IGNORE_ALERTS after dropping. Like SP, allow
-// a rebound against the current opponent without lifting that order
-// for target selection, missiles or any other action.
-static inline qboolean JAR_JediFreeToAct(gentity_t *self, qboolean followBounce)
+// An ambusher keeps SCF_IGNORE_ALERTS after dropping. Let an actual
+// blade or bolt contact continue the fight with the current opponent.
+// Keep the order for alerts, advance warning and target selection.
+static inline qboolean JAR_JediFreeToAct(gentity_t *self, qboolean continueFight)
 {
 	const gNPC_t *info = self->NPC;
 	if (info->scriptFlags & SCF_IGNORE_ALERTS)
 	{
-		if (!followBounce || !(self->spawnflags & JSF_AMBUSH) || self->client->noclip || !self->enemy)
+		if (!continueFight || !(self->spawnflags & JSF_AMBUSH) || self->client->noclip || !self->enemy)
 			return qfalse;
 		switch (self->client->NPC_class)
 		{

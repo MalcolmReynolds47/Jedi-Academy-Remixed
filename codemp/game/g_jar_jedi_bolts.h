@@ -230,7 +230,7 @@ static inline const gentity_t *JAR_JediReturnTarget(gentity_t *self, const genti
 	const gentity_t *shooter = &g_entities[shot->r.ownerNum];
 	if (shot->parent != shooter || !NPC_PlayerInPlay(shooter) || shooter->client->ps.pm_type != PM_NORMAL ||
 		shooter->client->ps.duelInProgress || JAR_MP_ActorControlled(shooter) ||
-		!JAR_JediCampaignGuard(self) || !JAR_JediFreeToChoose(self)) return NULL;
+		!JAR_JediCampaignGuard(self) || !JAR_JediFreeToAct(self, qtrue)) return NULL;
 
 	// A physical saber hit may come from behind. Like SP, aim only
 	// on frontal contact. Keep the ordinary MP response otherwise.
@@ -239,6 +239,9 @@ static inline const gentity_t *JAR_JediReturnTarget(gentity_t *self, const genti
 	if (!InFront(point, self->r.currentOrigin, self->client->ps.viewangles, SABER_REFLECT_MISSILE_CONE))
 		return NULL;
 
+	// A released ambusher still ignores alerts. Only allow a clear
+	// return to the current enemy while that order is in effect.
+	const qboolean currentOnly = (self->NPC->scriptFlags & SCF_IGNORE_ALERTS) != 0;
 	// In a staggered party, the player covering the current enemy can
 	// also be screened. Follow each obstruction until we have a clear
 	// shot, spending at most one trace per seat on this line.
@@ -246,7 +249,7 @@ static inline const gentity_t *JAR_JediReturnTarget(gentity_t *self, const genti
 	for (int remaining = level.maxclients; ; --remaining) {
 		const gentity_t *blocker = NULL;
 		if (JAR_JediReturnVisible(self, best, forward, &blocker)) break;
-		if (!blocker || remaining <= 1) return NULL;
+		if (currentOnly || !blocker || remaining <= 1) return NULL;
 		best = blocker;
 	}
 
@@ -257,7 +260,7 @@ static inline const gentity_t *JAR_JediReturnTarget(gentity_t *self, const genti
 
 	// SP prefers the current enemy on three rolls in four. For the other
 	// roll use the closest visible player in the cone, independent of slot.
-	if (!Q_irand(0, 3)) {
+	if (!currentOnly && !Q_irand(0, 3)) {
 		float distance = DistanceSquared(best->r.currentOrigin, self->r.currentOrigin);
 		for (int i = 0; i < level.maxclients; ++i) {
 			const gentity_t *other = &g_entities[i];
