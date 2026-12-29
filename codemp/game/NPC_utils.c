@@ -33,6 +33,7 @@ int	teamCounter[TEAM_NUM_TEAMS];
 
 #define	VALID_ATTACK_CONE	2.0f	//Degrees
 extern void G_DebugPrint( int level, const char *format, ... );
+extern qboolean BG_SabersOff(playerState_t *ps);
 
 /*
 void CalcEntitySpot ( gentity_t *ent, spot_t spot, vec3_t point )
@@ -987,6 +988,19 @@ NPC_TargetVisible
 -------------------------
 */
 
+// A campaign player can switch off the second blade of a staff or a
+// second hilt. Use the movement code's blade state for that stance.
+qboolean NPC_ShowsLitSaber(const gentity_t *ent)
+{
+	if (!ent || !ent->client)
+		return qfalse;
+	playerState_t *ps = &ent->client->ps;
+	if (ps->weapon != WP_SABER || ps->saberInFlight)
+		return qfalse;
+	return !ps->saberHolstered || (ps->saberHolstered == 1 &&
+		JAR_CampaignActor(NPCS.NPC) && NPC_PlayerInPlay(ent) && !BG_SabersOff(ps));
+}
+
 // Quiet movement and an active cloak affect both initial detection and
 // pursuit. Last known positions still give the patrol somewhere to search.
 qboolean NPC_Noticeable(const gentity_t *ent)
@@ -994,8 +1008,7 @@ qboolean NPC_Noticeable(const gentity_t *ent)
 	if (!ent->client || !JAR_MP_AutonomousNPC(NPCS.NPC))
 		return qtrue;
 	const playerState_t *ps = &ent->client->ps;
-	if ((ps->eFlags & EF_FIRING) || (ps->weapon == WP_SABER &&
-	    !ps->saberHolstered && !ps->saberInFlight))
+	if ((ps->eFlags & EF_FIRING) || NPC_ShowsLitSaber(ent))
 		return qtrue;
 
 	float range = NPCS.NPCInfo->stats.visrange;

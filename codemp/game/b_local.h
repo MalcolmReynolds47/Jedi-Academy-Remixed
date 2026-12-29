@@ -289,6 +289,7 @@ extern qboolean NPC_SetCombatPoint( int combatPointID );
 
 extern qboolean NPC_ValidEnemy( gentity_t *ent );
 qboolean NPC_PlayerInPlay(const gentity_t *ent);
+qboolean NPC_ShowsLitSaber(const gentity_t *ent);
 qboolean NPC_Noticeable(const gentity_t *ent);
 qboolean NPC_CheckPlayerDistance(void);
 qboolean NPC_CheckPlayerDistanceIf(qboolean (*visible)(gentity_t *));

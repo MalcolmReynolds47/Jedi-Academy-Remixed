@@ -107,16 +107,20 @@ def exercise(args, shooter, flags, hit):
     print(f'Shooter {shooter}, flags {flags}, both clients saw a draw. Server confirmed {result}')
 
 
-def sight(args, observer, weapon, nearer=True):
+def sight(args, observer, weapon, nearer=True, hilt=None):
     """Check the actual sight line without firing, approaching or waking the guard by sound."""
+    # Start after the saber upgrade for the two multi-blade configurations.
+    name = 't3_hevil' if hilt else MAP
+    appearance = {observer: ('jedi_hm/default', hilt, '4')} if hilt else None
+
     def setup(mod):
         entity = ('{ "classname" "NPC_Reborn_New" "spawnflags" "18" '
                   '"origin" "-2000 0 %d" "angle" "0" }' % HEIGHT)
-        arena(mod, MAP, [], extra_entities=[entity])
+        arena(mod, name, [], extra_entities=[entity])
 
     phases = {}
-    with mission(args, MAP, fixture=setup, d_npcfreeze=1, sv_fps=40) as server:
-        party = Party(server, 2)
+    with mission(args, name, fixture=setup, d_npcfreeze=1, sv_fps=40) as server:
+        party = Party(server, 2, appearances=appearance)
         for n, client in enumerate(party.clients):
             client[2].request('impacts')
             # Both players face away. Place the partner closer in the tower
@@ -127,7 +131,18 @@ def sight(args, observer, weapon, nearer=True):
                 place = '0 0' if n == observer else '0 1200'
             send(client, f'setviewpos {place} 25 0')
         party.controller = observer
-        party.hold(f'gunshot {weapon} 0 5000 0 38', 1.5)
+        away = f'gunshot {weapon} 0 5000 0 38'
+        party.hold(away, 1.5)
+        if hilt:
+            guest = party.clients[observer][2]
+
+            def blades():
+                return tuple(map(int, guest.request('campaignstats').split()[1:3]))
+
+            if blades() != (3, 2):
+                party.hold('holster 5000 0 38', .085)
+            party.hold(away + ' 0 0 -127', 1)
+            assert blades() == (3, 2)
         before = status(server)
         actor, target, health, maximum = before
         assert target == -1 and health == maximum > 0, before
@@ -136,18 +151,35 @@ def sight(args, observer, weapon, nearer=True):
         assert min(dist) > (410 if nearer else 1900) and (dist[1-observer] < dist[observer]) == nearer, dist
         server.command('set d_JediAI 2')
         server.command('set d_npcfreeze 0')
+        if hilt:
+            # Beyond the quiet crouch radius, direct aim alone should not
+            # give away a player holding an unlit weapon.
+            views = [[], []]
+            watch(party, actor, f'gunshot 3 0 -2000 0 {HEIGHT} 0 0 -127', .9, views)
+            phases['unlit'] = dict(views=views, after=status(server, actor))
+            assert blades() == (3, 2)
+            party.hold(away + ' 0 0 -127', .3)
+            party.hold('holster 5000 0 38', .085)
+            party.hold(away, .95)
+            assert blades() == (3, 0)
+            party.hold('stance 5000 0 38', .085)
+            party.hold(away + ' 0 0 -127', .95)
+            assert blades() == (3, 1)
         for label, y, z in [('wide', 1820, HEIGHT), ('low', 0, HEIGHT - 224),
                             ('side', 200 if nearer else 680, HEIGHT), ('direct', 0, HEIGHT)]:
             views = [[], []]
             # Query during the drop, before normal pursuit resumes on landing.
-            watch(party, actor, f'gunshot {weapon} 0 -2000 {y} {z}', .79 if label == 'direct' else 1.1, views)
+            command = f'gunshot {weapon} 0 -2000 {y} {z}' + (' 0 0 -127' if hilt else '')
+            watch(party, actor, command, .79 if label == 'direct' else 1.1, views)
+            if hilt:
+                assert blades() == (3, 1)
             phases[label] = dict(views=views, after=status(server, actor))
             assert all(math.dist(pos, player_origin(party.latest[n])) < 1 for n, pos in enumerate(start))
             assert int(party.clients[observer][2].request('campaignstats').split()[1]) == weapon
 
         initial = re.findall(rf'Jedi ambush {actor} against (\d+) at (\d+)', party.log())
 
-    report = dict(observer=observer, weapon=weapon, start=start, before=before, initial=initial, phases=phases)
+    report = dict(observer=observer, weapon=weapon, hilt=hilt, start=start, before=before, initial=initial, phases=phases)
     (args.results / 'sight.json').write_text(json.dumps(report) + '\n')
     assert len(initial) == 1 and int(initial[0][0]) == observer, initial
     for label, phase in phases.items():
@@ -183,6 +215,10 @@ def main():
         args.results = parent / (f'sight-{observer}' if nearer else 'long-sight')
         args.results.mkdir()
         sight(args, observer, weapon, nearer)
+    for hilt, label in (('single_1+single_2', 'dual'), ('dual_1', 'staff')):
+        args.results = parent / f'primary-{label}'
+        args.results.mkdir()
+        sight(args, 1, 3, nearer=False, hilt=hilt)
 
 
 if __name__ == '__main__':

@@ -500,7 +500,7 @@ static stSight_t NPC_ST_Notice(gentity_t *target, float distance2, float range)
 	const gNPC_t *info = NPCS.NPCInfo;
 	const gclient_t *client = target->client;
 	const playerState_t *ps = &client->ps;
-	const qboolean lit = ps->weapon == WP_SABER && !ps->saberHolstered && !ps->saberInFlight;
+	const qboolean lit = NPC_ShowsLitSaber(target);
 	const qboolean looking = (info->scriptFlags & SCF_LOOK_FOR_ENEMIES) != 0;
 	const qboolean crouched = (ps->pm_flags & PMF_DUCKED) != 0;
 	const qboolean close = looking && !crouched && distance2 < (lit ? 100*100 : 40*40);
