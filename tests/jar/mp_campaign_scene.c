@@ -272,6 +272,22 @@ static void JumpHandoff(void)
 	assert(ai.jumpState == JS_WAITING && !ai.goalEntity && !(ai.aiFlags & NPCAI_MOVING));
 	assert(lastComplete == 54 && actor.taskID[TID_MOVE_NAV] == -1);
 	assert(actor.enemy == &g_entities[0] && actor.taskID[TID_CHAN_VOICE] == 55);
+
+	// At 20 Hz an AI decision can start the chase on the landing tick.
+	// A new script destination is different from the current opponent.
+	actor.taskID[TID_MOVE_NAV] = 56;
+	ai.aiFlags |= NPCAI_MOVING;
+	ai.goalTime = level.time - 50;
+	ai.goalEntity = &g_entities[1];
+	ai.jumpState = JS_JUMPING;
+	JAR_FinishScriptJump(&actor);
+	assert(ai.goalEntity == &g_entities[1] && actor.taskID[TID_MOVE_NAV] == 56);
+	ai.goalEntity = actor.enemy;
+	ai.jumpState = JS_JUMPING;
+	JAR_FinishScriptJump(&actor);
+	assert(lastComplete == 56 && actor.taskID[TID_MOVE_NAV] == -1);
+	assert(ai.goalEntity == &g_entities[0] && ai.goalTime == level.time - 50 && (ai.aiFlags & NPCAI_MOVING));
+	assert(actor.enemy == &g_entities[0] && actor.taskID[TID_CHAN_VOICE] == 55);
 	imports.ICARUS_IsRunning = NULL;
 	imports.ICARUS_TaskIDPending = NULL;
 	level.mapname[0] = 0;

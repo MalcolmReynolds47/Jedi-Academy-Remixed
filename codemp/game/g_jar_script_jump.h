@@ -43,16 +43,23 @@ static inline void JAR_FinishScriptJump(gentity_t *actor)
 	// finish its landing. Complete only that jump's marker. Other moves
 	// (including Kyle's route through the Vjun core) continue on foot.
 	gNPC_t *ai = actor->NPC;
-	gentity_t *goal = ai->goalEntity;
+	const gentity_t *goal = ai->tempGoal;
+	// A combat think can replace the destination with the player on
+	// the landing tick. The jump task still refers to the original tag.
+	const qboolean chasing = actor->enemy && ai->goalEntity == actor->enemy &&
+		actor->enemy->s.number >= 0 && actor->enemy->s.number < level.maxclients;
 	vec3_t mark;
-	if (ai->behaviorState == BS_DEFAULT && goal && goal == ai->tempGoal && (goal->flags & FL_NAVGOAL) &&
+	if (ai->behaviorState == BS_DEFAULT && goal && (goal == ai->goalEntity || chasing) &&
+		(goal->flags & FL_NAVGOAL) &&
 		!Q_stricmp(level.mapname, "maps/taspir2.bsp") && VALIDSTRING(actor->targetname) &&
 		!Q_stricmp(actor->targetname, "npc_aloraChoice1") && !trap->ICARUS_IsRunning(actor->s.number) &&
 		trap->ICARUS_TaskIDPending((sharedEntity_t *)actor, TID_MOVE_NAV) &&
 		TAG_GetOrigin2(NULL, "aloraChoiceNav1", mark) && VectorCompare(goal->r.currentOrigin, mark)) {
-		ai->goalEntity = NULL;
-		ai->goalTime = level.time;
-		ai->aiFlags &= ~NPCAI_MOVING;
+		if (!chasing) {
+			ai->goalEntity = NULL;
+			ai->goalTime = level.time;
+			ai->aiFlags &= ~NPCAI_MOVING;
+		}
 		trap->ICARUS_TaskIDComplete((sharedEntity_t *)actor, TID_MOVE_NAV);
 	}
 }
