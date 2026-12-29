@@ -1104,6 +1104,49 @@ static void tombTaunts(void)
 	CHECK(!JAR_JediSkipIdleTaunt(&actor));
 }
 
+static void shortParry(void)
+{
+	imports.ICARUS_IsRunning = scriptRunning;
+	imports.ICARUS_TaskIDPending = taskPending;
+	approach(BOTH_STAND1, 0);
+	client.playerTeam = NPCTEAM_ENEMY;
+	client.enemyTeam = NPCTEAM_PLAYER;
+	client.ps.saberEntityNum = 300;
+	client.ps.saberBlocked = BLOCKED_NONE;
+	brain.scriptFlags = SCF_LOOK_FOR_ENEMIES;
+	level.previousTime = level.time - 16;
+	brain.nextBStateThink = level.time + 2;
+	client.ps.weaponTime = 10;
+	CHECK(JAR_JediParryExpires(&actor));
+	CHECK(brain.nextBStateThink == level.time + 2 && client.ps.weaponTime == 10);
+	client.ps.weaponTime = 17;
+	CHECK(!JAR_JediParryExpires(&actor));
+	client.ps.weaponTime = 16;
+	brain.nextBStateThink = level.time + 17;
+	CHECK(!JAR_JediParryExpires(&actor));
+	brain.nextBStateThink = level.time + 16;
+	CHECK(JAR_JediParryExpires(&actor));
+	client.ps.saberMove = LS_REFLECT_LL;
+	CHECK(!JAR_JediParryExpires(&actor));
+	client.ps.saberMove = LS_PARRY_LL;
+	client.ps.saberBlocked = BLOCKED_BOUNCE_MOVE;
+	CHECK(!JAR_JediParryExpires(&actor));
+	client.ps.saberBlocked = BLOCKED_NONE;
+	client.NPC_class = CLASS_REBORN;
+	CHECK(!JAR_JediParryExpires(&actor));
+	actor.NPC_type = "alora_dual";
+	CHECK(JAR_JediParryExpires(&actor));
+	scene = qtrue;
+	CHECK(!JAR_JediParryExpires(&actor));
+	scene = qfalse;
+	waiting = qtrue;
+	CHECK(!JAR_JediParryExpires(&actor));
+	waiting = qfalse;
+	campaign = qfalse;
+	CHECK(!JAR_JediParryExpires(&actor));
+	campaign = qtrue;
+}
+
 static void parryCounter(void)
 {
 	imports.ICARUS_IsRunning = scriptRunning;
@@ -2226,6 +2269,7 @@ int main(void)
 	boltGuard();
 	idleTaunt();
 	tombTaunts();
+	shortParry();
 	parryCounter();
 	matchSpeed();
 	attackOffset();

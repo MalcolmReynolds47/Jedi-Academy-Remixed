@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_jar_campaign_actors.h"
 #include "g_jar_sandbox.h"
 #include "g_jar_scenes.h"
+#include "g_jar_jedi_guard.h"
 #include "anims.h"
 #include "say.h"
 #include "icarus/Q3_Interface.h"
@@ -2121,7 +2122,7 @@ void NPC_Think ( gentity_t *self)//, int msec )
 		!self->s.m_iVehicleNum && JAR_MP_AutonomousNPC(self))
 		NPC_StaffContact(self);
 
-	if ( NPCS.NPCInfo->nextBStateThink <= level.time
+	if ( (NPCS.NPCInfo->nextBStateThink <= level.time || JAR_JediParryExpires(self))
 		&& !NPCS.NPC->s.m_iVehicleNum )//NPCs sitting in Vehicles do NOTHING
 	{
 #if	AI_TIMERS

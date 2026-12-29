@@ -551,6 +551,20 @@ static inline qboolean JAR_JediQuickCounter(gentity_t *self, int enemyDistance)
 		JAR_JediFastGuard(self) && JAR_JediFreeToFightPlayer(self);
 }
 
+// A short parry can expire on the steering frame immediately before
+// the next AI decision, especially with subdivided movement. Use that
+// decision now. NPC_Think still advances the original deadline.
+static inline qboolean JAR_JediParryExpires(gentity_t *self)
+{
+	const playerState_t *ps = &self->client->ps;
+	const int frame = level.time - level.previousTime;
+	return ps->saberMove >= LS_PARRY_UP && ps->saberMove <= LS_PARRY_LL &&
+		ps->weaponTime > 0 && ps->weaponTime <= frame &&
+		self->NPC->nextBStateThink > level.time && self->NPC->nextBStateThink - level.time <= frame &&
+		JAR_JediFastGuard(self) && JAR_JediFreeToFightPlayer(self) &&
+		JAR_JediFreeToAct(self, qtrue) && !JAR_CampaignWaiting();
+}
+
 // PM_DropTimers first shortens the jump. PM_Weapon then raises the
 // weapon delay to the remaining leg time before the saber spends the
 // same step. An earlier attack would run the attack behavior without
