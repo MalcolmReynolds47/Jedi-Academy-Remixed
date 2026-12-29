@@ -257,11 +257,7 @@ static qboolean RestoreParty(const jarCampaignSave_t *save, const void *buf) {
         return qfalse;
     }
     story.restoring = qfalse;
-    story.started = qtrue;
-    // Start timing after the last returning peer, never during map loading.
-    if (story.recovery == RECOVERY_RETRY || story.recovery == RECOVERY_EARLIER)
-        story.earlyUntil = level.time+3000;
-    story.host = Host();
+    StartCampaignPlay();
     for (int i=0; i<level.maxclients; ++i) {
         if (!Playing(i)) continue;
         if (!placed[i]) {
@@ -528,7 +524,9 @@ static void CheckpointFrame(void) {
         return;
     }
     if (story.gear>=0) return;
-    if (story.saveSlot < 0 && level.time<story.autoAt) return;
+    // An entry trigger can fire on the first frame of every retry. Don't
+    // let it erase the fallback or disarm the repeated-failure guard.
+    if (story.saveSlot < 0 && (level.time < story.autoAt || level.time <= story.earlyUntil)) return;
     // Keep the automatic checkpoint pending without spending its retries.
     // Never carry a manual overwrite across a revive, even if someone fell
     // after the host confirmed the slot on the client.

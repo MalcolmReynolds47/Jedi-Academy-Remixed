@@ -27,15 +27,14 @@ static jarCampaignWriteResult_t WritePartySave(int slot, jarCampaignSave_t *next
     return result;
 }
 
-static void AdoptProgress(const jarCampaignSave_t *next) {
+static void AdoptProgress(const jarCampaignSave_t *next, qboolean delayed) {
     story.retryUncertain = qfalse;
     if (next->indexPending) JAR_CS_RefreshIndex(story.party,0);
     // Keep the retry slot paired with this verified generation, including
     // the debrief autosave made after loading or writing a manual slot.
-    if (next == &story.result && story.resultAttempts > 1) {
-        // Debrief already applied the progress. A delayed confirmation
-        // must not remove new profiles, undo a disconnect export or
-        // rewind the live shot counter to the frozen snapshot.
+    if (delayed) {
+        // Live play or debrief has already moved on. Keep new profiles,
+        // disconnect exports, live edits and the current shot counter.
         story.save.players = next->players;
         story.save.worldVersion = story.save.worldBytes = 0;
         story.save.generation = next->generation;
@@ -63,7 +62,7 @@ static qboolean SaveResult(const jarCampaignSave_t *capture) {
         *story.autoPin = 0;
         RememberCheckpoint(0,result,qfalse);
     } else if (WritePartySave(0,result,NULL,NULL) != JAR_CS_WRITE_VERIFIED) return qfalse;
-    AdoptProgress(result);
+    AdoptProgress(result,story.resultAttempts > 1);
     result->progress.selecting = result->progress.ending = 0;
     return qtrue;
 }

@@ -34,7 +34,7 @@ typedef struct {
     qboolean bountyFormed;
     qboolean checkpointPending, resumeEmpty, retryWaiting, shownEditable;
     int recovery, earlyUntil;
-    qboolean earlyFailure, arrivalValid, retryUncertain, recoveredSelection, managed;
+    qboolean earlyFailure, arrivalValid, arrivalPending, retryUncertain, recoveredSelection, managed;
     jarCampaignSave_t arrival;
     // Freeze a debrief or either finale before players leave, rejoin or
     // change equipment while the autosave is temporarily unavailable.
@@ -700,6 +700,13 @@ static void SetMapRules(jarCampaignSave_t *entry, const jarCampaignRandom_t *rul
     memset(&entry->overrideRules,0,sizeof(entry->overrideRules));
 }
 
+static qboolean CommitProgress(jarCampaignSave_t *next, qboolean arrival) {
+    const jarCampaignSave_t *expected = arrival && !story.retrySlot && story.save.generation ? &story.save : NULL;
+    if (WritePartySave(0,next,NULL,expected) != JAR_CS_WRITE_VERIFIED) return qfalse;
+    AdoptProgress(next,next == &story.arrival);
+    return qtrue;
+}
+
 static qboolean SaveProgress(int destination, qboolean arrival) {
     jarCampaignSave_t next = story.save;
     qboolean captured[JAR_CS_RECORDS] = {qfalse};
@@ -723,10 +730,14 @@ static qboolean SaveProgress(int destination, qboolean arrival) {
     if (destination >= 0 && next.hasOverride) SetMapRules(&next,&next.overrideRules);
     if (destination < 0 && !arrival && (next.progress.selecting || next.progress.ending))
         return SaveResult(&next);
-    const jarCampaignSave_t *expected = arrival && !story.retrySlot && story.save.generation ? &story.save : NULL;
-    if (WritePartySave(0,&next,NULL,expected) != JAR_CS_WRITE_VERIFIED) return qfalse;
-    AdoptProgress(&next);
-    return qtrue;
+    if (arrival && story.recovery == RECOVERY_RETRY) {
+        // Preserve the older bank until the party has survived the retry.
+        // Capture equipment now so later pickups don't become starting gear.
+        story.arrival = next;
+        story.arrivalPending = qtrue;
+        return qtrue;
+    }
+    return CommitProgress(&next,arrival);
 }
 
 static void Depart(int target) {
@@ -907,6 +918,15 @@ void JAR_CampaignScriptEvent(const char *key, const char *value) {
         JAR_CampaignExit(value);
 }
 
+// Both a chapter entry and a restored world can fail immediately. Count
+// from the start of play, excluding load time and the peer return window.
+static void StartCampaignPlay(void) {
+    story.started = qtrue;
+    story.host = Host();
+    if (story.recovery == RECOVERY_RETRY || story.recovery == RECOVERY_EARLIER)
+        story.earlyUntil = level.time+3000;
+}
+
 #include "g_jar_party_checkpoint.inc"
 
 static int Number(int arg) {
@@ -1063,13 +1083,15 @@ void JAR_CampaignFrame(void) {
     // ICARUS association before activating the start or entry triggers.
     if (!story.started) {
         if (!story.enterAt || level.time < story.enterAt) return;
-        story.started = qtrue;
-        story.host = Host();
+        StartCampaignPlay();
         if (story.host >= 0) AssignLead(story.host);
         if (!story.restoring && !story.save.progress.selecting && !story.save.progress.ending) {
             // A deliberate restart already wrote the new automatic save.
-            // Reopening an exact worker checkpoint must not replace it.
-            story.autosave = story.recovery != RECOVERY_START && story.recovery != RECOVERY_WORKER;
+            // Keep both banks intact on the last fallback, just as when
+            // reopening an exact worker checkpoint. Rewriting the arrival
+            // would also forget that we already tried the previous copy.
+            story.autosave = story.recovery != RECOVERY_START && story.recovery != RECOVERY_WORKER &&
+                story.recovery != RECOVERY_EARLIER;
             JAR_SceneMissionStart(story.start < 0);
             if (story.start>=0 && g_entities[story.start].inuse)
                 G_UseTargets(&g_entities[story.start],JAR_CampaignLeader());
@@ -1115,10 +1137,19 @@ void JAR_CampaignFrame(void) {
     if (story.autosave && !story.opened && !story.restoring) {
         story.autosave = qfalse;
         if (!SaveProgress(-1,qtrue)) trap->Print("Campaign could not record mission start.\n");
-        else {
+        else if (!story.arrivalPending) {
             story.recovery = RECOVERY_NONE;
             story.arrival = story.save;
             story.arrivalValid = qtrue;
+        }
+    }
+    if (story.arrivalPending && level.time > story.earlyUntil) {
+        story.arrivalPending = qfalse;
+        // A newer checkpoint, a failed verification or mission exit wins.
+        if (story.recovery == RECOVERY_RETRY && !story.retryUncertain && !story.opened) {
+            story.recovery = RECOVERY_NONE;
+            if (!CommitProgress(&story.arrival,qtrue))
+                trap->Print("Campaign could not record mission start.\n");
         }
     }
     ExitFrame();

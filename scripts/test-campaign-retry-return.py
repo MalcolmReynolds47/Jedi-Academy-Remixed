@@ -14,7 +14,7 @@ from pathlib import Path
 import re
 
 from jar_test_desktop import ensure_test_desktop
-from mp_campaign_play import Party, arena, mission
+from mp_campaign_play import Party, arena, exit_arena, mission
 from mp_campaign_rules import party_items, unavailable_bank_file
 from mp_local_lab import arguments
 from mp_network_smoke import send
@@ -170,6 +170,90 @@ def exercise(args):
         return report
 
 
+def chapter_retry(args):
+    # A chapter start has no archived world. An immediately fatal retry
+    # must not overwrite the previous generation before trying it once.
+    with mission(branch(args, 'entry'), 'kor1', cheats=False, sv_zombietime=1, remix=HEALTHY,
+                 fixture=lambda mod: arena(mod, 'kor1', [])) as server:
+        p = Party(server, 2, allow_down=True)
+        p.pump(1.7)
+        equipment = party_items(p.clients, HEALTHY)
+        initial = capture(server, 0)
+        assert len(initial) == 5, list(initial)
+
+        def wipe():
+            p.offset += len(p.log())
+            assert all(int(p.latest[n][4]) > 0 for n in range(2))
+            send(p.clients[1], 'kill')
+            p.pump(4, 'Campaign down player 1')
+            send(p.lead, 'kill')
+            p.pump(5, 'Campaign failed MISSIONFAILED')
+            p.pump(15, 'Campaign ready kor1|Automatic retry paused')
+            p.pump(1.2)
+            return p.log()
+
+        first = wipe()
+        assert 'Campaign ready kor1' in first and 'repeated failure' not in first
+        assert capture(server, 0) == initial, 'Arrival replaced a bank during the retry window'
+        second = wipe()
+        assert second.count('Trying the previous checkpoint generation') == 1, second[-600:]
+        assert 'Campaign ready kor1' in second and capture(server, 0) == initial
+        third = wipe()
+        assert 'Automatic retry paused' in third and 'Campaign ready' not in third
+        rows = paired(p, PAUSED)
+        notices = [notice(client) for client in p.clients]
+        send(p.clients[1], 'campaign jar_campaign_restart')
+        p.pump(5.4)
+        assert p.log().count('Automatic retry paused') == 1 and 'Campaign ready' not in p.log()
+        assert capture(server, 0) == initial and paired(p, PAUSED) == rows
+        send(p.lead, 'campaign jar_campaign_restart')
+        p.pump(15, 'Campaign ready kor1')
+        p.pump(1.8)
+        assert p.log().count('Campaign ready kor1') == 1
+        assert party_items(p.clients, HEALTHY) == equipment
+        assert all(int(p.latest[n][4]) > 0 for n in range(2))
+        return dict(paused=rows, notices=notices, bothBanksPreserved=True,
+                    restarted=paired(p, 0), frames=p.frames)
+
+
+def early_trigger(args):
+    # An authored checkpoint in the first three seconds should wait, then
+    # win over the pending chapter entry once both players are safe.
+    target = '{ "classname" "target_autosave" "targetname" "go" }'
+    with mission(branch(args, 'trigger'), 'kor1', cheats=False, sv_zombietime=1,
+                 fixture=lambda mod: exit_arena(mod, 'kor1', target)) as server:
+        p = Party(server, 2, allow_down=True)
+        p.pump(1.6)
+        original = capture(server, 0)
+        p.offset += len(p.log())
+        send(p.clients[1], 'kill')
+        p.pump(4, 'Campaign down player 1')
+        send(p.lead, 'kill')
+        p.pump(12, 'Campaign ready kor1')
+        p.pump(.9)
+        serial = paired(p, 0)[0]['serial']
+
+        def editable(expected):
+            row = re.findall(r'jar_rules (\d+) (\d) ([\d:]+) ([\d:]+)', wire(p.lead))[-1]
+            assert row == (str(serial), str(expected), '0:0:0', '0:0:0'), row
+
+        editable(1)
+        p.hold('gunshot 5 0 640 0 36 127 0 0 50', 1.95)
+        assert p.position()[0] > 385, p.position()
+        editable(0)
+        assert capture(server, 0) == original
+        p.pump(6, 'Campaign checkpoint saved 0')
+        p.pump(.5)
+        editable(1)
+        saved = capture(server, 0)
+        assert saved != original and p.log().count('Campaign checkpoint saved 0') == 1
+        send(p.lead, 'campaign jar_campaign_load 0')
+        p.pump(15, 'Campaign checkpoint restored 0')
+        p.pump(.6)
+        assert saved == capture(server, 0)
+        return dict(serial=serial, editable=[1, 0, 1], worldPreserved=True, frames=p.frames)
+
+
 def wait_for_checkpoint(args):
     # Only the disposable autosave is busy. The server should keep the same
     # decision open while the host reads the slots, even if a guest leaves.
@@ -220,7 +304,21 @@ def wait_for_checkpoint(args):
             assert 'Campaign ready' not in p.log()
 
         p.pump(22, 'Campaign ready kor1')
-        p.pump(4.6)
+        p.pump(1.2)
+        assert capture(server, 0) == original
+        before = paired(p, 0)[0]['serial']
+        send(p.lead, f'campaign jar_campaign_apply {before} {HEALTHY}')
+        p.pump(.65)
+
+        def check_target(target):
+            serial = paired(p, 0)[0]['serial']
+            for client in p.clients:
+                last = re.findall(r'jar_rules (\d+) (\d) ([\d:]+) ([\d:]+)', wire(client))[-1]
+                assert last == (str(serial), str(int(client is p.lead)), '0:0:0', target), last
+            return serial
+
+        assert check_target(HEALTHY) != before
+        p.pump(3.0)
         assert p.log().count('Campaign ready kor1') == 1
         assert all(int(p.latest[i][4]) > 0 for i in range(2))
         assert party_items(p.clients, None) == items
@@ -229,8 +327,25 @@ def wait_for_checkpoint(args):
         for name in (latest, latest.replace('-commit.dat', '.dat')):
             assert current[name] == original[name], name
         assert len(generations(current)) == 2 and max(generations(current).values()) > markers[latest]
+        # The delayed arrival keeps its original roll. A later manual save
+        # must see the live edit made during the three-second window.
+        send(p.lead, 'campaign jar_campaign_save 3')
+        p.pump(8, 'Campaign checkpoint saved 3')
+        p.pump(.3)
+        manual = capture(server, 3)
+        send(p.lead, 'campaign jar_campaign_load 3')
+        p.pump(20, 'Campaign checkpoint restored 3')
+        p.pump(1.0)
+        check_target(HEALTHY)
+        assert capture(server, 0) == current
+        p.offset += len(p.log())
+        send(p.lead, 'campaign jar_campaign_load 0')
+        p.pump(20, 'Campaign ready kor1')
+        p.pump(1.5)
+        check_target('0:0:0')
+        assert capture(server, 3) == manual
         return dict(waiting=initial, alone=alone, after=after, resumed=paired(p, 0),
-                    previousPreserved=True, frames=p.frames)
+                    previousPreserved=True, retainedEdit=HEALTHY, frames=p.frames)
 
 
 if __name__ == '__main__':
@@ -242,5 +357,7 @@ if __name__ == '__main__':
     args.results.mkdir(parents=True, exist_ok=False)
     data = exercise(args)
     data['automatic'] = wait_for_checkpoint(args)
+    data['entry'] = chapter_retry(args)
+    data['trigger'] = early_trigger(args)
     (args.results / 'result.json').write_text(json.dumps(data, indent=2) + '\n', encoding='utf8')
     print(data, flush=True)
