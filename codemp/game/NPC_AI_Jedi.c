@@ -5759,8 +5759,9 @@ qboolean Jedi_CheckAmbushPlayer( void )
 
 void Jedi_Ambush( gentity_t *self )
 {
+	if (JAR_CampaignAmbusher(self))
+		self->client->ps.pm_flags |= PMF_JAR_CEILING_DROP;
 	self->client->noclip = qfalse;
-//	self->client->ps.pm_flags |= PMF_JUMPING|PMF_SLOW_MO_FALL;
 	NPC_SetAnim( self, SETANIM_BOTH, BOTH_CEILING_DROP, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 	self->client->ps.weaponTime = self->client->ps.torsoTimer; //NPC->client->ps.torsoTimer; //what the?
 	if ( self->client->NPC_class != CLASS_BOBAFETT )

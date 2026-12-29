@@ -1234,6 +1234,11 @@ void NPC_Begin (gentity_t *ent)
 
 	ChangeWeapon( ent, ent->client->ps.weapon );//yes, again... sigh
 
+	// The first patrol decision can be several snapshots away. Start
+	// the visible ambusher in the same pose it will hold on patrol.
+	if (!JAR_CW_Recreating() && JAR_CampaignAmbusher(ent))
+		NPC_SetAnim(ent, SETANIM_BOTH, BOTH_CEILING_CLING, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD);
+
 	if ( !JAR_CW_Recreating() && !(ent->spawnflags & SFB_STARTINSOLID) )
 	{//Not okay to start in solid
 		G_CheckInSolid( ent, qtrue );

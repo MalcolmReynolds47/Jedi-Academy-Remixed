@@ -345,6 +345,19 @@ int PM_GetSaberStance(void)
 
 qboolean PM_DoSlowFall(void)
 {
+#ifdef _GAME
+	// As in SP, the descent lasts until landing, even after the drop
+	// animation ends. Release the movement override if control changes.
+	if (pm->ps->clientNum >= MAX_CLIENTS && (pm->ps->pm_flags & PMF_JAR_CEILING_DROP))
+	{
+		const int n = pm->ps->clientNum;
+		if (n < ENTITYNUM_WORLD && pm->ps->pm_type == PM_NORMAL &&
+			pm->ps->groundEntityNum == ENTITYNUM_NONE && JAR_CampaignActor(&g_entities[n]) &&
+			JAR_MP_AutonomousNPC(&g_entities[n]))
+			return qtrue;
+		pm->ps->pm_flags &= ~PMF_JAR_CEILING_DROP;
+	}
+#endif
 	if ( ( (pm->ps->legsAnim) == BOTH_WALL_RUN_RIGHT || (pm->ps->legsAnim) == BOTH_WALL_RUN_LEFT ) && pm->ps->legsTimer > 500 )
 	{
 		return qtrue;
@@ -4296,6 +4309,10 @@ static void PM_GroundTrace( void ) {
 	pml.groundPlane = qtrue;
 	pml.walking = qtrue;
 
+#ifdef _GAME
+	if (pm->ps->clientNum >= MAX_CLIENTS)
+		pm->ps->pm_flags &= ~PMF_JAR_CEILING_DROP;
+#endif
 	// hitting solid ground will end a waterjump
 	if (pm->ps->pm_flags & PMF_TIME_WATERJUMP)
 	{
@@ -10955,7 +10972,14 @@ void PmoveSingle (pmove_t *pmove) {
 	}
 
 	if ( pm->ps->pm_type == PM_NOCLIP ) {
-		if (pm->ps->clientNum < MAX_CLIENTS)
+		// SP keeps a waiting Jedi off the ground from the first spawn
+		// command. Ordinary MP NPCs still use their normal movement.
+		qboolean fly = pm->ps->clientNum < MAX_CLIENTS;
+#ifdef _GAME
+		if (!fly && pm->ps->clientNum < ENTITYNUM_WORLD)
+			fly = JAR_CampaignAmbusher(&g_entities[pm->ps->clientNum]);
+#endif
+		if (fly)
 		{
 			PM_NoclipMove ();
 			PM_DropTimers ();

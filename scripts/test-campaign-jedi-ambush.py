@@ -11,6 +11,7 @@ from mp_local_lab import arguments
 from mp_network_smoke import send
 
 MAP = 't1_fatal'
+HEIGHT = 224
 AWAY = 'gunshot 5 0 5000 0 38'
 STATUS = re.compile(r'NPC (\d+) target (-?\d+) action \w+ .*?health (\d+)/(\d+)')
 
@@ -39,7 +40,7 @@ def watch(party, actor, command, seconds, views):
 def exercise(args, shooter, flags, hit):
     def setup(mod):
         entity = ('{ "classname" "NPC_Reborn_New" "spawnflags" "%d" '
-                  '"origin" "-2000 0 224" "angle" "0" }' % flags)
+                  '"origin" "-2000 0 %d" "angle" "0" }' % (flags, HEIGHT))
         arena(mod, MAP, [], extra_entities=[entity])
 
     with mission(args, MAP, fixture=setup, d_npcfreeze=1, sv_fps=40) as server:
@@ -56,7 +57,9 @@ def exercise(args, shooter, flags, hit):
         # Looking directly at the ambusher would itself reveal it. Stage
         # the launch, turn away, then let the AI think during the flyby.
         flight, approach = [[], []], [[], []]
-        aim = '-5 37' if hit else '90 44'
+        # Aim at the actual hanging actor. A bolt near the ground would
+        # miss vertically and would no longer exercise the flyby check.
+        aim = f'-5 {HEIGHT + 13}' if hit else f'90 {HEIGHT + 20}'
         watch(party, actor, f'gunshot 5 1 -2000 {aim} 0 0 0 50', .14, flight)
         watch(party, actor, AWAY, .18, flight)
         server.command('set d_npcfreeze 0')
@@ -76,6 +79,7 @@ def exercise(args, shooter, flags, hit):
     assert vx < 0
     for view, reveal in zip(flight, approach):
         origin = view[0][2]
+        assert origin == [-2000, 0, HEIGHT], origin
         t = (origin[0] - x) / vx
         miss = abs(y + vy*t - origin[1])
         crossing = start + t*1000
@@ -91,7 +95,12 @@ def exercise(args, shooter, flags, hit):
         assert after == before, (shooter, before, after)
         assert all((entity, pos, off) == (actor, origin, 2) for _, entity, pos, off, _ in view)
         assert seen[:2] == (actor, 1-shooter), seen
-        assert any(entity == actor and off == 0 for _, entity, _, off, _ in reveal)
+        draw = min(tick for tick, _, _, off, _ in reveal if off == 0)
+        # Half gravity during the SP drop. The blade must light in the
+        # air and the actor must descend through intermediate positions.
+        assert any(HEIGHT - 5 < pos[2] <= HEIGHT for tick, _, pos, _, _ in reveal if tick == draw)
+        assert any(HEIGHT - 65 < pos[2] < HEIGHT - 20 for tick, _, pos, _, _ in reveal
+                   if 400 <= tick - draw <= 475)
     result = (f'direct hit for {hp - after[2]} damage, drew against shooter' if hit else
               f'{miss:.1f}-unit miss, no damage or early draw, then drew against player {1-shooter}')
     print(f'Shooter {shooter}, flags {flags}, both clients saw a draw. Server confirmed {result}')

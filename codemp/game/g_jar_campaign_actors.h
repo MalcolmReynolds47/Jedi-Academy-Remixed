@@ -2,6 +2,10 @@
 #ifndef G_JAR_CAMPAIGN_ACTORS_H
 #define G_JAR_CAMPAIGN_ACTORS_H
 
+// Server NPCs only. Use a spare movement bit so a checkpoint mid-drop
+// keeps the same gravity without adding a field to the save or protocol.
+#define PMF_JAR_CEILING_DROP (1 << 15)
+
 void JAR_CampaignActorsReset(void);
 qboolean JAR_CampaignSpawnActor(gentity_t *spawner);
 qboolean JAR_CampaignActor(const gentity_t *actor);
