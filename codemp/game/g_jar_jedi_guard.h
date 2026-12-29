@@ -174,6 +174,20 @@ static inline qboolean JAR_JediPendingMove(const gentity_t *self)
 	return self->client->ps.saberBlocked == BLOCKED_BOUNCE_MOVE && JAR_JediCampaignGuard(self);
 }
 
+// Ending the parry against a fallen opponent still starts its cooldown.
+// A contact with another blade can be waiting for this frame's PMove.
+static inline void JAR_JediVictoryGuard(gentity_t *self)
+{
+	playerState_t *ps = &self->client->ps;
+	if (!TIMER_Done(self, "parryTime"))
+	{
+		TIMER_Set(self, "parryTime", -1);
+		ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + 500;
+	}
+	if (!JAR_JediPendingMove(self))
+		ps->saberBlocked = BLOCKED_NONE;
+}
+
 // A new grab holsters the saber and replaces the active move. An
 // already committed grab continues in Jedi_DuelMove without this roll.
 static inline qboolean JAR_JediWantsGrab(gentity_t *self)

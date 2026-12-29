@@ -972,6 +972,34 @@ static void lowParry(void)
 	unsafeJump = qfalse;
 }
 
+static void victoryGuard(void)
+{
+	enum { EXPIRED, HELD, FORECAST, ORDINARY_MP, CONTROLLED, SCENE };
+	for (int test = EXPIRED; test <= SCENE; ++test)
+	{
+		approach(BOTH_STAND1, 0);
+		playerState_t *ps = &client.ps;
+		guest.health = -7;
+		guest.enemy = &actor;
+		ps->saberMove = LS_D1_TL;
+		ps->weaponTime = 134;
+		ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + 15;
+		heldTimer = test == EXPIRED ? NULL : "parryTime";
+		if (test == FORECAST) ps->saberBlocked = BLOCKED_UPPER_RIGHT;
+		if (test == ORDINARY_MP) campaign = qfalse;
+		if (test == CONTROLLED) autonomous = qfalse;
+		if (test == SCENE) scene = qtrue;
+		JAR_JediVictoryGuard(&actor);
+		CHECK(ps->saberBlocked == (test == EXPIRED || test == HELD ? BLOCKED_BOUNCE_MOVE : BLOCKED_NONE));
+		CHECK(ps->saberMove == LS_D1_TL && ps->weaponTime == 134);
+		CHECK(timers == (test != EXPIRED));
+		CHECK(ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] == level.time + (test == EXPIRED ? 15 : 500));
+		CHECK(actor.enemy == &guest);
+	}
+	heldTimer = NULL;
+	scene = qfalse;
+}
+
 static void boltGuard(void)
 {
 	imports.ICARUS_IsRunning = scriptRunning;
@@ -2490,6 +2518,7 @@ int main(void)
 	party();
 	projection();
 	lowParry();
+	victoryGuard();
 	boltGuard();
 	idleTaunt();
 	tombTaunts();

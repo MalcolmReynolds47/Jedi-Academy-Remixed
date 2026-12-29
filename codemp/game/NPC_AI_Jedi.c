@@ -6174,12 +6174,7 @@ static void Jedi_Attack( void )
 			}
 			else
 			{
-				if ( !TIMER_Done( NPCS.NPC, "parryTime" ) )
-				{
-					TIMER_Set( NPCS.NPC, "parryTime", -1 );
-					NPCS.NPC->client->ps.fd.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + 500;
-				}
-				NPCS.NPC->client->ps.saberBlocked = BLOCKED_NONE;
+				JAR_JediVictoryGuard(NPCS.NPC);
 				if ( !NPCS.NPC->client->ps.saberHolstered && NPCS.NPC->client->ps.saberInFlight )
 				{//saber is still on (or we're trying to pull it back), count down erosion and keep facing the enemy
 					//FIXME: need to stop this from happening over and over again when they're blocking their victim's saber
