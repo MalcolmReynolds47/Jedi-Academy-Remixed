@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
+#include "g_jar_party_rider.h"
+
 // The game module owns this envelope. The engine owns the ICARUS stream
 // nested inside the world. Never serialize module pointers or client input.
 typedef struct {
@@ -185,7 +187,7 @@ static void RejoinBody(gentity_t *e, const partyBody_t *p) {
     VectorCopy(p->velocity,ps->velocity);
     SetClientViewAngle(e,(float *)p->angles);
     ps->eFlags ^= EF_TELEPORT_BIT;
-    ps->groundEntityNum = ENTITYNUM_NONE;
+    e->s.groundEntityNum = ps->groundEntityNum = ENTITYNUM_NONE;
     ReturnPersonal(e);
     ps->torsoAnim = p->torso;
     ps->legsAnim = p->legs;
@@ -256,6 +258,8 @@ static qboolean RestoreParty(const jarCampaignSave_t *save, const void *buf) {
         trap->Print("Campaign checkpoint world restore failed.\n");
         return qfalse;
     }
+    for (int i=0; i<JAR_CS_PLAYERS; ++i)
+        if (placed[i]) JAR_RestorePassenger(&g_entities[i]);
     story.restoring = qfalse;
     StartCampaignPlay();
     for (int i=0; i<level.maxclients; ++i) {

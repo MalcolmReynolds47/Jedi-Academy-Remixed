@@ -2,6 +2,7 @@
 // GPL-2.0-only.
 #include "game/g_local.h"
 #include "game/g_jar_sandbox.h"
+#include "game/g_jar_party_rider.h"
 #include <assert.h>
 
 enum { MOVER_SLOT = MAX_CLIENTS, PROP_SLOT = MAX_CLIENTS + 1, PERIOD = 3000 };
@@ -249,6 +250,62 @@ static void CompanionLift(void) {
     imports.Trace = Trace;
 }
 
+// Checkpoint bodies have no durable entity number. A descending lift
+// must carry the player even when the next mover frame precedes Pmove.
+static trace_t support;
+static int probes;
+static void RiderTrace(trace_t *tr, const vec3_t from, const vec3_t mins, const vec3_t maxs,
+                       const vec3_t end, int pass, int mask, int capsule, int flags, int lod) {
+    assert(pass == 1 && mask == MASK_PLAYERSOLID);
+    assert(from[2] - end[2] == 0.25f && from[0] == end[0] && from[1] == end[1]);
+    *tr = support;
+    ++probes;
+}
+
+static void RestoredPassenger(void) {
+    imports.Trace = RiderTrace;
+    for (int test = 0; test < 12; ++test) {
+        gentity_t *lift = SetupMover(qfalse);
+        gentity_t *rider = AddRider(1, 0);
+        playerState_t *ps = &rider->client->ps;
+        level.num_entities = MOVER_SLOT + 1;
+        lift->s.pos.trType = TR_LINEAR_STOP;
+        lift->s.pos.trDuration = 1000;
+        lift->s.pos.trDelta[2] = -20;
+        rider->s.groundEntityNum = ps->groundEntityNum = ENTITYNUM_NONE;
+        memset(&support, 0, sizeof(support));
+        support.entityNum = MOVER_SLOT;
+        support.plane.normal[2] = 1;
+        probes = 0;
+        switch (test) {
+        case 1: ps->velocity[2] = -180; break;
+        case 2: ps->velocity[2] = 200; break;
+        case 3: support.fraction = 1; break;
+        case 4: support.startsolid = qtrue; break;
+        case 5: support.entityNum = ENTITYNUM_WORLD; break;
+        case 6: support.entityNum = 0; break;
+        case 7: support.plane.normal[2] = 0.6f; break;
+        case 8: lift->s.eType = ET_NPC; break;
+        case 9: lift->r.linked = qfalse; break;
+        case 10: lift->r.bmodel = qfalse; break;
+        case 11: ps->m_iVehicleNum = PROP_SLOT; break;
+        }
+        const float vertical = ps->velocity[2];
+        JAR_RestorePassenger(rider);
+        assert(probes == (test != 1 && test != 2 && test != 11));
+        assert(ps->groundEntityNum == (test ? ENTITYNUM_NONE : MOVER_SLOT));
+        assert(rider->s.groundEntityNum == ps->groundEntityNum);
+        assert(ps->origin[2] == 112.25f && ps->velocity[2] == vertical);
+        if (!test) {
+            imports.Trace = Trace;
+            G_RunMover(lift);
+            assert(lift->r.currentOrigin[2] == 85 && ps->origin[2] == 97.25f);
+            imports.Trace = RiderTrace;
+        }
+    }
+    imports.Trace = Trace;
+}
+
 int main(void) {
     imports.Error = Error;
     imports.LinkEntity = Link;
@@ -308,6 +365,7 @@ int main(void) {
     }
 
     CompanionLift();
+    RestoredPassenger();
     puts("MP native mover: rotated rider motion, protected rollback, prop protection and stock crush passed.");
     return 0;
 }
