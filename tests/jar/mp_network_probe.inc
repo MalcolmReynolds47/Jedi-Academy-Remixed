@@ -121,7 +121,7 @@ static int NetworkProbe(){
  while(std::getline(std::cin,line)){
   std::istringstream request(line);std::string action;request>>action;
   const bool aimedCommand=action=="forcepull"||action=="forcepush"||action=="forcespeed"||action=="forcesight"||
-                          action=="holster"||action=="stance"||action=="duel"||action=="shield";
+                          action=="forceheal"||action=="holster"||action=="stance"||action=="duel"||action=="shield";
   if(action=="connect"){
    int protocol,challenge,port;std::string name;
    if(!(request>>protocol>>challenge>>port>>name)||port<1||port>65535||name.size()>24||name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")!=std::string::npos)return 2;
@@ -319,6 +319,7 @@ static int NetworkProbe(){
      if(action=="forcepush") idle.generic_cmd=GENCMD_FORCE_THROW;
      if(action=="forcespeed") idle.generic_cmd=GENCMD_FORCE_SPEED;
      if(action=="forcesight") idle.generic_cmd=GENCMD_FORCE_SEEING;
+     if(action=="forceheal") idle.generic_cmd=GENCMD_FORCE_HEAL;
      if(action=="holster") idle.generic_cmd=GENCMD_SABERSWITCH;
      if(action=="stance") idle.generic_cmd=GENCMD_SABERATTACKCYCLE;
      if(action=="duel") idle.generic_cmd=GENCMD_ENGAGE_DUEL;
