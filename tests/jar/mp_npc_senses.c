@@ -866,6 +866,49 @@ static void rocketTrooper(void)
     NPCS.NPC = NULL;
 }
 
+static void flechetteTrooper(void)
+{
+    static gclient_t client;
+    static gNPC_t ai;
+    gentity_t actor = {0};
+    const jarFlechetteVolley_t standard = { 5, 3500, 12, 5, 8, qtrue };
+    actor.client = &client;
+    actor.NPC = &ai;
+    client.playerTeam = NPCTEAM_ENEMY;
+    client.NPC_class = CLASS_STORMTROOPER;
+    actor.s.weapon = client.ps.weapon = WP_FLECHETTE;
+    NPCS.NPC = &actor;
+    campaign = autonomous = qtrue;
+    scene = qfalse;
+
+    jarFlechetteVolley_t volley = NPC_FlechetteVolley(&actor, qfalse, standard);
+    assert(volley.shots == 6 && volley.speed == 1750 && volley.damage == 11);
+    assert(volley.minBounces == 1 && volley.maxBounces == 2 && !volley.accurateFirst);
+    volley = NPC_FlechetteVolley(&actor, qtrue, standard);
+    assert(volley.shots == 5 && volley.speed == 3500 && volley.damage == 12);
+    assert(volley.minBounces == 5 && volley.maxBounces == 8 && volley.accurateFirst);
+    campaign = qfalse;
+    assert(NPC_FlechetteVolley(&actor, qfalse, standard).shots == 5);
+    campaign = qtrue;
+    autonomous = qfalse;
+    assert(NPC_FlechetteVolley(&actor, qfalse, standard).shots == 5);
+    autonomous = qtrue;
+    ai.scriptFlags = SCF_ALT_FIRE;
+    assert(NPC_FlechetteVolley(&actor, qfalse, standard).shots == 5);
+    ai.scriptFlags = SCF_FIRE_WEAPON;
+    assert(NPC_FlechetteVolley(&actor, qfalse, standard).shots == 5);
+    ai.scriptFlags = 0;
+    client.playerTeam = NPCTEAM_PLAYER;
+    assert(NPC_FlechetteVolley(&actor, qfalse, standard).shots == 5);
+    client.playerTeam = NPCTEAM_ENEMY;
+    client.ps.weapon = WP_BLASTER;
+    assert(NPC_FlechetteVolley(&actor, qfalse, standard).shots == 5);
+    client.ps.weapon = WP_FLECHETTE;
+    client.NPC_class = CLASS_BOBAFETT;
+    assert(NPC_FlechetteVolley(&actor, qfalse, standard).shots == 5);
+    NPCS.NPC = NULL;
+}
+
 static void reconsider(void)
 {
     static gclient_t clients[5];
@@ -1207,6 +1250,7 @@ int main(void)
     trooperBolts();
     hazardCannon();
     rocketTrooper();
+    flechetteTrooper();
     reconsider();
     puts("PASS sight, hearing, priority, occlusion, expiry, danger reactions and co-op Jedi target recovery");
     return 0;

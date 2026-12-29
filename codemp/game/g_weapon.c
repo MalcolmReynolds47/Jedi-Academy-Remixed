@@ -1563,6 +1563,12 @@ FLECHETTE
 */
 
 //---------------------------------------------------------
+static jarFlechetteVolley_t FlechetteVolley(const gentity_t *ent, qboolean alternate)
+{
+	const jarFlechetteVolley_t standard = { FLECHETTE_SHOTS, FLECHETTE_VEL, FLECHETTE_DAMAGE, 5, 8, qtrue };
+	return NPC_FlechetteVolley(ent, alternate, standard);
+}
+
 static void WP_FlechetteMainFire( gentity_t *ent )
 //---------------------------------------------------------
 {
@@ -1570,19 +1576,20 @@ static void WP_FlechetteMainFire( gentity_t *ent )
 	gentity_t	*missile;
 	int i;
 
-	for (i = 0; i < FLECHETTE_SHOTS; i++ )
+	const jarFlechetteVolley_t volley = FlechetteVolley(ent, qfalse);
+	for (i = 0; i < volley.shots; i++ )
 	{
 		vectoangles( forward, angs );
 
-		if (i != 0)
-		{ //do nothing on the first shot, it will hit the crosshairs
+		if (i != 0 || !volley.accurateFirst)
+		{
 			angs[PITCH] += Q_flrand(-1.0f, 1.0f) * FLECHETTE_SPREAD;
 			angs[YAW]	+= Q_flrand(-1.0f, 1.0f) * FLECHETTE_SPREAD;
 		}
 
 		AngleVectors( angs, fwd, NULL, NULL );
 
-		missile = CreateMissile( muzzle, fwd, FLECHETTE_VEL, 10000, ent, qfalse);
+		missile = CreateMissile( muzzle, fwd, volley.speed, 10000, ent, qfalse);
 
 		missile->classname = "flech_proj";
 		missile->s.weapon = WP_FLECHETTE;
@@ -1590,13 +1597,13 @@ static void WP_FlechetteMainFire( gentity_t *ent )
 		VectorSet( missile->r.maxs, FLECHETTE_SIZE, FLECHETTE_SIZE, FLECHETTE_SIZE );
 		VectorScale( missile->r.maxs, -1, missile->r.mins );
 
-		missile->damage = FLECHETTE_DAMAGE;
+		missile->damage = volley.damage;
 		missile->dflags = DAMAGE_DEATH_KNOCKBACK;
 		missile->methodOfDeath = MOD_FLECHETTE;
 		missile->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
 
 		// we don't want it to bounce forever
-		missile->bounceCount = Q_irand(5,8);
+		missile->bounceCount = Q_irand(volley.minBounces, volley.maxBounces);
 
 		missile->flags |= FL_BOUNCE_SHRAPNEL;
 	}
@@ -4701,7 +4708,7 @@ void G_FirePmoveWeapon( gentity_t *ent, qboolean altFire ) {
 		if (shot && emitter == WP_BOWCASTER && tier) {
 			ent->client->accuracy_shots += tier;
 		} else if (emitter == WP_FLECHETTE) {
-			ent->client->accuracy_shots += FLECHETTE_SHOTS;
+			ent->client->accuracy_shots += FlechetteVolley(ent, altFire).shots;
 		} else {
 			ent->client->accuracy_shots++;
 		}

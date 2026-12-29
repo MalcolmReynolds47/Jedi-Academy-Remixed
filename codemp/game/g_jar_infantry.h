@@ -55,6 +55,24 @@ static inline int NPC_RocketTrooperDamage(const gentity_t *actor, qboolean alter
 	return skill < 1 ? 20 : skill == 1 ? 40 : 60;
 }
 
+typedef struct {
+	int shots, speed, damage, minBounces, maxBounces;
+	qboolean accurateFirst;
+} jarFlechetteVolley_t;
+
+// SP's stormtrooper volley spreads every pellet, travels at half speed
+// and truncates 75 percent of the 15-point base damage to an integer.
+static inline jarFlechetteVolley_t NPC_FlechetteVolley(const gentity_t *actor, qboolean alternate,
+	jarFlechetteVolley_t standard)
+{
+	if (alternate || !NPC_CampaignGunner(actor) || actor->client->NPC_class != CLASS_STORMTROOPER ||
+		actor->s.weapon != WP_FLECHETTE || actor->client->ps.weapon != WP_FLECHETTE ||
+		(actor->NPC->scriptFlags & SCF_ALT_FIRE))
+		return standard;
+	const jarFlechetteVolley_t trooper = { 6, 1750, 11, 1, 2, qfalse };
+	return trooper;
+}
+
 // A trooper's primary E-11 bolt in SP gives the player time to react.
 // Leave directed fire, other weapon users and controlled actors alone.
 static inline qboolean NPC_TrooperBolt(const gentity_t *actor, qboolean alternate, int skill, jarTrooperBolt_t *bolt)
