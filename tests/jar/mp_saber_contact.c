@@ -742,6 +742,8 @@ static void TurnedJedi(void)
 			memset(&npc, 0, sizeof(npc));
 			jedi->s.number = MAX_CLIENTS;
 			jedi->s.eType = ET_NPC;
+			jedi->inuse = player->inuse = qtrue;
+			jedi->health = 100;
 			jedi->NPC = &npc;
 			jedi->client = &clients[0];
 			jedi->client->NPC_class = test == OTHER_CLASS ? CLASS_STORMTROOPER : CLASS_JEDI;
@@ -764,6 +766,8 @@ static void TurnedJedi(void)
 			g_npcspskill.integer = 1;
 			CHECK(JAR_SaberAllies(jedi, player) == (test != HOSTILE));
 			CHECK(JAR_SaberAllies(player, jedi) == (test != HOSTILE));
+			CHECK(JAR_OpposingSaberPair(jedi, player) == (test == HOSTILE));
+			CHECK(JAR_OpposingSaberPair(player, jedi) == (test == HOSTILE));
 			CHECK(JAR_CampaignSaberWound(jedi, player, 90) == (test == HOSTILE ? 40 : 90));
 			CHECK(JAR_CampaignSaberWound(jedi, player, 2) == (test == HOSTILE ? 0 : 2));
 			CHECK(JAR_CampaignSaberWound(player, jedi, 90) == 90);
@@ -1740,12 +1744,14 @@ static void BystanderHits(gentity_t *a, gentity_t *d, gentity_t *other, const ja
 	CHECK(!JAR_StartSaberHits(&order, a, cut));
 	ps->saberInFlight = qfalse;
 	enum { LATE, TIE, MODEL, TURN, PRIOR_BLADE, EARLY, MIXED, START, BEYOND, WIN, BOT, ALLY, LEGACY, CASES };
-	enum { PARRY, LOCK_NEIGHBOR, LOCK_PARTNER };
+	enum { PARRY, TURNED_PARRY, LOCK_NEIGHBOR, LOCK_PARTNER };
 	for (int mode = PARRY; mode <= LOCK_PARTNER; ++mode)
 	for (int test = 0; test < CASES; ++test)
 	{
-		const qboolean lock = mode != PARRY;
+		const qboolean lock = mode >= LOCK_NEIGHBOR;
 		if (lock && test == WIN) continue;
+		a->client->playerTeam = mode == TURNED_PARRY ? NPCTEAM_PLAYER : NPCTEAM_ENEMY;
+		a->client->enemyTeam = test == ALLY ? NPCTEAM_ENEMY : NPCTEAM_PLAYER;
 		gentity_t *victim = mode == LOCK_PARTNER ? d : other;
 		ps->saberMove = LS_A_TL2BR;
 		ps->saberBlocked = BLOCKED_NONE;
@@ -1946,6 +1952,11 @@ static void MissedGuards(void)
 	CHECK(JAR_MissedSaberGuard(a, 0, 0, 1, NULL, &hit) == &g_entities[3]);
 	Blade(other, 28, 0, 0, 0, 0, 0, 1);
 	CHECK(JAR_MissedSaberGuard(a, 0, 0, 1, NULL, &hit) == d);
+	TracedGuards(a, d, &g_entities[3]);
+	// The same sweep must stop on the first guarding player after the
+	// scripted Korriban betrayal, even though the Jedi keeps its faction.
+	a->client->NPC_class = CLASS_JEDI;
+	a->client->playerTeam = a->client->enemyTeam = NPCTEAM_PLAYER;
 	TracedGuards(a, d, &g_entities[3]);
 	BystanderHits(a, d, &g_entities[3], &hit);
 	level.previousTime = previous;

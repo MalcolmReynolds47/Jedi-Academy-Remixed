@@ -956,8 +956,10 @@ static qboolean JAR_OpposingSaberPair(const gentity_t *actor, const gentity_t *o
 {
 	const gentity_t *npc = actor->NPC ? actor : other;
 	const gentity_t *player = actor->NPC ? other : actor;
+	// Use the same hostility test as blade damage. A scripted Jedi
+	// attacking the party still belongs to its original faction.
 	return npc->inuse && npc->health > 0 && npc->NPC && npc->client &&
-		npc->client->playerTeam == NPCTEAM_ENEMY && NPC_PlayerInPlay(player) &&
+		NPC_PlayerInPlay(player) &&
 		!(player->r.svFlags & SVF_BOT) && player->client->ps.pm_type == PM_NORMAL &&
 		!player->client->ps.duelInProgress && !player->client->ps.m_iVehicleNum &&
 		JAR_CampaignSaberTarget(npc, player);
