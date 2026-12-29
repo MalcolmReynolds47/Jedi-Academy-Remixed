@@ -777,6 +777,32 @@ static int JAR_SaberGuard(const playerState_t *ps, const vec3_t point)
 	return side > threshold ? LS_PARRY_UR : side < -threshold ? LS_PARRY_UL : LS_PARRY_UP;
 }
 
+// SP selects a bolt reaction at the same eye-relative height as a blade
+// parry. Change only the pose of an already accepted campaign block.
+static int JAR_CampaignMissileGuard(const gentity_t *self, const vec3_t point)
+{
+	const playerState_t *ps = &self->client->ps;
+	if (!JAR_CampaignActive() || JAR_CampaignWaiting() || JAR_SceneActive() ||
+		ps->weapon != WP_SABER || ps->pm_type != PM_NORMAL || ps->duelInProgress || ps->m_iVehicleNum)
+		return BLOCKED_NONE;
+	if (self->NPC)
+	{
+		if (self->NPC->droidCombat || !JAR_JediCampaignGuard(self)) return BLOCKED_NONE;
+	}
+	else if (self->s.eType != ET_PLAYER || (self->r.svFlags & SVF_BOT) || !NPC_PlayerInPlay(self))
+		return BLOCKED_NONE;
+
+	switch (JAR_SaberGuard(ps, point))
+	{
+	case LS_PARRY_UP: return BLOCKED_TOP_PROJ;
+	case LS_PARRY_UR: return BLOCKED_UPPER_RIGHT_PROJ;
+	case LS_PARRY_UL: return BLOCKED_UPPER_LEFT_PROJ;
+	case LS_PARRY_LR: return BLOCKED_LOWER_RIGHT_PROJ;
+	case LS_PARRY_LL: return BLOCKED_LOWER_LEFT_PROJ;
+	default: return BLOCKED_NONE;
+	}
+}
+
 extern int bg_parryDebounce[NUM_FORCE_POWER_LEVELS];
 
 // A player can reach a swinging NPC before that NPC updates its blade.

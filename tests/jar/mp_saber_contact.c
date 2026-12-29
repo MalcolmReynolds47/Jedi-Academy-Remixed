@@ -1074,6 +1074,60 @@ static void GrazingCuts(void)
 	g_saberRealisticCombat.integer = g_npcspskill.integer = 0;
 }
 
+static void MissileGuardDirections(void)
+{
+	for (int jedi = 0; jedi <= 1; ++jedi)
+	{
+		gentity_t *self = &g_entities[jedi ? MAX_CLIENTS : 1];
+		memset(self, 0, sizeof(*self));
+		memset(clients, 0, sizeof(clients));
+		memset(&npc, 0, sizeof(npc));
+		self->inuse = qtrue;
+		self->health = 100;
+		self->s.number = jedi ? MAX_CLIENTS : 1;
+		self->s.eType = jedi ? ET_NPC : ET_PLAYER;
+		self->NPC = jedi ? &npc : NULL;
+		self->client = &clients[0];
+		self->client->pers.connected = CON_CONNECTED;
+		playerState_t *ps = &self->client->ps;
+		ps->weapon = WP_SABER;
+		ps->origin[2] = 0.4f;
+		vec3_t point;
+		for (int eye = 12; eye <= 26; eye += 14)
+		for (int side = -1; side <= 1; side += 2)
+		{
+			ps->viewheight = eye;
+			const float z = ps->origin[2] + eye;
+			VectorSet(point, 30, -6 * side, z - 3);
+			CHECK(JAR_CampaignMissileGuard(self, point) == BLOCKED_TOP_PROJ);
+			point[2] = z - 5;
+			CHECK(JAR_CampaignMissileGuard(self, point) ==
+				(side > 0 ? BLOCKED_UPPER_RIGHT_PROJ : BLOCKED_UPPER_LEFT_PROJ));
+			point[1] = 0;
+			point[2] = z - 21;
+			CHECK(JAR_CampaignMissileGuard(self, point) == BLOCKED_TOP_PROJ);
+			point[1] = -6 * side;
+			point[2] = z - 22;
+			CHECK(JAR_CampaignMissileGuard(self, point) ==
+				(side > 0 ? BLOCKED_LOWER_RIGHT_PROJ : BLOCKED_LOWER_LEFT_PROJ));
+		}
+		scene = qtrue;
+		CHECK(JAR_CampaignMissileGuard(self, point) == BLOCKED_NONE);
+		scene = campaign = qfalse;
+		CHECK(JAR_CampaignMissileGuard(self, point) == BLOCKED_NONE);
+		campaign = qtrue;
+		ps->duelInProgress = qtrue;
+		CHECK(JAR_CampaignMissileGuard(self, point) == BLOCKED_NONE);
+		ps->duelInProgress = qfalse;
+		if (jedi) authored = qfalse;
+		else self->r.svFlags |= SVF_BOT;
+		CHECK(JAR_CampaignMissileGuard(self, point) == BLOCKED_NONE);
+		authored = qtrue;
+		memset(self, 0, sizeof(*self));
+	}
+	memset(clients, 0, sizeof(clients));
+}
+
 static void Directions(void)
 {
 	playerState_t ps = {0};
@@ -2788,6 +2842,7 @@ int main(void)
 	SwingArcs();
 	GrazingCuts();
 	Directions();
+	MissileGuardDirections();
 	BladeBarriers();
 	Exchange();
 	MovingDefender();

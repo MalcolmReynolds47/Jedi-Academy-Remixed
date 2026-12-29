@@ -9518,6 +9518,16 @@ void WP_SaberBlockNonRandom( gentity_t *self, vec3_t hitloc, qboolean missileBlo
 	if (self->NPC)
 		self->NPC->jarBoltBlock = BLOCKED_NONE;
 
+	if (missileBlock)
+	{
+		const int guard = JAR_CampaignMissileGuard(self, hitloc);
+		if (guard != BLOCKED_NONE)
+		{
+			self->client->ps.saberBlocked = guard;
+			return;
+		}
+	}
+
 	VectorCopy(self->client->ps.origin, clEye);
 	clEye[2] += self->client->ps.viewheight;
 
