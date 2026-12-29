@@ -75,6 +75,7 @@ static void ReleasedPlayerBounce(void)
 	{
 		ps.clientNum = i;
 		CHECK(PM_ReleasedSaberBounce(&ps) == LS_R_BR2TL);
+		CHECK(PM_HeldSaberBounce(&ps, LS_A_TL2BR) == LS_T1_TL_TR);
 		CHECK(ps.saberAttackChainCount == 1);
 	}
 	saberMoveData[ps.saberMove] = saved;
@@ -2651,6 +2652,14 @@ static void JediRebound(void)
 			saberMoveData[move].chain_idle = LS_R_BL2TR;
 			saberMoveData[move].chain_attack = LS_T1_T__BL;
 			pml.saberSeed = 1103;
+			// A held attack gets its own kata check in PM_WeaponLightsaber.
+			// Do not consume the limit or the random stream here.
+			const qboolean keep = test <= NEAR_STRAFE || test == EXHAUSTED || test == LIMIT;
+			CHECK(PM_HeldSaberBounce(ps, LS_A_TR2BL) == (keep ? LS_A_TR2BL : LS_T1_T__BL));
+			CHECK(PM_HeldSaberBounce(ps, LS_T1_TR_BR) == (keep ? LS_T1_TR_BR : LS_T1_T__BL));
+			CHECK(PM_HeldSaberBounce(ps, LS_NONE) == LS_T1_T__BL);
+			CHECK(PM_HeldSaberBounce(ps, LS_STABDOWN) == LS_T1_T__BL);
+			CHECK(ps->saberAttackChainCount == 1 && pml.saberSeed == 1103);
 			CHECK(PM_ReleasedSaberBounce(ps) == (test <= NEAR_STRAFE ? LS_T1_T__BL : LS_R_BL2TR));
 			CHECK(ps->saberAttackChainCount == (test <= NEAR_STRAFE ? 2 : 1));
 			CHECK(pml.saberSeed == 1103);

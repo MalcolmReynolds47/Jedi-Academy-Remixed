@@ -118,9 +118,9 @@ static gentity_t *PM_CampaignSwingGuard(const playerState_t *ps)
 	return PM_CampaignGuardActor(ps);
 }
 
-// In SP the AI can let go of attack while its blade rebounds and still
-// finish the combination. Recheck the live opponent after the recoil.
-static qboolean PM_JediCanFollowBounce(playerState_t *ps)
+// Recheck the live opponent after the recoil, whether the AI held
+// attack or released it while the blade rebounded.
+static qboolean PM_JediBounceInReach(const playerState_t *ps)
 {
 	if (ps->clientNum < MAX_CLIENTS || ps->clientNum >= ENTITYNUM_WORLD ||
 		(pm->cmd.buttons & (BUTTON_FORCEGRIP | BUTTON_FORCE_DRAIN |
@@ -152,15 +152,30 @@ static qboolean PM_JediCanFollowBounce(playerState_t *ps)
 	// even when the separation along the original line stays constant.
 	VectorSubtract(target->velocity, ps->velocity, relative);
 	VectorMA(toward, 0.3f, relative, toward);
-	return VectorLengthSquared(toward) <= reach * reach &&
-		G_ClearLOS4(self, foe) && !PM_CampaignChainDone(ps, saber, -1);
+	return VectorLengthSquared(toward) <= reach * reach && G_ClearLOS4(self, foe);
 }
 #endif
+
+static saberMoveName_t PM_HeldSaberBounce(playerState_t *ps, saberMoveName_t choice)
+{
+#ifdef _GAME
+	// SP only replaces a repeated movement input. A deliberate AI cut
+	// or transition can start in the same quadrant as the recoil.
+	// PM_WeaponLightsaber still checks the kata once for the chosen move.
+	if (ps->saberMove >= LS_B1_BR && ps->saberMove <= LS_D1_BL &&
+		((choice >= LS_A_TL2BR && choice <= LS_A_T2B) ||
+		 (choice >= LS_T1_BR__R && choice <= LS_T1_BL__L)) &&
+		PM_JediBounceInReach(ps))
+		return choice;
+#endif
+	return saberMoveData[ps->saberMove].chain_attack;
+}
 
 static saberMoveName_t PM_ReleasedSaberBounce(playerState_t *ps)
 {
 #ifdef _GAME
-	if (PM_JediCanFollowBounce(ps))
+	if (PM_JediBounceInReach(ps) &&
+		!PM_CampaignChainDone(ps, &g_entities[ps->clientNum].client->saber[0], -1))
 	{
 		// This is a transition. SP counts it before the following cut.
 		ps->saberAttackChainCount++;

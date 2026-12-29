@@ -3784,19 +3784,23 @@ weapChecks:
 						newmove = saberMoveData[curmove].chain_idle;
 					}
 					else */
-					newmove = PM_NPCBladeChoice(curmove, qfalse);
-					if (newmove == LS_NONE)
-						newmove = PM_SaberAttackForMovement( curmove );
+					const saberMoveName_t choice = PM_NPCBladeChoice(curmove, qfalse);
+					newmove = choice == LS_NONE ? PM_SaberAttackForMovement(curmove) : choice;
 					if ( (PM_SaberInBounce( curmove )||PM_SaberInBrokenParry( curmove ))
 						&& saberMoveData[newmove].startQuad == saberMoveData[curmove].endQuad )
-					{//this attack would be a repeat of the last (which was blocked), so don't actually use it, use the default chain attack for this bounce
-						newmove = saberMoveData[curmove].chain_attack;
+					{
+						newmove = PM_HeldSaberBounce(pm->ps, choice);
 					}
 
 					if ( PM_SaberKataDone( curmove, newmove ) )
 					{//cannot chain this time
 						newmove = saberMoveData[curmove].chain_idle;
 					}
+#ifdef _GAME
+					if (d_JediAI.integer >= 3 && choice != LS_NONE && PM_SaberInBounce(curmove) && PM_CampaignRules())
+						trap->Print("Jedi held %d at %d move %d choice %d result %d chain %d\n", pm->ps->clientNum,
+							level.time, curmove, choice, newmove, pm->ps->saberAttackChainCount);
+#endif
 				}
 				/*
 				if ( newmove == LS_NONE )
