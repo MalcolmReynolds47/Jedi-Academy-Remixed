@@ -1,4 +1,6 @@
 // Shared Sandbox and co-op starts. GPL-2.0-only.
+#include "g_jar_party_rider.h"
+
 // A stock SP map often has a single start. Never use another player or
 // NPC as a disposable blocker when the next member of the party arrives.
 // A clear floor can sit inside a non-solid damage brush. Check the same
@@ -109,8 +111,11 @@ qboolean G_MonsterLanding(const gentity_t *self, const gentity_t *victim, vec3_t
 	return qfalse;
 }
 
-static qboolean JAR_SharedStart(gentity_t *player, vec3_t origin, float yaw, qboolean regroup)
+static qboolean JAR_SharedStart(gentity_t *player, vec3_t origin, float yaw, const gentity_t *lead)
 {
+	const qboolean regroup = lead != NULL;
+	const int support = regroup ? lead->client->ps.groundEntityNum : ENTITYNUM_NONE;
+	const qboolean riding = regroup && JAR_CampaignActive() && JAR_PassengerMover(support);
 	// Keep authored starts and cutscene marks when they are unobstructed.
 	if (JAR_StartSpace(player,origin,regroup)) return qtrue;
 	// After the river puzzle the party faces the path out. A fourth
@@ -135,15 +140,25 @@ static qboolean JAR_SharedStart(gentity_t *player, vec3_t origin, float yaw, qbo
 	vec3_t slope;
 	qboolean slide = qfalse;
 	for (int ring=1; ring<=8; ++ring) {
-		for (int i=0; i<8*ring; ++i) {
+		// A centered rider can put the whole first ring inside the
+		// shaft walls. Try a closer seat on that same car before
+		// searching farther away. Keep the full standing clearance.
+		const int regular = 8 * ring;
+		const int extra = riding && ring == 1 ? 16 : 0;
+		for (int i=0; i<regular+extra; ++i) {
+			const qboolean close = i >= regular;
+			if (close && deferred) break;
+			const int index = close ? i-regular : i;
+			const float radius = close ? 38.0f : 48.0f*ring;
+			const int divisions = close ? 2 : ring;
 			// Search from directly behind, alternating left and right.
-			const int step = (i & 1) ? -(i+1)/2 : i/2;
-			float angle = behind ? DEG2RAD(yaw+180+step*45.0f/ring) : DEG2RAD(yaw+90+i*45.0f/ring);
+			const int step = (index & 1) ? -(index+1)/2 : index/2;
+			float angle = behind ? DEG2RAD(yaw+180+step*45.0f/divisions) : DEG2RAD(yaw+90+index*45.0f/divisions);
 			vec3_t top, bottom;
 			trace_t tr;
 			VectorCopy(origin,top);
-			top[0] += cosf(angle)*48*ring;
-			top[1] += sinf(angle)*48*ring;
+			top[0] += cosf(angle)*radius;
+			top[1] += sinf(angle)*radius;
 			top[2] += STEPSIZE;
 			trap->Trace(&tr,origin,NULL,NULL,top,player->s.number,
 			            MASK_PLAYERSOLID & ~CONTENTS_BODY,qfalse,0,0);
@@ -154,7 +169,9 @@ static qboolean JAR_SharedStart(gentity_t *player, vec3_t origin, float yaw, qbo
 			            MASK_PLAYERSOLID,qfalse,0,0);
 			if (tr.startsolid || tr.allsolid || tr.fraction >= 1 ||
 			    (tr.entityNum < ENTITYNUM_WORLD && g_entities[tr.entityNum].client)) continue;
-			tr.endpos[2] += .25f;
+			if (close && (tr.entityNum != support || tr.plane.normal[2] < .7f)) continue;
+			// Leave the floor inside Pmove's quarter-unit ground probe.
+			tr.endpos[2] += regroup && JAR_CampaignActive() && JAR_PassengerMover(tr.entityNum) ? .125f : .25f;
 			if (tr.plane.normal[2] < .7f) {
 				if (!slide && ring<=2 && tr.plane.normal[2]>.2f && JAR_CampaignActive() &&
 				    JAR_StartSpace(player,tr.endpos,qtrue)) {
@@ -164,7 +181,7 @@ static qboolean JAR_SharedStart(gentity_t *player, vec3_t origin, float yaw, qbo
 				continue;
 			}
 			if (!JAR_StartSpace(player,tr.endpos,qtrue)) continue;
-			if (behind && ring <= 2 && i > 2*ring) {
+			if (behind && !close && ring <= 2 && i > 2*ring) {
 				// Try the next ring's rear 90 degrees before using a side gap.
 				if (!deferred) VectorCopy(tr.endpos,fallback);
 				deferred = qtrue;
@@ -201,7 +218,7 @@ qboolean JAR_CampaignRestoreBody(gentity_t *player)
 	playerState_t *ps = &player->client->ps;
 	if (player->client->solidHack > level.time || ps->m_iVehicleNum) return qfalse;
 	VectorCopy(ps->origin,at);
-	if (!JAR_SharedStart(player,at,ps->viewangles[YAW],qfalse)) return qfalse;
+	if (!JAR_SharedStart(player,at,ps->viewangles[YAW],NULL)) return qfalse;
 	player->r.contents |= CONTENTS_BODY;
 	if (!VectorCompare(at,ps->origin)) JAR_CampaignPlace(player,at,ps->viewangles);
 	else trap->LinkEntity((sharedEntity_t *)player);

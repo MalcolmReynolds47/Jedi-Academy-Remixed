@@ -5,6 +5,7 @@ static vec3_t hazard;
 static int liquid, wholeFloor, blockedRing, clipWall;
 static gentity_t *reservedCast;
 static int castChecks;
+static int cabin, floorEntity;
 
 qboolean JAR_CampaignActor(const gentity_t *actor) {
 	++castChecks;
@@ -50,7 +51,10 @@ static void landingTrace(trace_t *t, const vec3_t start, const vec3_t mins, cons
 		t->fraction = (start[2]+mins[2]) / (start[2]-end[2]);
 		t->endpos[2] = -mins[2];
 		t->plane.normal[2] = 1;
-		t->entityNum = ENTITYNUM_WORLD;
+		t->entityNum = floorEntity;
+		if (cabin && (fabsf(start[0]) > cabin || fabsf(start[1]) > cabin ||
+		    fabsf(start[0]) + fabsf(start[1]) > cabin + 14))
+			t->startsolid = t->allsolid = qtrue;
 	} else if (mask & liquid) {
 		vec3_t low, high;
 		VectorAdd(start,mins,low);
@@ -119,6 +123,7 @@ static void testLandings(void) {
 		VectorSet(actors[n].ps.origin,0,0,24);
 	}
 	const int hazards[] = {0,CONTENTS_LAVA,CONTENTS_SLIME};
+	floorEntity = ENTITYNUM_WORLD;
 	testCaptiveLandings(hazards,ARRAY_LEN(hazards));
 	for (int h=0; h<ARRAY_LEN(hazards); ++h) {
 		liquid = hazards[h];
@@ -127,7 +132,7 @@ static void testLandings(void) {
 			VectorSet(hazard,cosf(angle)*48,sinf(angle)*48,24.25f);
 			for (int seat=1; seat<4; ++seat) {
 				vec3_t at = {0,0,24}, low, high;
-				CHECK(JAR_SharedStart(g_entities+seat,at,yaw,qtrue));
+				CHECK(JAR_SharedStart(g_entities+seat,at,yaw,g_entities));
 				VectorAdd(at,playerMins,low);
 				VectorAdd(at,playerMaxs,high);
 				CHECK(!landingContact(low,high,NULL,0));
@@ -145,30 +150,61 @@ static void testLandings(void) {
 	reservedCast->NPC_type = "guard";
 	VectorSet(reservedCast->s.origin,-48,0,24);
 	castChecks = 0;
-	CHECK(!JAR_SharedStart(g_entities+1,at,0,qtrue));
+	CHECK(!JAR_SharedStart(g_entities+1,at,0,g_entities));
 	CHECK(VectorCompare(at,actors[0].ps.origin) && !castChecks);
 	e->flags |= FL_INACTIVE;
-	CHECK(JAR_SharedStart(g_entities+1,at,0,qtrue));
+	CHECK(JAR_SharedStart(g_entities+1,at,0,g_entities));
 	CHECK(castChecks && (fabsf(at[0]+48)>=40 || fabsf(at[1])>=40));
 	reservedCast->NPC_type = NULL;
 	reservedCast = NULL;
 	castChecks = 0;
 	VectorCopy(actors[0].ps.origin,at);
-	CHECK(JAR_SharedStart(g_entities+1,at,0,qtrue) && fabsf(at[0]+48)<.01f);
+	CHECK(JAR_SharedStart(g_entities+1,at,0,g_entities) && fabsf(at[0]+48)<.01f);
 	CHECK(!castChecks);
 	e->flags &= ~FL_INACTIVE;
 	VectorCopy(actors[0].ps.origin,at);
 	e->NPC_targetname = "patrol";
-	CHECK(JAR_SharedStart(g_entities+1,at,0,qtrue));
+	CHECK(JAR_SharedStart(g_entities+1,at,0,g_entities));
 	e->NPC_targetname = NULL;
 	VectorCopy(actors[0].ps.origin,at);
 	e->touch = NULL;
-	CHECK(JAR_SharedStart(g_entities+1,at,0,qtrue));
+	CHECK(JAR_SharedStart(g_entities+1,at,0,g_entities));
 	e->touch = JAR_MapHurt;
+	// Rejoining a centered rider in a narrow car. There is room beside
+	// them, but the normal 48-unit formation intersects the shaft wall.
+	floorEntity = level.num_entities++;
+	gentity_t *lift = &g_entities[floorEntity];
+	lift->s.number = floorEntity;
+	lift->s.eType = ET_MOVER;
+	lift->inuse = lift->r.bmodel = lift->r.linked = qtrue;
+	actors[0].ps.groundEntityNum = floorEntity;
+	cabin = 43;
+	vec3_t seat;
+	VectorCopy(actors[0].ps.origin,seat);
+	CHECK(!JAR_SharedStart(g_entities+1,seat,0,g_entities)); // whole floor still hazardous
+	wholeFloor = 0;
+	for (int yaw=0; yaw<360; yaw+=15) {
+		VectorCopy(actors[0].ps.origin,seat);
+		CHECK(JAR_SharedStart(g_entities+1,seat,yaw,g_entities));
+		CHECK(fabsf(seat[0]) >= 32 || fabsf(seat[1]) >= 32);
+		CHECK(fabsf(seat[0]) <= cabin && fabsf(seat[1]) <= cabin && seat[2] < 24.25f);
+	}
+	cabin = 31;
+	VectorCopy(actors[0].ps.origin,seat);
+	CHECK(!JAR_SharedStart(g_entities+1,seat,0,g_entities));
+	cabin = 43;
+	lift->r.linked = qfalse;
+	CHECK(!JAR_SharedStart(g_entities+1,seat,0,g_entities));
+	lift->r.linked = qtrue;
+	floorEntity = ENTITYNUM_WORLD;
+	CHECK(!JAR_SharedStart(g_entities+1,seat,0,g_entities));
+	cabin = 0;
+	actors[0].ps.groundEntityNum = ENTITYNUM_WORLD;
+	wholeFloor = 1;
 	// Keep exact authored cutscene marks and Sandbox placement intact.
-	CHECK(JAR_SharedStart(g_entities+1,at,0,qfalse));
+	CHECK(JAR_SharedStart(g_entities+1,at,0,NULL));
 	campaign = 0;
 	VectorCopy(actors[0].ps.origin,at);
-	CHECK(JAR_SharedStart(g_entities+1,at,0,qtrue));
+	CHECK(JAR_SharedStart(g_entities+1,at,0,g_entities));
 	CHECK(!damage && !targetEvents);
 }

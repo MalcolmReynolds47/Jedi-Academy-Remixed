@@ -3127,8 +3127,12 @@ void JAR_CampaignPlace(gentity_t *player, const vec3_t at, const vec3_t angles) 
 qboolean JAR_CampaignFollow(gentity_t *player, gentity_t *lead) {
 	vec3_t at;
 	VectorCopy(lead->client->ps.origin, at);
-	if (!JAR_SharedStart(player,at,lead->client->ps.viewangles[YAW],qtrue)) return qfalse;
+	if (!JAR_SharedStart(player,at,lead->client->ps.viewangles[YAW],lead)) return qfalse;
+	// The new seat can be on a different car or on the landing.
+	if (JAR_PassengerMover(player->client->ps.groundEntityNum))
+		player->client->ps.groundEntityNum = ENTITYNUM_NONE;
 	JAR_CampaignPlace(player,at,lead->client->ps.viewangles);
+	JAR_RestorePassenger(player);
 	return qtrue;
 }
 
@@ -3781,7 +3785,7 @@ void ClientSpawn(gentity_t *ent) {
 	const qboolean sharedStart = spawnPoint && level.gametype == GT_FFA &&
 		client->sess.sessionTeam != TEAM_SPECTATOR && !ent->NPC &&
 		(JAR_CampaignActive() || trap->Cvar_VariableIntegerValue("jar_sandbox"));
-	if (sharedStart && !JAR_SharedStart(ent,spawn_origin,spawn_angles[YAW],qfalse))
+	if (sharedStart && !JAR_SharedStart(ent,spawn_origin,spawn_angles[YAW],NULL))
 		trap->Print("JA:R: No free start nearby. Leaving the occupied start intact.\n");
 	G_SetOrigin( ent, spawn_origin );
 	VectorCopy( spawn_origin, client->ps.origin );
