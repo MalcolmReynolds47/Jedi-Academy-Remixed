@@ -74,6 +74,12 @@ static void ReleasedPlayerBounce(void)
 	for (int i = 0; i < MAX_CLIENTS; ++i)
 	{
 		ps.clientNum = i;
+		for (int style = SS_DUAL; style <= SS_STAFF; ++style) {
+			ps.fd.saberAnimLevel = style;
+			CHECK(PM_StyleGuardAnim(&ps, LS_REFLECT_LL, BOTH_P1_S1_BL) == BOTH_P1_S1_BL);
+			CHECK(PM_StyleGuardAnim(&ps, LS_REFLECT_LR, BOTH_P1_S1_BR) ==
+				(style == SS_DUAL ? BOTH_P6_S6_BR : BOTH_P7_S7_BR));
+		}
 		CHECK(PM_ReleasedSaberBounce(&ps) == LS_R_BR2TL);
 		CHECK(PM_HeldSaberBounce(&ps, LS_A_TL2BR) == LS_T1_TL_TR);
 		ps.saberMove = LS_D1_B_;
@@ -2744,6 +2750,13 @@ static void RepeatJediParry(void)
 		ps->saberMove = LS_A_TL2BR;
 		CHECK(!PM_CampaignSwingGuard(ps));
 		CHECK(!PM_RestartSaberContact(ps, LS_PARRY_UP, reactionClip));
+
+		// Check the final reflection separately from the lower-left parry.
+		// Both prediction and a physical hit can select it.
+		const int low = style == SS_DUAL ? BOTH_P6_S6_BL : BOTH_P7_S7_BL;
+		CHECK(PM_StyleGuardAnim(ps, LS_PARRY_LL, BOTH_P1_S1_BL) == low);
+		CHECK(PM_StyleGuardAnim(ps, LS_REFLECT_LL, BOTH_P1_S1_BL) ==
+			(test == LIVE || test == NOT_QUEUED ? low : BOTH_P1_S1_BL));
 
 		// A physical impact can leave the same flag as a prediction.
 		// Only the forecast on this actor and frame can renew a clip.

@@ -3928,31 +3928,13 @@ void PM_SetSaberMove(short newMove)
 		anim = BG_SaberSwitchAnim(pm->ps->clientNum, pm->ps->fd.saberAnimLevel,
 			newMove == LS_DRAW ? qtrue : qfalse);
 	}
-	else if ( pm->ps->fd.saberAnimLevel == SS_STAFF && newMove >= LS_S_TL2BR && newMove < LS_REFLECT_LL )
-	{//staff has an entirely new set of anims, besides special attacks
-		//FIXME: include ready and draw/putaway?
-		//FIXME: get hand-made bounces and deflections?
-		if ( newMove >= LS_V1_BR && newMove <= LS_REFLECT_LL )
-		{//there aren't 1-7, just 1, 6 and 7, so just set it
-			anim = BOTH_P7_S7_T_ + (anim-BOTH_P1_S1_T_);//shift it up to the proper set
-		}
+	else if ( (pm->ps->fd.saberAnimLevel == SS_STAFF || pm->ps->fd.saberAnimLevel == SS_DUAL) &&
+		newMove >= LS_S_TL2BR && newMove <= LS_REFLECT_LL )
+	{
+		if (newMove >= LS_V1_BR)
+			anim = PM_StyleGuardAnim(pm->ps, newMove, anim);
 		else
-		{//add the appropriate animLevel
 			anim += (pm->ps->fd.saberAnimLevel-FORCE_LEVEL_1) * SABER_ANIM_GROUP_SIZE;
-		}
-	}
-	else if ( pm->ps->fd.saberAnimLevel == SS_DUAL && newMove >= LS_S_TL2BR && newMove < LS_REFLECT_LL )
-	{ //akimbo has an entirely new set of anims, besides special attacks
-		//FIXME: include ready and draw/putaway?
-		//FIXME: get hand-made bounces and deflections?
-		if ( newMove >= LS_V1_BR && newMove <= LS_REFLECT_LL )
-		{//there aren't 1-7, just 1, 6 and 7, so just set it
-			anim = BOTH_P6_S6_T_ + (anim-BOTH_P1_S1_T_);//shift it up to the proper set
-		}
-		else
-		{//add the appropriate animLevel
-			anim += (pm->ps->fd.saberAnimLevel-FORCE_LEVEL_1) * SABER_ANIM_GROUP_SIZE;
-		}
 	}
 	/*
 	else if ( newMove == LS_DRAW && pm->ps->SaberStaff() )

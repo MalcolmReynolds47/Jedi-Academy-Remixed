@@ -194,6 +194,22 @@ static saberMoveName_t PM_ReleasedSaberBounce(playerState_t *ps)
 	return ps->saberMove == LS_D1_B_ ? LS_READY : saberMoveData[ps->saberMove].chain_idle;
 }
 
+// The dual and staff styles have separate guard sets. Keep the
+// original last-move exception for player prediction and ordinary MP.
+static int PM_StyleGuardAnim(const playerState_t *ps, int move, int anim)
+{
+	if (move == LS_REFLECT_LL)
+	{
+#ifdef _GAME
+		if (!PM_CampaignGuardActor(ps)) return anim;
+#else
+		return anim;
+#endif
+	}
+	const int top = ps->fd.saberAnimLevel == SS_STAFF ? BOTH_P7_S7_T_ : BOTH_P6_S6_T_;
+	return top + (anim - BOTH_P1_S1_T_);
+}
+
 // The server can queue the same reaction just as the previous one ends.
 // Like SP, compare the actual clip after the style offset. Without a
 // restart BG_SetAnim skips a matching part even when its timer expired.
