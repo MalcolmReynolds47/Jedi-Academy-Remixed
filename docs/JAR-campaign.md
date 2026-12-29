@@ -54,13 +54,15 @@ available directly on the main and pause menus.
    you an empty selection. Choose options under **World**, **Sound**,
    **View** and **Movement**. Each tab shows its own count. The all-on and
    all-off buttons affect the current tab.
-3. Enter a seed from 0 to 2147483647. With **Fixed**, a given source keeps
-   the same choice within its eligible pool. With **Per event**, different
-   placements can change independently. In this mode eligible shots advance
-   a shared sequence in the order the server fires them. Each new map
-   starts its own sequence. Both modes choose view and movement
-   settings once per eligible map. Sounds always use a
-   fixed mapping so the order in which players hear events does not matter.
+3. Enter a seed from 0 to 2147483647. Use the arrow keys to move between
+   digits. **Insert** switches between inserting and replacing digits.
+   **Check seed** disappears once the number is valid. With **Fixed**, a
+   given source keeps the same choice within its eligible pool. With
+   **Per event**, different placements can change independently.
+   Eligible shots advance a shared sequence in the order the server
+   fires them. Each map starts its own sequence. Both modes choose
+   view and movement settings once per eligible map. Sounds always
+   use a fixed mapping so players can hear events in different orders.
 4. Choose **Enable and return**, review the groups and seed, then choose
    **New campaign**. Back discards edits. Guests join as usual. During a
    mission press **Esc** and choose **Party rules** as host or **View
@@ -94,7 +96,9 @@ solo game keeps the saved choices but suspends those three features.
    loading or travel, wait for the mission to become available again.
 2. Change individual options, the mode or the seed. **All groups off**
    clears the draft. **Pending** means the party is still using its
-   previous rules. Back discards edits you have not sent.
+   previous rules. If a checkpoint saves while you edit, you can finish
+   the same draft once saving ends. The save contains the rules that were
+   active when it began. Back discards edits you have not sent.
 3. Choose **Apply changes**. **Applied** means the server has accepted the
    rules for everyone. You stay connected and keep your position and gear.
 
@@ -201,6 +205,13 @@ stop it protects the player behind it. A saber lock can stop the cut
 too. Hits that landed earlier still count. Heavy attacks can still
 break a weak defense.
 
+Watch the attacking blade after you parry. A Jedi can follow the
+rebound into another cut while you are still in reach. Stepping out
+of range or breaking line of sight gives you room to recover.
+
+A Jedi waiting in ambush can ignore a bolt that flies past. A direct
+hit can still hurt the Jedi and reveal the ambush.
+
 You can fight shoulder to shoulder without wounding your teammates.
 The host can enable friendly blade clashes with `g_friendlySaber 1`.
 Leave room for a saber throw. It can pass beside a teammate, but a
@@ -282,10 +293,13 @@ that point and replaces the automatic save. Both restart buttons ask you to
 click again to confirm. Your manual saves stay intact.
 **Vote to skip** and **Accept remaining defaults** appear when applicable.
 
-If the whole party falls again within three seconds of an automatic retry,
-the game tries the previous copy of that checkpoint, when available. After
-a manual save it can also try an automatic checkpoint on the same mission
-and story branch. If there is no safe retry, automatic attempts pause.
+If the whole party falls again within three seconds of regaining control
+after an automatic retry, the game tries the previous copy of that
+checkpoint when available. This also applies at a mission entrance.
+The game keeps the older copy during those three seconds unless you
+reach a new checkpoint. After a manual save it can also try an automatic
+checkpoint on the same mission and story branch. If there is no safe
+retry, automatic attempts pause.
 Check **Campaign** for the retry status, even if you just rejoined. The
 host can load another save or choose **Restart mission** when available.
 If a checkpoint is temporarily unavailable, the party can also wait for
