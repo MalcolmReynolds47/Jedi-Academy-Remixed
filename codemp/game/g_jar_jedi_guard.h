@@ -294,10 +294,14 @@ static inline qboolean JAR_JediCanTrackMissile(gentity_t *self)
 static inline qboolean JAR_JediBoltReady(gentity_t *self)
 {
 	playerState_t *ps = &self->client->ps;
+	// PMove holds a taunt at one millisecond until the hand is free.
+	// The next movement step drops that hold before weapon processing.
+	const qboolean torsoFree = !ps->torsoTimer ||
+		(ps->torsoAnim == BOTH_GESTURE1 && ps->torsoTimer == 1);
 	return ps->saberBlocked >= BLOCKED_UPPER_RIGHT_PROJ && ps->saberBlocked <= BLOCKED_TOP_PROJ &&
 		ps->fd.forcePowerDebounce[FP_SABER_DEFENSE] > level.time && ps->fd.forcePowerLevel[FP_SABER_DEFENSE] > 0 &&
 		(ps->saberMove == LS_READY || (ps->saberMove >= LS_PARRY_UP && ps->saberMove <= LS_REFLECT_LL)) &&
-		ps->weaponstate == WEAPON_READY && ps->weaponTime <= 0 && !ps->torsoTimer && !ps->legsTimer &&
+		ps->weaponstate == WEAPON_READY && ps->weaponTime <= 0 && torsoFree && !ps->legsTimer &&
 		ps->saberEntityNum && !ps->saberInFlight && ps->saberHolstered < 2 && !ps->duelInProgress &&
 		ps->saberLockTime <= level.time && ps->forceHandExtend == HANDEXTEND_NONE &&
 		!(ps->eFlags2 & EF2_HELD_BY_MONSTER) && !(self->s.eFlags & EF_NODRAW) && !(self->flags & FL_DONT_SHOOT) &&

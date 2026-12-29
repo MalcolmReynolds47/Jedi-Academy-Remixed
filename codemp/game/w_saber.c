@@ -6139,12 +6139,12 @@ void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *ucmd  )
 			{
 				const evasionType_t response = Jedi_SaberBlockGo(self, &self->NPC->last_ucmd,
 					NULL, NULL, incoming, 0.0f);
-				// Only a forecast that actually crosses the defender's hull or
-				// blade may survive this frame's AI update.
-				if (incoming == bolt.shot)
-					JAR_JediNoteBolt(self, response);
 				if (response != EVASION_NONE && self->client->NPC_class != CLASS_BOBAFETT)
 					WP_ActivateSaber(self);
+				// Drawing the blade can interrupt a taunt. Check readiness
+				// after activation, and only for a verified hull or blade hit.
+				if (incoming == bolt.shot)
+					JAR_JediNoteBolt(self, response);
 			}
 		}
 		else//player

@@ -1058,6 +1058,30 @@ static void boltGuard(void)
 		CHECK(JAR_JediPendingBolt(&actor));
 		ps->torsoTimer = 1;
 		CHECK(!JAR_JediPendingBolt(&actor));
+		// A drawn blade can interrupt a taunt. A gesture still in progress,
+		// an unrelated pose or an actual recovery must not qualify.
+		brain.jarBoltBlock = BLOCKED_NONE;
+		ps->torsoAnim = BOTH_GESTURE1;
+		ps->forceHandExtend = HANDEXTEND_JEDITAUNT;
+		ps->saberHolstered = 2;
+		JAR_JediNoteBolt(&actor, EVASION_PARRY);
+		CHECK(!JAR_JediPendingBolt(&actor));
+		ps->saberHolstered = 0;
+		JAR_JediNoteBolt(&actor, EVASION_PARRY);
+		CHECK(!JAR_JediPendingBolt(&actor));
+		ps->forceHandExtend = HANDEXTEND_NONE;
+		CHECK(!JAR_JediPendingBolt(&actor));
+		JAR_JediNoteBolt(&actor, EVASION_PARRY);
+		CHECK(JAR_JediPendingBolt(&actor) && ps->torsoTimer == 1);
+		ps->torsoTimer = 2;
+		CHECK(!JAR_JediPendingBolt(&actor));
+		ps->torsoTimer = 1;
+		ps->legsTimer = 1;
+		CHECK(!JAR_JediPendingBolt(&actor));
+		ps->legsTimer = 0;
+		ps->fd.forceGripCripple = qtrue;
+		CHECK(!JAR_JediPendingBolt(&actor));
+		ps->fd.forceGripCripple = qfalse;
 		ps->torsoTimer = 0;
 		++level.framenum;
 		CHECK(!JAR_JediPendingBolt(&actor));
