@@ -73,6 +73,21 @@ static inline qboolean JAR_JediSideLanding(const gentity_t *self, const vec3_t r
 	return qfalse;
 }
 
+// The defensive butterfly clears upmove and replaces only vertical speed.
+// Check the carried horizontal velocity before the animation takes over.
+static inline qboolean JAR_JediButterflyAllowed(const gentity_t *self, qboolean duel, float lift)
+{
+	if (!duel)
+		return qtrue;
+	if (self->NPC->scriptFlags & SCF_NO_ACROBATICS)
+		return qfalse;
+	const playerState_t *ps = &self->client->ps;
+	const vec3_t travel = {ps->velocity[0], ps->velocity[1], 0};
+	if (!travel[0] && !travel[1])
+		return qtrue;
+	return JAR_JediSideLanding(self, travel, 1.0f, lift);
+}
+
 // Both the server contact and its later movement command can meet a
 // scripted actor. Never retime a cast, a cinematic or a directed task.
 static inline qboolean JAR_JediCanTimeGuard(gentity_t *defender)

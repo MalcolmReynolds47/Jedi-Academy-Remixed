@@ -3067,6 +3067,7 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 		}
 		else
 		{//gotta jump!
+			const qboolean duel = !incoming && JAR_JediCanTimeGuard(self);
 			if ( self->NPC && (self->NPC->rank == RANK_CREWMAN || self->NPC->rank > RANK_LT_JG ) &&
 				(!Q_irand( 0, 10 ) || (!Q_irand( 0, 2 ) && (cmd->forwardmove || cmd->rightmove))) )
 			{//superjump
@@ -3127,6 +3128,7 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 				}
 				if ( self->client->NPC_class == CLASS_TAVION )
 				{
+					const float lift = 225.0f;
 					if ( !incoming
 						&& self->client->ps.groundEntityNum < ENTITYNUM_NONE
 						&& !Q_irand( 0, 2 ) )
@@ -3135,7 +3137,8 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 							&& !PM_SaberInStart( self->client->ps.saberMove )
 							&& !BG_InRoll( &self->client->ps, self->client->ps.legsAnim )
 							&& !PM_InKnockDown( &self->client->ps )
-							&& !BG_SaberInSpecialAttack( self->client->ps.torsoAnim ) )
+							&& !BG_SaberInSpecialAttack( self->client->ps.torsoAnim )
+							&& JAR_JediButterflyAllowed(self, duel, lift) )
 						{//do the butterfly!
 							int butterflyAnim;
 							if ( Q_irand( 0, 1 ) )
@@ -3148,7 +3151,7 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 							}
 							evasionType = EVASION_CARTWHEEL;
 							NPC_SetAnim( self, SETANIM_BOTH, butterflyAnim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-							self->client->ps.velocity[2] = 225;
+							self->client->ps.velocity[2] = lift;
 							self->client->ps.fd.forceJumpZStart = self->r.currentOrigin[2];//so we don't take damage if we land at same height
 						//	self->client->ps.pm_flags |= PMF_JUMPING|PMF_SLOW_MO_FALL;
 						//	self->client->ps.SaberActivateTrail( 300 );//FIXME: reset this when done!
@@ -3167,7 +3170,6 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 					}
 				}
 			}
-			const qboolean duel = !incoming && JAR_JediCanTimeGuard(self);
 			const evasionType_t jump = evasionType;
 			evasionType = Jedi_CheckFlipEvasions(self, rightdot, duel);
 			if (evasionType == EVASION_NONE && (incoming || !saberBusy))

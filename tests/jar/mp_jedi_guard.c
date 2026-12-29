@@ -189,6 +189,29 @@ static void sideLanding(void)
 			CHECK(!JAR_JediSideLanding(&actor, right, speed, lift));
 			g_entities[10].r.svFlags = 0;
 		}
+		// A butterfly replaces vertical speed but carries the current stride.
+		// Keep the same launch over a shallow shelf, in either direction.
+		client.ps.gravity = DEFAULT_GRAVITY;
+		shelfNormal = 1;
+		shelfFlags = 0;
+		brain.scriptFlags = 0;
+		VectorSet(client.ps.velocity, 12, 165 * shelfSide, -600);
+		shelfDrop = 64;
+		sweepCount = 0;
+		CHECK(JAR_JediButterflyAllowed(&actor, qtrue, 225));
+		CHECK(sweepCount > 4);
+		CHECK(client.ps.velocity[2] == -600);
+		shelfDrop = 640;
+		sweepCount = 0;
+		CHECK(!JAR_JediButterflyAllowed(&actor, qtrue, 225) && sweepCount > 4);
+		sweepCount = 0;
+		CHECK(JAR_JediButterflyAllowed(&actor, qfalse, 225) && !sweepCount);
+		VectorClear(client.ps.velocity);
+		CHECK(JAR_JediButterflyAllowed(&actor, qtrue, 225) && !sweepCount);
+		brain.scriptFlags = SCF_NO_ACROBATICS;
+		CHECK(!JAR_JediButterflyAllowed(&actor, qtrue, 225) && !sweepCount);
+		CHECK(JAR_JediButterflyAllowed(&actor, qfalse, 225) && !sweepCount);
+		brain.scriptFlags = 0;
 	}
 	imports.Trace = NULL;
 }
