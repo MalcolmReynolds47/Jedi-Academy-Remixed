@@ -4661,10 +4661,10 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 
 	client = targ->client;
 
-	if ( client ) {
-		if ( client->noclip ) {
-			return;
-		}
+	// A waiting Jedi hangs in place with noclip. A hit must still
+	// reach the normal pain or death handler to release the ambush.
+	if ( client && client->noclip && !JAR_CampaignAmbusher(targ) ) {
+		return;
 	}
 
 	if ( !dir ) {

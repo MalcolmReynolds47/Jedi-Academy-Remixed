@@ -5,6 +5,7 @@
 void JAR_CampaignActorsReset(void);
 qboolean JAR_CampaignSpawnActor(gentity_t *spawner);
 qboolean JAR_CampaignActor(const gentity_t *actor);
+qboolean JAR_CampaignAmbusher(gentity_t *actor);
 qboolean JAR_CampaignActorThink(gentity_t *actor);
 qboolean JAR_CampaignActorInTurf(const gentity_t *actor, const vec3_t point);
 qboolean JAR_NoghriFire(gentity_t *actor, vec3_t muzzle, const vec3_t direction);

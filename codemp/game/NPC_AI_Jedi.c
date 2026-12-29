@@ -5779,6 +5779,15 @@ qboolean Jedi_WaitingAmbush( gentity_t *self )
 	}
 	return qfalse;
 }
+
+// The alert flag can outlast the drop. Only a waiting campaign Jedi
+// uses noclip to hang in place while still vulnerable to real hits.
+qboolean JAR_CampaignAmbusher(gentity_t *self)
+{
+	return self && self->client && self->NPC && (self->NPC->scriptFlags & SCF_IGNORE_ALERTS) &&
+		Jedi_WaitingAmbush(self) && JAR_JediCampaignGuard(self);
+}
+
 /*
 -------------------------
 Jedi_Patrol

@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Two peers see a campaign Jedi ignore a flyby but react to sight or a hit."""
+import json
+import re
+import time
+
+from jar_test_desktop import ensure_test_desktop
+from mp_arsenal_smoke import frame
+from mp_campaign_play import Party, arena, mission
+from mp_local_lab import arguments
+from mp_network_smoke import send
+
+MAP = 't1_fatal'
+AWAY = 'gunshot 5 0 5000 0 38'
+STATUS = re.compile(r'NPC (\d+) target (-?\d+) action \w+ .*?health (\d+)/(\d+)')
+
+
+def status(server, actor=None):
+    row, = [row for row in STATUS.findall(server.command('jar_squad'))
+            if actor is None or int(row[0]) == actor]
+    return tuple(map(int, row))
+
+
+def watch(party, actor, command, seconds, views):
+    party.command = command
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        party.pump(.02)
+        for n, client in enumerate(party.clients):
+            tick = int(party.latest[n][1])
+            if views[n] and views[n][-1][0] == tick:
+                continue
+            rows = frame(client)[2]
+            npc, = [r for r in rows if r[0] == 'npc' and int(r[1]) == actor]
+            shots = [r[1:12] for r in rows if r[0] == 'missile' and r[2] == '5']
+            views[n].append((tick, int(npc[1]), list(map(float, npc[5:8])), int(npc[15]), shots))
+
+
+def exercise(args, shooter, flags, hit):
+    def setup(mod):
+        entity = ('{ "classname" "NPC_Reborn_New" "spawnflags" "%d" '
+                  '"origin" "-2000 0 224" "angle" "0" }' % flags)
+        arena(mod, MAP, [], extra_entities=[entity])
+
+    with mission(args, MAP, fixture=setup, d_npcfreeze=1, sv_fps=40) as server:
+        party = Party(server, 2)
+        for n, client in enumerate(party.clients):
+            client[2].request('impacts')
+            send(client, 'god')
+            send(client, f'setviewpos 0 {150 if n == shooter else 0} 25 0')
+        party.controller = shooter
+        party.hold(AWAY, 1)
+        before = status(server)
+        actor, target, hp, maximum = before
+        assert target == -1 and hp == maximum > 0, before
+        # Looking directly at the ambusher would itself reveal it. Stage
+        # the launch, turn away, then let the AI think during the flyby.
+        flight, approach = [[], []], [[], []]
+        aim = '-5 37' if hit else '90 44'
+        watch(party, actor, f'gunshot 5 1 -2000 {aim} 0 0 0 50', .14, flight)
+        watch(party, actor, AWAY, .18, flight)
+        server.command('set d_npcfreeze 0')
+        watch(party, actor, AWAY, 2.2, flight)
+        after = status(server, actor)
+        seen = None
+        if not hit:
+            send(party.clients[1-shooter], 'setviewpos -1670 0 25 180')
+            watch(party, actor, AWAY, 1.2, approach)
+            seen = status(server, actor)
+
+    report = dict(shooter=shooter, flags=flags, before=before, after=after, seen=seen,
+                  flight=flight, approach=approach)
+    (args.results / 'ambush.json').write_text(json.dumps(report) + '\n')
+    launch, = {tuple(shot) for view in flight for *_, shots in view for shot in shots}
+    x, y, z, start, vx, vy, vz = map(float, launch[4:11])
+    assert vx < 0
+    for view, reveal in zip(flight, approach):
+        origin = view[0][2]
+        t = (origin[0] - x) / vx
+        miss = abs(y + vy*t - origin[1])
+        crossing = start + t*1000
+        assert 0 < t < 1.2 and abs(z + vz*t - origin[2]) < 48
+        assert any(shots and tick < crossing - 200 for tick, *_, shots in view)
+        assert view[-1][0] > crossing + 1000
+        if hit:
+            assert miss < 10 and after[:2] == (actor, shooter) and 0 < after[2] < hp, after
+            draw = min(tick for tick, _, _, off, _ in view if off == 0)
+            assert draw >= crossing - 50, (draw, crossing)
+            continue
+        assert 60 < miss < 150 and any(shots and tick >= crossing for tick, *_, shots in view)
+        assert after == before, (shooter, before, after)
+        assert all((entity, pos, off) == (actor, origin, 2) for _, entity, pos, off, _ in view)
+        assert seen[:2] == (actor, 1-shooter), seen
+        assert any(entity == actor and off == 0 for _, entity, _, off, _ in reveal)
+    result = (f'direct hit for {hp - after[2]} damage, drew against shooter' if hit else
+              f'{miss:.1f}-unit miss, no damage or early draw, then drew against player {1-shooter}')
+    print(f'Shooter {shooter}, flags {flags}, both clients saw a draw. Server confirmed {result}')
+
+
+def main():
+    ensure_test_desktop()
+    if not __debug__:
+        raise RuntimeError('Assertions required')
+    args = arguments()
+    args.players = 2
+    parent = args.results
+    parent.mkdir(parents=True, exist_ok=False)
+    for shooter, flags, hit in ((1, 17, False), (0, 18, False), (1, 17, True)):
+        args.results = parent / ('direct-hit' if hit else f'shooter-{shooter}')
+        args.results.mkdir()
+        exercise(args, shooter, flags, hit)
+
+
+if __name__ == '__main__':
+    main()

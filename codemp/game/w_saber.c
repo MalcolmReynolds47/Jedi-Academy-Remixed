@@ -5766,6 +5766,12 @@ void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *ucmd  )
 	gentity_t	*lookT = NULL;
 	qboolean	doFullRoutine = qtrue;
 
+	// As in SP, sight and damage can break the ambush. A flyby cannot.
+	if ( JAR_CampaignAmbusher(self) )
+	{
+		return;
+	}
+
 	//keep this updated even if we don't get below
 	if ( !(self->client->ps.eFlags2&EF2_HELD_BY_MONSTER) )
 	{//lookTarget is set by and to the monster that's holding you, no other operations can change that
