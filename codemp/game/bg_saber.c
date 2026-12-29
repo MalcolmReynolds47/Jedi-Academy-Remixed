@@ -3689,18 +3689,15 @@ weapChecks:
 			{//in a transition, must play sequential attack
 				newmove = saberMoveData[curmove].chain_attack;
 			}
-			else if ( PM_SaberInBounce( curmove ) )
-			{//in a bounce
-				newmove = PM_ReleasedSaberBounce(pm->ps);
-			}
 			else
-			{//FIXME: what about returning from a parry?
-				//PM_SetSaberMove( LS_READY );
-				//if ( pm->ps->saberBlockingTime > pm->cmd.serverTime )
+			{
+				newmove = (PM_SaberInBounce(curmove) || curmove == LS_D1_B_) ?
+					PM_ReleasedSaberBounce(pm->ps) : LS_READY;
+				if (newmove == LS_READY)
 				{
 					PM_SetSaberMove( LS_READY );
+					return;
 				}
-				return;
 			}
 		}
 

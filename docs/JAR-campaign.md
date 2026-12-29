@@ -206,9 +206,10 @@ too. Hits that landed earlier still count. Heavy attacks can still
 break a weak defense.
 
 Watch the attacking blade after you parry. A Jedi can cut straight
-back from the rebound or swing around to another angle. A quick
-sidestep can carry you out of reach before the next cut. If the
-Jedi moves with you, keep your guard up.
+back from the rebound or swing around to another angle. If you knock
+the blade straight down, watch for a low sweep into a rising cut.
+A quick sidestep can carry you out of reach before the next cut.
+If the Jedi moves with you, keep your guard up.
 
 Check the ceiling before crossing a doorway. A waiting Reborn can
 spot either player and light a saber on the way down. From a distance,

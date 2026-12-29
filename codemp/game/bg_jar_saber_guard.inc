@@ -177,16 +177,21 @@ static saberMoveName_t PM_ReleasedSaberBounce(playerState_t *ps)
 	if (PM_JediBounceInReach(ps) &&
 		!PM_CampaignChainDone(ps, &g_entities[ps->clientNum].client->saber[0], -1))
 	{
+		// Q_B has no transition of its own. Use the same low entry as
+		// transitionMove[Q_B][Q_BL] instead of restarting overhead.
+		const saberMoveName_t next = ps->saberMove == LS_D1_B_ ?
+			LS_T1_BR_BL : saberMoveData[ps->saberMove].chain_attack;
 		// This is a transition. SP counts it before the following cut.
 		ps->saberAttackChainCount++;
 		PM_LimitSaberChain(ps);
 		if (d_JediAI.integer >= 2)
 			trap->Print("Jedi rebound %d at %d move %d>%d chain %d\n", ps->clientNum,
-				level.time, ps->saberMove, saberMoveData[ps->saberMove].chain_attack, ps->saberAttackChainCount);
-		return saberMoveData[ps->saberMove].chain_attack;
+				level.time, ps->saberMove, next, ps->saberAttackChainCount);
+		return next;
 	}
 #endif
-	return saberMoveData[ps->saberMove].chain_idle;
+	// MP normally goes straight to ready after a downward deflection.
+	return ps->saberMove == LS_D1_B_ ? LS_READY : saberMoveData[ps->saberMove].chain_idle;
 }
 
 // The server can queue the same reaction just as the previous one ends.

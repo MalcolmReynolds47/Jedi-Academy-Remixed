@@ -76,7 +76,10 @@ static void ReleasedPlayerBounce(void)
 		ps.clientNum = i;
 		CHECK(PM_ReleasedSaberBounce(&ps) == LS_R_BR2TL);
 		CHECK(PM_HeldSaberBounce(&ps, LS_A_TL2BR) == LS_T1_TL_TR);
+		ps.saberMove = LS_D1_B_;
+		CHECK(PM_ReleasedSaberBounce(&ps) == LS_READY);
 		CHECK(ps.saberAttackChainCount == 1);
+		ps.saberMove = LS_D1_TL;
 	}
 	saberMoveData[ps.saberMove] = saved;
 }
@@ -2644,7 +2647,7 @@ static void JediRebound(void)
 		if (test == DROPPED) CHECK(!JAR_JediFreeToChoose(self));
 		playerState_t copy = *ps;
 		if (test == REUSED) ps = &copy;
-		for (int move = LS_B1_BR; move <= LS_D1_BL; ++move)
+		for (int move = LS_B1_BR; move <= LS_D1_B_; ++move)
 		{
 			ps->saberMove = move;
 			ps->saberAttackChainCount = 1;
@@ -2654,13 +2657,17 @@ static void JediRebound(void)
 			pml.saberSeed = 1103;
 			// A held attack gets its own kata check in PM_WeaponLightsaber.
 			// Do not consume the limit or the random stream here.
-			const qboolean keep = test <= NEAR_STRAFE || test == EXHAUSTED || test == LIMIT;
+			// Bottom deflection is outside the held-input replacement path.
+			const qboolean bottom = move == LS_D1_B_;
+			const qboolean keep = !bottom && (test <= NEAR_STRAFE || test == EXHAUSTED || test == LIMIT);
 			CHECK(PM_HeldSaberBounce(ps, LS_A_TR2BL) == (keep ? LS_A_TR2BL : LS_T1_T__BL));
 			CHECK(PM_HeldSaberBounce(ps, LS_T1_TR_BR) == (keep ? LS_T1_TR_BR : LS_T1_T__BL));
 			CHECK(PM_HeldSaberBounce(ps, LS_NONE) == LS_T1_T__BL);
 			CHECK(PM_HeldSaberBounce(ps, LS_STABDOWN) == LS_T1_T__BL);
 			CHECK(ps->saberAttackChainCount == 1 && pml.saberSeed == 1103);
-			CHECK(PM_ReleasedSaberBounce(ps) == (test <= NEAR_STRAFE ? LS_T1_T__BL : LS_R_BL2TR));
+			const int follow = bottom ? LS_T1_BR_BL : LS_T1_T__BL;
+			const int idle = bottom ? LS_READY : LS_R_BL2TR;
+			CHECK(PM_ReleasedSaberBounce(ps) == (test <= NEAR_STRAFE ? follow : idle));
 			CHECK(ps->saberAttackChainCount == (test <= NEAR_STRAFE ? 2 : 1));
 			CHECK(pml.saberSeed == 1103);
 			saberMoveData[move] = saved;
