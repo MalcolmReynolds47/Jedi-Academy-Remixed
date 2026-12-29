@@ -8,6 +8,7 @@
 #include "g_jar_sandbox.h"
 #include "g_jar_scenes.h"
 #include "g_jar_campaign_world_private.h"
+#include "g_jar_campaign_actors.h"
 #include "g_jar_campaign_world_registry.inc"
 
 #define JAR_CW_MAGIC 0x5743414au /* JACW */
@@ -784,6 +785,48 @@ static int JAR_CW_Construct(jarCWPlan_t *plan)
 	return 1;
 }
 
+static void JAR_CW_ResumeAmbusher(gentity_t *actor)
+{
+	// Older saves can have a still-holstered, noclip Jedi on the floor.
+	// Recover only a vertical fall from the recorded spawn. A brush or
+	// sloped ledge can have nudged the actor sideways by up to its width.
+	if (!actor->r.linked || actor->enemy || (actor->r.svFlags & SVF_ICARUS_FREEZE) ||
+		!JAR_CampaignAmbusher(actor))
+		return;
+	playerState_t *ps = &actor->client->ps;
+	if (ps->saberHolstered != 2 || (ps->pm_flags & PMF_JAR_CEILING_DROP) ||
+		(actor->NPC->scriptFlags & SCF_LOCKED_ENEMY) || actor->NPC->behaviorState != BS_DEFAULT ||
+		actor->NPC->tempBehavior != BS_DEFAULT ||
+		trap->ICARUS_IsRunning(actor->s.number))
+		return;
+	jarCWCast_t cast;
+	JAR_CW_ReadCast(actor, &cast);
+	if (!cast.ready || cast.performer || !VectorCompare(cast.home, actor->s.origin))
+		return;
+	vec3_t delta, size;
+	VectorSubtract(cast.home, ps->origin, delta);
+	VectorSubtract(actor->r.maxs, actor->r.mins, size);
+	if (delta[2] <= size[2] || fabsf(delta[0]) > size[0] || fabsf(delta[1]) > size[1])
+		return;
+
+	trace_t tr;
+	trap->Trace(&tr, cast.home, actor->r.mins, actor->r.maxs, cast.home,
+		actor->s.number, MASK_NPCSOLID, qfalse, 0, 0);
+	if (tr.startsolid || tr.allsolid || tr.fraction < 1)
+		return;
+	trap->UnlinkEntity((sharedEntity_t *)actor);
+	G_SetOrigin(actor, cast.home);
+	VectorCopy(cast.home, ps->origin);
+	VectorClear(ps->velocity);
+	ps->groundEntityNum = actor->s.groundEntityNum = ENTITYNUM_NONE;
+	VectorCopy(cast.home, actor->client->renderInfo.eyePoint);
+	actor->client->renderInfo.eyePoint[2] += ps->viewheight;
+	NPC_SetAnim(actor, SETANIM_BOTH, BOTH_CEILING_CLING, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD);
+	actor->s.torsoAnim = ps->torsoAnim;
+	actor->s.legsAnim = ps->legsAnim;
+	trap->LinkEntity((sharedEntity_t *)actor);
+}
+
 static int JAR_CW_Apply(jarCWPlan_t *plan)
 {
 	jarCWContext_t *c = &plan->context;
@@ -805,7 +848,16 @@ static int JAR_CW_Apply(jarCWPlan_t *plan)
 		return 0;
 	if (!JAR_SceneLoad(plan->scene, plan->sceneSize, c->slots, MAX_GENTITIES, qfalse))
 		return 0;
-	return trap->JAR_ICARUSLoad(plan->script, plan->scriptSize, c->slots, MAX_GENTITIES, qfalse);
+	if (!trap->JAR_ICARUSLoad(plan->script, plan->scriptSize, c->slots, MAX_GENTITIES, qfalse))
+		return 0;
+	// Check occupancy and script ownership only after the entire world
+	// is back in place. Preflight and the on-disk generation stay intact.
+	for (i = 0; i < plan->count; ++i) {
+		const jarCWIndex_t *r = &plan->records[i];
+		if (r->kind == CW_NPC)
+			JAR_CW_ResumeAmbusher(&g_entities[r->current]);
+	}
+	return 1;
 }
 
 int JAR_CW_Restore(const void *data, int length, const int *clientMap, int clientCount, qboolean apply)

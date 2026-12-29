@@ -296,8 +296,83 @@ static qboolean SetSurface(void *model, const char *name, int flags)
 	return qtrue;
 }
 
+static qboolean blockedCeiling, scriptedCeiling;
+qboolean JAR_CampaignAmbusher(gentity_t *actor)
+{
+	return actor->client && actor->client->noclip && (actor->spawnflags & JSF_AMBUSH);
+}
+void NPC_SetAnim(gentity_t *e, int type, int anim, int priority)
+{
+	CHECK(type == SETANIM_BOTH && anim == BOTH_CEILING_CLING);
+	e->client->ps.torsoAnim = e->client->ps.legsAnim = anim;
+}
+static qboolean runningScene(int id) { return scriptedCeiling; }
+static void ceilingTrace(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3_t maxs,
+	const vec3_t end, int pass, int mask, int capsule, int flags, int lod)
+{
+	CHECK(start[2] == 224 && VectorCompare(start, end) && pass == MAX_CLIENTS);
+	memset(tr, 0, sizeof(*tr));
+	tr->fraction = 1;
+	tr->startsolid = blockedCeiling;
+}
+
 #include "game/g_jar_campaign_world.inc"
 #include "game/g_jar_campaign_balance.inc"
+
+static void waitingCeilingGuard(void)
+{
+	static gentity_t actor;
+	static gclient_t client;
+	static gNPC_t npc;
+	enum { FALLEN, SAVED, BLOCKED, SCRIPTED, SPOTTED, RELEASED, SHIFTED, MOVED,
+		DROPPING, FROZEN, DIRECTED, SCENE };
+	for (int mode = FALLEN; mode <= SCENE; ++mode) {
+		jarCWCast_t cast = {0};
+		memset(&actor, 0, sizeof(actor));
+		memset(&client, 0, sizeof(client));
+		memset(&npc, 0, sizeof(npc));
+		actor.client = &client;
+		actor.NPC = &npc;
+		actor.s.number = MAX_CLIENTS;
+		actor.r.linked = qtrue;
+		actor.spawnflags = JSF_AMBUSH;
+		if (mode == FROZEN) actor.r.svFlags |= SVF_ICARUS_FREEZE;
+		if (mode == DIRECTED) npc.scriptFlags |= SCF_LOCKED_ENEMY;
+		actor.enemy = mode == SPOTTED ? g_entities : NULL;
+		client.noclip = mode != RELEASED;
+		client.ps.saberHolstered = 2;
+		if (mode == DROPPING) client.ps.pm_flags |= PMF_JAR_CEILING_DROP;
+		cast.authored = cast.ready = qtrue;
+		cast.performer = mode == SCENE;
+		VectorSet(cast.home, 128, 96, 224);
+		JAR_CW_WriteCast(&actor, &cast);
+		VectorCopy(cast.home, actor.s.origin);
+		if (mode == MOVED) actor.s.origin[0] += 64;
+		VectorSet(actor.r.mins, -16, -16, -24);
+		VectorSet(actor.r.maxs, 16, 16, 40);
+		VectorSet(client.ps.origin, 128, mode == SHIFTED ? 196 : 110, 24);
+		if (mode == SAVED) VectorCopy(cast.home, client.ps.origin);
+		G_SetOrigin(&actor, client.ps.origin);
+		client.ps.velocity[2] = -120;
+		client.ps.groundEntityNum = ENTITYNUM_WORLD;
+		client.ps.viewheight = 24;
+		blockedCeiling = mode == BLOCKED;
+		scriptedCeiling = mode == SCRIPTED;
+		playerState_t before = client.ps;
+		JAR_CW_ResumeAmbusher(&actor);
+		CHECK(actor.r.linked);
+		if (mode == FALLEN) {
+			CHECK(VectorCompare(client.ps.origin, cast.home) && VectorCompare(actor.s.pos.trBase, cast.home));
+			CHECK(VectorCompare(actor.r.currentOrigin, cast.home) && client.renderInfo.eyePoint[2] == 248);
+			CHECK(!client.ps.velocity[2] && client.ps.groundEntityNum == ENTITYNUM_NONE);
+			CHECK(actor.s.legsAnim == BOTH_CEILING_CLING && actor.s.torsoAnim == BOTH_CEILING_CLING);
+		} else {
+			CHECK(!memcmp(&client.ps, &before, sizeof(before)));
+			CHECK(VectorCompare(actor.r.currentOrigin, before.origin));
+		}
+	}
+	memset(&jarCast[MAX_CLIENTS], 0, sizeof(jarCast[MAX_CLIENTS]));
+}
 
 static void campaignDifficulty(void)
 {
@@ -776,6 +851,9 @@ int main(void)
 	imports.UnlinkEntity = Unlink;
 	imports.JAR_ICARUSSave = ScriptSave;
 	imports.JAR_ICARUSLoad = ScriptLoad;
+	imports.Trace = ceilingTrace;
+	imports.ICARUS_IsRunning = runningScene;
+	waitingCeilingGuard();
 	bg_itemlist[1].classname = "item_shield";
 	interruptedSaberLock();
 	completedSaberLock();
