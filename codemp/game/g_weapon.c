@@ -128,9 +128,6 @@ static vec3_t muzzle;
 //slash the values way down from sp.
 #define	CONC_VELOCITY				3000
 #define	CONC_DAMAGE					75 //150
-#define	CONC_NPC_DAMAGE_EASY		40
-#define	CONC_NPC_DAMAGE_NORMAL		80
-#define	CONC_NPC_DAMAGE_HARD		100
 #define	CONC_SPLASH_DAMAGE			40 //50
 #define	CONC_SPLASH_RADIUS			200 //300
 //alt
@@ -460,6 +457,15 @@ static void InitBlasterMissile(gentity_t *missile, int damage)
 	missile->bounceCount = 8;
 }
 
+static void WP_InfantrySpread(const vec3_t direction, float spread, vec3_t adjusted)
+{
+	vec3_t angles;
+	vectoangles(direction, angles);
+	angles[PITCH] += Q_flrand(-spread, spread);
+	angles[YAW] += Q_flrand(-spread, spread);
+	AngleVectors(angles, adjusted, NULL, NULL);
+}
+
 //---------------------------------------------------------
 void WP_FireBlasterMissile( gentity_t *ent, vec3_t start, vec3_t dir, qboolean altFire )
 //---------------------------------------------------------
@@ -474,11 +480,7 @@ void WP_FireBlasterMissile( gentity_t *ent, vec3_t start, vec3_t dir, qboolean a
 		damage = bolt.damage;
 		if (bolt.spread > 0.0f)
 		{
-			vec3_t angles;
-			vectoangles(dir, angles);
-			angles[PITCH] += Q_flrand(-bolt.spread, bolt.spread);
-			angles[YAW] += Q_flrand(-bolt.spread, bolt.spread);
-			AngleVectors(angles, adjusted, NULL, NULL);
+			WP_InfantrySpread(dir, bolt.spread, adjusted);
 			dir = adjusted;
 		}
 	}
@@ -3450,7 +3452,13 @@ static void WP_FireConcussion( gentity_t *ent )
 	VectorCopy( muzzle, start );
 	WP_TraceSetStart( ent, start, vec3_origin, vec3_origin );//make sure our start point isn't on the other side of a wall
 
-	missile = CreateMissile( start, forward, vel, 10000, ent, qfalse );
+	float spread;
+	vec3_t direction;
+	if (NPC_HazardBallistics(ent, g_npcspskill.integer, &damage, &spread))
+		WP_InfantrySpread(forward, spread, direction);
+	else
+		VectorCopy(forward, direction);
+	missile = CreateMissile( start, direction, vel, 10000, ent, qfalse );
 
 	missile->classname = "conc_proj";
 	missile->s.weapon = WP_CONCUSSION;

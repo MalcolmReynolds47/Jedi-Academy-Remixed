@@ -779,7 +779,7 @@ static void trooperBolts(void)
     NPCS.NPC = NULL;
 }
 
-static void hazardInterval(void)
+static void hazardCannon(void)
 {
     static gclient_t client;
     static gNPC_t ai;
@@ -788,7 +788,7 @@ static void hazardInterval(void)
     actor.NPC = &ai;
     client.playerTeam = NPCTEAM_ENEMY;
     client.NPC_class = CLASS_HAZARD_TROOPER;
-    client.ps.weapon = WP_CONCUSSION;
+    actor.s.weapon = client.ps.weapon = WP_CONCUSSION;
     NPCS.NPC = &actor;
     campaign = autonomous = qtrue;
     scene = qfalse;
@@ -797,8 +797,19 @@ static void hazardInterval(void)
     assert(NPC_HazardInterval(&actor, 1) == 1800);
     assert(NPC_HazardInterval(&actor, 2) == 1200);
     assert(!ai.burstSpacing && ai.shotTime == level.time + 570);
+    int damage = 75;
+    float spread = 0;
+    for (int skill = 0; skill < 3; ++skill) {
+        const int expected[] = {15, 30, 50};
+        ai.currentAim = skill * 3;
+        assert(NPC_HazardBallistics(&actor, skill, &damage, &spread));
+        assert(damage == expected[skill] && fabsf(spread - (2.2f - skill * 0.75f)) < 0.001f);
+    }
     ai.scriptFlags = SCF_ALT_FIRE;
     assert(!NPC_HazardInterval(&actor, 0));
+    damage = 75;
+    spread = 0;
+    assert(!NPC_HazardBallistics(&actor, 0, &damage, &spread) && damage == 75 && spread == 0);
     ai.scriptFlags = SCF_FIRE_WEAPON;
     assert(!NPC_HazardInterval(&actor, 0));
     ai.scriptFlags = 0;
@@ -818,6 +829,7 @@ static void hazardInterval(void)
     client.ps.weapon = WP_CONCUSSION;
     client.NPC_class = CLASS_STORMTROOPER;
     assert(!NPC_HazardInterval(&actor, 0));
+    assert(!NPC_HazardBallistics(&actor, 0, &damage, &spread));
     NPCS.NPC = NULL;
 }
 
@@ -1160,7 +1172,7 @@ int main(void)
             assert(level.numAlertEvents == 1 && level.alertEvents[0].radius == 16);
     }
     trooperBolts();
-    hazardInterval();
+    hazardCannon();
     reconsider();
     puts("PASS sight, hearing, priority, occlusion, expiry, danger reactions and co-op Jedi target recovery");
     return 0;

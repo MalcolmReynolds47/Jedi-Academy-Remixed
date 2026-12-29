@@ -33,6 +33,17 @@ static inline int NPC_HazardInterval(const gentity_t *actor, int skill)
 	return skill < 1 ? 2300 : skill == 1 ? 1800 : 1200;
 }
 
+// SP scales the direct hit and aim of the hazard trooper's primary
+// projectile. Keep MP's existing velocity, knockback and splash.
+static inline qboolean NPC_HazardBallistics(const gentity_t *actor, int skill, int *damage, float *spread)
+{
+	if (!NPC_HazardPrimary(actor) || actor->s.weapon != WP_CONCUSSION) return qfalse;
+	const int aim = Com_Clampi(-30, 6, actor->NPC->currentAim);
+	*damage = skill < 1 ? 15 : skill == 1 ? 30 : 50;
+	*spread = 0.7f + (6 - aim) * 0.25f;
+	return qtrue;
+}
+
 // A trooper's primary E-11 bolt in SP gives the player time to react.
 // Leave directed fire, other weapon users and controlled actors alone.
 static inline qboolean NPC_TrooperBolt(const gentity_t *actor, qboolean alternate, int skill, jarTrooperBolt_t *bolt)
