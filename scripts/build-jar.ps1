@@ -9,11 +9,13 @@ param(
     [string]$GModPath,
     [string]$PythonExecutable = (Join-Path $env:USERPROFILE '.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe'),
     [switch]$Install,
+    [switch]$PrivateMPBinaries,
     [switch]$SkipInstall
 )
 
 $ErrorActionPreference = 'Stop'
 if ($Install -and $SkipInstall) { throw 'Choose either -Install or -SkipInstall.' }
+if ($PrivateMPBinaries -and $Install) { throw 'Private MP binaries cannot be installed.' }
 $jarRoot = Split-Path -Parent $PSScriptRoot
 $jarBuildStarted = [DateTime]::UtcNow
 New-Item -ItemType Directory -Path (Join-Path $jarRoot 'build') -Force | Out-Null
@@ -50,31 +52,41 @@ function Invoke-JarTool([string]$Program, [string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$Program failed with exit code $LASTEXITCODE" }
 }
 
-$jarRequiredMaps = Join-Path $jarRoot 'build/map-inputs/jar-gmod-maps.pk3'
-$jarMapArgs = @((Join-Path $PSScriptRoot 'prepare-release-maps.py'), '--game-data', $GameDataPath, '--output', $jarRequiredMaps)
-if ($LocalMapPack) { $jarMapArgs += @('--source', $LocalMapPack) }
-if ($GModPath) { $jarMapArgs += @('--gmod', $GModPath) }
-Invoke-JarTool $PythonExecutable $jarMapArgs
+if (-not $PrivateMPBinaries) {
+    $jarRequiredMaps = Join-Path $jarRoot 'build/map-inputs/jar-gmod-maps.pk3'
+    $jarMapArgs = @((Join-Path $PSScriptRoot 'prepare-release-maps.py'), '--game-data', $GameDataPath, '--output', $jarRequiredMaps)
+    if ($LocalMapPack) { $jarMapArgs += @('--source', $LocalMapPack) }
+    if ($GModPath) { $jarMapArgs += @('--gmod', $GModPath) }
+    Invoke-JarTool $PythonExecutable $jarMapArgs
 
-Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\compact_release.py'))
-Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\release_maps.py'))
-Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\windows_desktop_isolation.py'))
-Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-legacy-npcs.py'), '--game-data', $GameDataPath)
-Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-yt1300.py'), '--game-data', $GameDataPath)
-Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\yt1300_assets.py'), '--game-data', $GameDataPath)
-Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-mp-legacy-droids.py'), '--game-data', $GameDataPath)
-Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\mp_legacy_droids.py'), '--game-data', $GameDataPath)
-Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\legacy_npc_assets.py'), '--game-data', $GameDataPath)
-Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-spawn-catalog.py'), '--game-data', $GameDataPath, '--check')
-Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\spawn_catalog.py'), '--game-data', $GameDataPath)
-Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\mp_frontend_assets.py'), '--game-data', $GameDataPath)
-Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-mp-catalog.py'))
-Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\mp_pose_smoke.py'), '--game-data', $GameDataPath)
-Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-prop-poses.py'), '--game-data', $GameDataPath)
+    Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\compact_release.py'))
+    Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\release_maps.py'))
+    Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\windows_desktop_isolation.py'))
+    Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-legacy-npcs.py'), '--game-data', $GameDataPath)
+    Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-yt1300.py'), '--game-data', $GameDataPath)
+    Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\yt1300_assets.py'), '--game-data', $GameDataPath)
+    Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-mp-legacy-droids.py'), '--game-data', $GameDataPath)
+    Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\mp_legacy_droids.py'), '--game-data', $GameDataPath)
+    Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\legacy_npc_assets.py'), '--game-data', $GameDataPath)
+    Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-spawn-catalog.py'), '--game-data', $GameDataPath, '--check')
+    Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\spawn_catalog.py'), '--game-data', $GameDataPath)
+    Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\mp_frontend_assets.py'), '--game-data', $GameDataPath)
+    Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\build-mp-catalog.py'))
+    Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\mp_pose_smoke.py'), '--game-data', $GameDataPath)
+    Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'scripts\test-prop-poses.py'), '--game-data', $GameDataPath)
+}
 Invoke-JarTool 'cmake' @('-S', $jarRoot, '-B', $jarBuild, '-G', 'Visual Studio 17 2022', '-A', 'x64',
     '-DBuildMPEngine=ON', '-DBuildMPRdVanilla=ON', '-DBuildMPRend2=ON', '-DBuildMPDed=ON', '-DBuildMPGame=ON', '-DBuildMPCGame=ON', '-DBuildMPUI=ON', '-DBuildJARTests=ON', '-DBuildSPRdVanilla=ON', '-DBuildSPRend2=ON', "-DPython3_EXECUTABLE=$PythonExecutable", "-DJARBuildId=$jarBuildId", "-DCMAKE_INSTALL_PREFIX=$jarStage")
 Invoke-JarTool 'cmake' @('--build', $jarBuild, '--config', $Configuration, '--parallel', "$Parallel")
 Invoke-JarTool 'ctest' @('--test-dir', $jarBuild, '-C', $Configuration, '--output-on-failure')
+$jarMPModules = @('jar_mp.x86_64','jar_server.x86_64','jampgamex86_64','cgamex86_64','uix86_64','rdjar-mp-vanilla_x86_64','rdjar-mp-rend2_x86_64')
+if ($PrivateMPBinaries) {
+    # Leave the full release, data packs and rollback material in place.
+    . (Join-Path $PSScriptRoot 'jar-private-mp.ps1')
+    New-JarPrivateMPPackage -Root $jarRoot -Version $jarReleaseVersion -BuildId $jarBuildId `
+        -Configuration $Configuration -Modules $jarMPModules
+    return
+}
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_resources.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_campaign.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
 Invoke-JarTool $PythonExecutable @((Join-Path $jarRoot 'tests\jar\retail_campaign_enemies.py'), '--game-data', $GameDataPath, '--build', (Join-Path $jarBuild $Configuration))
@@ -278,7 +290,7 @@ foreach ($module in @('jar_sp.x86_64','jar_gamex86_64','rdjar-vanilla_x86_64','r
         Copy-Item -LiteralPath $file -Destination $jarSymbols
     }
 }
-foreach ($module in @('jar_mp.x86_64','jar_server.x86_64','jampgamex86_64','cgamex86_64','uix86_64','rdjar-mp-vanilla_x86_64','rdjar-mp-rend2_x86_64')) {
+foreach ($module in $jarMPModules) {
     $extension = if ($module -like 'jar_*.x86_64') { '.exe' } else { '.dll' }
     foreach ($suffix in @($extension,'.pdb')) {
         Copy-Item -LiteralPath (Join-Path $jarBuild "$Configuration\$module$suffix") -Destination $jarSymbols
