@@ -78,18 +78,31 @@ static inline qboolean JAR_JediPendingContact(const gentity_t *self)
 	return block == BLOCKED_ATK_BOUNCE || block == BLOCKED_PARRY_BROKEN || JAR_JediPendingMove(self);
 }
 
-// Both the Jedi think and the per-frame missile scan can acquire an
-// enemy. Neither should redirect a scripted or otherwise committed actor.
-static inline qboolean JAR_JediFreeToChoose(gentity_t *self)
+// An ambusher keeps SCF_IGNORE_ALERTS after dropping. Like SP, allow
+// a rebound against the current opponent without lifting that order
+// for target selection, missiles or any other action.
+static inline qboolean JAR_JediFreeToAct(gentity_t *self, qboolean followBounce)
 {
 	const gNPC_t *info = self->NPC;
+	if (info->scriptFlags & SCF_IGNORE_ALERTS)
+	{
+		if (!followBounce || !(self->spawnflags & JSF_AMBUSH) || self->client->noclip || !self->enemy)
+			return qfalse;
+		switch (self->client->NPC_class)
+		{
+		case CLASS_REBORN: case CLASS_SHADOWTROOPER: case CLASS_TAVION: case CLASS_DESANN:
+			break;
+		default:
+			return qfalse;
+		}
+	}
 	if (self->client->playerTeam != NPCTEAM_ENEMY || self->client->enemyTeam != NPCTEAM_PLAYER ||
 		self->client->ps.pm_type != PM_NORMAL || (self->client->ps.eFlags2 & EF2_HELD_BY_MONSTER) ||
 		self->client->NPC_class == CLASS_SABER_DROID || info->droidCombat ||
 		info->behaviorState != BS_DEFAULT || info->tempBehavior != BS_DEFAULT || info->defendEnt ||
 		info->confusionTime >= level.time || info->charmedTime > level.time || info->surrenderTime > level.time ||
 		!(info->scriptFlags & SCF_LOOK_FOR_ENEMIES) ||
-		(info->scriptFlags & (SCF_LOCKED_ENEMY | SCF_IGNORE_ALERTS)) || (self->r.svFlags & SVF_ICARUS_FREEZE) ||
+		(info->scriptFlags & SCF_LOCKED_ENEMY) || (self->r.svFlags & SVF_ICARUS_FREEZE) ||
 		self->next_roff_time > level.time ||
 		self->client->ps.saberLockTime > level.time || JAR_JediLockedPose(&self->client->ps) ||
 		trap->ICARUS_IsRunning(self->s.number) ||
@@ -97,6 +110,11 @@ static inline qboolean JAR_JediFreeToChoose(gentity_t *self)
 		trap->ICARUS_TaskIDPending((sharedEntity_t *)self, TID_ANGLE_FACE))
 		return qfalse;
 	return qtrue;
+}
+
+static inline qboolean JAR_JediFreeToChoose(gentity_t *self)
+{
+	return JAR_JediFreeToAct(self, qfalse);
 }
 
 // SP excludes both the idle gesture and the voice-only taunt while

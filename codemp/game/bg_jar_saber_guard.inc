@@ -130,7 +130,7 @@ static qboolean PM_JediCanFollowBounce(playerState_t *ps)
 	gentity_t *self = &g_entities[ps->clientNum];
 	if (self->s.eType != ET_NPC || !self->client || &self->client->ps != ps ||
 		self->painDebounceTime > level.time || !JAR_JediFreeToFightPlayer(self) ||
-		!JAR_JediFreeToChoose(self) || JAR_CampaignWaiting())
+		!JAR_JediFreeToAct(self, qtrue) || JAR_CampaignWaiting())
 		return qfalse;
 
 	gentity_t *foe = self->enemy;

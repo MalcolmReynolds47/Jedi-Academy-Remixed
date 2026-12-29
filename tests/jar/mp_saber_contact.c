@@ -2564,7 +2564,8 @@ static void JediRebound(void)
 	imports.ICARUS_IsRunning = ScriptRunning;
 	imports.ICARUS_TaskIDPending = TaskPending;
 	gentity_t *self = &g_entities[MAX_CLIENTS], *foe = &g_entities[0];
-	enum { LIVE, PRESSURE, CONTROLLED, SCRIPT, BUSY, SCENE, OTHER, DUEL, FLIGHT, DROID, LEGACY,
+	enum { LIVE, PRESSURE, DROPPED, HANGING, QUIET, DIRECTED, WRONG_CLASS, SCRIPTED_DROP,
+		CONTROLLED, SCRIPT, BUSY, SCENE, OTHER, DUEL, FLIGHT, DROID, LEGACY,
 		WAITING, BLOCKED, FAR, BEHIND, LOST, DEAD, DISARMED, FORCE, PAIN, EXHAUSTED,
 		LIMIT, REUSED, RETREAT, ESCAPE, CAST, STALE, STOPPED, COUNT };
 	for (int test = 0; test < COUNT; ++test)
@@ -2587,6 +2588,14 @@ static void JediRebound(void)
 		self->client->saber[0].maxChain = test == LIMIT ? 1 : 2;
 		self->painDebounceTime = test == PAIN ? level.time + 1 : 0;
 		npc.scriptFlags = SCF_LOOK_FOR_ENEMIES | (test == STOPPED ? SCF_DONT_FIRE : 0);
+		if (test >= DROPPED && test <= SCRIPTED_DROP)
+		{
+			npc.scriptFlags |= SCF_IGNORE_ALERTS;
+			if (test != QUIET) self->spawnflags |= JSF_AMBUSH;
+			if (test == DIRECTED) npc.scriptFlags |= SCF_LOCKED_ENEMY;
+			if (test == WRONG_CLASS) self->client->NPC_class = CLASS_KYLE;
+			self->client->noclip = test == HANGING;
+		}
 		foe->s.eType = ET_PLAYER;
 		foe->health = test == DEAD ? 0 : 100;
 		foe->client = &clients[0];
@@ -2615,9 +2624,11 @@ static void JediRebound(void)
 		authored = test != OTHER;
 		possessed = test == CONTROLLED;
 		scripted = test == SCRIPT;
-		pendingTask = test == BUSY ? TID_ANIM_UPPER : -1;
+		pendingTask = test == BUSY || test == SCRIPTED_DROP ? TID_ANIM_UPPER : -1;
 		scene = test == SCENE;
 		campaign = test != LEGACY;
+		// The old alert order must still prevent a change of focus.
+		if (test == DROPPED) CHECK(!JAR_JediFreeToChoose(self));
 		playerState_t copy = *ps;
 		if (test == REUSED) ps = &copy;
 		for (int move = LS_B1_BR; move <= LS_D1_BL; ++move)
@@ -2628,8 +2639,8 @@ static void JediRebound(void)
 			saberMoveData[move].chain_idle = LS_R_BL2TR;
 			saberMoveData[move].chain_attack = LS_T1_T__BL;
 			pml.saberSeed = 1103;
-			CHECK(PM_ReleasedSaberBounce(ps) == (test <= PRESSURE ? LS_T1_T__BL : LS_R_BL2TR));
-			CHECK(ps->saberAttackChainCount == (test <= PRESSURE ? 2 : 1));
+			CHECK(PM_ReleasedSaberBounce(ps) == (test <= DROPPED ? LS_T1_T__BL : LS_R_BL2TR));
+			CHECK(ps->saberAttackChainCount == (test <= DROPPED ? 2 : 1));
 			CHECK(pml.saberSeed == 1103);
 			saberMoveData[move] = saved;
 		}
