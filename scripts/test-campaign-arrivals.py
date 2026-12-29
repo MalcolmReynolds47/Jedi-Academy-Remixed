@@ -451,6 +451,13 @@ def apply_rules(lab, players, profile, report, args):
     assert manual and (folder/'slot-3.txt').read_text().split() == [level,str(report['completed']),'2']
     until(lambda: playable(states(players),map_id), 'Menu not ready after save')
     hw.cvar('ui_jarRemixEdit','1')
+    # The server and the local party index must describe the same manual
+    # save, including a selection made after the map was generated.
+    preview = f"{level} {report['completed']} 2 0:0:0/{target}"
+    hw.cvar('ui_jarCampaignSlot3', preview)
+    host.do('set ui_jarCampaignSlot3 ""', 'jar_campaign_index ' + report['party'])
+    hw.cvar('ui_jarCampaignSlot3', preview)
+    results['saved_preview'] = preview
     host.do(f"cmd jar_campaign_apply {states(players)[0]['serial']} 0:0:0")
     check_rules('', '0:0:0')
     offsets = [len(p.text()) for p in players]

@@ -3,6 +3,7 @@
 #ifndef JAR_CAMPAIGN_RANDOM_H
 #define JAR_CAMPAIGN_RANDOM_H
 #include <stdint.h>
+#include <string.h>
 
 enum {
     JAR_CR_WEAPONS = 1, JAR_CR_AMMO = 2, JAR_CR_SUPPLIES = 4,
@@ -75,6 +76,32 @@ static inline int JAR_CR_Decode(const char *text, jarCampaignRandom_t *out) {
         if (field < 2) ++text;
     }
     return JAR_CR_Parse(out,parts[0],parts[1],parts[2]);
+}
+
+// A slot carries either one ordinary roll or generated/saved when a host
+// edited the rules. Off is meaningful on either side of a pair. This syntax
+// is display-only and is never accepted by launch or live edit commands.
+enum { JAR_CR_SLOT_BYTES = sizeof("524287:2147483647:1/524287:2147483647:1") };
+
+static inline int JAR_CR_DecodeSlot(const char *text, jarCampaignRandom_t *generated,
+                                    jarCampaignRandom_t *saved) {
+    jarCampaignRandom_t a, b;
+    if (!text) return 0;
+    const char *split = strchr(text,'/');
+    if (split) {
+        char first[JAR_CR_SLOT_BYTES/2];
+        const size_t n = split-text;
+        if (n >= sizeof(first) || strlen(split+1) >= sizeof(first)) return 0;
+        memcpy(first,text,n);
+        first[n] = 0;
+        if (!JAR_CR_Decode(first,&a) || !JAR_CR_Decode(split+1,&b) || JAR_CR_Same(&a,&b)) return 0;
+    } else {
+        if (!JAR_CR_Decode(text,&a) || !a.flags) return 0;
+        b = a;
+    }
+    *generated = a;
+    *saved = b;
+    return 1;
 }
 
 // C counterpart of code/qcommon/jar_randomizer.h. Fields are terminated and

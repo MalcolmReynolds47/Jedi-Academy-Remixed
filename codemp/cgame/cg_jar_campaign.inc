@@ -125,11 +125,11 @@ qboolean CG_JARMissionCommand(const char *cmd) {
             const char *options = count == 41 ? CG_Argv(31+i) : "-";
             const char *value = (id || players || complete) ? "unavailable" : "";
             if (id && players) {
-                jarCampaignRandom_t r;
+                jarCampaignRandom_t generated, saved;
                 if (!strcmp(options,"-"))
                     value = va("%s %d %d",JAR_CP_MapName(id-1),complete,players);
-                else if (JAR_CR_Decode(options,&r) && r.flags)
-                    value = va("%s %d %d %d:%d:%d",JAR_CP_MapName(id-1),complete,players,r.flags,r.seed,r.mode);
+                else if (JAR_CR_DecodeSlot(options,&generated,&saved))
+                    value = va("%s %d %d %s",JAR_CP_MapName(id-1),complete,players,options);
             }
             trap->Cvar_Set(key,value);
         }

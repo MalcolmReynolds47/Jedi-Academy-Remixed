@@ -36,12 +36,8 @@ void CampaignIndex() {
         SaveIndex save = {};
         char value[96] = {};
         if (valid && ReadCampaignIndex(home, party, i, save)) {
-            const auto& r = save.random;
-            if (r.flags)
-                std::snprintf(value, sizeof(value), "%s %i %i %d:%d:%d", save.map, save.completed, save.players,
-                              r.flags, r.seed, r.mode);
-            else
-                std::snprintf(value, sizeof(value), "%s %i %i", save.map, save.completed, save.players);
+            std::snprintf(value, sizeof(value), "%s %i %i%s%s", save.map, save.completed, save.players,
+                          *save.rules ? " " : "", save.rules);
         }
         if (valid && (*value || CampaignOccupied(home, party.game, i))) occupied |= 1u << i;
         Cvar_Set(va("ui_jarCampaignSlot%i", i), value);

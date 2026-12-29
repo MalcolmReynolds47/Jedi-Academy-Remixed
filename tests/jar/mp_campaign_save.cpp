@@ -358,6 +358,13 @@ void RuleOverrides() {
     const struct { jarCampaignRandom_t generated, target; } edits[] = {
         {off, seeded}, {seeded, off}, {seeded, other}, {seeded, {JAR_CR_VIEW,0,0}}
     };
+    for (const char *invalid : {"", "0:0:0", "1:0:0/", "/31:7:1", "1:7:0/1:7:0",
+                                "0:0:0/32:1:0", "31:7:1/0:1:0", "31:7:1/1:2147483648:1",
+                                "1:0:0/1:1:0/1:2:0", "1:0:0/1:1:0 extra"}) {
+        jarCampaignRandom_t generated = seeded, saved = other;
+        CHECK(!JAR_CR_DecodeSlot(invalid,&generated,&saved));
+        CHECK(JAR_CR_Same(&generated,&seeded) && JAR_CR_Same(&saved,&other));
+    }
     const unsigned char world[] = {7,8,9};
     unsigned char restored[sizeof(world)] = {};
     for (const auto &edit : edits) {
@@ -381,6 +388,16 @@ void RuleOverrides() {
         CHECK(!std::memcmp(restored,world,sizeof(world)) && loaded.nextShot==before.nextShot);
         CHECK(JAR_CR_Same(&loaded.random,&edit.generated) && loaded.hasOverride==1);
         CHECK(JAR_CR_Same(&loaded.overrideRules,&edit.target));
+        char token[JAR_CR_SLOT_BYTES];
+        jarCampaignRandom_t generated = {}, saved = {};
+        JAR_CS_SlotRules(&loaded,token);
+        CHECK(JAR_CR_DecodeSlot(token,&generated,&saved));
+        CHECK(JAR_CR_Same(&generated,&edit.generated) && JAR_CR_Same(&saved,&edit.target));
+        CHECK(!JAR_CR_Decode(token,&saved)); // a preview cannot be submitted as a new roll
+        JAR_CS_SlotRules(&before,token);
+        if (before.random.flags) {
+            CHECK(JAR_CR_Decode(token,&generated) && JAR_CR_Same(&generated,&before.random));
+        } else CHECK(!*token);
         CHECK(JAR_CS_Arrival(party,0,&loaded,&arrival,0) && Metadata(arrival)==Metadata(entry));
         CHECK(JAR_CS_Previous(party,0,&arrival,nullptr,0) && Metadata(arrival)==Metadata(before));
 

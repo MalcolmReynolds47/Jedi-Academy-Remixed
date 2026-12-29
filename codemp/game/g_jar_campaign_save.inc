@@ -466,6 +466,17 @@ static int JAR_CS_LoadBank(int slot, int bank, const jarCsSeal_t *seal, jarCampa
     return JAR_CS_TryBank(slot, bank, seal, s, world);
 }
 
+// Both the local controller and the running server build previews from
+// verified metadata. The on-disk summary and the journal stay unchanged.
+static void JAR_CS_SlotRules(const jarCampaignSave_t *s, char out[JAR_CR_SLOT_BYTES]) {
+    const jarCampaignRandom_t *r = &s->random, *target = &s->overrideRules;
+    if (s->hasOverride)
+        snprintf(out,JAR_CR_SLOT_BYTES,"%d:%d:%d/%d:%d:%d",r->flags,r->seed,r->mode,
+                 target->flags,target->seed,target->mode);
+    else if (r->flags) snprintf(out,JAR_CR_SLOT_BYTES,"%d:%d:%d",r->flags,r->seed,r->mode);
+    else *out = 0;
+}
+
 static int JAR_CS_Index(int slot, const jarCampaignSave_t *s, int publish) {
     char path[JAR_CS_PATH], line[64];
     const int size = snprintf(line, sizeof(line), "%s %d %d\n",

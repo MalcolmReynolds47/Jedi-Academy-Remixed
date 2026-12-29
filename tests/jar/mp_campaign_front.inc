@@ -525,6 +525,34 @@ static void TestCampaignFront(menuDef_t *pause) {
     CampaignTestRun("jarCampaignSlot","2");
     assert(!strstr(Menu_FindItemByName(focused,"autohint")->text,"Seed"));
     CampaignTestRun("jarCampaignSlot","0");
+    // The map was generated with one set of rules. Display the host's
+    // saved selection even if either side of the edit is explicitly Off.
+    Q_strncpyz(campaignTestAuto,"academy1 2 2 0:0:0/418049:73:0",sizeof(campaignTestAuto));
+    CampaignTestRun("jarCampaignRefresh","");
+    assert(strstr(campaign.hostSave,"Seed 73") && strstr(campaign.hostSave,"Fixed"));
+    assert(strstr(Menu_FindItemByName(focused,"autohint")->text,"Seed 73"));
+    assert(strstr(Menu_FindItemByName(focused,"campNote")->text,"off"));
+    Q_strncpyz(campaignTestAuto,"academy1 2 2 524287:2147483647:1/0:0:0",sizeof(campaignTestAuto));
+    CampaignTestRun("jarCampaignRefresh","");
+    assert(strstr(campaign.autosave,"Randomizer off") && !strstr(campaign.autosave,"Seed"));
+    assert(strstr(Menu_FindItemByName(focused,"autohint")->text,"Randomizer off"));
+    assert(strstr(Menu_FindItemByName(focused,"campNote")->text,"2147483647"));
+    Q_strncpyz(campaignTestAuto,"academy1 2 2 524287:2147483646:0/524287:2147483647:1",sizeof(campaignTestAuto));
+    CampaignTestRun("jarCampaignRefresh","");
+    assert(strstr(Menu_FindItemByName(focused,"autohint")->text,"Seed 2147483647"));
+    assert(strstr(Menu_FindItemByName(focused,"campNote")->text,"2147483646"));
+    CampaignTestRun("jarCampaignSlot","2");
+    assert(!*Menu_FindItemByName(focused,"campNote")->text);
+    CampaignTestRun("jarCampaignSlot","0");
+    // Changing only the saved target invalidates the previous selection.
+    before = commands;
+    Q_strncpyz(campaignTestAuto,"academy1 2 2 524287:2147483646:0/524287:99:1",sizeof(campaignTestAuto));
+    CampaignTestRun("jarCampaignAccept","");
+    assert(commands==before && !campaign.confirm);
+    assert(strstr(Menu_FindItemByName(focused,"campNote")->text,"save changed"));
+    assert(strstr(Menu_FindItemByName(focused,"autohint")->text,"Seed 99"));
+    Q_strncpyz(campaignTestAuto,"academy1 2 2 524287:2147483647:1",sizeof(campaignTestAuto));
+    CampaignTestRun("jarCampaignRefresh","");
     // Changing only the seed invalidates the previous confirmation.
     before = commands;
     Q_strncpyz(campaignTestAuto,"academy1 2 2 524287:0:0",sizeof(campaignTestAuto));

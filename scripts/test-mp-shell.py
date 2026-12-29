@@ -800,6 +800,25 @@ def coop(lab,report,*,resume=False,custom=False):
     if custom:
         report['summary']={p.name:view_randomizer(p,previous,rules) for p,previous in
                            ((c,'host-controls'),(guest,'guest-controls'))}
+    if resume:
+        # Edit an originally unseeded party without regenerating its world.
+        # Keep the longest legal seed exact through both slot browsers.
+        c.w.cvar('ui_jarRemixEdit','1')
+        c.click('edit-rules',295,129)
+        c.click('weapons',143,208)
+        c.click('per-event',479,144)
+        c.w.click(167,143)
+        for ch in '2147483647':
+            c.w.post(WM_CHAR,ord(ch),1)
+        c.w.cvar('ui_jarRemixSeed','2147483647')
+        tap(c.w,0x0d)
+        c.w.click(520,455)
+        target=report['savedTarget']='1:2147483647:1'
+        for peer in (c,guest):
+            peer.w.cvar('ui_jarRemixTarget',target)
+            peer.check(ui_jarRemixActive='',ui_jarRemixEdit=int(peer is c))
+        c.capture('applied')
+        c.esc('back-to-pause')
     c.click('campaign-panel',504,351)
     # Simulate interrupted saves in this disposable party. A leftover
     # generation or summary must never look like a free manual slot.
@@ -828,7 +847,10 @@ def coop(lab,report,*,resume=False,custom=False):
     c.w.wait_text(offset,' : jar_campaign_slots ')
     c.live_shot('save-now')
     reply=re.findall(r' : jar_campaign_slots ([^\r\n]+)',c.p.text()[offset:])[-1].split()
-    assert len(reply)==(40 if custom else 30) and int(reply[3])>0 and reply[5]=='2' and reply[21:30]==['0','1','0']*3,reply
+    assert len(reply)==(40 if custom or resume else 30) and int(reply[3])>0 and reply[5]=='2' and reply[21:30]==['0','1','0']*3,reply
+    if resume:
+        assert reply[31:]==['0:0:0/'+target]+['-']*8,reply
+        report['savedPreview']=reply[31]
     if custom:
         assert reply[31:]==[rules]+['-']*8,reply
         assert reply[30]==(rules if reply[0]!='0' else '-'),reply
@@ -849,7 +871,7 @@ def coop(lab,report,*,resume=False,custom=False):
 
 
 def campaign_switch(lab,report):
-    """Continue a solo party with a guest, then load their shared slot alone."""
+    """Continue solo with a guest, apply new rules, then load the edited save alone."""
     saves=lab.host/'campaign'/('party-'+report['party'])/lab.mod.name/'campaign'
     c=Control(lab,report,'Private',network=True,home=lab.host)
     c.click('campaign',129,174)
@@ -870,7 +892,7 @@ def campaign_switch(lab,report):
     assert any(name.endswith('-commit.dat') for name in before)
     c=Control(lab,report,'PrivateAgain',network=True,home=lab.host)
     c.click('campaign',129,174)
-    c.check(ui_jarCampaignSlot1=report['withGuest'])
+    c.check(ui_jarCampaignSlot1=report['withGuest']+' '+report['savedPreview'])
     c.click('saves',113,310)
     c.click('saved-with-guest',121,155)
     c.final_click('load',491,452)
@@ -885,6 +907,13 @@ def campaign_switch(lab,report):
             break
         time.sleep(.25)
     assert 'backToSolo' in report,'The solo server did not restore the two-player world'
+    c.w.cvar('ui_jarRemixTarget',report['savedTarget'])
+    c.check(ui_jarRemixActive='',ui_jarRemixPrivate=1,ui_jarRemixEdit=0)
+    c.esc('private-pause')
+    c.click('private-rules',90,129)
+    c.click('private-next-map',510,455)
+    c.esc('private-back')
+    c.esc('private-resumed')
     leave_private_campaign(lab,c,saves,'load')
     assert manual_slot()==before,'Loading privately changed the shared manual checkpoint'
     report['preserved']=True

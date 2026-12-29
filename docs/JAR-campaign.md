@@ -68,11 +68,17 @@ available directly on the main and pause menus.
    group is off.
 
 **Continue** and **Load save** use the settings in that checkpoint. You can
-see a randomized slot's seed and mode before loading. Rejoin with the same
-profile to keep your character if your seat changes. Give each player
-a distinct profile. Two people who share one can keep their own equipment
-across a restart while connected. Once both disconnect, the game may
-have no way to tell them apart. A checkpoint resumes the shot sequence.
+see the saved seed and mode before loading, including changes the host
+applied during play. If the host turned the randomizer off, the preview
+says **Randomizer off**. When World or Sound changes are queued, the line
+below the slots explains which rules this map keeps until the next map.
+
+Rejoin with the same profile to keep your character if your seat changes.
+Give each player a distinct profile. Two people who share one can keep
+their own equipment across a restart while connected. Once both disconnect,
+the game may have no way to tell them apart.
+
+A checkpoint resumes the shot sequence.
 An empty gun stays in your inventory. You can switch away from it or
 use fresh ammo as soon as you pick it up.
 

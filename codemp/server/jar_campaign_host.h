@@ -145,7 +145,7 @@ inline bool RestoreCampaign(const CampaignCheckpoints& saved, Settings& settings
 struct SaveIndex {
     char map[MapBytes];
     int completed, players;
-    jarCampaignRandom_t random;
+    char rules[JAR_CR_SLOT_BYTES];
 };
 
 }} // namespace jar::host

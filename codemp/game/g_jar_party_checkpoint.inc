@@ -465,7 +465,8 @@ qboolean JAR_CampaignHoldFrame(void) {
 static void SendSlots(int n) {
     // Keep the original 30 numbers for ordinary parties. Only mixed or
     // randomized saves need a parallel list of validated rules per slot.
-    char message[512] = "jar_campaign_slots", rules[256] = "";
+    char message[MAX_STRING_CHARS] = "jar_campaign_slots";
+    char rules[JAR_CS_SLOTS*JAR_CR_SLOT_BYTES+1] = "";
     qboolean seeded = qfalse;
     for (int i=0; i<JAR_CS_SLOTS; ++i) {
         jarCampaignSave_t entry;
@@ -473,9 +474,10 @@ static void SendSlots(int n) {
             (!entry.worldBytes || JAR_CS_PartySupported(entry.worldVersion))) {
             Q_strcat(message,sizeof(message),va(" %i %i %i",entry.progress.current+1,
                 JAR_CP_Count(&entry.progress),entry.players));
-            if (entry.random.flags) {
-                Q_strcat(rules,sizeof(rules),va(" %d:%d:%d",entry.random.flags,
-                    entry.random.seed,entry.random.mode));
+            char token[JAR_CR_SLOT_BYTES];
+            JAR_CS_SlotRules(&entry,token);
+            if (*token) {
+                Q_strcat(rules,sizeof(rules),va(" %s",token));
                 seeded = qtrue;
                 continue;
             }

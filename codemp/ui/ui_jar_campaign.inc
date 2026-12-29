@@ -12,7 +12,7 @@ enum { CAMP_SLOTS = 10, CAMP_RECENT = 5 };
 typedef struct {
     char raw[96], label[112];
     int id, completed, players;
-    jarCampaignRandom_t random;
+    jarCampaignRandom_t random, saved;
 } jarCampaignSlot_t;
 
 static struct {
@@ -25,7 +25,7 @@ static struct {
     unsigned requestedAt;
     jarCampaignRandom_t rules, draft, current, submitted;
     int rulesPage;
-    char remix[112], groups[96], labels[8][52];
+    char remix[112], groups[96], labels[8][52], slotNote[144];
     char party[17], recent[CAMP_RECENT][17];
     char heading[112], autosave[128], hostSave[144], title[108], detail[96], status[160], confirmKey[224];
 } campaign;
@@ -121,7 +121,7 @@ static qboolean CampaignReadSlot(int slot, jarCampaignSlot_t *s) {
     char *options = strchr(players,' ');
     if (options) {
         *options++ = 0;
-        if (!JAR_CR_Decode(options,&s->random) || !s->random.flags) return qfalse;
+        if (!JAR_CR_DecodeSlot(options,&s->random,&s->saved)) return qfalse;
     }
     if (players[0] < '1' || players[0] > '4' || players[1] ||
         count[0] < '0' || count[0] > '9' ||
@@ -153,9 +153,11 @@ static void CampaignSummaries(void) {
         else Com_sprintf(s->label,sizeof(s->label),"%s   /   %s",slot,*s->raw ? "Unavailable" : "Empty");
     }
     const jarCampaignSlot_t *s = &campaign.slots[0];
-    if (s->id >= 0 && s->random.flags)
+    if (s->id >= 0 && s->saved.flags)
         Com_sprintf(campaign.autosave,sizeof(campaign.autosave),"%s   /   Seed %d   /   %s",
-                    JAR_CP_Title(s->id),s->random.seed,s->random.mode?"Per event":"Fixed");
+                    JAR_CP_Title(s->id),s->saved.seed,s->saved.mode?"Per event":"Fixed");
+    else if (s->id >= 0 && s->random.flags)
+        Com_sprintf(campaign.autosave,sizeof(campaign.autosave),"%s   /   Randomizer off",JAR_CP_Title(s->id));
     else if (s->id >= 0) Com_sprintf(campaign.autosave,sizeof(campaign.autosave),"%s   /   %d map%s complete",
                                 JAR_CP_Title(s->id),s->completed,s->completed==1?"":"s");
     else Q_strncpyz(campaign.autosave,*s->raw ? "Automatic checkpoint unavailable" :
@@ -658,7 +660,7 @@ static void CampaignSlotsPage(void) {
     if (shot) shot->window.style=WINDOW_STYLE_SHADER;
     Add(m,"map","",384,310,224,23,NULL);
     Add(m,"summary","",384,342,224,23,NULL);
-    Scale(Add(m,"autohint","Slot 0 is automatic.",384,371,224,21,NULL),.62f);
+    Add(m,"autohint","Slot 0 is automatic.",384,371,224,21,NULL);
     Scale(Add(m,"refresh","Refresh",176,440,134,32,"uiScript jarCampaignRefresh ;"),.72f);
     Add(m,"accept","",340,440,268,32,"uiScript jarCampaignAccept ;");
     CampaignFooter(m,"uiScript jarCampaignBack ;");
@@ -860,15 +862,27 @@ static void CampaignPaintSlots(menuDef_t *m, qboolean blocked) {
     if (populated) Com_sprintf(campaign.detail,sizeof(campaign.detail),"%d map%s   /   %d player%s",
                                s->completed,s->completed==1?"":"s",s->players,s->players==1?"":"s");
     else campaign.detail[0] = 0;
-    CampaignLabel(m,"map",campaign.title,.75f);
-    CampaignLabel(m,"summary",campaign.detail,.65f);
+    CampaignLabel(m,"map",campaign.title,.86f);
+    CampaignLabel(m,"summary",campaign.detail,.76f);
     const char *hint = "Slot 0 is automatic.";
-    if (populated && s->random.flags) {
+    campaign.slotNote[0] = 0;
+    if (populated && s->saved.flags) {
         Com_sprintf(campaign.remix,sizeof(campaign.remix),"Seed %d   /   %s",
-                    s->random.seed,s->random.mode?"Per event":"Fixed");
+                    s->saved.seed,s->saved.mode?"Per event":"Fixed");
         hint = campaign.remix;
+    } else if (populated && s->random.flags) hint = "Randomizer off";
+    if (populated && CampaignQueued(&s->random,&s->saved)) {
+        if (s->random.flags & (JAR_CR_ENTITIES|JAR_CR_SOUND))
+            Com_sprintf(campaign.slotNote,sizeof(campaign.slotNote),
+                "World and Sound keep seed %d (%s) here and change on the next map.",
+                s->random.seed,s->random.mode?"Per event":"Fixed");
+        else Q_strncpyz(campaign.slotNote,
+            "World and Sound stay off here and use the saved rules on the next map.",sizeof(campaign.slotNote));
     }
-    CampaignLabel(m,"autohint",hint,.62f);
+    CampaignLabel(m,"autohint",hint,.86f);
+    itemDef_t *rules = Menu_FindItemByName(m,"autohint");
+    if (rules) Color(populated && (s->random.flags || s->saved.flags) ? jarAccent : jarMuted,
+                     rules->window.foreColor);
     VisibleControl(m,"accept",campaign.ready && !blocked && (saving ? campaign.slot > 0 : populated));
     CampaignLabel(m,"accept",campaign.confirm==2?"Confirm overwrite":campaign.confirm==3?"Confirm load":
                   saving?"Save here":campaign.mode==CAMP_HOST?"Host from this save":"Load checkpoint",.73f);
@@ -1113,6 +1127,7 @@ static void CampaignRefresh(menuDef_t *m) {
         VisibleControl(m,"manager",qtrue);
     }
     const char *note = blocked && campaign.ready ? (retry ? retry : campaignRevive) : campaign.status;
+    if (!*note && slots) note = campaign.slotNote;
     if (!*note && !Q_stricmp(page,"jarMPCampaignRemix")) note = CampaignRuleHelp(HelpTarget(m));
     if (!*note && restartRules && !campaign.draft.flags && campaign.live)
         note = campaign.current.flags ? "Apply turns off view and movement now. World and sound change next map." :
