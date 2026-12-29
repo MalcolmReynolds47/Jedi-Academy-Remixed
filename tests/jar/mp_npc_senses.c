@@ -1,6 +1,7 @@
 // Exercise the multiplayer alert queue and selectors with a controlled map trace.
 #include "game/b_local.h"
 #include "game/g_jar_jedi_bolts.h"
+#include "game/g_jar_infantry.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -734,6 +735,50 @@ static void returnTargets(gentity_t *self)
     self->enemy = NULL;
 }
 
+static void trooperBolts(void)
+{
+    static gclient_t client;
+    static gNPC_t ai;
+    gentity_t actor = {0};
+    actor.client = &client;
+    actor.NPC = &ai;
+    actor.s.weapon = WP_BLASTER;
+    client.playerTeam = NPCTEAM_ENEMY;
+    client.NPC_class = CLASS_STORMTROOPER;
+    NPCS.NPC = &actor;
+    campaign = autonomous = qtrue;
+    scene = qfalse;
+    jarTrooperBolt_t bolt;
+    ai.currentAim = 5;
+    for (int skill = 0; skill < 3; ++skill) {
+        const int damage[] = {6, 12, 16};
+        assert(NPC_TrooperBolt(&actor, qfalse, skill, &bolt));
+        assert(bolt.damage == damage[skill] && bolt.speed == (skill == 2 ? 1610 : 1150));
+        assert(bolt.spread == 0.75f);
+    }
+    client.NPC_class = CLASS_SWAMPTROOPER;
+    ai.currentAim = -30;
+    assert(NPC_TrooperBolt(&actor, qfalse, 1, &bolt) && bolt.spread == 9.5f);
+    client.ps.fd.forcePowersActive = 1 << FP_SEE;
+    client.ps.fd.forcePowerLevel[FP_SEE] = FORCE_LEVEL_2;
+    assert(NPC_TrooperBolt(&actor, qfalse, 1, &bolt) && !bolt.spread);
+    assert(!NPC_TrooperBolt(&actor, qtrue, 1, &bolt));
+    campaign = qfalse;
+    assert(!NPC_TrooperBolt(&actor, qfalse, 1, &bolt));
+    campaign = qtrue;
+    autonomous = qfalse;
+    assert(!NPC_TrooperBolt(&actor, qfalse, 1, &bolt));
+    autonomous = scene = qtrue;
+    assert(!NPC_TrooperBolt(&actor, qfalse, 1, &bolt));
+    scene = qfalse;
+    ai.scriptFlags = SCF_FIRE_WEAPON_NO_ANIM;
+    assert(!NPC_TrooperBolt(&actor, qfalse, 1, &bolt));
+    ai.scriptFlags = 0;
+    client.NPC_class = CLASS_BOBAFETT;
+    assert(!NPC_TrooperBolt(&actor, qfalse, 1, &bolt));
+    NPCS.NPC = NULL;
+}
+
 static void reconsider(void)
 {
     static gclient_t clients[5];
@@ -1072,6 +1117,7 @@ int main(void)
         if (level.numAlertEvents)
             assert(level.numAlertEvents == 1 && level.alertEvents[0].radius == 16);
     }
+    trooperBolts();
     reconsider();
     puts("PASS sight, hearing, priority, occlusion, expiry, danger reactions and co-op Jedi target recovery");
     return 0;

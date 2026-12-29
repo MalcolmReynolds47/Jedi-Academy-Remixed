@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "g_jar_campaign.h"
 #include "g_jar_jedi_bolts.h"
+#include "g_jar_infantry.h"
 #include "g_jar_sandbox.h"
 #include "jar_galak.h"
 #include "botlib/be_aas.h"
@@ -463,8 +464,25 @@ static void InitBlasterMissile(gentity_t *missile, int damage)
 void WP_FireBlasterMissile( gentity_t *ent, vec3_t start, vec3_t dir, qboolean altFire )
 //---------------------------------------------------------
 {
-	const int damage = ent->s.eType == ET_NPC ? 10 : BLASTER_DAMAGE;
-	gentity_t *missile = CreateMissile(start, dir, BLASTER_VELOCITY, 10000, ent, altFire);
+	int damage = ent->s.eType == ET_NPC ? 10 : BLASTER_DAMAGE;
+	int speed = BLASTER_VELOCITY;
+	jarTrooperBolt_t bolt;
+	vec3_t adjusted;
+	if (NPC_TrooperBolt(ent, altFire, g_npcspskill.integer, &bolt))
+	{
+		speed = bolt.speed;
+		damage = bolt.damage;
+		if (bolt.spread > 0.0f)
+		{
+			vec3_t angles;
+			vectoangles(dir, angles);
+			angles[PITCH] += Q_flrand(-bolt.spread, bolt.spread);
+			angles[YAW] += Q_flrand(-bolt.spread, bolt.spread);
+			AngleVectors(angles, adjusted, NULL, NULL);
+			dir = adjusted;
+		}
+	}
+	gentity_t *missile = CreateMissile(start, dir, speed, 10000, ent, altFire);
 	InitBlasterMissile(missile, damage);
 }
 

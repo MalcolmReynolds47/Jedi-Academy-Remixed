@@ -1,10 +1,36 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Server-side eligibility shared by patrol perception and squad membership.
+// Server-side rules for infantry perception, squads and blaster fire.
 #pragma once
 
 #include "g_jar_campaign_actors.h"
 #include "g_jar_scenes.h"
 #include "jar_mp_npc_loadout.h"
+
+typedef struct {
+	int speed, damage;
+	float spread;
+} jarTrooperBolt_t;
+
+// A trooper's primary E-11 bolt in SP gives the player time to react.
+// Leave directed fire, other weapon users and controlled actors alone.
+static inline qboolean NPC_TrooperBolt(const gentity_t *actor, qboolean alternate, int skill, jarTrooperBolt_t *bolt)
+{
+	if (alternate || !JAR_CampaignActor(actor) || !JAR_MP_AutonomousNPC(actor) ||
+		actor->s.weapon != WP_BLASTER || actor->client->playerTeam != NPCTEAM_ENEMY ||
+		(actor->client->NPC_class != CLASS_STORMTROOPER && actor->client->NPC_class != CLASS_SWAMPTROOPER) ||
+		actor->client->ps.m_iVehicleNum || actor->NPC->controlledTime > level.time ||
+		actor->NPC->behaviorState == BS_CINEMATIC || JAR_SceneActive() ||
+		(actor->NPC->scriptFlags & (SCF_FIRE_WEAPON | SCF_FIRE_WEAPON_NO_ANIM)))
+		return qfalse;
+
+	const playerState_t *ps = &actor->client->ps;
+	const int aim = Com_Clampi(-30, 6, actor->NPC->currentAim);
+	bolt->speed = skill < 2 ? 1150 : 1610;
+	bolt->damage = skill < 1 ? 6 : skill == 1 ? 12 : 16;
+	bolt->spread = (ps->fd.forcePowersActive & (1 << FP_SEE)) && ps->fd.forcePowerLevel[FP_SEE] >= FORCE_LEVEL_2
+		? 0.0f : 0.5f + (6 - aim) * 0.25f;
+	return qtrue;
+}
 
 static inline qboolean NPC_InfantryPatrol(gentity_t *npc)
 {
