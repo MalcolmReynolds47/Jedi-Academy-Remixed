@@ -79,6 +79,7 @@ static qboolean JAR_DeviceTarget(gentity_t *ent, vec3_t point) {
 
 #include "g_jar_campaign_rail.inc"
 #include "g_jar_campaign_supplies.inc"
+#include "g_jar_campaign_converters.inc"
 #include "g_jar_campaign_hazards.inc"
 #include "g_jar_campaign_guns.inc"
 #include "g_jar_campaign_camera.inc"
@@ -130,6 +131,7 @@ qboolean JAR_CampaignSpawnEntity(gentity_t *ent) {
 	const char *name;
 	if (!level.spawning || !JAR_CampaignActive() || !ent || !VALIDSTRING(ent->classname)) return qfalse;
 	name = ent->classname;
+	if (JAR_SpawnConverter(ent)) return qtrue;
 	if (!Q_stricmp(name, "NPC_Vehicle")) {
 		JAR_TripStartingSwoops(ent);
 		return qfalse; // The regular vehicle spawner still owns the map entity.

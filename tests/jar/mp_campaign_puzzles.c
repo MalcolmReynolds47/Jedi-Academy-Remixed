@@ -144,6 +144,14 @@ void SP_trigger_once(gentity_t *e) {}
 void hurt_use(gentity_t *e,gentity_t *o,gentity_t *p) {e->r.linked=!e->r.linked;}
 #include "game/g_jar_campaign_puzzles.inc"
 
+vmCvar_t g_npcspskill;
+ammoData_t ammoData[AMMO_MAX];
+static void JAR_CampaignModel(gentity_t *e, const char *model) {
+	e->s.modelindex = G_ModelIndex(model);
+	G_SetOrigin(e, e->s.origin);
+}
+#include "game/g_jar_campaign_converters.inc"
+
 static gentity_t *reset(char *name, int spawnflags) {
 	TIMER_Clear();
 	nameCount=0;
@@ -171,6 +179,70 @@ static gentity_t *reset(char *name, int spawnflags) {
 	object->classname=name;
 	object->spawnflags=spawnflags;
 	return object;
+}
+
+static void testConverters(void) {
+	gentity_t *a = g_entities, *b = a + 1, *e;
+	playerState_t *ps = &actors[0].ps;
+	for (int skill = 0; skill <= 3; ++skill) {
+		g_npcspskill.integer = skill;
+		e = reset("misc_shield_floor_unit", 0);
+		e->s.origin[2] = 5056;
+		CHECK(JAR_SpawnConverter(e) && e->r.linked && !e->takedamage);
+		CHECK(e->count == (skill == 0 ? 100 : skill == 1 ? 75 : 50));
+		CHECK(e->r.contents == CONTENTS_SOLID && e->r.mins[2] == 0 && e->r.maxs[2] == 32);
+		CHECK(e->r.currentOrigin[2] == 5056 && (e->r.svFlags & SVF_PLAYER_USABLE));
+	}
+	e = reset("misc_shield_floor_unit", 0);
+	kv("count", "9");
+	CHECK(JAR_SpawnConverter(e) && e->count == 9);
+	e->use(e, a, NULL);
+	e->use(e, a, a + MAX_CLIENTS);
+	b->client->sess.sessionTeam = TEAM_SPECTATOR;
+	e->use(e, a, b);
+	CHECK(e->count == 9 && !e->s.loopSound);
+	b->client->sess.sessionTeam = TEAM_FREE;
+	e->use(e, a, b);
+	e->use(e, a, a);
+	CHECK(e->count == 5 && actors[1].ps.stats[STAT_ARMOR] == 4 && !ps->stats[STAT_ARMOR]);
+	CHECK(e->think && e->s.loopSound && e->nextthink == level.time + 500);
+	level.time = e->nextthink;
+	e->think(e);
+	CHECK(!e->think && !e->s.loopSound && e->count == 5);
+	ps->stats[STAT_ARMOR] = 100;
+	e->use(e, a, a);
+	CHECK(e->count == 5);
+	ps->stats[STAT_ARMOR] = 98;
+	e->use(e, a, a);
+	CHECK(e->count == 3 && ps->stats[STAT_ARMOR] == 100 && !e->s.loopSound && sounds == 1);
+	level.time += 1000;
+	e->use(e, b, b);
+	CHECK(e->count == 0 && actors[1].ps.stats[STAT_ARMOR] == 7 && e->s.frame == 1 && sounds == 2);
+	level.time += 60000;
+	e->use(e, b, b);
+	CHECK(e->count == 0 && sounds == 2 && !e->think);
+
+	e = reset("misc_ammo_floor_unit", 0);
+	kv("count", "5");
+	CHECK(JAR_SpawnConverter(e) && e->count == 5);
+	ammoData[AMMO_BLASTER].max = ammoData[AMMO_POWERCELL].max = ammoData[AMMO_METAL_BOLTS].max = 300;
+	ps->ammo[AMMO_BLASTER] = 298;
+	ps->ammo[AMMO_METAL_BOLTS] = 301;
+	e->use(e, a, a);
+	CHECK(e->count == 1 && ps->ammo[AMMO_BLASTER] == 300 && ps->ammo[AMMO_POWERCELL] == 4);
+	CHECK(ps->ammo[AMMO_METAL_BOLTS] == 301 && !ps->ammo[AMMO_ROCKETS] && !ps->ammo[AMMO_THERMAL]);
+	level.time += 100;
+	ps->ammo[AMMO_POWERCELL] = 300;
+	e->use(e, a, a);
+	CHECK(e->count == 1);
+	e->use(e, a, b);
+	CHECK(!e->count && e->s.frame == 1 && !e->s.loopSound && !e->think);
+	CHECK(actors[1].ps.ammo[AMMO_METAL_BOLTS] == 1 && actors[1].ps.ammo[AMMO_BLASTER] == 1);
+	e = reset("misc_ammo_floor_unit", 0);
+	e->targetname = "scripted";
+	CHECK(!JAR_SpawnConverter(e));
+	e = reset("misc_model_ammo_power_converter", 0);
+	CHECK(!JAR_SpawnConverter(e));
 }
 
 static void testModels(void) {
@@ -429,6 +501,7 @@ int main(void) {
 	imports.UnlinkEntity=unlink_ent;
 	imports.Trace=trace;
 	imports.InPVS=pvs;
+	testConverters();
 	testModels();
 	testForce();
 	testVolumes();

@@ -1689,6 +1689,8 @@ const jarCWCallback_t JAR_CW_Callbacks_g_spawn[] = {
 	JAR_CW_BIND(135, pain, JAR_MapSwitchPain),
 	JAR_CW_BIND(136, touch, JAR_MapPush),
 	JAR_CW_BIND(137, touch, JAR_MapHurt),
+	JAR_CW_BIND(138, use, JAR_ConverterUse),
+	JAR_CW_BIND(139, think, JAR_ConverterStop),
 	{0}
 };
 
