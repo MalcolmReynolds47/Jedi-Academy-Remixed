@@ -1073,17 +1073,21 @@ static gentity_t *mapTurret(qboolean legacy, int health)
 	return e;
 }
 
-static void ceilingTurrets(void)
+static void ceilingTurrets(qboolean byss)
 {
+	Q_strncpyz(level.mapname, byss ? "maps/t3_byss.bsp" : "maps/vjun3.bsp", sizeof(level.mapname));
+	// Byss supplies base health. Vjun used the old ground cannon default.
+	const int full = byss ? 100 : 3000;
+	retiredTurrets = 0;
 	int map[] = {1, 0};
 	baseMap(8000, 0);
 	changeWorld();
-	mapTurret(qtrue, 1500);
+	mapTurret(qtrue, full / 2);
 	// Destroying the upper half only cleared think/use on the old base.
-	mapTurret(qtrue, 3000)->think = NULL;
+	mapTurret(qtrue, full)->think = NULL;
 	mapTurret(qfalse, 37);
 	mapTurret(qfalse, 0);
-	mapTurret(qtrue, 3000);
+	mapTurret(qtrue, full);
 	const int n = JAR_CW_Save(NULL, 0);
 	CHECK(n > 0);
 	unsigned char *bytes = malloc(n);
@@ -1111,8 +1115,9 @@ static void ceilingTurrets(void)
 			CHECK(e->takedamage && e->s.modelGhoul2 && e->s.weapon == WP_TURRET && e->use == Use && e->die == Die);
 		}
 	}
-	CHECK(!excluded->r.linked && !excluded->takedamage && !excluded->think && !excluded->use);
+	CHECK(excluded->health == 100 && !excluded->r.linked && !excluded->takedamage && !excluded->think && !excluded->use);
 	CHECK(retiredTurrets == 2 && !callbacks);
+	level.mapname[0] = 0;
 }
 
 static void completedSaberLock(void)
@@ -1255,7 +1260,8 @@ int main(void)
 	imports.EntityContact = unitContact;
 	interruptedSaberLock();
 	completedSaberLock();
-	ceilingTurrets();
+	ceilingTurrets(qfalse);
+	ceilingTurrets(qtrue);
 	unitChecks = 0;
 	baseMap(8000, 0);
 	changeWorld();

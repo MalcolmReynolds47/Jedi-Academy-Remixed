@@ -280,11 +280,14 @@ static void JAR_CW_RestoreTurret(gentity_t *e, const gentity_t *fresh)
 {
 	if (e->die == bottom_die) {
 		const int hp = e->think && e->use && e->takedamage ? e->health : 0;
+		// Byss sets the same health on both models. Only Vjun inherited
+		// the ground cannon's 3000 HP default in older checkpoints.
+		const int full = !Q_stricmp(level.mapname, "maps/t3_byss.bsp") ? fresh->health : 3000;
 		*e = *fresh;
 		if (hp <= 0)
 			e->health = 0;
-		else if (hp < 3000)
-			e->health = (hp * fresh->health + 2999) / 3000;
+		else if (hp < full)
+			e->health = (hp * fresh->health + full - 1) / full;
 	}
 	// The fresh map still owns the animated model even for a saved wreck.
 	// Retire it silently, without replaying targets, damage or the explosion.
