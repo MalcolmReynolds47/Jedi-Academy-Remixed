@@ -144,14 +144,15 @@ static qboolean PM_JediCanFollowBounce(playerState_t *ps)
 	const saberInfo_t *saber = &self->client->saber[0];
 	// Allow the blade, the forward arm and the target's body radius.
 	const float reach = saber->blade[0].lengthMax + 32 + fmaxf(16, foe->r.maxs[0]);
-	const float distance = VectorNormalize(toward);
-	if (distance > reach || DotProduct(forward, toward) <= 0)
+	if (VectorLengthSquared(toward) > reach * reach || DotProduct(forward, toward) <= 0)
 		return qfalse;
 
-	// Use the Jedi's 300 ms lookahead. A backward step alone is not
-	// a retreat when the opponent keeps pace through the transition.
+	// Project both positions over the Jedi's 300 ms lookahead. Matching
+	// steps preserve reach, but a sidestep or jump can clear the blade
+	// even when the separation along the original line stays constant.
 	VectorSubtract(target->velocity, ps->velocity, relative);
-	return distance + 0.3f * DotProduct(toward, relative) <= reach &&
+	VectorMA(toward, 0.3f, relative, toward);
+	return VectorLengthSquared(toward) <= reach * reach &&
 		G_ClearLOS4(self, foe) && !PM_CampaignChainDone(ps, saber, -1);
 }
 #endif
