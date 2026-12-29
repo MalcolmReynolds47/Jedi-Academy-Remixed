@@ -255,6 +255,24 @@ static qboolean JAR_SaberFighter(const gentity_t *actor, qboolean heldOffhand)
 	return actor->s.eType == ET_PLAYER && actor->s.number < level.maxclients;
 }
 
+// The angle resolver already changed a normal cut into a straight
+// rebound. The attack-bounce path expects the original cut and drops
+// moves past the transitions. Send only this selected campaign recoil
+// through the same PMove path as an angled deflection.
+static int JAR_StraightBounceBlock(gentity_t *attacker, gentity_t *defender, int cut)
+{
+	const playerState_t *ps = &attacker->client->ps;
+	if (attacker->s.eType != ET_NPC || ps->saberBlocked != BLOCKED_NONE ||
+		ps->saberMove < LS_B1_BR || ps->saberMove > LS_B1_BL || !BG_SaberInAttackPure(cut) ||
+		!NPC_PlayerInPlay(defender) || defender->client->ps.pm_type != PM_NORMAL ||
+		!JAR_SaberFighter(attacker, qfalse) || !JAR_SaberFighter(defender, qfalse) ||
+		BG_SabersOff(&attacker->client->ps) || BG_SabersOff(&defender->client->ps) ||
+		!JAR_JediCanTimeGuard(attacker) || !JAR_JediFreeToAct(attacker, qtrue) ||
+		JAR_CampaignWaiting())
+		return BLOCKED_ATK_BOUNCE;
+	return BLOCKED_BOUNCE_MOVE;
+}
+
 static qboolean JAR_SaberExchange(gentity_t *attacker, gentity_t *defender, int power, int saberNum)
 {
 	const playerState_t *guard = &defender->client->ps;

@@ -2659,6 +2659,31 @@ static void JediRebound(void)
 		pendingTask = test == BUSY || test == SCRIPTED_DROP ? TID_ANIM_UPPER : -1;
 		scene = test == SCENE;
 		campaign = test != LEGACY;
+		// A selected straight bounce must reach PM_ApplySaberContact.
+		// Keep the original attack handler for all other contacts.
+		if (test == LIVE) {
+			for (int bounce = LS_B1_BR; bounce <= LS_B1_BL; ++bounce) {
+				ps->saberMove = bounce;
+				CHECK(JAR_StraightBounceBlock(self, foe, LS_A_BL2TR) == BLOCKED_BOUNCE_MOVE);
+				CHECK(ps->saberMove == bounce && !ps->saberBlocked);
+			}
+			CHECK(JAR_StraightBounceBlock(self, foe, LS_STABDOWN) == BLOCKED_ATK_BOUNCE);
+			CHECK(JAR_StraightBounceBlock(self, foe, LS_R_BL2TR) == BLOCKED_ATK_BOUNCE);
+			ps->saberMove = LS_D1_B_;
+			CHECK(JAR_StraightBounceBlock(self, foe, LS_A_BL2TR) == BLOCKED_ATK_BOUNCE);
+			ps->saberMove = LS_B1_BL;
+			ps->saberLockTime = level.time + 1;
+			CHECK(JAR_StraightBounceBlock(self, foe, LS_A_BL2TR) == BLOCKED_ATK_BOUNCE);
+			ps->saberLockTime = 0;
+			CHECK(JAR_StraightBounceBlock(foe, self, LS_A_BL2TR) == BLOCKED_ATK_BOUNCE);
+		}
+		if (test == OFF || test == SINGLE_OFF || test == THROWN || test == DIRECTED ||
+			test == CONTROLLED || test == SCRIPT || test == BUSY || test == SCENE || test == OTHER ||
+			test == DUEL || test == FLIGHT || test == DROID || test == LEGACY || test == WAITING ||
+			test == DEAD || test == DISARMED || test == STALE || test == STOPPED) {
+			ps->saberMove = LS_B1_T_;
+			CHECK(JAR_StraightBounceBlock(self, foe, LS_A_BL2TR) == BLOCKED_ATK_BOUNCE);
+		}
 		// The old alert order must still prevent a change of focus.
 		if (test == DROPPED) CHECK(!JAR_JediFreeToChoose(self));
 		playerState_t copy = *ps;

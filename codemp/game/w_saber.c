@@ -1983,6 +1983,7 @@ static QINLINE int G_GetParryForBlock(int block)
 
 int PM_SaberBounceForAttack( int move );
 int PM_SaberDeflectionForQuad( int quad );
+static int JAR_StraightBounceBlock(gentity_t *attacker, gentity_t *defender, int cut);
 
 extern stringID_table_t animTable[MAX_ANIMATIONS+1];
 static QINLINE qboolean WP_GetSaberDeflectionAngle( gentity_t *attacker, gentity_t *defender, float saberHitFraction )
@@ -2063,9 +2064,7 @@ static QINLINE qboolean WP_GetSaberDeflectionAngle( gentity_t *attacker, gentity
 			&& (defSaberLevel == attSaberLevel || Q_irand( 0, defSaberLevel-attSaberLevel ) >= 0) )//and the defender's style is stronger
 		{
 			//bounce straight back
-#ifndef FINAL_BUILD
-			int attMove = attacker->client->ps.saberMove;
-#endif
+			const int attMove = attacker->client->ps.saberMove;
 			attacker->client->ps.saberMove = PM_SaberBounceForAttack( attacker->client->ps.saberMove );
 #ifndef FINAL_BUILD
 			if (g_saberDebugPrint.integer)
@@ -2076,7 +2075,7 @@ static QINLINE qboolean WP_GetSaberDeflectionAngle( gentity_t *attacker, gentity
 					animTable[saberMoveData[attacker->client->ps.saberMove].animToUse].name );
 			}
 #endif
-			attacker->client->ps.saberBlocked = BLOCKED_ATK_BOUNCE;
+			attacker->client->ps.saberBlocked = JAR_StraightBounceBlock(attacker, defender, attMove);
 			return qfalse;
 		}
 		else
@@ -2118,9 +2117,7 @@ static QINLINE qboolean WP_GetSaberDeflectionAngle( gentity_t *attacker, gentity
 			}
 			if ( newQuad == defQuad )
 			{//bounce straight back
-#ifndef FINAL_BUILD
-				int attMove = attacker->client->ps.saberMove;
-#endif
+				const int attMove = attacker->client->ps.saberMove;
 				attacker->client->ps.saberMove = PM_SaberBounceForAttack( attacker->client->ps.saberMove );
 #ifndef FINAL_BUILD
 				if (g_saberDebugPrint.integer)
@@ -2131,7 +2128,7 @@ static QINLINE qboolean WP_GetSaberDeflectionAngle( gentity_t *attacker, gentity
 						animTable[saberMoveData[attacker->client->ps.saberMove].animToUse].name );
 				}
 #endif
-				attacker->client->ps.saberBlocked = BLOCKED_ATK_BOUNCE;
+				attacker->client->ps.saberBlocked = JAR_StraightBounceBlock(attacker, defender, attMove);
 				return qfalse;
 			}
 			//else, pick a deflection
