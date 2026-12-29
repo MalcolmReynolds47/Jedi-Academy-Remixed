@@ -9,12 +9,17 @@ static qboolean Standing(int n) {
     return Playing(n) && g_entities[n].health > 0 && level.clients[n].ps.pm_type != PM_DEAD;
 }
 
-// Enemy riders and unoccupied bikes can cross the end of the canyon
-// while the students are still fighting. Save the one-shot ending for
-// a living party member, on foot or in control of the arriving bike.
 qboolean JAR_CampaignTriggerTouch(const gentity_t *trigger, const gentity_t *other) {
-    if (!story.active || story.current != JAR_CP_T2_TRIP ||
-        !trigger->target || Q_stricmp(trigger->target, "t547"))
+    if (!story.active || !trigger->target) return qtrue;
+    // A fleeing trooper can spend this one-shot conversation before
+    // either player reaches the preceding player-only cultist spawner.
+    if (story.current == JAR_CP_VJUN3 && !Q_stricmp(trigger->target, "t208"))
+        return Standing(other->s.number);
+
+    // Enemy riders and unoccupied bikes can cross the end of the canyon
+    // while the students are still fighting. Save the one-shot ending for
+    // a living party member, on foot or in control of the arriving bike.
+    if (story.current != JAR_CP_T2_TRIP || Q_stricmp(trigger->target, "t547"))
         return qtrue;
     if (other->s.number < level.maxclients)
         return Standing(other->s.number);
