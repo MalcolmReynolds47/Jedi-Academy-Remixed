@@ -10,6 +10,8 @@
 #include "w_saber.h"
 #include "g_jar_jedi_opening.h"
 
+extern qboolean BG_SabersOff(playerState_t *ps);
+
 static inline qboolean JAR_JediCampaignGuard(const gentity_t *self)
 {
 	return JAR_CampaignActor(self) && JAR_MP_AutonomousNPC(self) &&
@@ -649,7 +651,8 @@ static inline qboolean JAR_JediOpeningStep(gentity_t *self, const usercmd_t *cmd
 	const gentity_t *enemy = self->enemy;
 	const playerState_t *foe = &enemy->client->ps;
 	const saberInfo_t *saber = &self->client->saber[0];
-	if (foe->weapon != WP_SABER || !foe->saberEntityNum || foe->saberHolstered || foe->saberInFlight ||
+	// A dual or staff user can keep the primary blade lit.
+	if (foe->weapon != WP_SABER || !foe->saberEntityNum || BG_SabersOff(&enemy->client->ps) || foe->saberInFlight ||
 		foe->groundEntityNum == ENTITYNUM_NONE || foe->m_iVehicleNum || foe->forceHandExtend != HANDEXTEND_NONE ||
 		JAR_JediCommittedPose(&enemy->client->ps) || saber->numBlades != 1 || self->client->saber[1].model[0])
 		return qfalse;

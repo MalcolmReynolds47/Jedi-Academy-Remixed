@@ -454,7 +454,11 @@ static qboolean SaberAttacking(gentity_t *actor)
 {
 	return actor->client->ps.weaponstate == WEAPON_FIRING && !actor->client->ps.saberBlocked;
 }
-static qboolean BG_SabersOff(playerState_t *ps) { return ps->saberHolstered == 2; }
+qboolean BG_SabersOff(playerState_t *ps)
+{
+	const int base = ps->fd.saberAnimLevelBase;
+	return ps->saberHolstered >= 2 || (ps->saberHolstered == 1 && base != SS_DUAL && base != SS_STAFF);
+}
 qboolean WP_SaberBladeUseSecondBladeStyle(saberInfo_t *saber, int blade)
 {
 	return saber->bladeStyle2Start > 0 && blade >= saber->bladeStyle2Start;
@@ -2574,7 +2578,8 @@ static void JediRebound(void)
 	imports.ICARUS_IsRunning = ScriptRunning;
 	imports.ICARUS_TaskIDPending = TaskPending;
 	gentity_t *self = &g_entities[MAX_CLIENTS], *foe = &g_entities[0];
-	enum { LIVE, PRESSURE, DROPPED, MATCH_STRAFE, NEAR_STRAFE, SIDE_EXIT, RISE, CROSS,
+	enum { LIVE, PRESSURE, DROPPED, DUAL_PRIMARY, STAFF_PRIMARY, MATCH_STRAFE, NEAR_STRAFE,
+		OFF, SINGLE_OFF, THROWN, SIDE_EXIT, RISE, CROSS,
 		HANGING, QUIET, DIRECTED, WRONG_CLASS, SCRIPTED_DROP,
 		CONTROLLED, SCRIPT, BUSY, SCENE, OTHER, DUEL, FLIGHT, DROID, LEGACY,
 		WAITING, BLOCKED, FAR, BEHIND, LOST, DEAD, DISARMED, FORCE, PAIN, EXHAUSTED,
@@ -2613,6 +2618,11 @@ static void JediRebound(void)
 		foe->client->pers.connected = CON_CONNECTED;
 		foe->client->ps.weapon = test == DISARMED ? WP_BLASTER : WP_SABER;
 		foe->client->ps.saberEntityNum = 66;
+		foe->client->ps.fd.saberAnimLevelBase = test == STAFF_PRIMARY ? SS_STAFF :
+			test == SINGLE_OFF ? SS_FAST : SS_DUAL;
+		foe->client->ps.saberHolstered = test == OFF ? 2 :
+			(test == DUAL_PRIMARY || test == STAFF_PRIMARY || test == SINGLE_OFF || test == THROWN);
+		foe->client->ps.saberInFlight = test == THROWN;
 		foe->r.currentOrigin[0] = test == FAR ? 320 : test == BEHIND ? -42 : 52;
 		playerState_t *ps = &self->client->ps;
 		ps->clientNum = MAX_CLIENTS;

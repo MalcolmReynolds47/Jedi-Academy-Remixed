@@ -802,7 +802,11 @@ qboolean PM_InKnockDown(playerState_t *ps)
 }
 qboolean BG_InRoll(playerState_t *ps, int anim) { return qfalse; }
 qboolean BG_InSpecialJump(int anim) { return anim == BOTH_CARTWHEEL_LEFT || anim == BOTH_WALL_FLIP_RIGHT; }
-qboolean BG_SabersOff(playerState_t *ps) { return ps->saberHolstered == 2; }
+qboolean BG_SabersOff(playerState_t *ps)
+{
+	const int base = ps->fd.saberAnimLevelBase;
+	return ps->saberHolstered >= 2 || (ps->saberHolstered == 1 && base != SS_DUAL && base != SS_STAFF);
+}
 qboolean JAR_CampaignIsBoss(const gentity_t *self)
 {
 	return campaign && self->targetname &&
@@ -1505,6 +1509,17 @@ static void openingDistance(void)
 	KEEP(guestClient.ps.weapon, WP_BLASTER, WP_SABER);
 	KEEP(guestClient.ps.saberInFlight, qtrue, qfalse);
 	KEEP(guestClient.ps.saberHolstered, 2, 0);
+	guestClient.ps.saberHolstered = 1;
+	guestClient.ps.fd.saberAnimLevelBase = SS_FAST;
+	CHECK(!STEP());
+	guestClient.ps.fd.saberAnimLevelBase = SS_DUAL;
+	CHECK(STEP());
+	guestClient.ps.fd.saberAnimLevelBase = SS_STAFF;
+	CHECK(STEP());
+	KEEP(guestClient.ps.saberInFlight, qtrue, qfalse);
+	KEEP(guestClient.ps.saberHolstered, 2, 1);
+	guestClient.ps.saberHolstered = 0;
+	guestClient.ps.fd.saberAnimLevelBase = SS_NONE;
 	KEEP(guestClient.ps.groundEntityNum, ENTITYNUM_NONE, ENTITYNUM_WORLD);
 	KEEP(guestClient.ps.duelInProgress, qtrue, qfalse);
 	KEEP(guestClient.ps.legsAnim, BOTH_KNOCKDOWN4, BOTH_STAND1);

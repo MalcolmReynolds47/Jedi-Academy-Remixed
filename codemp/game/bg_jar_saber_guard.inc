@@ -135,7 +135,7 @@ static qboolean PM_JediBounceInReach(const playerState_t *ps)
 
 	gentity_t *foe = self->enemy;
 	const playerState_t *target = &foe->client->ps;
-	if (target->weapon != WP_SABER || !target->saberEntityNum || target->saberHolstered ||
+	if (target->weapon != WP_SABER || !target->saberEntityNum || BG_SabersOff(&foe->client->ps) ||
 		target->saberInFlight || target->m_iVehicleNum || JAR_JediCommittedPose(&foe->client->ps))
 		return qfalse;
 	vec3_t toward, forward, relative, angles = {0, ps->viewangles[YAW], 0};
