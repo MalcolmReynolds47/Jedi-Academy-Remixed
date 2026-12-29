@@ -3691,7 +3691,7 @@ weapChecks:
 			}
 			else if ( PM_SaberInBounce( curmove ) )
 			{//in a bounce
-				newmove = saberMoveData[curmove].chain_idle;//oops, not attacking, so don't chain
+				newmove = PM_ReleasedSaberBounce(pm->ps);
 			}
 			else
 			{//FIXME: what about returning from a parry?

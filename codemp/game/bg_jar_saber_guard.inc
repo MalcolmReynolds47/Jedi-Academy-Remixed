@@ -117,7 +117,61 @@ static gentity_t *PM_CampaignSwingGuard(const playerState_t *ps)
 		return NULL;
 	return PM_CampaignGuardActor(ps);
 }
+
+// In SP the AI can let go of attack while its blade rebounds and still
+// finish the combination. Recheck the live opponent after the recoil.
+static qboolean PM_JediCanFollowBounce(playerState_t *ps)
+{
+	if (ps->clientNum < MAX_CLIENTS || ps->clientNum >= ENTITYNUM_WORLD ||
+		(pm->cmd.buttons & (BUTTON_FORCEGRIP | BUTTON_FORCE_DRAIN |
+		BUTTON_FORCE_LIGHTNING | BUTTON_FORCEPOWER)) || ps->fd.forceJumpCharge ||
+		(ps->fd.forcePowersActive & ((1 << FP_DRAIN) | (1 << FP_GRIP) | (1 << FP_HEAL) | (1 << FP_LIGHTNING))))
+		return qfalse;
+	gentity_t *self = &g_entities[ps->clientNum];
+	if (self->s.eType != ET_NPC || !self->client || &self->client->ps != ps ||
+		self->painDebounceTime > level.time || !JAR_JediFreeToFightPlayer(self) ||
+		!JAR_JediFreeToChoose(self) || JAR_CampaignWaiting())
+		return qfalse;
+
+	gentity_t *foe = self->enemy;
+	const playerState_t *target = &foe->client->ps;
+	if (target->weapon != WP_SABER || !target->saberEntityNum || target->saberHolstered ||
+		target->saberInFlight || target->m_iVehicleNum || JAR_JediCommittedPose(&foe->client->ps))
+		return qfalse;
+	vec3_t toward, forward, relative, angles = {0, ps->viewangles[YAW], 0};
+	VectorSubtract(foe->r.currentOrigin, self->r.currentOrigin, toward);
+	AngleVectors(angles, forward, NULL, NULL);
+	const saberInfo_t *saber = &self->client->saber[0];
+	// Allow the blade, the forward arm and the target's body radius.
+	const float reach = saber->blade[0].lengthMax + 32 + fmaxf(16, foe->r.maxs[0]);
+	const float distance = VectorNormalize(toward);
+	if (distance > reach || DotProduct(forward, toward) <= 0)
+		return qfalse;
+
+	// Use the Jedi's 300 ms lookahead. A backward step alone is not
+	// a retreat when the opponent keeps pace through the transition.
+	VectorSubtract(target->velocity, ps->velocity, relative);
+	return distance + 0.3f * DotProduct(toward, relative) <= reach &&
+		G_ClearLOS4(self, foe) && !PM_CampaignChainDone(ps, saber, -1);
+}
 #endif
+
+static saberMoveName_t PM_ReleasedSaberBounce(playerState_t *ps)
+{
+#ifdef _GAME
+	if (PM_JediCanFollowBounce(ps))
+	{
+		// This is a transition. SP counts it before the following cut.
+		ps->saberAttackChainCount++;
+		PM_LimitSaberChain(ps);
+		if (d_JediAI.integer >= 2)
+			trap->Print("Jedi rebound %d at %d move %d>%d chain %d\n", ps->clientNum,
+				level.time, ps->saberMove, saberMoveData[ps->saberMove].chain_attack, ps->saberAttackChainCount);
+		return saberMoveData[ps->saberMove].chain_attack;
+	}
+#endif
+	return saberMoveData[ps->saberMove].chain_idle;
+}
 
 // The server can queue the same reaction just as the previous one ends.
 // Like SP, compare the actual clip after the style offset. Without a

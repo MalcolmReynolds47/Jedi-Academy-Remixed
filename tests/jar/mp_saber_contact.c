@@ -63,6 +63,23 @@ void PM_SetSaberMove(short move)
 }
 #include "game/bg_jar_saber_guard.inc"
 
+static void ReleasedPlayerBounce(void)
+{
+	playerState_t ps = {0};
+	ps.saberMove = LS_D1_TL;
+	saberMoveData_t saved = saberMoveData[ps.saberMove];
+	saberMoveData[ps.saberMove].chain_idle = LS_R_BR2TL;
+	saberMoveData[ps.saberMove].chain_attack = LS_T1_TL_TR;
+	ps.saberAttackChainCount = 1;
+	for (int i = 0; i < MAX_CLIENTS; ++i)
+	{
+		ps.clientNum = i;
+		CHECK(PM_ReleasedSaberBounce(&ps) == LS_R_BR2TL);
+		CHECK(ps.saberAttackChainCount == 1);
+	}
+	saberMoveData[ps.saberMove] = saved;
+}
+
 static void SaberClocks(void)
 {
 	// Walking off a slope at 24023 with a medium swing used to set the
@@ -398,7 +415,13 @@ int bg_parryDebounce[NUM_FORCE_POWER_LEVELS] = { 500, 300, 150, 50 };
 qboolean JAR_MP_AutonomousNPC(const gentity_t *actor) { return actor->NPC && !possessed; }
 qboolean JAR_CampaignActor(const gentity_t *actor) { return campaign && authored && actor->NPC; }
 qboolean JAR_SceneActive(void) { return scene; }
-qboolean JAR_CampaignWaiting(void) { return qfalse; }
+static qboolean waiting, obstructed;
+qboolean JAR_CampaignWaiting(void) { return waiting; }
+qboolean G_ClearLOS4(gentity_t *self, gentity_t *target)
+{
+	CHECK(self == &g_entities[MAX_CLIENTS] && target == &g_entities[0]);
+	return !obstructed;
+}
 qboolean NPC_ValidEnemyFor(const gentity_t *self, const gentity_t *other)
 {
 	return other->health > 0 && other->client->pers.connected == CON_CONNECTED;
@@ -2534,6 +2557,89 @@ static void OffhandParries(void)
 	d_saberSPStyleDamage.integer = 0;
 }
 
+static void JediRebound(void)
+{
+	static gameImport_t imports;
+	trap = &imports;
+	imports.ICARUS_IsRunning = ScriptRunning;
+	imports.ICARUS_TaskIDPending = TaskPending;
+	gentity_t *self = &g_entities[MAX_CLIENTS], *foe = &g_entities[0];
+	enum { LIVE, PRESSURE, CONTROLLED, SCRIPT, BUSY, SCENE, OTHER, DUEL, FLIGHT, DROID, LEGACY,
+		WAITING, BLOCKED, FAR, BEHIND, LOST, DEAD, DISARMED, FORCE, PAIN, EXHAUSTED,
+		LIMIT, REUSED, RETREAT, ESCAPE, CAST, STALE, STOPPED, COUNT };
+	for (int test = 0; test < COUNT; ++test)
+	{
+		memset(self, 0, sizeof(*self));
+		memset(foe, 0, sizeof(*foe));
+		memset(&npc, 0, sizeof(npc));
+		memset(clients, 0, sizeof(clients));
+		self->inuse = foe->inuse = qtrue;
+		self->s.eType = ET_NPC;
+		self->s.number = MAX_CLIENTS;
+		self->health = 100;
+		self->client = &clients[1];
+		self->NPC = &npc;
+		self->enemy = test == LOST ? NULL : foe;
+		self->client->NPC_class = test == DROID ? CLASS_SABER_DROID : CLASS_REBORN;
+		self->client->playerTeam = NPCTEAM_ENEMY;
+		self->client->enemyTeam = NPCTEAM_PLAYER;
+		self->client->saber[0].blade[0].lengthMax = 40;
+		self->client->saber[0].maxChain = test == LIMIT ? 1 : 2;
+		self->painDebounceTime = test == PAIN ? level.time + 1 : 0;
+		npc.scriptFlags = SCF_LOOK_FOR_ENEMIES | (test == STOPPED ? SCF_DONT_FIRE : 0);
+		foe->s.eType = ET_PLAYER;
+		foe->health = test == DEAD ? 0 : 100;
+		foe->client = &clients[0];
+		foe->client->pers.connected = CON_CONNECTED;
+		foe->client->ps.weapon = test == DISARMED ? WP_BLASTER : WP_SABER;
+		foe->client->ps.saberEntityNum = 66;
+		foe->r.currentOrigin[0] = test == FAR ? 320 : test == BEHIND ? -42 : 52;
+		playerState_t *ps = &self->client->ps;
+		ps->clientNum = MAX_CLIENTS;
+		ps->weapon = WP_SABER;
+		ps->fd.saberAnimLevel = SS_FAST;
+		ps->saberEntityNum = 67;
+		ps->saberBlocked = test == STALE ? BLOCKED_TOP : BLOCKED_NONE;
+		ps->saberInFlight = test == FLIGHT;
+		ps->duelInProgress = test == DUEL;
+		ps->fd.forceRageRecoveryTime = test == EXHAUSTED ? ps->commandTime + 1 : 0;
+		ps->fd.forcePowersActive = test == CAST ? 1 << FP_DRAIN : 0;
+		// Backpedalling is common at contact. One fighter can break
+		// away, or both can move together and stay blade to blade.
+		pm->cmd.forwardmove = test == RETREAT || test == PRESSURE ? -127 : 0;
+		ps->velocity[0] = pm->cmd.forwardmove ? -240 : 0;
+		foe->client->ps.velocity[0] = test == ESCAPE ? 240 : test == PRESSURE ? -240 : 0;
+		pm->cmd.buttons = test == FORCE ? BUTTON_FORCEGRIP : 0;
+		waiting = test == WAITING;
+		obstructed = test == BLOCKED;
+		authored = test != OTHER;
+		possessed = test == CONTROLLED;
+		scripted = test == SCRIPT;
+		pendingTask = test == BUSY ? TID_ANIM_UPPER : -1;
+		scene = test == SCENE;
+		campaign = test != LEGACY;
+		playerState_t copy = *ps;
+		if (test == REUSED) ps = &copy;
+		for (int move = LS_B1_BR; move <= LS_D1_BL; ++move)
+		{
+			ps->saberMove = move;
+			ps->saberAttackChainCount = 1;
+			saberMoveData_t saved = saberMoveData[move];
+			saberMoveData[move].chain_idle = LS_R_BL2TR;
+			saberMoveData[move].chain_attack = LS_T1_T__BL;
+			pml.saberSeed = 1103;
+			CHECK(PM_ReleasedSaberBounce(ps) == (test <= PRESSURE ? LS_T1_T__BL : LS_R_BL2TR));
+			CHECK(ps->saberAttackChainCount == (test <= PRESSURE ? 2 : 1));
+			CHECK(pml.saberSeed == 1103);
+			saberMoveData[move] = saved;
+		}
+	}
+	pm->cmd.forwardmove = pm->cmd.buttons = 0;
+	waiting = obstructed = possessed = scripted = scene = qfalse;
+	authored = campaign = qtrue;
+	pendingTask = -1;
+}
+
 static void RepeatJediParry(void)
 {
 	// On the first ready command the torso can still display the last
@@ -2854,6 +2960,7 @@ int main(void)
 	CommittedCasts();
 	SharedLock();
 	MissedGuards();
+	JediRebound();
 #else
 	cgs.gametype = GT_FFA;
 	LockPrediction();
@@ -2863,6 +2970,7 @@ int main(void)
 	CampaignCombos();
 	Predictions();
 	RepeatedReactions();
+	ReleasedPlayerBounce();
 	printf("%d saber checks passed\n", checks);
 	return 0;
 }
