@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Measure a rank-three Jedi's return when the shooter is a second opponent.
+"""Measure a Jedi's return when the shooter is a second opponent.
 
 The stock cultist chooses an opponent before we pause pursuit.
 All clients must witness the same incoming bolt, clash and new trajectory.
 Use --shooter 0 to mirror the room or --baseline for shooter-only builds.
+Use --rank-two for a medium defender. Require both broad deflections and
+aimed returns, including a shared impact on the original opponent.
 With --distant, move the chosen opponent beyond the shooter and require
 both the preferred target and the occasional closer alternative.
 With --screen, a fourth player blocks the line to the chosen opponent.
@@ -28,8 +30,9 @@ from mp_network_smoke import send
 lane = import_module('test-campaign-bolt-defense')
 
 
-def setup(mod):
-    fields = '"NPC_type" "cultist_saber" "NPC_targetname" "watch"'
+def setup(mod, rank_two=False):
+    profile = 'cultist_saber_med' if rank_two else 'cultist_saber'
+    fields = f'"NPC_type" "{profile}" "NPC_targetname" "watch"'
     arena(mod, lane.LEVEL, [('spawner', fields, 2200, 0)])
 
 
@@ -101,20 +104,28 @@ def staggered_proof(views, peers, samples, focus, aim):
     return result
 
 
+def paired_blocks(report, result):
+    expected = 2 if report.get('rank_two') else 3
+    for row in report['trace']:
+        if row[2] != report['shooter'] or row[4] != expected or row[8] != result:
+            continue
+        if result != 1 and (row[5] or row[6] != expected):
+            continue
+        peers = [lane.witness(v, row, down_lane=False) for v in report['views']]
+        if not all(peers):
+            continue
+        assert all(peers[0][key] == peer[key] for peer in peers[1:] for key in ('launch', 'clash', 'output')), peers
+        yield row, peers
+
+
 def measurements(report):
     shooter = report['shooter']
     views = report['views']
     screen = report.get('screen', False)
     assert len(views) == (4 if screen else 2) and shooter in (0, 1)
     points = []
-    for row in report['trace']:
+    for row, peers in paired_blocks(report, 3):
         tick, actor, owner, bolt, rank, moving, effective, blade, result = row
-        if owner != shooter or moving or (rank, effective, result) != (3, 3, 3):
-            continue
-        peers = [lane.witness(v, row, down_lane=False) for v in views]
-        if not all(peers):
-            continue
-        assert all(peers[0][key] == peer[key] for peer in peers[1:] for key in ('launch', 'clash', 'output')), peers
         shot = peers[0]['output']
         assert peers[0]['launch'][2] < shot[2] - 300 and shot[5] < 0, peers
         toward, hits, samples = [], [], []
@@ -155,8 +166,22 @@ def verify(report):
     assert len({(p['row'][0], p['row'][3]) for p in points}) == len(points) >= 2, report['trace']
     assert report['challenge'] == report['before'] == report['after']
     actor, focus = report['before']
-    assert all(hit[1] != actor for view in report['views'] for f in view for hit in f['impacts'])
     assert focus == 1-shooter and all(p['row'][1] == actor for p in points)
+    absorbed = []
+    if report.get('rank_two'):
+        for row in report['trace']:
+            assert row[2] == shooter
+            lane.response(row, 2, False, [actor, actor])
+        # A rising medium defender absorbs instead. For a body block the
+        # impact event names the Jedi. Require the exact same clash and
+        # terminal event on both clients before accepting that impact.
+        absorbed = [(row[0], peers[0]['output']) for row, peers in paired_blocks(report, 1)]
+        assert len(absorbed) == sum(bool(r[5]) for r in report['trace'])
+        broad = list(paired_blocks(report, 2))
+        assert broad, 'No paired broad deflection'
+        print('Paired broad deflections', len(broad), flush=True)
+    assert all(hit[1] != actor or any(0 <= f['t']-tick <= 350 and hit == event for tick, event in absorbed)
+               for view in report['views'] for f in view for hit in f['impacts'])
     expected = {3 if report.get('screen') else focus}
     if report['baseline']:
         expected = {shooter}
@@ -175,13 +200,14 @@ def verify(report):
 
 
 def run(args):
-    with mission(args, lane.LEVEL, fixture=setup, d_npcfreeze=1, g_npcspskill=2, sv_fps=40) as server:
+    with mission(args, lane.LEVEL, fixture=lambda mod: setup(mod, args.rank_two),
+                 d_npcfreeze=1, g_npcspskill=2, sv_fps=40) as server:
         server.command('set g_debugDamage 2')
         p = Party(server, args.players)
         assert [c[3]['slot'] for c in p.clients] == list(range(args.players))
         shooter, focus = args.shooter, 1-args.shooter
         report = dict(shooter=shooter, baseline=args.baseline, distant=args.distant, screen=args.screen, staggered=args.staggered,
-                      views=[[] for _ in p.clients], trace=[])
+                      rank_two=args.rank_two, views=[[] for _ in p.clients], trace=[])
 
         def observe():
             row, = re.findall(r'NPC (\d+) target (-?\d+) action ', server.command('jar_squad'))
@@ -247,7 +273,7 @@ def run(args):
             # Bound the randomized choice trial without requiring a particular ratio.
             # Repeat the central shots. A higher shot can hit the torso
             # near its center plane and change focus through a pain reaction.
-            for z in (30, 32, 27) * (10 if args.distant else 2):
+            for z in (30, 32, 27) * (12 if args.rank_two else 10 if args.distant else 2):
                 guard, = report['views'][shooter][-1]['npc']
                 point = f'{guard[1]} {guard[2]+6} {z}'
                 p.command = f'gunshot 5 1 {point} 0 0 0 50'
@@ -256,6 +282,8 @@ def run(args):
                 watch(.64)
                 report['trace'] = lane.trace(p.log())
                 points = measurements(report)
+                if args.rank_two and (focus not in shared_impacts(points) or not any(paired_blocks(report, 2))):
+                    continue
                 if args.distant and shared_impacts(points) != {0, 1}:
                     continue
                 if args.screen and not args.baseline and 3 not in shared_impacts(points):
@@ -278,13 +306,14 @@ def main():
         parser.add_argument('--'+name, type=Path)
     case = parser.add_mutually_exclusive_group()
     case.add_argument('--baseline', action='store_true')
+    case.add_argument('--rank-two', action='store_true')
     case.add_argument('--distant', action='store_true')
     case.add_argument('--screen', action='store_true')
     parser.add_argument('--staggered', action='store_true')
     parser.add_argument('--shooter', type=int, choices=(0, 1), default=1)
     args = parser.parse_args()
     if args.staggered:
-        if args.screen or args.distant:
+        if args.screen or args.distant or args.rank_two:
             parser.error('--staggered is a separate four-player lane')
         args.screen = True
     if not __debug__:

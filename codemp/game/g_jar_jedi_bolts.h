@@ -218,8 +218,8 @@ static inline qboolean JAR_JediReturnVisible(const gentity_t *self, const gentit
 	return qfalse;
 }
 
-// Called only when a block already earned an aimed reflection. Keep MP's
-// movement penalty, blade hits at rank zero, thrown sabers and Force pushes.
+// Called only on an eligible block. The caller keeps MP's movement
+// penalty, blade hits at rank zero, thrown sabers and Force pushes.
 static inline const gentity_t *JAR_JediReturnTarget(gentity_t *self, const gentity_t *shot,
 	const vec3_t forward)
 {
@@ -249,6 +249,11 @@ static inline const gentity_t *JAR_JediReturnTarget(gentity_t *self, const genti
 		if (!blocker || remaining <= 1) return NULL;
 		best = blocker;
 	}
+
+	// SP gives a held rank-two saber one chance in four to aim. Only
+	// roll after finding a clear target so excluded shots keep MP's RNG.
+	if (ps->fd.forcePowerLevel[FP_SABER_DEFENSE] == FORCE_LEVEL_2 && Q_irand(0, 3))
+		return NULL;
 
 	// SP prefers the current enemy on three rolls in four. For the other
 	// roll use the closest visible player in the cone, independent of slot.

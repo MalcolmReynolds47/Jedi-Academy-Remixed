@@ -481,7 +481,16 @@ static qboolean MissileSaberResponse(gentity_t *defender, gentity_t *missile, qb
 
 	vec3_t fwd;
 	AngleVectors(ps->viewangles, fwd, NULL, NULL);
-	if (JAR_JediAbsorbBolt(defender, effective))
+	// Do not promote a rank-three block penalized for rising or backing up.
+	// A successful rank-two return still has the rank-two block cooldown.
+	const gentity_t *target = (effective == FORCE_LEVEL_3 || (rank == FORCE_LEVEL_2 && !moving))
+		? JAR_JediReturnTarget(defender, missile, fwd) : NULL;
+	if (target)
+	{
+		JediReturnBolt(defender, missile, target);
+		result = BOLT_REFLECT;
+	}
+	else if (JAR_JediAbsorbBolt(defender, effective))
 	{
 		result = BOLT_ABSORB;
 	}
@@ -492,9 +501,7 @@ static qboolean MissileSaberResponse(gentity_t *defender, gentity_t *missile, qb
 	}
 	else
 	{
-		const gentity_t *target = effective == FORCE_LEVEL_3 ? JAR_JediReturnTarget(defender, missile, fwd) : NULL;
-		if (target) JediReturnBolt(defender, missile, target);
-		else G_ReflectMissile(defender, missile, fwd);
+		G_ReflectMissile(defender, missile, fwd);
 		result = BOLT_REFLECT;
 	}
 	ps->saberBlockTime = effective == FORCE_LEVEL_3 ? 0 : level.time + (350 - effective * 100);

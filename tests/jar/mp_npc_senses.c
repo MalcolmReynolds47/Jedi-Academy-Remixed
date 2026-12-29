@@ -470,6 +470,8 @@ static void returnTargets(gentity_t *self)
     shot.s.weapon = WP_BLASTER;
     shot.clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
     VectorSet(shot.r.currentOrigin, 18, -10, 16);
+    const int defense = self->client->ps.fd.forcePowerLevel[FP_SABER_DEFENSE];
+    self->client->ps.fd.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_3;
     self->client->ps.saberEntityNum = MAX_CLIENTS + 1;
     for (int seat = 0; seat < 3; ++seat) {
         gentity_t *shooter = &g_entities[seat], *current = &g_entities[(seat+1)%3];
@@ -499,6 +501,24 @@ static void returnTargets(gentity_t *self)
             assert(self->enemy == current && shot.r.ownerNum == seat);
         }
         assert(stays > 0 && stays < 64);
+        // Rank two rolls for an aimed return before choosing the enemy.
+        // A miss consumes just one roll and preserves the broad deflection.
+        self->client->ps.fd.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_2;
+        int aimed = 0, alternate = 0;
+        for (unsigned i = 0; i < 64; ++i) {
+            const int seed = (int)(i * 2654435761u);
+            Rand_Init(seed);
+            const int allow = !Q_irand(0, 3);
+            const int keep = allow && Q_irand(0, 3);
+            const int nextRoll = Q_irand(0, 16383);
+            aimed += allow;
+            alternate += allow && !keep;
+            Rand_Init(seed);
+            assert(JAR_JediReturnTarget(self, &shot, forward) == (!allow ? NULL : keep ? current : other));
+            assert(Q_irand(0, 16383) == nextRoll);
+            assert(self->enemy == current && shot.r.ownerNum == seat);
+        }
+        assert(alternate > 0 && alternate < aimed && aimed < 64);
         // SP checks where the bolt met the saber, ignoring pitch and
         // contact height. A rejected return must leave the next roll alone.
         Rand_Init(73);
@@ -510,6 +530,7 @@ static void returnTargets(gentity_t *self)
         VectorSet(shot.r.currentOrigin, 0, 0, 32);
         assert(!JAR_JediReturnTarget(self, &shot, forward));
         assert(Q_irand(0, 16383) == next);
+        self->client->ps.fd.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_3;
         for (int side = -1; side <= 1; side += 2) {
             VectorSet(shot.r.currentOrigin, 0, side * 20, 16);
             assert(!JAR_JediReturnTarget(self, &shot, forward));
@@ -616,6 +637,7 @@ static void returnTargets(gentity_t *self)
         VectorSet(g_entities[i].r.currentOrigin, 120, 0, 0);
     }
     self->client->ps.saberEntityNum = 0;
+    self->client->ps.fd.forcePowerLevel[FP_SABER_DEFENSE] = defense;
     self->enemy = NULL;
 }
 

@@ -72,7 +72,10 @@ def response(row, rank, baseline, actors):
     # Moving novices keep effective rank zero for the longer cooldown.
     # Only the response to the projectile changes.
     action = expected if expected else (3 if baseline else 1)
-    assert effective == expected and result == action, row
+    # Only an unpenalized rank-two block can also earn an aimed return.
+    # witness() verifies its speed and direction down the lane.
+    allowed = (2, 3) if not baseline and rank == 2 and not moving else (action,)
+    assert effective == expected and result in allowed, row
 
 
 def witness(view, row, *, down_lane=True):
