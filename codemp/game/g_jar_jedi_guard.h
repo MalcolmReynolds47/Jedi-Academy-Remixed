@@ -21,6 +21,26 @@ static inline qboolean JAR_JediCampaignGuard(const gentity_t *self)
 		!JAR_SceneActive();
 }
 
+// Both lateral sweeps travel 128 units. Their sign chooses the animation.
+// Compare the actual gap from the hull, including on the return sweep.
+static inline float JAR_JediWallGap(const trace_t *hit, float sweep, const vec3_t right, qboolean duel)
+{
+	if (!duel)
+		return hit->fraction * sweep;
+
+	if (hit->startsolid || hit->allsolid || hit->fraction >= 1.0f || (hit->contents & CONTENTS_BOTCLIP))
+		return fabsf(sweep);
+	const float facing = DotProduct(hit->plane.normal, right);
+	if ((sweep < 0 ? facing : -facing) <= 0.7f)
+		return fabsf(sweep);
+	return hit->fraction * fabsf(sweep);
+}
+
+static inline qboolean JAR_JediClearSweep(const trace_t *hit, qboolean duel)
+{
+	return hit->fraction >= 1.0f && (!duel || (!hit->startsolid && !hit->allsolid));
+}
+
 // Both the server contact and its later movement command can meet a
 // scripted actor. Never retime a cast, a cinematic or a directed task.
 static inline qboolean JAR_JediCanTimeGuard(gentity_t *defender)

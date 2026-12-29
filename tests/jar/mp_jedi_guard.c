@@ -88,6 +88,37 @@ static void eligibility(void)
 	CHECK(!JAR_JediLockedPose(&client.ps));
 }
 
+static void wallReach(void)
+{
+	const vec3_t right = {0, 1, 0};
+	for (int sign = -1; sign <= 1; sign += 2) {
+		const float sweep = 128 * sign;
+		trace_t hit = {0};
+		hit.plane.normal[1] = -sign;
+		const int gaps[] = {0, 16, 24, 32, 33, 96, 128};
+		for (int i = 0; i < ARRAY_LEN(gaps); ++i) {
+			hit.fraction = gaps[i] / 128.0f;
+			CHECK(JAR_JediWallGap(&hit, sweep, right, qtrue) == gaps[i]);
+			CHECK(JAR_JediWallGap(&hit, sweep, right, qfalse) == gaps[i] * sign);
+			CHECK(JAR_JediClearSweep(&hit, qtrue) == (gaps[i] == 128));
+		}
+		hit.startsolid = qtrue;
+		CHECK(!JAR_JediClearSweep(&hit, qtrue) && JAR_JediClearSweep(&hit, qfalse));
+		hit.fraction = 0.125f;
+		CHECK(JAR_JediWallGap(&hit, sweep, right, qtrue) > 32);
+		hit.startsolid = qfalse;
+		hit.allsolid = qtrue;
+		CHECK(JAR_JediWallGap(&hit, sweep, right, qtrue) > 32);
+		hit.allsolid = qfalse;
+		hit.contents = CONTENTS_BOTCLIP;
+		CHECK(JAR_JediWallGap(&hit, sweep, right, qtrue) > 32);
+		hit.contents = CONTENTS_SOLID;
+		CHECK(JAR_JediWallGap(&hit, -sweep, right, qtrue) > 32);
+		hit.plane.normal[1] = -sign * 0.6f;
+		CHECK(JAR_JediWallGap(&hit, sweep, right, qtrue) > 32);
+	}
+}
+
 static void direction(void)
 {
 	const vec3_t right = {0, -1, 0}, fromLeft = {0, -1, 0}, fromRight = {0, 1, 0};
@@ -1997,6 +2028,7 @@ int main(void)
 	throws();
 	eligibility();
 	recovery();
+	wallReach();
 	direction();
 	party();
 	projection();

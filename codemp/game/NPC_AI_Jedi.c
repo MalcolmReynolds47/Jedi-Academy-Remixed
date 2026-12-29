@@ -2136,7 +2136,7 @@ FIXME: possibly let player do this too?
 //rwwFIXMEFIXME: Going to use qboolean Jedi_DodgeEvasion( gentity_t *self, gentity_t *shooter, trace_t *tr, int hitLoc ) from
 //w_saber.c.. maybe use seperate one for NPCs or add cases to that one?
 
-evasionType_t Jedi_CheckFlipEvasions( gentity_t *self, float rightdot, float zdiff )
+static evasionType_t Jedi_CheckFlipEvasions(gentity_t *self, float rightdot, qboolean duel)
 {
 	if ( self->NPC && (self->NPC->scriptFlags&SCF_NO_ACROBATICS) )
 	{
@@ -2288,7 +2288,7 @@ evasionType_t Jedi_CheckFlipEvasions( gentity_t *self, float rightdot, float zdi
 		//trace in the dir that we want to go
 		VectorMA( self->r.currentOrigin, checkDist, right, traceto );
 		trap->Trace( &trace, self->r.currentOrigin, mins, maxs, traceto, self->s.number, CONTENTS_SOLID|CONTENTS_MONSTERCLIP|CONTENTS_BOTCLIP, qfalse, 0, 0 );
-		if ( trace.fraction >= 1.0f && allowCartWheels )
+		if ( JAR_JediClearSweep(&trace, duel) && allowCartWheels )
 		{//it's clear, let's do it
 			//FIXME: check for drops?
 			vec3_t jumpRt;
@@ -2332,20 +2332,21 @@ evasionType_t Jedi_CheckFlipEvasions( gentity_t *self, float rightdot, float zdi
 				if ( DotProduct( self->client->ps.velocity, fwd ) < 200 )
 				{//not running forward very fast
 					//check to see if it's okay to move the other way
-					if ( (trace.fraction*checkDist) <= 32 )
+					const float firstGap = JAR_JediWallGap(&trace, checkDist, right, duel);
+					if ( firstGap <= 32 )
 					{//wall on that side is close enough to wall-flip off of or wall-run on
 						bestCheckDist = checkDist;
 						checkDist *= -1.0f;
 						VectorMA( self->r.currentOrigin, checkDist, right, traceto );
 						//trace in the dir that we want to go
 						trap->Trace( &trace, self->r.currentOrigin, mins, maxs, traceto, self->s.number, CONTENTS_SOLID|CONTENTS_MONSTERCLIP|CONTENTS_BOTCLIP, qfalse, 0, 0 );
-						if ( trace.fraction >= 1.0f )
+						if ( JAR_JediClearSweep(&trace, duel) )
 						{//it's clear, let's do it
 							if ( allowWallFlips )
 							{//okay to do wall-flips with this saber
 								//FIXME: check for drops?
 								//turn the cartwheel into a wallflip in the other dir
-								if ( rightdot > 0 )
+								if ( duel ? bestCheckDist < 0 : rightdot > 0 )
 								{
 									anim = BOTH_WALL_FLIP_LEFT;
 									self->client->ps.velocity[0] = self->client->ps.velocity[1] = 0;
@@ -2384,7 +2385,8 @@ evasionType_t Jedi_CheckFlipEvasions( gentity_t *self, float rightdot, float zdi
 							{//moving backwards
 								return EVASION_NONE;
 							}
-							if ( (trace.fraction*checkDist) <= 32 && (trace.fraction*checkDist) < bestCheckDist )
+							const float otherGap = JAR_JediWallGap(&trace, checkDist, right, duel);
+							if ( otherGap <= 32 && otherGap < (duel ? firstGap : bestCheckDist) )
 							{
 								bestCheckDist = checkDist;
 							}
@@ -2396,7 +2398,7 @@ evasionType_t Jedi_CheckFlipEvasions( gentity_t *self, float rightdot, float zdi
 						VectorMA( self->r.currentOrigin, checkDist, right, traceto );
 						//trace in the dir that we want to go
 						trap->Trace( &trace, self->r.currentOrigin, mins, maxs, traceto, self->s.number, CONTENTS_SOLID|CONTENTS_MONSTERCLIP|CONTENTS_BOTCLIP, qfalse, 0, 0 );
-						if ( (trace.fraction*checkDist) <= 32 )
+						if ( JAR_JediWallGap(&trace, checkDist, right, duel) <= 32 )
 						{//wall on this side is close enough
 							bestCheckDist = checkDist;
 						}
@@ -3158,7 +3160,8 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 					}
 				}
 			}
-			if ( ((evasionType = Jedi_CheckFlipEvasions( self, rightdot, zdiff ))!=EVASION_NONE) )
+			const qboolean duel = !incoming && JAR_JediCanTimeGuard(self);
+			if ( (evasionType = Jedi_CheckFlipEvasions(self, rightdot, duel)) != EVASION_NONE )
 			{
 				saberBusy = qtrue;
 			}
