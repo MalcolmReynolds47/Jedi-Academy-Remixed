@@ -44,6 +44,17 @@ static inline qboolean NPC_HazardBallistics(const gentity_t *actor, int skill, i
 	return qtrue;
 }
 
+// The direct hit is skill-scaled in SP. The explosion has its own
+// damage and radius, even when a trooper and a player fire together.
+static inline int NPC_RocketTrooperDamage(const gentity_t *actor, qboolean alternate, int skill, int standard)
+{
+	if (alternate || !NPC_CampaignGunner(actor) || actor->client->NPC_class != CLASS_ROCKETTROOPER ||
+		actor->s.weapon != WP_ROCKET_LAUNCHER || actor->client->ps.weapon != WP_ROCKET_LAUNCHER ||
+		(actor->NPC->scriptFlags & SCF_ALT_FIRE))
+		return standard;
+	return skill < 1 ? 20 : skill == 1 ? 40 : 60;
+}
+
 // A trooper's primary E-11 bolt in SP gives the player time to react.
 // Leave directed fire, other weapon users and controlled actors alone.
 static inline qboolean NPC_TrooperBolt(const gentity_t *actor, qboolean alternate, int skill, jarTrooperBolt_t *bolt)

@@ -2007,7 +2007,7 @@ static void InitRocketMissile(gentity_t *missile, int damage, qboolean altFire)
 static void WP_FireRocket( gentity_t *ent, qboolean altFire )
 //---------------------------------------------------------
 {
-	int	damage	= ROCKET_DAMAGE;
+	int damage = NPC_RocketTrooperDamage(ent, altFire, g_npcspskill.integer, ROCKET_DAMAGE);
 	int	vel = ROCKET_VELOCITY;
 	int dif = 0;
 	float rTime;

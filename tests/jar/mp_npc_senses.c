@@ -833,6 +833,39 @@ static void hazardCannon(void)
     NPCS.NPC = NULL;
 }
 
+static void rocketTrooper(void)
+{
+    static gclient_t client;
+    static gNPC_t ai;
+    gentity_t actor = {0};
+    actor.client = &client;
+    actor.NPC = &ai;
+    client.playerTeam = NPCTEAM_ENEMY;
+    client.NPC_class = CLASS_ROCKETTROOPER;
+    actor.s.weapon = client.ps.weapon = WP_ROCKET_LAUNCHER;
+    NPCS.NPC = &actor;
+    campaign = autonomous = qtrue;
+    scene = qfalse;
+    for (int skill = 0; skill < 3; ++skill) {
+        assert(NPC_RocketTrooperDamage(&actor, qfalse, skill, 100) == (skill + 1) * 20);
+        assert(NPC_RocketTrooperDamage(&actor, qtrue, skill, 100) == 100);
+    }
+    campaign = qfalse;
+    assert(NPC_RocketTrooperDamage(&actor, qfalse, 0, 100) == 100);
+    campaign = qtrue;
+    autonomous = qfalse;
+    assert(NPC_RocketTrooperDamage(&actor, qfalse, 0, 100) == 100);
+    autonomous = qtrue;
+    ai.scriptFlags = SCF_ALT_FIRE;
+    assert(NPC_RocketTrooperDamage(&actor, qfalse, 0, 100) == 100);
+    ai.scriptFlags = SCF_FIRE_WEAPON_NO_ANIM;
+    assert(NPC_RocketTrooperDamage(&actor, qfalse, 0, 100) == 100);
+    ai.scriptFlags = 0;
+    client.NPC_class = CLASS_BOBAFETT;
+    assert(NPC_RocketTrooperDamage(&actor, qfalse, 0, 100) == 100);
+    NPCS.NPC = NULL;
+}
+
 static void reconsider(void)
 {
     static gclient_t clients[5];
@@ -1173,6 +1206,7 @@ int main(void)
     }
     trooperBolts();
     hazardCannon();
+    rocketTrooper();
     reconsider();
     puts("PASS sight, hearing, priority, occlusion, expiry, danger reactions and co-op Jedi target recovery");
     return 0;
