@@ -4597,6 +4597,8 @@ static qboolean Jedi_AttackDecide( int enemy_dist )
 			(kind == CLASS_JEDI && NPCS.NPCInfo->rank == RANK_COMMANDER);
 		if (fencer || JAR_JediQuickCounter(NPCS.NPC, enemy_dist))
 		{
+			if (JAR_JediWaitForCounter(NPCS.NPC))
+				return qtrue; // Still committed. Do not start an idle action.
 			const int delay = ps->weaponTime;
 			ps->weaponTime = NPCS.NPCInfo->shotTime = NPCS.NPC->attackDebounceTime = 0;
 			ps->saberBlocked = BLOCKED_NONE;

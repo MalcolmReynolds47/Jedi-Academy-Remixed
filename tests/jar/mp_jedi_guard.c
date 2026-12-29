@@ -754,7 +754,7 @@ static void throws(void)
 
 // Exercise the server's decision with a visible attacker and clear floor.
 npcStatic_t NPCS;
-vmCvar_t d_JediAI, d_saberSPStyleDamage, g_saberRealisticCombat;
+vmCvar_t d_JediAI, d_saberSPStyleDamage, g_saberRealisticCombat, pmove_fixed, pmove_msec;
 bgLoadedAnim_t bgAllAnims[MAX_ANIM_FILES];
 static animation_t stabAnimations[MAX_TOTALANIMATIONS];
 
@@ -778,6 +778,7 @@ qboolean PM_InKnockDown(playerState_t *ps)
 	return ps->legsAnim == BOTH_KNOCKDOWN4 || (ps->legsAnim == BOTH_GETUP4 && ps->legsTimer);
 }
 qboolean BG_InRoll(playerState_t *ps, int anim) { return qfalse; }
+qboolean BG_InSpecialJump(int anim) { return anim == BOTH_CARTWHEEL_LEFT || anim == BOTH_WALL_FLIP_RIGHT; }
 qboolean BG_SabersOff(playerState_t *ps) { return ps->saberHolstered == 2; }
 qboolean JAR_CampaignIsBoss(const gentity_t *self)
 {
@@ -1116,6 +1117,69 @@ static void parryCounter(void)
 	client.ps.saberBlocked = BLOCKED_NONE;
 	CHECK(JAR_JediQuickCounter(&actor, 63));
 	CHECK(!JAR_JediQuickCounter(&actor, 64));
+	// The legs impose a new weapon delay during special jumps. At
+	// 60 Hz a normal 50 ms think can miss the end of the parry.
+	const int frames[] = {16, 25, 33, 50};
+	for (int i = 0; i < ARRAY_LEN(frames); ++i) {
+		const int frame = frames[i];
+		level.previousTime = level.time - frame;
+		client.ps.legsAnim = i & 1 ? BOTH_CARTWHEEL_LEFT : BOTH_WALL_FLIP_RIGHT;
+		client.ps.legsTimer = 900;
+		client.ps.weaponTime = 900 - frame;
+		brain.nextBStateThink = level.time + 50;
+		CHECK(JAR_JediWaitForCounter(&actor));
+		CHECK(brain.nextBStateThink == level.time + 50 && client.ps.weaponTime == 900 - frame);
+		client.ps.legsTimer = 2 * frame + 6;
+		CHECK(JAR_JediWaitForCounter(&actor));
+		CHECK(brain.nextBStateThink == level.time + 6);
+		client.ps.legsTimer = 2 * frame;
+		CHECK(!JAR_JediWaitForCounter(&actor) && brain.nextBStateThink == level.time + 6);
+	}
+	// Check every partial last step against the actual order of
+	// dropping legsTimer, raising weaponTime and spending it.
+	pmove_fixed.integer = 1;
+	for (int frame = 8; frame <= 66; ++frame) {
+		level.previousTime = level.time - frame;
+		for (int step = 8; step <= 33; ++step) {
+			pmove_msec.integer = step;
+			int last = 0;
+			for (int elapsed = 0; elapsed < frame; elapsed += step) {
+				const int msec = frame - elapsed < step ? frame - elapsed : step;
+				if (last < elapsed + 2 * msec)
+					last = elapsed + 2 * msec;
+			}
+			brain.nextBStateThink = level.time + 50;
+			client.ps.legsTimer = last + 1;
+			CHECK(JAR_JediWaitForCounter(&actor) && brain.nextBStateThink == level.time + 1);
+			client.ps.legsTimer = last;
+			CHECK(!JAR_JediWaitForCounter(&actor));
+		}
+	}
+	pmove_fixed.integer = 0;
+	pmove_msec.integer = 8;
+	client.pers.pmoveFixed = qtrue;
+	level.previousTime = level.time - 25;
+	client.ps.legsTimer = 50;
+	brain.nextBStateThink = level.time + 50;
+	CHECK(JAR_JediWaitForCounter(&actor) && brain.nextBStateThink == level.time + 18);
+	client.pers.pmoveFixed = qfalse;
+	CHECK(!JAR_JediWaitForCounter(&actor));
+	level.previousTime = level.time - 50;
+	client.ps.legsTimer = 105;
+	brain.nextBStateThink = level.time + 50;
+	campaign = qfalse;
+	CHECK(!JAR_JediWaitForCounter(&actor));
+	campaign = qtrue;
+	scene = qtrue;
+	CHECK(!JAR_JediWaitForCounter(&actor));
+	scene = qfalse;
+	pendingTask = TID_MOVE_NAV;
+	CHECK(!JAR_JediWaitForCounter(&actor));
+	pendingTask = -1;
+	client.ps.legsAnim = BOTH_JUMP1;
+	CHECK(!JAR_JediWaitForCounter(&actor) && brain.nextBStateThink == level.time + 50);
+	client.ps.legsTimer = client.ps.legsAnim = client.ps.weaponTime = 0;
+	brain.nextBStateThink = 0;
 	CHECK(JAR_JediCanSwitchToFast(&actor));
 	client.saber[0].numBlades = 2;
 	CHECK(JAR_JediQuickCounter(&actor, -5) && !JAR_JediCanSwitchToFast(&actor));

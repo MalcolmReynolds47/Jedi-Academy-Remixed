@@ -551,6 +551,36 @@ static inline qboolean JAR_JediQuickCounter(gentity_t *self, int enemyDistance)
 		JAR_JediFastGuard(self) && JAR_JediFreeToFightPlayer(self);
 }
 
+// PM_DropTimers first shortens the jump. PM_Weapon then raises the
+// weapon delay to the remaining leg time before the saber spends the
+// same step. An earlier attack would run the attack behavior without
+// starting a swing. Bring the next decision forward if otherwise only
+// a steering frame would see the parry become available.
+static inline qboolean JAR_JediWaitForCounter(gentity_t *self)
+{
+	const playerState_t *ps = &self->client->ps;
+	const int frame = level.time - level.previousTime;
+	if (frame <= 0 || ps->legsTimer <= frame || !BG_InSpecialJump(ps->legsAnim) ||
+		!JAR_JediFreeToFightPlayer(self))
+		return qfalse;
+
+	// Pmove may split this frame. Each step can start a swing with
+	// up to one step of leg time left at its end. The latest opening
+	// comes from the last full step or the shorter final step.
+	const int step = (pmove_fixed.integer || self->client->pers.pmoveFixed) ? pmove_msec.integer : 66;
+	int window = frame * 2;
+	if (step > 0 && step < frame) {
+		const int tail = frame % step;
+		window = frame + (tail > step - tail ? tail : step - tail);
+	}
+	const int wait = ps->legsTimer - window;
+	if (wait <= 0)
+		return qfalse;
+	if (wait < self->NPC->nextBStateThink - level.time)
+		self->NPC->nextBStateThink = level.time + wait;
+	return qtrue;
+}
+
 // SP Jedi_SetEnemyInfo excludes a predicted gap over 32 and under 64.
 // Only adjust an ordinary opening at rest. Preserve approaches, combos,
 // counters and the higher ranks' chance to turn an attack into a kata.
