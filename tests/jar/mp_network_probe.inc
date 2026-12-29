@@ -492,8 +492,12 @@ static int NetworkProbe(){
       if(!strncmp(text,"jar_skipvote ",13))std::cerr<<text<<std::endl;
       if(!strncmp(text,"jar_mission \"",13)||!strncmp(text,"jar_loadout \"",13)||
          !strncmp(text,"jar_rules ",10))std::cerr<<text<<std::endl;
-      // Observe rescue and retry prompts without recording general chat or slot contents.
+      // Observe campaign progress without recording general chat or slot contents.
+      if(!strncmp(text,"jar_goals ",10)||!strncmp(text,"jar_moregoals ",14))
+       std::cerr<<text<<std::endl;
       if(!strcmp(text,"cp \"Hold USE to revive your teammate.\"")||
+         !strcmp(text,"cp \"Security key required\"")||
+         !strcmp(text,"cp \"Security key acquired\"")||
          !strcmp(text,"cp \"Reviving teammate...\"")||
          !strcmp(text,"cp \"Repeated failure. The host can restart the mission or load another save from Campaign.\"")||
          !strcmp(text,"cp \"Repeated failure. The host can load another save from Campaign.\""))
