@@ -677,6 +677,24 @@ static void recovery(void)
 	CHECK(JAR_JediGuardDuration((int64_t)INT_MIN - level.time) == 0);
 	CHECK(JAR_JediGuardDuration((int64_t)INT_MAX - level.time) == 2000);
 	CHECK(JAR_JediGuardDuration(1600) == 1600);
+	playerState_t flight = {0};
+	flight.torsoTimer = flight.legsTimer = 2300;
+	flight.legsAnim = flight.torsoAnim = BOTH_BUTTERFLY_LEFT;
+	CHECK(JAR_JediButterflyStarted(&flight, EVASION_CARTWHEEL, qtrue));
+	CHECK(!JAR_JediButterflyStarted(&flight, EVASION_CARTWHEEL, qfalse));
+	CHECK(!JAR_JediButterflyStarted(&flight, EVASION_JUMP, qtrue));
+	flight.legsAnim = BOTH_BUTTERFLY_RIGHT;
+	CHECK(!JAR_JediButterflyStarted(&flight, EVASION_CARTWHEEL, qtrue));
+	flight.torsoAnim = flight.legsAnim;
+	CHECK(JAR_JediButterflyStarted(&flight, EVASION_CARTWHEEL, qtrue));
+	flight.legsTimer = 0;
+	CHECK(!JAR_JediButterflyStarted(&flight, EVASION_CARTWHEEL, qtrue));
+	flight.legsTimer = 100;
+	flight.torsoTimer = -1;
+	CHECK(!JAR_JediButterflyStarted(&flight, EVASION_CARTWHEEL, qtrue));
+	flight.legsAnim = flight.torsoAnim = BOTH_ROLL_F;
+	flight.torsoTimer = 100;
+	CHECK(!JAR_JediButterflyStarted(&flight, EVASION_CARTWHEEL, qtrue));
 	client.NPC_class = CLASS_REBORN;
 	for (int i = 0; i < 32; ++i) {
 		brain.rank = RANK_CREWMAN;

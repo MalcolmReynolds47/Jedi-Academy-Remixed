@@ -581,6 +581,15 @@ static inline qboolean JAR_JediButterflyRole(gentity_t *self, qboolean duel)
 		JAR_JediFreeToFightPlayer(self) && JAR_JediFreeToAct(self, qtrue) && !JAR_CampaignWaiting();
 }
 
+// NPC_SetAnim can decline a requested move. Only a butterfly that took
+// both channels owns the response and its animation-based guard delay.
+static inline qboolean JAR_JediButterflyStarted(const playerState_t *ps, evasionType_t jump, qboolean duel)
+{
+	return duel && jump == EVASION_CARTWHEEL && ps->torsoTimer > 0 && ps->legsTimer > 0 &&
+		ps->legsAnim == ps->torsoAnim &&
+		(ps->legsAnim == BOTH_BUTTERFLY_LEFT || ps->legsAnim == BOTH_BUTTERFLY_RIGHT);
+}
+
 static inline qboolean JAR_JediMatchSpeed(gentity_t *self, qboolean native)
 {
 	const gentity_t *enemy = self->enemy;

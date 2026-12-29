@@ -3184,7 +3184,9 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 				}
 			}
 			const evasionType_t jump = evasionType;
-			evasionType = Jedi_CheckFlipEvasions(self, rightdot, duel);
+			// A second flip check rejects the special already in progress.
+			if (!JAR_JediButterflyStarted(&self->client->ps, jump, duel))
+				evasionType = Jedi_CheckFlipEvasions(self, rightdot, duel);
 			if (evasionType == EVASION_NONE && (incoming || !saberBusy))
 			{
 				// A failed flip leaves the lower guard and any safe jump in place.
