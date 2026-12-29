@@ -5762,7 +5762,7 @@ qboolean Jedi_CheckAmbushPlayer( void )
 		if (cloaked || player->s.weapon == WP_NONE || !InFOV(self, player, 30, 30) ||
 			(campaign && !Jedi_AmbushInSight(self, player)))
 		{
-			if (dz <= 0 || dz > 512 || horizontal > 384*384)
+			if (dz <= 0 || dz > 512 || horizontal > JAR_JEDI_AMBUSH_RADIUS * JAR_JEDI_AMBUSH_RADIUS)
 				continue;
 			if (horizontal > 64*64 && !InFOV(player, self, cloaked ? 30 : 45, 90))
 				continue;

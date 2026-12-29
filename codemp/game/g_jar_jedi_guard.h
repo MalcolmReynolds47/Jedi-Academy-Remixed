@@ -175,6 +175,29 @@ static inline qboolean JAR_JediPendingBolt(gentity_t *self)
 		self->NPC->jarBoltBlock == self->client->ps.saberBlocked && JAR_JediBoltReady(self);
 }
 
+#define JAR_JEDI_AMBUSH_RADIUS 384
+
+// The first periodic search can run a single think after the drop starts.
+// A distant bystander should not take the place of the player who spotted
+// the Jedi. Leave close threats, attacks and loss of sight to normal AI.
+static inline qboolean JAR_JediKeepDropTarget(gentity_t *self, const gentity_t *choice)
+{
+	gentity_t *current = self->enemy;
+	if (!(self->client->ps.pm_flags & PMF_JAR_CEILING_DROP) || choice == current ||
+		!NPC_PlayerInPlay(choice) || !NPC_PlayerInPlay(current) ||
+		((choice->r.svFlags | current->r.svFlags) & SVF_BOT) ||
+		(choice->client->ps.eFlags & (EF_FIRING | EF_ALT_FIRING)) || choice->client->ps.saberInFlight ||
+		(choice->client->ps.fd.forcePowersActive & ((1 << FP_GRIP) | (1 << FP_DRAIN) | (1 << FP_LIGHTNING))) ||
+		DistanceHorizontalSquared(self->r.currentOrigin, choice->r.currentOrigin) <=
+			JAR_JEDI_AMBUSH_RADIUS * JAR_JEDI_AMBUSH_RADIUS)
+		return qfalse;
+	return JAR_JediCampaignGuard(self) && JAR_JediFreeToAct(self, qtrue) &&
+		current->client->ps.pm_type == PM_NORMAL && !(current->client->ps.pm_flags & PMF_FOLLOW) &&
+		!(current->s.eFlags & EF_NODRAW) && !(current->flags & FL_DONT_SHOOT) && current->client->hiddenDist <= 0 &&
+		NPC_ValidEnemyFor(self, current) && NPC_Noticeable(current) &&
+		trap->InPVS(self->r.currentOrigin, current->r.currentOrigin) && G_ClearLOS4(self, current);
+}
+
 // Reassess at the usual Jedi think interval. SP's NPC_PickEnemy skips
 // lastEnemy to avoid switching back and forth. In co-op that can be
 // the only player still in sight after the current opponent goes down.
@@ -186,6 +209,7 @@ static inline gentity_t *JAR_JediRecheckOpponent(void)
 	self->enemy = NULL;
 	gentity_t *choice = NPC_CheckEnemy(search, qfalse, qfalse);
 	self->enemy = current;
+	if (choice && JAR_JediKeepDropTarget(self, choice)) return current;
 	if (choice || !search || !JAR_JediCampaignGuard(self)) return choice;
 
 	// Require two distinct human opponents. The current one may already

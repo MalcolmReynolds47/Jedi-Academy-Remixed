@@ -722,6 +722,48 @@ static void reconsider(void)
         picked = &g_entities[3 - a - b];
         assert(JAR_JediRecheckOpponent() == picked && before == traces);
 
+        // Another player is a little closer but did not reveal the ambush.
+        // Keep the observer during the fall, then resume normal selection.
+        self->spawnflags |= JSF_AMBUSH;
+        info.scriptFlags |= SCF_IGNORE_ALERTS;
+        self->client->ps.pm_flags |= PMF_JAR_CEILING_DROP;
+        VectorSet(current->r.currentOrigin, 535, 0, 0);
+        VectorSet(picked->r.currentOrigin, 490, 0, 0);
+        assert(JAR_JediRecheckOpponent() == current);
+        assert(self->enemy == current && self->lastEnemy == previous);
+        picked->client->ps.eFlags = EF_FIRING;
+        assert(JAR_JediRecheckOpponent() == picked);
+        picked->client->ps.eFlags = 0;
+        picked->client->ps.saberInFlight = qtrue;
+        assert(JAR_JediRecheckOpponent() == picked);
+        picked->client->ps.saberInFlight = qfalse;
+        picked->client->ps.fd.forcePowersActive = 1 << FP_LIGHTNING;
+        assert(JAR_JediRecheckOpponent() == picked);
+        picked->client->ps.fd.forcePowersActive = 0;
+        picked->r.currentOrigin[0] = 384;
+        assert(JAR_JediRecheckOpponent() == picked);
+        picked->r.currentOrigin[0] = 490;
+        current->health = 0;
+        assert(JAR_JediRecheckOpponent() == picked);
+        current->health = 100;
+        current->client->pers.connected = CON_DISCONNECTED;
+        assert(JAR_JediRecheckOpponent() == picked);
+        current->client->pers.connected = CON_CONNECTED;
+        wall = qtrue;
+        assert(JAR_JediRecheckOpponent() == picked);
+        wall = qfalse;
+        campaign = qfalse;
+        assert(JAR_JediRecheckOpponent() == picked);
+        campaign = qtrue;
+        running = qtrue;
+        assert(JAR_JediRecheckOpponent() == picked);
+        running = qfalse;
+        self->client->ps.pm_flags &= ~PMF_JAR_CEILING_DROP;
+        assert(JAR_JediRecheckOpponent() == picked);
+        self->spawnflags &= ~JSF_AMBUSH;
+        info.scriptFlags &= ~SCF_IGNORE_ALERTS;
+        current->r.currentOrigin[0] = picked->r.currentOrigin[0] = 120;
+
         // The original player is now the only candidate. Losing the
         // current opponent must not permanently suppress the other seat.
         picked->inuse = qfalse;
