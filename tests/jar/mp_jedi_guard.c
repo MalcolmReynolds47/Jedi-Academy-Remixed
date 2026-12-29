@@ -879,6 +879,36 @@ static void idleTaunt(void)
 	campaign = qfalse;
 	CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_HOLSTER);
 	campaign = qtrue;
+
+	// The ceiling order survives landing. Only a released guard in
+	// combat with a live player gets the usual campaign taunt rules.
+	client.NPC_class = CLASS_REBORN;
+	brain.scriptFlags |= SCF_IGNORE_ALERTS;
+	ps->weaponTime = 0;
+	CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_HOLSTER);
+	actor.spawnflags |= JSF_AMBUSH;
+	for (int style = SS_DUAL; style <= SS_STAFF; ++style)
+	{
+		ps->fd.saberAnimLevel = style;
+		ps->pm_flags |= PMF_JAR_CEILING_DROP;
+		CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_HOLSTER);
+		ps->pm_flags &= ~PMF_JAR_CEILING_DROP;
+		inactive = &guest;
+		CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_HOLSTER);
+		inactive = NULL;
+		guest.r.svFlags = SVF_BOT;
+		CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_HOLSTER);
+		guest.r.svFlags = 0;
+		runningScript = qtrue;
+		CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_HOLSTER);
+		runningScript = qfalse;
+		CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_LIT && !JAR_JediFreeToChoose(&actor));
+		ps->saberBlocked = BLOCKED_TOP_PROJ;
+		CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_DEFER);
+		ps->saberBlocked = BLOCKED_NONE;
+	}
+	ps->fd.saberAnimLevel = SS_MEDIUM;
+	CHECK(JAR_JediIdleTaunt(&actor) == JAR_TAUNT_HOLSTER);
 }
 
 static void tombTaunts(void)

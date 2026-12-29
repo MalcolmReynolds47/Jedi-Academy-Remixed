@@ -117,6 +117,20 @@ static inline qboolean JAR_JediFreeToChoose(gentity_t *self)
 	return JAR_JediFreeToAct(self, qfalse);
 }
 
+// A released ambusher still ignores alerts. Once down and fighting
+// a player, guard and taunt normally without acquiring another target.
+static inline qboolean JAR_JediCanGuardNow(gentity_t *self)
+{
+	if (!JAR_JediCanTimeGuard(self)) return qfalse;
+	if (!(self->NPC->scriptFlags & SCF_IGNORE_ALERTS))
+		return JAR_JediFreeToChoose(self);
+	const gentity_t *enemy = self->enemy;
+	return !(self->client->ps.pm_flags & PMF_JAR_CEILING_DROP) &&
+		NPC_PlayerInPlay(enemy) && !(enemy->r.svFlags & SVF_BOT) &&
+		enemy->client->ps.pm_type == PM_NORMAL && NPC_ValidEnemyFor(self, enemy) &&
+		JAR_JediFreeToAct(self, qtrue);
+}
+
 // SP excludes both the idle gesture and the voice-only taunt while
 // wielding either tomb weapon. Leave scripted dialogue to the scene.
 static inline qboolean JAR_JediSkipIdleTaunt(gentity_t *self)
@@ -133,7 +147,7 @@ typedef enum {
 // Jedi_CombatIdle also keeps dual and staff blades lit during a taunt.
 static inline jarJediTaunt_t JAR_JediIdleTaunt(gentity_t *self)
 {
-	if (!JAR_JediCanTimeGuard(self) || !JAR_JediFreeToChoose(self))
+	if (!JAR_JediCanGuardNow(self))
 		return JAR_TAUNT_HOLSTER;
 	const playerState_t *ps = &self->client->ps;
 	if (ps->weaponTime > 0 || ps->saberBlocked != BLOCKED_NONE ||
@@ -143,18 +157,12 @@ static inline jarJediTaunt_t JAR_JediIdleTaunt(gentity_t *self)
 	return style == SS_DUAL || style == SS_STAFF ? JAR_TAUNT_LIT : JAR_TAUNT_HOLSTER;
 }
 
-// A released ambusher still ignores alerts. Once down and fighting
-// a player, use the bolt trajectory instead of MP's proximity check.
-// Requiring a live enemy also prevents the scan from acquiring a shooter.
+// The regular bolt scan can predict a shot before the NPC can move.
+// A released ambusher must already be free to guard a live opponent.
 static inline qboolean JAR_JediCanTrackBolt(gentity_t *self)
 {
-	if (!(self->NPC->scriptFlags & SCF_IGNORE_ALERTS))
-		return JAR_JediFreeToChoose(self);
-	const gentity_t *enemy = self->enemy;
-	return !(self->client->ps.pm_flags & PMF_JAR_CEILING_DROP) &&
-		NPC_PlayerInPlay(enemy) && !(enemy->r.svFlags & SVF_BOT) &&
-		enemy->client->ps.pm_type == PM_NORMAL && NPC_ValidEnemyFor(self, enemy) &&
-		JAR_JediCanTimeGuard(self) && JAR_JediFreeToAct(self, qtrue);
+	return self->NPC->scriptFlags & SCF_IGNORE_ALERTS ?
+		JAR_JediCanGuardNow(self) : JAR_JediFreeToChoose(self);
 }
 
 // MP scans missiles before the Jedi think. SP checks after it. Carry a
@@ -171,7 +179,7 @@ static inline qboolean JAR_JediBoltReady(gentity_t *self)
 		!(ps->eFlags2 & EF2_HELD_BY_MONSTER) && !(self->s.eFlags & EF_NODRAW) && !(self->flags & FL_DONT_SHOOT) &&
 		!(ps->saberEventFlags & SEF_LOCK_WON) && !ps->fd.forceGripCripple &&
 		!(ps->fd.forcePowersActive & ((1 << FP_LIGHTNING) | (1 << FP_DRAIN) | (1 << FP_PUSH) | (1 << FP_GRIP))) &&
-		!PM_InKnockDown(ps) && !JAR_CampaignWaiting() && JAR_JediCanTimeGuard(self) && JAR_JediCanTrackBolt(self);
+		!PM_InKnockDown(ps) && !JAR_CampaignWaiting() && JAR_JediCanGuardNow(self);
 }
 
 static inline void JAR_JediNoteBolt(gentity_t *self, evasionType_t response)
