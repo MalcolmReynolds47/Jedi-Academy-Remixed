@@ -1330,6 +1330,56 @@ static void parryCounter(void)
 	campaign = qtrue;
 }
 
+static void butterflyRole(void)
+{
+	approach(BOTH_STAND1, 0);
+	client.playerTeam = NPCTEAM_ENEMY;
+	client.enemyTeam = NPCTEAM_PLAYER;
+	client.ps.saberBlocked = BLOCKED_NONE;
+	client.ps.saberEntityNum = 300;
+	client.ps.saberMove = LS_READY;
+	brain.scriptFlags = SCF_LOOK_FOR_ENEMIES;
+	level.maxclients = 2;
+	waiting = qfalse;
+	for (int seat = 0; seat < 2; ++seat) {
+		guest.s.number = seat;
+		client.NPC_class = CLASS_SHADOWTROOPER;
+		actor.NPC_type = "ShadowTrooper";
+		CHECK(JAR_JediButterflyRole(&actor, qtrue));
+		CHECK(!JAR_JediButterflyRole(&actor, qfalse));
+		client.NPC_class = CLASS_REBORN;
+		actor.NPC_type = "alora";
+		CHECK(!JAR_JediButterflyRole(&actor, qtrue));
+		actor.NPC_type = "ALORA_DUAL";
+		CHECK(JAR_JediButterflyRole(&actor, qtrue));
+		CHECK(!JAR_JediButterflyRole(&actor, qfalse));
+	}
+
+#define EXCLUDE(field, value, normal) do { field = value; CHECK(!JAR_JediButterflyRole(&actor, qtrue)); field = normal; } while (0)
+	EXCLUDE(guest.r.svFlags, SVF_BOT, 0);
+	EXCLUDE(inactive, &guest, NULL);
+	EXCLUDE(friendly, &guest, NULL);
+	EXCLUDE(client.ps.saberBlocked, BLOCKED_BOUNCE_MOVE, BLOCKED_NONE);
+	EXCLUDE(client.ps.saberLockTime, level.time + 1, 0);
+	EXCLUDE(client.ps.fd.forcePowersActive, 1 << FP_RAGE, 0);
+	EXCLUDE(client.ps.fd.forceRageRecoveryTime, level.time, 0);
+	EXCLUDE(brain.scriptFlags, SCF_LOOK_FOR_ENEMIES | SCF_NO_ACROBATICS, SCF_LOOK_FOR_ENEMIES);
+	EXCLUDE(brain.behaviorState, BS_CINEMATIC, BS_DEFAULT);
+	EXCLUDE(pendingTask, TID_MOVE_NAV, -1);
+	EXCLUDE(runningScript, qtrue, qfalse);
+	EXCLUDE(scene, qtrue, qfalse);
+	EXCLUDE(waiting, qtrue, qfalse);
+	EXCLUDE(campaign, qfalse, qtrue);
+#undef EXCLUDE
+	CHECK(JAR_JediButterflyRole(&actor, qtrue));
+	// Native MP gives Tavion her own roll even outside campaign play.
+	client.NPC_class = CLASS_TAVION;
+	actor.NPC_type = NULL;
+	campaign = qfalse;
+	CHECK(JAR_JediButterflyRole(&actor, qfalse));
+	campaign = qtrue;
+}
+
 static void matchSpeed(void)
 {
 	approach(BOTH_STAND1, 0);
@@ -2340,6 +2390,7 @@ int main(void)
 	tombTaunts();
 	shortParry();
 	parryCounter();
+	butterflyRole();
 	matchSpeed();
 	attackOffset();
 	openingDistance();

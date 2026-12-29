@@ -3126,7 +3126,7 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 						Com_Printf( "jump + " );
 					}
 				}
-				if ( self->client->NPC_class == CLASS_TAVION )
+				if (JAR_JediButterflyRole(self, duel))
 				{
 					const float lift = 225.0f;
 					if ( !incoming

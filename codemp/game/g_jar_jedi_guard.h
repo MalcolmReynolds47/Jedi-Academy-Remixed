@@ -527,6 +527,19 @@ static inline qboolean JAR_JediFreeToFightPlayer(gentity_t *self)
 	return foe->pm_type == PM_NORMAL && !foe->duelInProgress && foe->saberLockTime <= level.time;
 }
 
+// Keep Tavion's native roll. In a free campaign duel SP also gives this
+// low-cut escape to shadowtroopers and the paired-hilt Alora. Filter the
+// extra roles before drawing any random numbers for them.
+static inline qboolean JAR_JediButterflyRole(gentity_t *self, qboolean duel)
+{
+	if (self->client->NPC_class == CLASS_TAVION)
+		return qtrue;
+	const playerState_t *ps = &self->client->ps;
+	return duel && JAR_JediFastGuard(self) && !(self->NPC->scriptFlags & SCF_NO_ACROBATICS) &&
+		ps->fd.forceRageRecoveryTime < level.time && !(ps->fd.forcePowersActive & (1 << FP_RAGE)) &&
+		JAR_JediFreeToFightPlayer(self) && JAR_JediFreeToAct(self, qtrue) && !JAR_CampaignWaiting();
+}
+
 static inline qboolean JAR_JediMatchSpeed(gentity_t *self, qboolean native)
 {
 	const gentity_t *enemy = self->enemy;
