@@ -1,4 +1,7 @@
 // Native Raven/OpenJK multiplayer mover push and rollback. GPL-2.0-only.
+#include "g_jar_campaign_actors.h"
+#include "g_jar_scenes.h"
+
 typedef struct pushed_s {
 	gentity_t	*ent;
 	vec3_t	origin;
@@ -326,6 +329,55 @@ qboolean G_MoverPush( gentity_t *pusher, vec3_t move, vec3_t amove, gentity_t **
 }
 
 
+// At the Vjun II turbolift entrance a second rider can keep Kyle short
+// of his mark. His head then catches the shaft lip on every upward tick.
+// After rollback, try one small step inboard on the same car. Leave the
+// players, script task, and next lift movement to their normal owners.
+static void G_ClearVjunLiftLip(gentity_t *lift, gentity_t *rider, const vec3_t move, const vec3_t turn)
+{
+	if (!rider || !rider->inuse || rider->s.eType != ET_NPC || !rider->client || !rider->NPC ||
+		rider->client->NPC_class != CLASS_KYLE || rider->health <= 0 || rider->client->ps.m_iVehicleNum ||
+		rider->s.groundEntityNum != lift->s.number || rider->client->ps.groundEntityNum != lift->s.number ||
+		move[2] <= 0 || move[0] || move[1] || !VectorCompare(turn, vec3_origin) ||
+		lift->teamchain || lift->damage || lift->blocked || !lift->script_targetname ||
+		(Q_stricmp(lift->script_targetname, "turbolift1") && Q_stricmp(lift->script_targetname, "turbolift2")) ||
+		Q_stricmp(level.mapname, "maps/vjun2.bsp") || !JAR_CampaignActor(rider) || JAR_SceneActive())
+		return;
+
+	const int mask = rider->clipmask | CONTENTS_BODY | CONTENTS_SOLID;
+	const float *from = rider->client->ps.origin;
+	vec3_t step, at, end;
+	trace_t tr;
+	VectorAdd(from, move, end);
+	trap->Trace(&tr, from, rider->r.mins, rider->r.maxs, end, rider->s.number, mask, qfalse, 0, 0);
+	if (tr.startsolid || tr.allsolid || tr.fraction == 1 || tr.entityNum != ENTITYNUM_WORLD)
+		return;
+
+	VectorSubtract(lift->r.currentOrigin, from, step);
+	step[2] = 0;
+	const float distance = VectorNormalize(step);
+	for (int amount = 4; amount <= 16 && amount <= distance; amount += 4) {
+		VectorMA(from, amount, step, at);
+		trap->Trace(&tr, from, rider->r.mins, rider->r.maxs, at, rider->s.number, mask, qfalse, 0, 0);
+		if (tr.startsolid || tr.allsolid || tr.fraction < 1)
+			return;
+		VectorAdd(at, move, end);
+		trap->Trace(&tr, at, rider->r.mins, rider->r.maxs, end, rider->s.number, mask, qfalse, 0, 0);
+		if (tr.startsolid || tr.allsolid || tr.fraction < 1)
+			continue;
+		VectorCopy(at, end);
+		end[2] -= 2;
+		trap->Trace(&tr, at, rider->r.mins, rider->r.maxs, end, rider->s.number, mask, qfalse, 0, 0);
+		if (tr.startsolid || tr.allsolid || tr.fraction == 1 || tr.entityNum != lift->s.number || tr.plane.normal[2] < 0.7f)
+			return;
+		VectorCopy(at, rider->client->ps.origin);
+		VectorCopy(at, rider->r.currentOrigin);
+		VectorMA(rider->s.pos.trBase, amount, step, rider->s.pos.trBase);
+		trap->LinkEntity((sharedEntity_t *)rider);
+		return;
+	}
+}
+
 /*
 =================
 G_MoverTeam
@@ -366,6 +418,8 @@ void G_MoverTeam( gentity_t *ent ) {
 			BG_EvaluateTrajectory( &part->s.apos, level.time, part->r.currentAngles );
 			trap->LinkEntity( (sharedEntity_t *)part );
 		}
+
+		G_ClearVjunLiftLip(ent, obstacle, move, amove);
 
 		// if the pusher has a "blocked" function, call it
 		if (ent->blocked) {

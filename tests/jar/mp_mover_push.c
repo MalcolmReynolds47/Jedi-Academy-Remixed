@@ -129,7 +129,7 @@ static gentity_t *AddRider(int n, float x) {
     actor->s.number = n;
     actor->s.eType = ET_PLAYER;
     actor->s.groundEntityNum = MOVER_SLOT;
-    actor->client = &clients[n];
+    actor->client = &clients[n == PROP_SLOT ? 2 : n];
     actor->client->ps.groundEntityNum = MOVER_SLOT;
     actor->client->ps.delta_angles[YAW] = 123;
     actor->health = 100;
@@ -163,6 +163,90 @@ static gentity_t *AddDroppedWeapon(void) {
     Link((sharedEntity_t *)item);
     candidates[candidateCount++] = PROP_SLOT;
     return item;
+}
+
+// The right lift was pinned with Kyle under the shaft lip and a player
+// near his destination. Model the overlap at both ends of the push.
+enum liftCase { Lip, WiderLip, NoFloor, Headroom, Occupied, ActorAbove,
+    NotCampaign, Cutscene, Player, OtherActor, OtherMap, OtherCar, NoRider, LiftCaseCount };
+static enum liftCase setup;
+static int liftSweeps;
+
+qboolean JAR_CampaignActor(const gentity_t *actor) {
+    return setup != NotCampaign && actor == &g_entities[PROP_SLOT];
+}
+
+qboolean JAR_SceneActive(void) {
+    return setup == Cutscene;
+}
+
+static void LiftTrace(trace_t *tr, const vec3_t from, const vec3_t mins, const vec3_t maxs,
+                      const vec3_t end, int pass, int mask, int capsule, int flags, int lod) {
+    memset(tr, 0, sizeof(*tr));
+    tr->fraction = 1;
+    tr->entityNum = ENTITYNUM_NONE;
+    if (pass != PROP_SLOT) return;
+    const gentity_t *lift = &g_entities[MOVER_SLOT];
+    const float lip = setup == WiderLip ? -5 : -9;
+    if (VectorCompare(from, end)) {
+        if ((from[2] > 125 && from[1] < lip) || from[2] < lift->r.currentOrigin[2]) {
+            tr->startsolid = qtrue;
+            tr->entityNum = from[2] > 125 ? ENTITYNUM_WORLD : MOVER_SLOT;
+        }
+        return;
+    }
+    assert(lift->r.linked && lift->r.currentOrigin[2] == 100);
+    assert((mask & CONTENTS_BODY) && (mask & CONTENTS_SOLID));
+    ++liftSweeps;
+    if (end[2] < from[2]) {
+        if (setup == NoFloor) return;
+        tr->fraction = 0.125f;
+        tr->entityNum = MOVER_SLOT;
+        tr->plane.normal[2] = 1;
+    } else if (end[2] > from[2] && (from[1] < lip || setup == Headroom)) {
+        tr->entityNum = setup == ActorAbove ? 0 : ENTITYNUM_WORLD;
+        tr->fraction = 0.9f;
+    } else if (end[1] > from[1] && setup == Occupied) {
+        tr->entityNum = 0;
+        tr->fraction = 0.5f;
+    }
+}
+
+static void CompanionLift(void) {
+    static gNPC_t partner;
+    imports.Trace = LiftTrace;
+    for (setup = Lip; setup < LiftCaseCount; ++setup) {
+        gentity_t *lift = SetupMover(qfalse);
+        lift->s.pos.trType = TR_LINEAR_STOP;
+        lift->s.pos.trDuration = 1000;
+        lift->script_targetname = setup == OtherCar ? "freight" : setup == WiderLip ? "turbolift1" : "turbolift2";
+        Q_strncpyz(level.mapname, setup == OtherMap ? "maps/vjun3.bsp" : "maps/vjun2.bsp", sizeof(level.mapname));
+        gentity_t *guest = AddRider(0, 8);
+        gentity_t *actor = AddRider(PROP_SLOT, 0);
+        actor->s.eType = setup == Player ? ET_PLAYER : ET_NPC;
+        actor->client->NPC_class = setup == OtherActor ? CLASS_STORMTROOPER : CLASS_KYLE;
+        actor->NPC = &partner;
+        if (setup == NoRider) actor->client->ps.groundEntityNum = ENTITYNUM_NONE;
+        actor->r.currentOrigin[1] = actor->client->ps.origin[1] = actor->s.pos.trBase[1] = -12;
+        Link((sharedEntity_t *)actor);
+        liftSweeps = 0;
+        G_RunMover(lift);
+        assert(lift->r.currentOrigin[2] == 100 && guest->client->ps.origin[2] == 112.25f);
+        const int step = setup == Lip ? 4 : setup == WiderLip ? 8 : 0;
+        assert(actor->client->ps.origin[1] == -12 + step);
+        assert(actor->r.currentOrigin[1] == -12 + step && actor->s.pos.trBase[1] == -12 + step);
+        assert(actor->client->ps.origin[2] == 112.25f && actor->s.groundEntityNum == MOVER_SLOT);
+        if (setup >= NotCampaign) assert(!liftSweeps);
+        if (step) {
+            level.previousTime = level.time;
+            level.time += 750;
+            G_RunMover(lift);
+            assert(lift->r.currentOrigin[2] == 115 && actor->client->ps.origin[2] == 127.25f);
+            assert(guest->client->ps.origin[2] == 127.25f && guest->client->ps.origin[0] == 8);
+        }
+        assert(actor->r.linked && !damageCalls && !freeCalls);
+    }
+    imports.Trace = Trace;
 }
 
 int main(void) {
@@ -223,6 +307,7 @@ int main(void) {
         assert(mover->s.pos.trTime == 1000 && thinkCalls == 1);
     }
 
+    CompanionLift();
     puts("MP native mover: rotated rider motion, protected rollback, prop protection and stock crush passed.");
     return 0;
 }
