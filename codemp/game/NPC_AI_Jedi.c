@@ -4851,8 +4851,12 @@ static qboolean Jedi_Jump( vec3_t dest, int goalEntNum )
 		}
 
 		if ( hitCount >= maxHits )
-		{//NOTE: worst case scenario, use the one that impacted closest to the target (or just use the first try...?)
-			//NOTE: or try failcase?
+		{
+			// As in SP, let navigation try another route. The last rejected
+			// arc can launch a campaign Jedi across an unsupported drop.
+			if (JAR_JediCampaignGuard(NPCS.NPC))
+				return qfalse;
+			// Keep the original fallback for other MP actors.
 			VectorCopy( failCase, NPCS.NPC->client->ps.velocity );
 		}
 		VectorCopy( shotVel, NPCS.NPC->client->ps.velocity );
@@ -4945,7 +4949,9 @@ static qboolean Jedi_Jump( vec3_t dest, int goalEntNum )
 
 static qboolean Jedi_TryJump( gentity_t *goal )
 {//FIXME: never does a simple short, regular jump...
-	//FIXME: I need to be on ground too!
+	// A chase must not replace a campaign Jedi's velocity mid-flight.
+	if (NPCS.NPC->client->ps.groundEntityNum == ENTITYNUM_NONE && JAR_JediCampaignGuard(NPCS.NPC))
+		return qfalse;
 	if ( (NPCS.NPCInfo->scriptFlags&SCF_NO_ACROBATICS) )
 	{
 		return qfalse;
