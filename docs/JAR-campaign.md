@@ -205,12 +205,17 @@ stop it protects the player behind it. A saber lock can stop the cut
 too. Hits that landed earlier still count. Heavy attacks can still
 break a weak defense.
 
-Watch the attacking blade after you parry. A Jedi can follow the
-rebound into another cut while you are still in reach. Stepping out
-of range or breaking line of sight gives you room to recover.
+Watch the attacking blade after you parry. A Jedi can cut straight
+back from the rebound or swing around to another angle. A quick
+sidestep can carry you out of reach before the next cut. If the
+Jedi moves with you, keep your guard up.
 
-A Jedi waiting in ambush can ignore a bolt that flies past. A direct
-hit can still hurt the Jedi and reveal the ambush.
+Check the ceiling before crossing a doorway. A waiting Reborn can
+spot either player and light a saber on the way down. A bolt that
+flies past can leave the ambush intact. A direct hit can hurt the
+Reborn and trigger the drop. A checkpoint taken during the descent
+resumes the fall. An older save can also put a waiting Reborn back
+on the ceiling if the original spot is clear.
 
 You can fight shoulder to shoulder without wounding your teammates.
 The host can enable friendly blade clashes with `g_friendlySaber 1`.
@@ -236,11 +241,14 @@ to attack again.
 
 Watch your partner's position before firing past them. A Jedi with
 rank three in saber defense can send a bolt from the front toward the
-opponent they're fighting. If you step between them, the Jedi can aim
-the return at you and keep fighting the original opponent. A closer
-player in view can also draw the return. A taunting Jedi can still
-react to a shot, and dual and staff fighters can keep their blades
-lit through the gesture.
+opponent they're fighting. A rank-two defender can sometimes do this
+too. A Reborn that dropped from the ceiling can return your shot at
+your partner while they're fighting in plain sight.
+
+If you step between a Jedi and their opponent, you can draw the
+return without changing who the Jedi pursues. A closer player in view
+can also draw the return. A taunting Jedi can still react to a shot,
+and dual and staff fighters can keep their blades lit through the gesture.
 
 When blades lock with a Jedi, **tap Attack**. Release between presses.
 Holding the button won't repeat a push. Stronger opponents
