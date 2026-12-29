@@ -168,6 +168,38 @@ static void boltDefense(gentity_t *self)
     }
 }
 
+static void droppedGuard(gentity_t *self, gentity_t *miss, gentity_t *hit)
+{
+    // One party member misses a released Reborn, the other fires
+    // straight at it. Guard only the hit without turning on the shooter.
+    gentity_t *current = &g_entities[miss->r.ownerNum];
+    self->NPC->scriptFlags |= SCF_IGNORE_ALERTS;
+    self->enemy = current;
+    assert(!JAR_JediTrackBolt(self, miss, 150, 256, &(jarJediBolt_t){0}));
+    self->spawnflags |= JSF_AMBUSH;
+    self->client->noclip = qtrue;
+    assert(!JAR_JediTrackBolt(self, miss, 150, 256, &(jarJediBolt_t){0}));
+    self->client->noclip = qfalse;
+    self->client->ps.pm_flags |= PMF_JAR_CEILING_DROP;
+    assert(!JAR_JediTrackBolt(self, hit, 170, 256, &(jarJediBolt_t){0}));
+    self->client->ps.pm_flags &= ~PMF_JAR_CEILING_DROP;
+    jarJediBolt_t best = {0};
+    assert(JAR_JediTrackBolt(self, miss, 150, 256, &best) && !best.shot);
+    assert(JAR_JediTrackBolt(self, hit, 170, 256, &best) && best.shot == hit);
+    assert(!JAR_JediBoltShooter(self, hit) && self->enemy == current);
+    assert(!JAR_JediFreeToChoose(self));
+    self->NPC->scriptFlags |= SCF_LOCKED_ENEMY;
+    assert(!JAR_JediTrackBolt(self, hit, 170, 256, &(jarJediBolt_t){0}));
+    self->NPC->scriptFlags &= ~SCF_LOCKED_ENEMY;
+    current->health = 0;
+    assert(!JAR_JediTrackBolt(self, hit, 170, 256, &(jarJediBolt_t){0}));
+    current->health = 100;
+    self->enemy = NULL;
+    assert(!JAR_JediTrackBolt(self, hit, 170, 256, &(jarJediBolt_t){0}));
+    self->spawnflags &= ~JSF_AMBUSH;
+    self->NPC->scriptFlags &= ~SCF_IGNORE_ALERTS;
+}
+
 static void boltTargets(gentity_t *self)
 {
     static gentity_t bolts[2];
@@ -213,6 +245,7 @@ static void boltTargets(gentity_t *self)
             bolts[1].s.pos = bolts[0].s.pos;
             VectorCopy(bolts[1].s.pos.trBase, bolts[1].r.currentOrigin);
         }
+        if (mode == 1 && !reverse) droppedGuard(self, &bolts[0], &bolts[1]);
         jarJediBolt_t best = {0};
         self->enemy = NULL;
         for (int i = 0; i < 2; ++i) {

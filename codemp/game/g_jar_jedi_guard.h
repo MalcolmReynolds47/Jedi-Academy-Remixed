@@ -80,7 +80,7 @@ static inline qboolean JAR_JediPendingContact(const gentity_t *self)
 
 // An ambusher keeps SCF_IGNORE_ALERTS after dropping. Let an actual
 // blade or bolt contact continue the fight with the current opponent.
-// Keep the order for alerts, advance warning and target selection.
+// Keep the order for alerts and target selection.
 static inline qboolean JAR_JediFreeToAct(gentity_t *self, qboolean continueFight)
 {
 	const gNPC_t *info = self->NPC;
@@ -143,6 +143,20 @@ static inline jarJediTaunt_t JAR_JediIdleTaunt(gentity_t *self)
 	return style == SS_DUAL || style == SS_STAFF ? JAR_TAUNT_LIT : JAR_TAUNT_HOLSTER;
 }
 
+// A released ambusher still ignores alerts. Once down and fighting
+// a player, use the bolt trajectory instead of MP's proximity check.
+// Requiring a live enemy also prevents the scan from acquiring a shooter.
+static inline qboolean JAR_JediCanTrackBolt(gentity_t *self)
+{
+	if (!(self->NPC->scriptFlags & SCF_IGNORE_ALERTS))
+		return JAR_JediFreeToChoose(self);
+	const gentity_t *enemy = self->enemy;
+	return !(self->client->ps.pm_flags & PMF_JAR_CEILING_DROP) &&
+		NPC_PlayerInPlay(enemy) && !(enemy->r.svFlags & SVF_BOT) &&
+		enemy->client->ps.pm_type == PM_NORMAL && NPC_ValidEnemyFor(self, enemy) &&
+		JAR_JediCanTimeGuard(self) && JAR_JediFreeToAct(self, qtrue);
+}
+
 // MP scans missiles before the Jedi think. SP checks after it. Carry a
 // fresh direction to movement only while that same actor can still guard.
 static inline qboolean JAR_JediBoltReady(gentity_t *self)
@@ -157,7 +171,7 @@ static inline qboolean JAR_JediBoltReady(gentity_t *self)
 		!(ps->eFlags2 & EF2_HELD_BY_MONSTER) && !(self->s.eFlags & EF_NODRAW) && !(self->flags & FL_DONT_SHOOT) &&
 		!(ps->saberEventFlags & SEF_LOCK_WON) && !ps->fd.forceGripCripple &&
 		!(ps->fd.forcePowersActive & ((1 << FP_LIGHTNING) | (1 << FP_DRAIN) | (1 << FP_PUSH) | (1 << FP_GRIP))) &&
-		!PM_InKnockDown(ps) && !JAR_CampaignWaiting() && JAR_JediCanTimeGuard(self) && JAR_JediFreeToChoose(self);
+		!PM_InKnockDown(ps) && !JAR_CampaignWaiting() && JAR_JediCanTimeGuard(self) && JAR_JediCanTrackBolt(self);
 }
 
 static inline void JAR_JediNoteBolt(gentity_t *self, evasionType_t response)

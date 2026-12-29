@@ -789,6 +789,15 @@ static void boltGuard(void)
 		CHECK(!JAR_JediPendingBolt(&actor));
 		JAR_JediNoteBolt(&actor, EVASION_DUCK_PARRY);
 		CHECK(JAR_JediPendingBolt(&actor));
+		brain.scriptFlags |= SCF_IGNORE_ALERTS;
+		CHECK(!JAR_JediPendingBolt(&actor));
+		actor.spawnflags |= JSF_AMBUSH;
+		CHECK(JAR_JediPendingBolt(&actor) && !JAR_JediFreeToChoose(&actor));
+		inactive = &guest;
+		CHECK(!JAR_JediPendingBolt(&actor));
+		inactive = NULL;
+		actor.spawnflags &= ~JSF_AMBUSH;
+		brain.scriptFlags &= ~SCF_IGNORE_ALERTS;
 		waiting = qtrue;
 		CHECK(!JAR_JediPendingBolt(&actor));
 		waiting = qfalse;

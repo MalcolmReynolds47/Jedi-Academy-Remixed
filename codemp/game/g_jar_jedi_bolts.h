@@ -127,7 +127,7 @@ static inline qboolean JAR_JediTrackBolt(gentity_t *self, gentity_t *shot,
 	if (!JAR_JediPartyBolt(self, shot)) return qfalse;
 	if (!best->checked) {
 		best->checked = qtrue;
-		best->eligible = JAR_JediCampaignGuard(self) && JAR_JediFreeToChoose(self);
+		best->eligible = JAR_JediCampaignGuard(self) && JAR_JediCanTrackBolt(self);
 	}
 	if (!best->eligible) return qfalse;
 	if (shot->s.weapon == WP_DEMP2 || !(shot->clipmask & CONTENTS_LIGHTSABER))
