@@ -100,6 +100,7 @@ static qboolean g_editingField = qfalse;
 
 static itemDef_t *g_bindItem = NULL;
 static itemDef_t *g_editItem = NULL;
+static qboolean g_replaceField = qfalse;
 
 menuDef_t Menus[MAX_MENUS];      // defined menus
 int menuCount = 0;               // how many
@@ -3458,6 +3459,18 @@ qboolean Item_Multi_HandleKey(itemDef_t *item, int key)
   return qfalse;
 }
 
+// JA:R starts a fresh value on the first typed character, even in a full
+// field. Moving the caret instead selects ordinary in-place editing.
+static void Item_BeginEdit(itemDef_t *item) {
+	g_editingField = qtrue;
+	g_editItem = item;
+	g_replaceField = Menu_JARKeys((menuDef_t *)item->parent);
+	if (g_replaceField) {
+		item->cursorPos = 0;
+		item->typeData.edit->paintOffset = 0;
+	}
+}
+
 // Leaving an edit field so reset it so it prints from the beginning.
 void Leaving_EditField(itemDef_t *item)
 {
@@ -3497,6 +3510,7 @@ qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
 	int len;
 	itemDef_t *newItem = NULL;
 	editFieldDef_t *editPtr = item->typeData.edit;
+	const qboolean jar = Menu_JARKeys((menuDef_t *)item->parent);
 
 	if (item->cvar) {
 
@@ -3505,6 +3519,11 @@ qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
 		len = strlen(buff);
 		if (editPtr->maxChars && len > editPtr->maxChars) {
 			len = editPtr->maxChars;
+		}
+		if (jar) {
+			buff[len] = 0;
+			if (item->cursorPos > len) item->cursorPos = len;
+			if (editPtr->paintOffset > item->cursorPos) editPtr->paintOffset = item->cursorPos;
 		}
 		if ( key & K_CHAR_FLAG ) {
 			key &= ~K_CHAR_FLAG;
@@ -3541,6 +3560,11 @@ qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
 				}
 			}
 
+			if (jar && g_replaceField) {
+				g_replaceField = qfalse;
+				buff[0] = 0;
+				len = 0;
+			}
 			if (!DC->getOverstrikeMode()) {
 				if (( len == MAX_EDITFIELD - 1 ) || (editPtr->maxChars && len >= editPtr->maxChars)) {
 					return qtrue;
@@ -3554,14 +3578,13 @@ qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
 
 			buff[item->cursorPos] = key;
 
-			//rww - nul-terminate!
-			if (item->cursorPos+1 < 2048)
-			{
-				buff[item->cursorPos+1] = 0;
-			}
-			else
-			{
-				buff[item->cursorPos] = 0;
+			// Inserting already moved the terminator. Keep the rest of the
+			// value when editing a digit or overwriting in the middle.
+			if (!jar || item->cursorPos >= len) {
+				if (item->cursorPos+1 < (int)sizeof(buff))
+					buff[item->cursorPos+1] = 0;
+				else
+					buff[item->cursorPos] = 0;
 			}
 
 			DC->setCVar(item->cvar, buff);
@@ -3574,6 +3597,11 @@ qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
 			}
 
 		} else {
+
+			if (jar && (key == A_DELETE || key == A_KP_PERIOD || key == A_INSERT || key == A_KP_0 ||
+				key == A_CURSOR_LEFT || key == A_KP_4 || key == A_CURSOR_RIGHT || key == A_KP_6 ||
+				key == A_HOME || key == A_KP_7 || key == A_END || key == A_KP_1))
+				g_replaceField = qfalse;
 
 			if ( key == A_DELETE || key == A_KP_PERIOD ) {
 				if ( item->cursorPos < len ) {
@@ -3635,8 +3663,7 @@ qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
 			newItem = Menu_SetNextCursorItem((menuDef_t *) item->parent);
 			if (newItem && (newItem->type == ITEM_TYPE_EDITFIELD || newItem->type == ITEM_TYPE_NUMERICFIELD))
 			{
-				g_editItem = newItem;
-				g_editingField = qtrue;
+				Item_BeginEdit(newItem);
 			}
 		}
 
@@ -3649,15 +3676,14 @@ qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
 			newItem = Menu_SetPrevCursorItem((menuDef_t *) item->parent);
 			if (newItem && (newItem->type == ITEM_TYPE_EDITFIELD || newItem->type == ITEM_TYPE_NUMERICFIELD))
 			{
-				g_editItem = newItem;
-				g_editingField = qtrue;
+				Item_BeginEdit(newItem);
 			}
 		}
 
-	//	if ( key == A_ENTER || key == A_KP_ENTER || key == A_ESCAPE)  {
 		if ( key == A_ENTER || key == A_KP_ENTER || key == A_ESCAPE || (key == A_MOUSE1 && !Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory) )) {
 			DC->setOverstrikeMode( qfalse );
-			return qfalse;
+			// Let Menu_HandleKey refocus and deliver the same click to Apply.
+			return jar && key == A_MOUSE1;
 		}
 
 		return qtrue;
@@ -4349,9 +4375,7 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 					{
 						Item_Action(item);
 						item->cursorPos = 0;
-						g_editingField = qtrue;
-						g_editItem = item;
-						//DC->setOverstrikeMode(qtrue);
+						Item_BeginEdit(item);
 					}
 				}
 
@@ -4418,9 +4442,7 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 			if (item) {
 				if (item->type == ITEM_TYPE_EDITFIELD || item->type == ITEM_TYPE_NUMERICFIELD) {
 					item->cursorPos = 0;
-					g_editingField = qtrue;
-					g_editItem = item;
-					//DC->setOverstrikeMode(qtrue);
+					Item_BeginEdit(item);
 				} else {
 						Item_Action(item);
 				}

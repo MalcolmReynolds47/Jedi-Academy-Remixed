@@ -590,6 +590,52 @@ def remix(lab,report):
     coop(lab,report,custom=True)
 
 
+def seed_edit(lab,report):
+    """Exercise in-place correction, full-field replacement and direct Apply."""
+    from mp_listen_context_players import WM_KEYDOWN, WM_KEYUP
+    c=Control(lab,report)
+    c.click('randomizer',357,456)
+    c.esc('host')
+    c.click('custom',473,184)
+    c.click('weapons',141,209)
+
+    def type_seed(value):
+        for ch in value:
+            c.w.post(WM_CHAR,ord(ch),1)
+        c.p.do('wait 3')
+        return c.inspect('ui_jarRemixSeed')['ui_jarRemixSeed']
+
+    def extended(code):
+        scan=(c.w.user32.MapVirtualKeyW(code,0)<<16)|(1<<24)
+        c.w.post(WM_KEYDOWN,code,scan|1)
+        c.w.post(WM_KEYUP,code,scan|0xc0000001)
+
+    c.w.click(167,143)
+    assert type_seed('12345')=='12345'
+    extended(0x25)
+    extended(0x25)
+    assert type_seed('9')=='123945'
+    c.capture('insert-digit')
+    tap(c.w,0x0d)
+    c.w.click(167,143)
+    extended(0x27)  # Right before typing preserves the existing text.
+    extended(0x2d)  # Insert toggles overstrike.
+    assert type_seed('8')=='183945'
+    c.capture('overwrite-digit')
+    tap(c.w,0x0d)
+    c.w.click(167,143)
+    assert type_seed('10000000000')=='10000000000'
+    tap(c.w,0x0d)
+    c.click('seed-warning',490,455)
+    c.w.click(167,143)
+    assert type_seed('73')=='73'
+    c.click('apply-once',490,455)
+    c.verify_titles({'host':['apply-once']})
+    c.click('reopen',473,184)
+    c.check(ui_jarRemixSeed='73')
+    c.close()
+
+
 def navigation(lab,report):
     """Exercise keyboard focus away from the pointer and isolated user settings."""
     from mp_listen_context_players import WM_KEYDOWN, WM_KEYUP
@@ -653,6 +699,10 @@ def navigation(lab,report):
     c.w.post(WM_CHAR,ord('x'),1)
     c.w.cvar('ui_jarJoinAddress','x')
     c.capture('editing')
+    c.w.click(191,219)
+    for ch in '27961':
+        c.w.post(WM_CHAR,ord(ch),1)
+    c.w.cvar('ui_jarJoinPort','27961')
     tap(c.w,0x0d)
     c.esc('connect-home')
     c.verify_titles({'main':['settings-home','home','connect-home'],'campaign':['campaign-return']})
@@ -1015,7 +1065,7 @@ def picker(lab,report):
             owner.wait('JA:R host: Server stopped.',25)
             assert server_status(port)==({},[])
 
-CASES={case.__name__:case for case in (pages,configuration,navigation,solo,hosted,practice,multiplayer,classic_join,campaign,coop,remix,live_rules,picker,
+CASES={case.__name__:case for case in (pages,configuration,navigation,seed_edit,solo,hosted,practice,multiplayer,classic_join,campaign,coop,remix,live_rules,picker,
                                         campaign_rejoin,campaign_switch,sandbox_rejoin,duplicate_host)}
 
 
