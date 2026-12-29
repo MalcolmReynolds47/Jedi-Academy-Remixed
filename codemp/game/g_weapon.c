@@ -1168,7 +1168,11 @@ REPEATER
 static void WP_RepeaterMainFire( gentity_t *ent, vec3_t dir )
 //---------------------------------------------------------
 {
-	int	damage	= REPEATER_DAMAGE;
+	// Use the story difficulty for authored NPC bursts. Player shots, including
+	// remixed projectiles, and ordinary multiplayer keep their native damage.
+	static const int npcDamage[] = { 2, 4, 6 };
+	const int damage = JAR_CampaignActor(ent) && JAR_MP_AutonomousNPC(ent)
+		? npcDamage[Com_Clampi(0, 2, g_npcspskill.integer)] : REPEATER_DAMAGE;
 
 	gentity_t *missile = CreateMissile( muzzle, dir, REPEATER_VELOCITY, 10000, ent, qfalse );
 
