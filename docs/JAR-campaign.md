@@ -211,11 +211,12 @@ sidestep can carry you out of reach before the next cut. If the
 Jedi moves with you, keep your guard up.
 
 Check the ceiling before crossing a doorway. A waiting Reborn can
-spot either player and light a saber on the way down. A bolt that
-flies past can leave the ambush intact. A direct hit can hurt the
-Reborn and trigger the drop. A checkpoint taken during the descent
-resumes the fall. An older save can also put a waiting Reborn back
-on the ceiling if the original spot is clear.
+spot either player and light a saber on the way down. From a distance,
+aiming directly at an uncloaked Reborn can give you away. Looking past
+them or firing a bolt wide can leave the ambush intact. A direct hit
+can hurt the Reborn and trigger the drop. A checkpoint taken during
+the descent resumes the fall. An older save can also put a waiting
+Reborn back on the ceiling if the original spot is clear.
 
 You can fight shoulder to shoulder without wounding your teammates.
 The host can enable friendly blade clashes with `g_friendlySaber 1`.

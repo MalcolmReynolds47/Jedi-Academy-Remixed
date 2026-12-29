@@ -5716,10 +5716,38 @@ static qboolean Jedi_PatrolTarget(gentity_t *other)
 	return trap->InPVS(NPCS.NPC->r.currentOrigin, other->r.currentOrigin);
 }
 
+// SP can ask which entity is under the player's crosshair. On the
+// server reconstruct each observer's aim from the accepted player state.
+static qboolean Jedi_AmbushInSight(const gentity_t *self, const gentity_t *player)
+{
+	const playerState_t *ps = &player->client->ps;
+	const int weapon = ps->weapon;
+	if (weapon <= WP_NONE || weapon >= WP_NUM_WEAPONS)
+		return qfalse;
+
+	vec3_t start, forward, right, end;
+	AngleVectors(ps->viewangles, forward, right, NULL);
+	VectorCopy(ps->origin, start);
+	start[2] += ps->viewheight;
+	// Match CG_CalcMuzzlePoint. A saber uses eye height, not its blade offset.
+	if (weapon != WP_SABER && weapon != WP_STUN_BATON && weapon != WP_MELEE && weapon != WP_DISRUPTOR)
+	{
+		VectorMA(start, WP_MuzzlePoint[weapon][0], forward, start);
+		VectorMA(start, WP_MuzzlePoint[weapon][1], right, start);
+		start[2] += WP_MuzzlePoint[weapon][2];
+	}
+	VectorMA(start, 4096, forward, end);
+	trace_t sight;
+	trap->Trace(&sight, start, NULL, NULL, end, player->s.number,
+		MASK_OPAQUE | CONTENTS_SHOTCLIP | CONTENTS_BODY | CONTENTS_ITEM, qfalse, 0, 0);
+	return !sight.startsolid && !sight.allsolid && sight.entityNum == self->s.number;
+}
+
 qboolean Jedi_CheckAmbushPlayer( void )
 {
 	gentity_t *self = NPCS.NPC, *target = NULL;
 	const qboolean cloaked = self->client->ps.powerups[PW_CLOAKED] != 0;
+	const qboolean campaign = JAR_CampaignAmbusher(self);
 	float best = Q3_INFINITE;
 	for (int i = 0; i < level.maxclients; ++i)
 	{
@@ -5731,7 +5759,8 @@ qboolean Jedi_CheckAmbushPlayer( void )
 		// so another player's gaze cannot trigger a drop on a hidden target.
 		const float dz = self->r.currentOrigin[2] - player->r.currentOrigin[2];
 		const float horizontal = DistanceHorizontalSquared(player->r.currentOrigin, self->r.currentOrigin);
-		if (cloaked || player->s.weapon == WP_NONE || !InFOV(self, player, 30, 30))
+		if (cloaked || player->s.weapon == WP_NONE || !InFOV(self, player, 30, 30) ||
+			(campaign && !Jedi_AmbushInSight(self, player)))
 		{
 			if (dz <= 0 || dz > 512 || horizontal > 384*384)
 				continue;
@@ -5752,6 +5781,8 @@ qboolean Jedi_CheckAmbushPlayer( void )
 	G_SetEnemy(self, target);
 	if (self->enemy != target)
 		return qfalse;
+	if (campaign && d_JediAI.integer >= 2)
+		trap->Print("Jedi ambush %d against %d at %d\n", self->s.number, target->s.number, level.time);
 	NPCS.NPCInfo->enemyLastSeenTime = level.time;
 	TIMER_Set(self, "attackDelay", Q_irand(500, 2500));
 	return qtrue;

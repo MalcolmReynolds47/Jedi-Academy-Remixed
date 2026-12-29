@@ -8,7 +8,7 @@ from jar_test_desktop import ensure_test_desktop
 from mp_arsenal_smoke import frame
 from mp_campaign_play import Party, arena, mission
 from mp_local_lab import arguments
-from mp_network_smoke import send
+from mp_network_smoke import player_origin, send
 
 MAP = 't1_fatal'
 HEIGHT = 224
@@ -106,6 +106,52 @@ def exercise(args, shooter, flags, hit):
     print(f'Shooter {shooter}, flags {flags}, both clients saw a draw. Server confirmed {result}')
 
 
+def sight(args, observer, weapon):
+    """Check the actual sight line without firing, approaching or waking the guard by sound."""
+    def setup(mod):
+        entity = ('{ "classname" "NPC_Reborn_New" "spawnflags" "18" '
+                  '"origin" "-2000 0 %d" "angle" "0" }' % HEIGHT)
+        arena(mod, MAP, [], extra_entities=[entity])
+
+    phases = {}
+    with mission(args, MAP, fixture=setup, d_npcfreeze=1, sv_fps=40) as server:
+        party = Party(server, 2)
+        for n, client in enumerate(party.clients):
+            client[2].request('impacts')
+            send(client, f'setviewpos 0 {0 if n == observer else 1200} 25 0')
+        party.controller = observer
+        party.hold(f'gunshot {weapon} 0 5000 0 38', 1.5)
+        before = status(server)
+        actor, target, health, maximum = before
+        assert target == -1 and health == maximum > 0, before
+        start = [player_origin(party.latest[n]) for n in range(2)]
+        assert all(pos[0] > -100 for pos in start)
+        server.command('set d_npcfreeze 0')
+        for label, y, z in [('wide', 1820, HEIGHT), ('low', 0, HEIGHT - 224),
+                            ('side', 680, HEIGHT), ('direct', 0, HEIGHT)]:
+            views = [[], []]
+            watch(party, actor, f'gunshot {weapon} 0 -2000 {y} {z}', 1.1, views)
+            phases[label] = dict(views=views, after=status(server, actor))
+            assert [player_origin(party.latest[n]) for n in range(2)] == start
+            assert int(party.clients[observer][2].request('campaignstats').split()[1]) == weapon
+
+    report = dict(observer=observer, weapon=weapon, start=start, before=before, phases=phases)
+    (args.results / 'sight.json').write_text(json.dumps(report) + '\n')
+    for label, phase in phases.items():
+        a, b = [{r[0]: r[1:] for r in view} for view in phase['views']]
+        common = a.keys() & b.keys()
+        assert len(common) > 12 and all(a[t] == b[t] for t in common)
+        for view in phase['views']:
+            assert all(not shots for *_, shots in view)
+            if label == 'direct':
+                assert phase['after'] == (actor, observer, health, maximum), phase['after']
+                assert any(off == 0 for _, _, _, off, _ in view)
+            else:
+                assert phase['after'] == before, (label, phase['after'])
+                assert all(pos == [-2000, 0, HEIGHT] and off == 2 for _, _, pos, off, _ in view)
+    print(f'Observer {observer}, weapon {weapon}, both peers saw the guard wait for direct aim')
+
+
 def main():
     ensure_test_desktop()
     if not __debug__:
@@ -118,6 +164,10 @@ def main():
         args.results = parent / ('direct-hit' if hit else f'shooter-{shooter}')
         args.results.mkdir()
         exercise(args, shooter, flags, hit)
+    for observer, weapon in ((1, 3), (0, 5)):
+        args.results = parent / f'sight-{observer}'
+        args.results.mkdir()
+        sight(args, observer, weapon)
 
 
 if __name__ == '__main__':
