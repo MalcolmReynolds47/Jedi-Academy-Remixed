@@ -800,6 +800,58 @@ static qboolean taskPending(sharedEntity_t *entity, int task) { return task == p
 static qboolean waiting;
 qboolean JAR_CampaignWaiting(void) { return waiting; }
 
+static void lowParry(void)
+{
+	approach(BOTH_STAND1, 0);
+	playerState_t *ps = &client.ps;
+	usercmd_t *cmd = &NPCS.ucmd;
+	ps->saberMove = LS_READY;
+	ps->saberBlocked = BLOCKED_NONE;
+	actor.s.groundEntityNum = ENTITYNUM_WORLD;
+	cmd->upmove = 127;
+	CHECK(Jedi_LowParry(&actor, cmd, EVASION_JUMP, qtrue) == EVASION_JUMP_PARRY);
+	CHECK(Jedi_LowParry(&actor, cmd, EVASION_JUMP, qfalse) == EVASION_PARRY);
+	CHECK(Jedi_LowParry(&actor, cmd, EVASION_NONE, qtrue) == EVASION_PARRY);
+	CHECK(Jedi_LowParry(&actor, cmd, EVASION_FJUMP, qtrue) == EVASION_PARRY);
+	ps->pm_flags = PMF_JUMP_HELD;
+	CHECK(Jedi_LowParry(&actor, cmd, EVASION_JUMP, qtrue) == EVASION_PARRY);
+	ps->pm_flags = 0;
+	ps->legsAnim = BOTH_KNOCKDOWN4;
+	CHECK(Jedi_LowParry(&actor, cmd, EVASION_JUMP, qtrue) == EVASION_PARRY);
+	ps->legsAnim = BOTH_STAND1;
+	ps->saberMove = LS_A_LUNGE;
+	CHECK(Jedi_LowParry(&actor, cmd, EVASION_JUMP, qtrue) == EVASION_PARRY);
+	ps->saberMove = LS_A_JUMP_T__B_;
+	CHECK(Jedi_LowParry(&actor, cmd, EVASION_JUMP, qtrue) == EVASION_PARRY);
+	ps->saberMove = LS_READY;
+	usercmd_t other = *cmd;
+	CHECK(Jedi_LowParry(&actor, &other, EVASION_JUMP, qtrue) == EVASION_PARRY);
+	unsafeJump = qtrue;
+	CHECK(Jedi_LowParry(&actor, cmd, EVASION_JUMP, qtrue) == EVASION_PARRY && !cmd->upmove);
+	unsafeJump = qfalse;
+	ps->fd.forceJumpCharge = 320;
+	CHECK(Jedi_LowParry(&actor, cmd, EVASION_JUMP, qtrue) == EVASION_PARRY);
+	CHECK(Jedi_LowParry(&actor, cmd, EVASION_FJUMP, qtrue) == EVASION_FJUMP);
+	CHECK(Jedi_LowParry(&actor, cmd, EVASION_FJUMP, qfalse) == EVASION_PARRY);
+	ps->pm_flags = PMF_JUMP_HELD;
+	cmd->upmove = 127;
+	CHECK(Jedi_LowParry(&actor, cmd, EVASION_FJUMP, qtrue) == EVASION_PARRY);
+	cmd->upmove = 0;
+	CHECK(Jedi_LowParry(&actor, cmd, EVASION_FJUMP, qtrue) == EVASION_FJUMP);
+	ps->pm_flags = 0;
+	ps->fd.forcePowerDuration[FP_LEVITATION] = level.time + 1;
+	CHECK(Jedi_LowParry(&actor, cmd, EVASION_FJUMP, qtrue) == EVASION_PARRY);
+	ps->fd.forcePowerDuration[FP_LEVITATION] = level.time;
+	actor.s.groundEntityNum = ENTITYNUM_NONE;
+	CHECK(Jedi_LowParry(&actor, cmd, EVASION_FJUMP, qtrue) == EVASION_PARRY);
+	actor.s.groundEntityNum = ENTITYNUM_WORLD;
+	unsafeJump = qtrue;
+	ps->velocity[2] = -55;
+	CHECK(Jedi_LowParry(&actor, cmd, EVASION_FJUMP, qtrue) == EVASION_PARRY);
+	CHECK(!ps->fd.forceJumpCharge && ps->velocity[2] == -55 && sounds == 0);
+	unsafeJump = qfalse;
+}
+
 static void boltGuard(void)
 {
 	imports.ICARUS_IsRunning = scriptRunning;
@@ -2032,6 +2084,7 @@ int main(void)
 	direction();
 	party();
 	projection();
+	lowParry();
 	boltGuard();
 	idleTaunt();
 	tombTaunts();

@@ -2702,6 +2702,8 @@ static qboolean Jedi_InNoAIAnim(gentity_t *self)
 	}
 }
 
+static evasionType_t Jedi_LowParry(gentity_t *self, usercmd_t *cmd, evasionType_t jump, qboolean duel);
+
 evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc, vec3_t phitDir, gentity_t *incoming, float dist ) //dist = 0.0f
 {
 	vec3_t hitloc, hitdir, diff, fwdangles={0,0,0}, right;
@@ -3161,45 +3163,15 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 				}
 			}
 			const qboolean duel = !incoming && JAR_JediCanTimeGuard(self);
-			if ( (evasionType = Jedi_CheckFlipEvasions(self, rightdot, duel)) != EVASION_NONE )
+			const evasionType_t jump = evasionType;
+			evasionType = Jedi_CheckFlipEvasions(self, rightdot, duel);
+			if (evasionType == EVASION_NONE && (incoming || !saberBusy))
 			{
-				saberBusy = qtrue;
-			}
-			else if ( incoming || !saberBusy )
-			{
-				//since the jump may be cleared if not safe, set a lower block too
-				if ( rightdot >= 0 )
-				{
-					self->client->ps.saberBlocked = BLOCKED_LOWER_RIGHT;
-					if ( evasionType == EVASION_JUMP )
-					{
-						evasionType = EVASION_JUMP_PARRY;
-					}
-					else if ( evasionType == EVASION_NONE )
-					{
-						evasionType = EVASION_PARRY;
-					}
-					if ( d_JediAI.integer )
-					{
-						Com_Printf( "LR block\n" );
-					}
-				}
-				else
-				{
-					self->client->ps.saberBlocked = BLOCKED_LOWER_LEFT;
-					if ( evasionType == EVASION_JUMP )
-					{
-						evasionType = EVASION_JUMP_PARRY;
-					}
-					else if ( evasionType == EVASION_NONE )
-					{
-						evasionType = EVASION_PARRY;
-					}
-					if ( d_JediAI.integer )
-					{
-						Com_Printf( "LL block\n" );
-					}
-				}
+				// A failed flip leaves the lower guard and any safe jump in place.
+				evasionType = Jedi_LowParry(self, cmd, jump, duel);
+				self->client->ps.saberBlocked = rightdot >= 0 ? BLOCKED_LOWER_RIGHT : BLOCKED_LOWER_LEFT;
+				if (d_JediAI.integer)
+					Com_Printf("%s block\n", rightdot >= 0 ? "LR" : "LL");
 			}
 		}
 	}

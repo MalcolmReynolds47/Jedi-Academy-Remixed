@@ -1,5 +1,39 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Special attack responses shared with the native Jedi decision tests.
+
+// A low block can accompany a jump. Check the trajectory before charging
+// jump recovery. Combat checks it again after the final steering decision.
+static evasionType_t Jedi_LowParry(gentity_t *self, usercmd_t *cmd, evasionType_t jump, qboolean duel)
+{
+	if (!duel || self != NPCS.NPC || cmd != &NPCS.ucmd ||
+		(jump != EVASION_JUMP && jump != EVASION_FJUMP))
+		return EVASION_PARRY;
+
+	playerState_t *ps = &self->client->ps;
+	if (ps->groundEntityNum == ENTITYNUM_NONE || ps->forceHandExtend != HANDEXTEND_NONE ||
+		(ps->pm_flags & PMF_RESPAWNED) || PM_InKnockDown(ps) || BG_InRoll(ps, ps->legsAnim))
+		return EVASION_PARRY;
+	// Releasing the button still launches a charged Force jump.
+	if ((ps->pm_flags & PMF_JUMP_HELD) && cmd->upmove >= 10)
+		return EVASION_PARRY;
+	// PMove suppresses jump input through the end of a lunge or leap.
+	if (jump == EVASION_JUMP && (cmd->upmove < 10 || ps->fd.forceJumpCharge ||
+		ps->saberMove == LS_A_LUNGE || ps->saberMove == LS_A_JUMP_T__B_))
+		return EVASION_PARRY;
+	if (jump == EVASION_FJUMP && (!ps->fd.forceJumpCharge || self->s.groundEntityNum == ENTITYNUM_NONE ||
+		ps->fd.forcePowerDuration[FP_LEVITATION] > level.time || !WP_ForcePowerUsable(self, FP_LEVITATION)))
+		return EVASION_PARRY;
+
+	const float vertical = ps->velocity[2];
+	Jedi_CheckJumps();
+	if (jump == EVASION_FJUMP && ps->fd.forceJumpCharge)
+		return EVASION_FJUMP;
+	if (jump == EVASION_JUMP && cmd->upmove >= 10)
+		return EVASION_JUMP_PARRY;
+	ps->velocity[2] = vertical;
+	return EVASION_PARRY;
+}
+
 static void Jedi_BackOff(int duration)
 {
 	gentity_t *self = NPCS.NPC;
