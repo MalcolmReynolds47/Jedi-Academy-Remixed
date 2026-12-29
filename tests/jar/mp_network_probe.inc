@@ -202,6 +202,13 @@ static int NetworkProbe(){
    std::cout<<"campaignpack "<<latestPlayer.ammo[AMMO_BLASTER]<<' '<<latestPlayer.ammo[AMMO_POWERCELL]<<' '
             <<latestPlayer.ammo[AMMO_THERMAL]<<' '<<latestPlayer.stats[STAT_HEALTH]<<' '<<latestPlayer.stats[STAT_ARMOR]<<' '
             <<latestPlayer.stats[STAT_WEAPONS]<<' '<<latestPlayer.stats[STAT_HOLDABLE_ITEMS]<<std::endl;
+  }else if(action=="campaignammo"){
+   // Keep campaignpack's positional fields stable for existing clients.
+   const auto &ammo=latestPlayer.ammo;
+   std::cout<<"campaignammo blaster="<<ammo[AMMO_BLASTER]<<" powercell="<<ammo[AMMO_POWERCELL]
+            <<" metal_bolts="<<ammo[AMMO_METAL_BOLTS]<<" rockets="<<ammo[AMMO_ROCKETS]
+            <<" emplaced="<<ammo[AMMO_EMPLACED]<<" thermal="<<ammo[AMMO_THERMAL]
+            <<" tripmine="<<ammo[AMMO_TRIPMINE]<<" detpack="<<ammo[AMMO_DETPACK]<<std::endl;
   }else if(action=="campaigncharge"){
    const int state=latestPlayer.weaponstate;
    const int charge=state==WEAPON_CHARGING?1:state==WEAPON_CHARGING_ALT?2:0;

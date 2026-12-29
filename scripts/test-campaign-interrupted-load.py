@@ -9,8 +9,25 @@ from mp_local_lab import arguments
 from mp_network_smoke import send
 
 
+def inventory(client):
+    tag, *counts = client[2].request('campaignammo').split()
+    assert tag == 'campaignammo'
+    ammo = {name: int(value) for name, value in (field.split('=') for field in counts)}
+    assert set(ammo) == {'blaster', 'powercell', 'metal_bolts', 'rockets', 'emplaced',
+                         'thermal', 'tripmine', 'detpack'}
+    pack = tuple(map(int, client[2].request('campaignpack').split()[1:]))
+    assert pack[:3] == (ammo['blaster'], ammo['powercell'], ammo['thermal'])
+    return ammo, pack[3:]
+
+
 def exercise(args):
-    with mission(args, 'kor1', fixture=lambda mod: arena(mod, 'kor1', []), sv_zombietime=1) as server:
+    def setup(mod):
+        arena(mod, 'kor1', [], extra_entities=[
+            '{ "classname" "ammo_metallic_bolts" "origin" "388 160 48" }',
+            '{ "classname" "ammo_rockets" "origin" "412 160 48" }',
+        ])
+
+    with mission(args, 'kor1', fixture=setup, sv_zombietime=1) as server:
         profiles = {0: ('jedi_hm/default', 'single_1', '4', '1'),
                     1: ('jedi_tf/default', 'single_4', '3', '2')}
         party = Party(server, 2, appearances=profiles)
@@ -35,12 +52,19 @@ def exercise(args):
             party.frames.append(0)
             party.pump(.65)
 
-        # An ordinary late join lands beside the leader. Save visibly distinct
-        # positions so this test cannot pass if the guest misses restoration.
+        # Only the guest collects the ammo. Save away from the pickups so
+        # touching them on return cannot conceal a lost inventory.
+        initial = [inventory(c) for c in party.clients]
+        send(party.clients[1], 'setviewpos 400 160 25 0')
+        party.pump(.6)
         send(party.clients[1], 'setviewpos 620 160 25 0')
         party.pump(.85)
         saved = [position(i) for i in range(2)]
         assert math.dist(*saved) > 550, saved
+        gear = [inventory(c) for c in party.clients]
+        assert gear[0] == initial[0]
+        for kind in ('metal_bolts', 'rockets'):
+            assert gear[1][0][kind] > initial[1][0][kind], (kind, initial, gear)
         send(party.lead, 'campaign jar_campaign_save 2')
         party.pump(10, 'Campaign checkpoint saved 2, [0-9]+ bytes, 2 players')
         leave()
@@ -65,6 +89,8 @@ def exercise(args):
         print(messages, 'saved', saved, 'restored', actual, flush=True)
         assert messages == ['Campaign checkpoint restored 2, 2 returning, 2 players, leader 0']
         assert all(math.dist(a, b) < 3 for a, b in zip(saved, actual))
+        restored = [inventory(c) for c in party.clients]
+        assert restored == gear, (gear, restored)
 
 
 if __name__ == '__main__':
