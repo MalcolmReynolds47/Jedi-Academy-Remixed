@@ -52,6 +52,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 	extern void G_CheapWeaponFire(int entNum, int ev);
 	extern qboolean TryGrapple(gentity_t *ent); //g_cmds.c
 	extern qboolean NPC_UsesAuthoredSpeed(const playerState_t *ps);
+	extern qboolean NPC_JediRollAllowed(const playerState_t *ps, int anim, const vec3_t first,
+		const vec3_t mins, const vec3_t maxs);
 #endif // _GAME
 
 extern qboolean BG_FullBodyTauntAnim( int anim );
@@ -3741,6 +3743,10 @@ static int PM_TryRoll( void )
 		pm->trace( &trace, pm->ps->origin, mins, maxs, traceto, pm->ps->clientNum, CONTENTS_SOLID );
 		if ( trace.fraction >= 1.0f )
 		{
+#ifdef _GAME
+			if (pm->ps->clientNum >= MAX_CLIENTS && !NPC_JediRollAllowed(pm->ps, anim, traceto, mins, maxs))
+				return 0;
+#endif
 			pm->ps->saberMove = LS_NONE;
 			return anim;
 		}

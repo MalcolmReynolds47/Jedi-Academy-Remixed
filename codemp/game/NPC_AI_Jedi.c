@@ -1068,6 +1068,19 @@ static qboolean Jedi_BattleTaunt( void )
 MOVEMENT
 ==========================================================================================
 */
+// Called before Pmove commits the animation and clears the saber move.
+// Only the server has the campaign actor and its script tasks.
+qboolean NPC_JediRollAllowed(const playerState_t *ps, int anim, const vec3_t first,
+	const vec3_t mins, const vec3_t maxs)
+{
+	if (ps->clientNum < MAX_CLIENTS || ps->clientNum >= level.num_entities)
+		return qtrue;
+	gentity_t *self = &g_entities[ps->clientNum];
+	if (!self->client || &self->client->ps != ps)
+		return qtrue;
+	return JAR_JediRollSupported(self, anim, first, mins, maxs);
+}
+
 static qboolean Jedi_ClearPathToSpot( vec3_t dest, int impactEntNum )
 {
 	trace_t	trace;

@@ -1330,6 +1330,93 @@ static void parryCounter(void)
 	campaign = qtrue;
 }
 
+// Roll along Y, with an optional hole between two walkable ledges.
+static float rollEdge, rollGap, rollWall;
+static int rollClip;
+static void traceRoll(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3_t maxs,
+	const vec3_t end, int pass, int mask, int capsule, int flags, int lod)
+{
+	CHECK(pass == actor.s.number && !(mask & CONTENTS_BODY));
+	CHECK(mins[2] == -6 && maxs[2] == 16);
+	memset(tr, 0, sizeof(*tr));
+	VectorCopy(end, tr->endpos);
+	tr->fraction = 1;
+	++sweepCount;
+	if (start[2] == end[2]) {
+		CHECK(mask & CONTENTS_BOTCLIP);
+		if (rollWall && fabsf(end[1]) > rollWall) {
+			tr->fraction = rollWall / fabsf(end[1]);
+			tr->endpos[1] = end[1] * tr->fraction;
+			tr->contents = rollClip;
+		}
+		return;
+	}
+	CHECK(mask == CONTENTS_SOLID && start[2] - end[2] == 256);
+	if (fabsf(start[1]) > rollEdge || (rollGap && fabsf(fabsf(start[1]) - rollGap) < 24))
+		return;
+	tr->fraction = 0.25f;
+	tr->plane.normal[2] = shelfNormal;
+	tr->entityNum = 10;
+}
+
+static void rollSupport(void)
+{
+	const vec3_t mins = {-15, -15, -6}, maxs = {15, 15, 16};
+	const vec3_t first = {0, 64, 24}, back = {0, -64, 24};
+	approach(BOTH_STAND1, 0);
+	imports.Trace = traceRoll;
+	imports.ICARUS_IsRunning = scriptRunning;
+	imports.ICARUS_TaskIDPending = taskPending;
+	VectorSet(client.ps.origin, 0, 0, 24);
+	client.NPC_class = CLASS_KYLE;
+	brain.behaviorState = BS_FOLLOW_LEADER;
+	brain.tempBehavior = BS_HUNT_AND_KILL;
+	shelfNormal = 1;
+	sweepCount = 0;
+	rollEdge = 280;
+	CHECK(JAR_JediRollSupported(&actor, BOTH_ROLL_B, back, mins, maxs));
+	rollEdge = 222;
+	CHECK(!JAR_JediRollSupported(&actor, BOTH_ROLL_B, back, mins, maxs));
+	CHECK(JAR_JediRollSupported(&actor, BOTH_ROLL_F, first, mins, maxs));
+	rollGap = 104;
+	CHECK(!JAR_JediRollSupported(&actor, BOTH_ROLL_F, first, mins, maxs));
+	rollGap = 0;
+	rollEdge = 174;
+	CHECK(!JAR_JediRollSupported(&actor, BOTH_ROLL_F, first, mins, maxs));
+	rollEdge = 152;
+	CHECK(JAR_JediRollSupported(&actor, BOTH_ROLL_L, first, mins, maxs));
+	CHECK(JAR_JediRollSupported(&actor, BOTH_ROLL_R, back, mins, maxs));
+	rollEdge = 140;
+	CHECK(!JAR_JediRollSupported(&actor, BOTH_ROLL_L, first, mins, maxs));
+	rollWall = 130;
+	rollClip = CONTENTS_SOLID;
+	CHECK(JAR_JediRollSupported(&actor, BOTH_ROLL_F, first, mins, maxs));
+	rollClip = CONTENTS_BOTCLIP;
+	CHECK(!JAR_JediRollSupported(&actor, BOTH_ROLL_F, first, mins, maxs));
+	rollWall = 0;
+	rollEdge = 200;
+	g_entities[10].r.svFlags = SVF_GLASS_BRUSH;
+	CHECK(!JAR_JediRollSupported(&actor, BOTH_ROLL_R, back, mins, maxs));
+	g_entities[10].r.svFlags = 0;
+	shelfNormal = 0.4f;
+	CHECK(!JAR_JediRollSupported(&actor, BOTH_ROLL_R, back, mins, maxs));
+	sweepCount = 0;
+	pendingTask = TID_MOVE_NAV;
+	CHECK(JAR_JediRollSupported(&actor, BOTH_ROLL_F, first, mins, maxs));
+	pendingTask = -1;
+	runningScript = qtrue;
+	CHECK(JAR_JediRollSupported(&actor, BOTH_ROLL_F, first, mins, maxs));
+	runningScript = qfalse;
+	client.ps.groundEntityNum = ENTITYNUM_NONE;
+	CHECK(JAR_JediRollSupported(&actor, BOTH_ROLL_F, first, mins, maxs));
+	client.ps.groundEntityNum = ENTITYNUM_WORLD;
+	campaign = qfalse;
+	CHECK(JAR_JediRollSupported(&actor, BOTH_ROLL_F, first, mins, maxs));
+	campaign = qtrue;
+	CHECK(!sweepCount);
+	imports.Trace = NULL;
+}
+
 static void butterflyRole(void)
 {
 	approach(BOTH_STAND1, 0);
@@ -2411,5 +2498,6 @@ int main(void)
 	collateralLock();
 	droidLock();
 	sideLanding();
+	rollSupport();
 	return 0;
 }

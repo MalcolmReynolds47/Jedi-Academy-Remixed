@@ -23,6 +23,47 @@ static inline qboolean JAR_JediCampaignGuard(const gentity_t *self)
 		!JAR_SceneActive();
 }
 
+// The normal MP roll trace checks just the first 64 units. Use the
+// direction it chose, then look for support along the crouched path.
+// Backward rolls carry farther than forward or lateral rolls in MP.
+static inline qboolean JAR_JediRollSupported(gentity_t *self, int anim, const vec3_t first,
+	const vec3_t mins, const vec3_t maxs)
+{
+	if (!JAR_JediCampaignGuard(self) || self->client->ps.groundEntityNum == ENTITYNUM_NONE ||
+		trap->ICARUS_IsRunning(self->s.number) ||
+		trap->ICARUS_TaskIDPending((sharedEntity_t *)self, TID_MOVE_NAV))
+		return qtrue;
+
+	const float *origin = self->client->ps.origin;
+	// Round flat travel (270, 206 and 145 units) up to multiples of eight.
+	const int reach = anim == BOTH_ROLL_B ? 272 : anim == BOTH_ROLL_F ? 208 : 152;
+	const int clip = CONTENTS_MONSTERCLIP | CONTENTS_BOTCLIP;
+	vec3_t path, end;
+	trace_t tr;
+	VectorSubtract(first, origin, path);
+	VectorMA(origin, reach / 64.0f, path, end);
+	trap->Trace(&tr, origin, mins, maxs, end, self->s.number, CONTENTS_SOLID | clip, qfalse, 0, 0);
+	if (tr.startsolid || tr.allsolid || (tr.contents & clip))
+		return qfalse;
+
+	// A solid wall limits travel. Check the floor up to it, including
+	// gaps before the endpoint. Another fighter cannot bridge a pit.
+	VectorSubtract(tr.endpos, origin, path);
+	const int samples = (reach + 63) / 64;
+	for (int i = 1; i <= samples; ++i) {
+		vec3_t top;
+		VectorMA(origin, (float)i / samples, path, top);
+		VectorCopy(top, end);
+		end[2] -= 256;
+		trap->Trace(&tr, top, mins, maxs, end, self->s.number, CONTENTS_SOLID, qfalse, 0, 0);
+		if (tr.startsolid || tr.allsolid || tr.fraction >= 1 || tr.plane.normal[2] < 0.7f ||
+			tr.entityNum < 0 || tr.entityNum > ENTITYNUM_WORLD ||
+			(tr.entityNum < ENTITYNUM_WORLD && (g_entities[tr.entityNum].r.svFlags & SVF_GLASS_BRUSH)))
+			return qfalse;
+	}
+	return qtrue;
+}
+
 // Both lateral sweeps travel 128 units. Their sign chooses the animation.
 // Compare the actual gap from the hull, including on the return sweep.
 static inline float JAR_JediWallGap(const trace_t *hit, float sweep, const vec3_t right, qboolean duel)
