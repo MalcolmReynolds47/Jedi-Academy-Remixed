@@ -196,6 +196,87 @@ static void Setup(void)
 	JAR_SceneInit();
 }
 
+static qboolean jumpScript;
+static qboolean Running(int slot) { return jumpScript; }
+static qboolean Pending(sharedEntity_t *ent, int type) { return ent->taskID[type] >= 0; }
+
+int TAG_GetOrigin2(const char *owner, const char *name, vec3_t out)
+{
+	if (owner || Q_stricmp(name, "aloraChoiceNav1")) return 0;
+	VectorSet(out, 64, 16, 32);
+	return 1;
+}
+
+static void JumpHandoff(void)
+{
+	static gNPC_t ai;
+	static gentity_t actor, goal;
+	static gclient_t client;
+	imports.ICARUS_IsRunning = Running;
+	imports.ICARUS_TaskIDPending = Pending;
+	actor.s.eType = ET_NPC;
+	actor.inuse = qtrue;
+	actor.NPC = &ai;
+	actor.client = &client;
+	actor.targetname = "npc_tempKyle";
+	actor.enemy = &g_entities[0];
+	memset(actor.taskID, -1, sizeof(actor.taskID));
+	actor.taskID[TID_MOVE_NAV] = 54;
+	actor.taskID[TID_CHAN_VOICE] = 55;
+	ai.goalEntity = ai.tempGoal = &goal;
+	ai.aiFlags = NPCAI_MOVING;
+	goal.flags = FL_NAVGOAL;
+	VectorSet(goal.r.currentOrigin, 64, 16, 32);
+	Q_strncpyz(level.mapname, "maps/vjun2.bsp", sizeof(level.mapname));
+	client.ps.groundEntityNum = ENTITYNUM_WORLD;
+
+	// The normal jump behavior still owns the task. The fallback must
+	// also leave a continuing route or a replacement move alone.
+	ai.behaviorState = BS_JUMP;
+	ai.jumpState = JS_LANDING;
+	JAR_FinishScriptJump(&actor);
+	assert(ai.jumpState == JS_LANDING && actor.taskID[TID_MOVE_NAV] == 54);
+	ai.behaviorState = BS_CINEMATIC;
+	JAR_FinishScriptJump(&actor);
+	assert(ai.jumpState == JS_WAITING && actor.taskID[TID_MOVE_NAV] == 54);
+	ai.behaviorState = BS_DEFAULT;
+	Q_strncpyz(level.mapname, "maps/taspir2.bsp", sizeof(level.mapname));
+	actor.targetname = "npc_alorals3";
+	ai.jumpState = JS_LANDING;
+	JAR_FinishScriptJump(&actor);
+	assert(ai.goalEntity == &goal && actor.taskID[TID_MOVE_NAV] == 54);
+	actor.targetname = "npc_aloraChoice1";
+	ai.jumpState = JS_LANDING;
+	goal.r.currentOrigin[0] += 1;
+	JAR_FinishScriptJump(&actor);
+	assert(ai.goalEntity == &goal && actor.taskID[TID_MOVE_NAV] == 54);
+	goal.r.currentOrigin[0] -= 1;
+	ai.jumpState = JS_LANDING;
+	jumpScript = qtrue;
+	JAR_FinishScriptJump(&actor);
+	assert(ai.goalEntity == &goal && actor.taskID[TID_MOVE_NAV] == 54);
+	jumpScript = qfalse;
+
+	// Taspir can restore normal AI before the landing animation ends.
+	ai.jumpState = JS_JUMPING;
+	client.ps.groundEntityNum = ENTITYNUM_NONE;
+	JAR_FinishScriptJump(&actor);
+	assert(ai.jumpState == JS_JUMPING && actor.taskID[TID_MOVE_NAV] == 54);
+	ai.jumpState = JS_LANDING;
+	client.ps.groundEntityNum = ENTITYNUM_WORLD;
+	campaign = qfalse;
+	JAR_FinishScriptJump(&actor);
+	assert(ai.jumpState == JS_LANDING && actor.taskID[TID_MOVE_NAV] == 54);
+	campaign = qtrue;
+	JAR_FinishScriptJump(&actor);
+	assert(ai.jumpState == JS_WAITING && !ai.goalEntity && !(ai.aiFlags & NPCAI_MOVING));
+	assert(lastComplete == 54 && actor.taskID[TID_MOVE_NAV] == -1);
+	assert(actor.enemy == &g_entities[0] && actor.taskID[TID_CHAN_VOICE] == 55);
+	imports.ICARUS_IsRunning = NULL;
+	imports.ICARUS_TaskIDPending = NULL;
+	level.mapname[0] = 0;
+}
+
 static void ScriptedJump(void)
 {
 	static gNPC_t ai;
@@ -927,6 +1008,7 @@ int main(void)
 	int count;
 	Setup();
 	ScriptedJump();
+	JumpHandoff();
 	Shot();
 	Movie();
 	SpeechAndActors();

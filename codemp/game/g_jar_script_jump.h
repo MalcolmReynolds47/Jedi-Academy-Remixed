@@ -38,6 +38,23 @@ static inline void JAR_FinishScriptJump(gentity_t *actor)
 
 	actor->NPC->jumpState = JS_WAITING;
 	actor->flags &= ~FL_NO_KNOCKBACK;
+
+	// On Taspir the script assigns Alora her enemy before BS_JUMP can
+	// finish its landing. Complete only that jump's marker. Other moves
+	// (including Kyle's route through the Vjun core) continue on foot.
+	gNPC_t *ai = actor->NPC;
+	gentity_t *goal = ai->goalEntity;
+	vec3_t mark;
+	if (ai->behaviorState == BS_DEFAULT && goal && goal == ai->tempGoal && (goal->flags & FL_NAVGOAL) &&
+		!Q_stricmp(level.mapname, "maps/taspir2.bsp") && VALIDSTRING(actor->targetname) &&
+		!Q_stricmp(actor->targetname, "npc_aloraChoice1") && !trap->ICARUS_IsRunning(actor->s.number) &&
+		trap->ICARUS_TaskIDPending((sharedEntity_t *)actor, TID_MOVE_NAV) &&
+		TAG_GetOrigin2(NULL, "aloraChoiceNav1", mark) && VectorCompare(goal->r.currentOrigin, mark)) {
+		ai->goalEntity = NULL;
+		ai->goalTime = level.time;
+		ai->aiFlags &= ~NPCAI_MOVING;
+		trap->ICARUS_TaskIDComplete((sharedEntity_t *)actor, TID_MOVE_NAV);
+	}
 }
 
 #endif
