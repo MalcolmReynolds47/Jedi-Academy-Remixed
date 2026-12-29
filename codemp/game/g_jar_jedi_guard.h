@@ -41,6 +41,38 @@ static inline qboolean JAR_JediClearSweep(const trace_t *hit, qboolean duel)
 	return hit->fraction >= 1.0f && (!duel || (!hit->startsolid && !hit->allsolid));
 }
 
+// A cartwheel or wall flip writes velocity directly. Checking the jump
+// button later cannot stop it. Sweep the hull before committing to the
+// launch, using Jedi_CheckJumps' four-second limit and 400-unit drop.
+static inline qboolean JAR_JediSideLanding(const gentity_t *self, const vec3_t right, float speed, float lift)
+{
+	const float gravity = self->client->ps.gravity;
+	const float *origin = self->r.currentOrigin;
+	// Another party member passing underneath cannot support the landing.
+	const int mask = (self->clipmask & ~CONTENTS_BODY) | CONTENTS_BOTCLIP;
+	vec3_t last, end;
+	VectorCopy(origin, last);
+	for (int i = 1; i <= 32; ++i) {
+		trace_t hit;
+		const float t = i * 0.125f;
+		VectorMA(origin, t * speed, right, end);
+		end[2] += t * (lift - 0.5f * gravity * t);
+		trap->Trace(&hit, last, self->r.mins, self->r.maxs, end, self->s.number, mask, qfalse, 0, 0);
+		if (hit.startsolid || hit.allsolid || (hit.contents & CONTENTS_BOTCLIP))
+			return qfalse;
+		if (hit.fraction < 1.0f) {
+			if (hit.plane.normal[2] < 0.7f || origin[2] - hit.endpos[2] > 400)
+				return qfalse;
+			return hit.entityNum == ENTITYNUM_WORLD || (hit.entityNum >= 0 && hit.entityNum < ENTITYNUM_WORLD &&
+				!(g_entities[hit.entityNum].r.svFlags & SVF_GLASS_BRUSH));
+		}
+		if (origin[2] - end[2] > 400)
+			return qfalse;
+		VectorCopy(end, last);
+	}
+	return qfalse;
+}
+
 // Both the server contact and its later movement command can meet a
 // scripted actor. Never retime a cast, a cinematic or a directed task.
 static inline qboolean JAR_JediCanTimeGuard(gentity_t *defender)

@@ -2290,8 +2290,10 @@ static evasionType_t Jedi_CheckFlipEvasions(gentity_t *self, float rightdot, qbo
 		trap->Trace( &trace, self->r.currentOrigin, mins, maxs, traceto, self->s.number, CONTENTS_SOLID|CONTENTS_MONSTERCLIP|CONTENTS_BOTCLIP, qfalse, 0, 0 );
 		if ( JAR_JediClearSweep(&trace, duel) && allowCartWheels )
 		{//it's clear, let's do it
-			//FIXME: check for drops?
 			vec3_t jumpRt;
+			const float lift = 200;
+			if (duel && !JAR_JediSideLanding(self, right, speed, lift))
+				return EVASION_NONE;
 
 			NPC_SetAnim( self, parts, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 			self->client->ps.weaponTime = self->client->ps.legsTimer;//don't attack again until this anim is done
@@ -2301,7 +2303,7 @@ static evasionType_t Jedi_CheckFlipEvasions(gentity_t *self, float rightdot, qbo
 			AngleVectors( fwdAngles, NULL, jumpRt, NULL );
 			VectorScale( jumpRt, speed, self->client->ps.velocity );
 			self->client->ps.fd.forceJumpCharge = 0;//so we don't play the force flip anim
-			self->client->ps.velocity[2] = 200;
+			self->client->ps.velocity[2] = lift;
 			self->client->ps.fd.forceJumpZStart = self->r.currentOrigin[2];//so we don't take damage if we land at same height
 			//self->client->ps.pm_flags |= PMF_JUMPING;
 			if ( self->client->NPC_class == CLASS_BOBAFETT )
@@ -2344,9 +2346,12 @@ static evasionType_t Jedi_CheckFlipEvasions(gentity_t *self, float rightdot, qbo
 						{//it's clear, let's do it
 							if ( allowWallFlips )
 							{//okay to do wall-flips with this saber
-								//FIXME: check for drops?
+								const qboolean left = duel ? bestCheckDist < 0 : rightdot > 0;
+								const float lift = forceJumpStrength[FORCE_LEVEL_2]/2.25f;
+								if (duel && !JAR_JediSideLanding(self, right, left ? 150 : -150, lift))
+									return EVASION_NONE;
 								//turn the cartwheel into a wallflip in the other dir
-								if ( duel ? bestCheckDist < 0 : rightdot > 0 )
+								if ( left )
 								{
 									anim = BOTH_WALL_FLIP_LEFT;
 									self->client->ps.velocity[0] = self->client->ps.velocity[1] = 0;
@@ -2358,7 +2363,7 @@ static evasionType_t Jedi_CheckFlipEvasions(gentity_t *self, float rightdot, qbo
 									self->client->ps.velocity[0] = self->client->ps.velocity[1] = 0;
 									VectorMA( self->client->ps.velocity, -150, right, self->client->ps.velocity );
 								}
-								self->client->ps.velocity[2] = forceJumpStrength[FORCE_LEVEL_2]/2.25f;
+								self->client->ps.velocity[2] = lift;
 								//animate me
 								parts = SETANIM_LEGS;
 								if ( !self->client->ps.weaponTime )

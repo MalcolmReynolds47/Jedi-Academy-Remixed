@@ -119,6 +119,80 @@ static void wallReach(void)
 	}
 }
 
+// The launch platform ends after 48 units. Intersect the descending hull
+// with a lower shelf, glass or a forbidden volume.
+static int shelfDrop, shelfFlags, shelfSide, sweepCount;
+static float shelfNormal;
+static void traceLanding(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3_t maxs,
+	const vec3_t end, int pass, int mask, int capsule, int flags, int lod)
+{
+	CHECK(pass == actor.s.number && mins == actor.r.mins && maxs == actor.r.maxs);
+	CHECK((mask & CONTENTS_BOTCLIP) && !(mask & CONTENTS_BODY));
+	CHECK(++sweepCount <= 32 && (end[1] - start[1]) * shelfSide > 0);
+	memset(tr, 0, sizeof(*tr));
+	tr->fraction = 1;
+	if (shelfFlags & CONTENTS_SOLID) {
+		tr->startsolid = qtrue;
+	} else if (shelfFlags & CONTENTS_BOTCLIP) {
+		tr->contents = CONTENTS_BOTCLIP;
+		tr->fraction = 0.5f;
+	} else if (end[1] * shelfSide > 48 && end[2] + mins[2] <= -shelfDrop) {
+		tr->endpos[2] = actor.r.currentOrigin[2] - shelfDrop;
+		tr->fraction = (start[2] - tr->endpos[2]) / (start[2] - end[2]);
+		tr->plane.normal[2] = shelfNormal;
+		tr->entityNum = 10;
+	}
+}
+
+static void sideLanding(void)
+{
+	const vec3_t right = {0, 1, 0};
+	imports.Trace = traceLanding;
+	actor.s.number = MAX_CLIENTS;
+	actor.clipmask = MASK_NPCSOLID;
+	VectorSet(actor.r.currentOrigin, 0, 0, 24.125f);
+	actor.r.mins[2] = -24;
+	client.ps.gravity = DEFAULT_GRAVITY;
+	for (shelfSide = -1; shelfSide <= 1; shelfSide += 2) {
+		for (int flip = 0; flip < 2; ++flip) {
+			const float speed = shelfSide * (flip ? 150 : 200);
+			const float lift = flip ? 262.222f : 200;
+			shelfFlags = 0;
+			shelfNormal = 1;
+			const int drops[] = {0, 64, 400, 401, 640};
+			for (int i = 0; i < ARRAY_LEN(drops); ++i) {
+				shelfDrop = drops[i];
+				sweepCount = 0;
+				CHECK(JAR_JediSideLanding(&actor, right, speed, lift) == (shelfDrop <= 400));
+			}
+			shelfDrop = 0;
+			client.ps.gravity = 0;
+			sweepCount = 0;
+			CHECK(!JAR_JediSideLanding(&actor, right, speed, lift) && sweepCount == 32);
+			client.ps.gravity = DEFAULT_GRAVITY / 2;
+			sweepCount = 0;
+			CHECK(JAR_JediSideLanding(&actor, right, speed, lift) && sweepCount > 7);
+			client.ps.gravity = DEFAULT_GRAVITY;
+			sweepCount = 0;
+			shelfFlags = CONTENTS_SOLID;
+			CHECK(!JAR_JediSideLanding(&actor, right, speed, lift));
+			sweepCount = 0;
+			shelfFlags = CONTENTS_BOTCLIP;
+			CHECK(!JAR_JediSideLanding(&actor, right, speed, lift));
+			shelfFlags = 0;
+			sweepCount = 0;
+			shelfNormal = 0.4f;
+			CHECK(!JAR_JediSideLanding(&actor, right, speed, lift));
+			shelfNormal = 1;
+			sweepCount = 0;
+			g_entities[10].r.svFlags = SVF_GLASS_BRUSH;
+			CHECK(!JAR_JediSideLanding(&actor, right, speed, lift));
+			g_entities[10].r.svFlags = 0;
+		}
+	}
+	imports.Trace = NULL;
+}
+
 static void direction(void)
 {
 	const vec3_t right = {0, -1, 0}, fromLeft = {0, -1, 0}, fromRight = {0, 1, 0};
@@ -2108,5 +2182,6 @@ int main(void)
 	nextLock();
 	collateralLock();
 	droidLock();
+	sideLanding();
 	return 0;
 }
