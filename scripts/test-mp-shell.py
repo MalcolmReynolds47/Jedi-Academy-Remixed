@@ -807,11 +807,20 @@ def coop(lab,report,*,resume=False,custom=False):
         c.click('edit-rules',295,129)
         c.click('weapons',143,208)
         c.click('per-event',479,144)
-        c.w.click(167,143)
-        for ch in '2147483647':
-            c.w.post(WM_CHAR,ord(ch),1)
-        c.w.cvar('ui_jarRemixSeed','2147483647')
-        tap(c.w,0x0d)
+        def enter_seed(value):
+            c.w.click(167,143)
+            for ch in value:
+                c.w.post(WM_CHAR,ord(ch),1)
+            c.w.cvar('ui_jarRemixSeed',value)
+            tap(c.w,0x0d)
+        enter_seed('2147483648')
+        c.click('seed-warning',520,455)
+        c.check(ui_jarRemixTarget='0:0:0')
+        enter_seed('2147483647')
+        c.w.point(520,455)
+        c.capture('seed-corrected')
+        c.check(ui_jarRemixTarget='0:0:0')
+        c.verify_help((32,400,608,423),['seed-warning','seed-corrected'])
         c.w.click(520,455)
         target=report['savedTarget']='1:2147483647:1'
         for peer in (c,guest):

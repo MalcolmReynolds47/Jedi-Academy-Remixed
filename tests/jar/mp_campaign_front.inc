@@ -207,6 +207,8 @@ static void CampaignTestRestartRules(menuDef_t *pause, jarCampaignMenu_t *row) {
         assert(*campaign.status && !campaign.confirm && commands == before);
     }
     Set("ui_jarRemixSeed","16777217");
+    UI_JAR_Refresh();
+    assert(!*campaign.status && !campaign.confirm && commands == before);
     CampaignTestRun("jarCampaignRule","wide");
     CampaignTestRun("jarCampaignApply","");
     assert(strstr(campaign.status,"pickup") && !campaign.confirm);
@@ -355,8 +357,16 @@ static void CampaignTestLive(menuDef_t *pause, jarCampaignMenu_t row) {
     CampaignTestRun("jarCampaignRule","brightness");
     Set("ui_jarRemixSeed","2147483648");
     CampaignTestRun("jarCampaignLive","");
-    assert(commands == before && !campaign.request);
+    assert(commands == before && !campaign.request && strstr(campaign.status,"Enter a seed"));
+    assert(!strcmp(Menu_FindItemByName(focused,"draftState")->text,"CHECK SEED"));
+    Set("ui_jarRemixSeed","10000000000");
+    UI_JAR_Refresh();
+    assert(strstr(Menu_FindItemByName(focused,"campNote")->text,"Enter a seed"));
     Set("ui_jarRemixSeed","16777217");
+    UI_JAR_Refresh();
+    assert(!*campaign.status && commands == before && !campaign.request);
+    assert(!strcmp(Menu_FindItemByName(focused,"draftState")->text,"PENDING"));
+    assert(!strstr(Menu_FindItemByName(focused,"campNote")->text,"Enter a seed"));
     CampaignTestRun("jarCampaignLive","");
     assert(campaign.request == 73 && !strcmp(command,"cmd jar_campaign_apply 73 8194:16777217:0\n"));
     assert(Menu_FindItemByName(focused,"seed")->disabled);
@@ -583,6 +593,12 @@ static void TestCampaignFront(menuDef_t *pause) {
     assert(*campaign.status && !strcmp(focused->window.name,"jarMPCampaignRemix"));
     CampaignTestRun("jarCampaignPreset","pickups");
     assert(campaign.draft.flags == JAR_CR_PICKUPS);
+    Set("ui_jarRemixSeed","2147483648");
+    CampaignTestRun("jarCampaignApply","");
+    assert(strstr(campaign.status,"Enter a seed"));
+    Set("ui_jarRemixSeed","0");
+    UI_JAR_Refresh();
+    assert(!*campaign.status && !strcmp(focused->window.name,"jarMPCampaignRemix"));
     CampaignTestRun("jarCampaignPreset","off");
     CampaignTestRun("jarCampaignRule","wide");
     CampaignTestRun("jarCampaignApply","");

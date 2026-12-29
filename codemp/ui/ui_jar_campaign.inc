@@ -20,7 +20,7 @@ static struct {
     int mode, slot, serial, confirm, browser;
     unsigned confirmTime, launchTime, slotTime;
     qboolean launching, ready;
-    qboolean enabled, direct, live, nextPage, acknowledged;
+    qboolean enabled, direct, live, nextPage, acknowledged, seedRejected;
     int request;
     unsigned requestedAt;
     jarCampaignRandom_t rules, draft, current, submitted;
@@ -47,6 +47,7 @@ static void CampaignNote(const char *message) {
 }
 
 static void CampaignCancel(void) {
+    campaign.seedRejected = qfalse;
     campaign.acknowledged = qfalse;
     campaign.confirm = 0;
     campaign.confirmKey[0] = 0;
@@ -541,12 +542,10 @@ static void CampaignPaintSummary(menuDef_t *m) {
 
 // Typing in the seed field bypasses the button scripts. Compare the actual
 // text with the server target without rounding it through a float cvar.
-static qboolean CampaignDraftChanged(void) {
+static qboolean CampaignReadSeed(int *value) {
     char seed[64];
-    jarCampaignRandom_t draft = campaign.draft;
-    if (!draft.flags) return campaign.current.flags != 0;
     Value("ui_jarRemixSeed",seed,sizeof(seed));
-    return strlen(seed)>10 || !JAR_CR_Number(seed,&draft.seed) || !JAR_CR_Same(&draft,&campaign.current);
+    return strlen(seed)<=10 && JAR_CR_Number(seed,value);
 }
 
 static void CampaignRuleLabels(menuDef_t *m) {
@@ -554,11 +553,18 @@ static void CampaignRuleLabels(menuDef_t *m) {
     const qboolean restart = campaign.mode == CAMP_RESTART;
     const qboolean review = restart && campaign.confirm == CAMP_CONFIRM_RULES;
     const qboolean live = restart && campaign.live;
-    const qboolean pending = live && !review && CampaignDraftChanged();
+    jarCampaignRandom_t draft = campaign.draft;
+    const qboolean validSeed = CampaignReadSeed(&draft.seed);
+    // A correction restores contextual help without sending the draft or
+    // clearing unrelated server responses and confirmation prompts.
+    if (validSeed && campaign.seedRejected) CampaignCancel();
+    const qboolean pending = live && !review && (!validSeed || (draft.flags ?
+        !JAR_CR_Same(&draft,&campaign.current) : campaign.current.flags != 0));
     if (pending && campaign.acknowledged) CampaignCancel();
     itemDef_t *seed = Menu_FindItemByName(m,"seed");
     if (seed) seed->disabled = live && campaign.request;
-    CampaignLabel(m,"draftState",!live || review ? "" : campaign.request ? "SENDING" :
+    CampaignLabel(m,"draftState",campaign.seedRejected ? "CHECK SEED" :
+                  !live || review ? "" : campaign.request ? "SENDING" :
                   pending ? "PENDING" : campaign.acknowledged ? "APPLIED" : "CURRENT",.72f);
     const int mask = campaignRuleTabs[campaign.rulesPage].mask;
     const qboolean held = live && ((mask == JAR_CR_MOVEMENT && CampaignMovementHeld()) ||
@@ -1289,11 +1295,10 @@ static qboolean CampaignActions(const char *name, char **args) {
         } else if ((!Q_stricmp(name,"jarCampaignApply") && !campaign.live) ||
                    (restartRules && campaign.live && (!Q_stricmp(name,"jarCampaignLive") ||
                     (!Q_stricmp(name,"jarCampaignReview") && CampaignCanRestart())))) {
-            char seed[64];
-            Value("ui_jarRemixSeed",seed,sizeof(seed));
-            if (strlen(seed)>10 || !JAR_CR_Number(seed,&campaign.draft.seed))
+            if (!CampaignReadSeed(&campaign.draft.seed)) {
+                campaign.seedRejected = qtrue;
                 CampaignNote("Enter a seed from 0 to 2147483647.");
-            else if (!restartRules && !(campaign.draft.flags & ~JAR_CR_WIDE))
+            } else if (!restartRules && !(campaign.draft.flags & ~JAR_CR_WIDE))
                 CampaignNote("Select at least one category.");
             else if ((campaign.draft.flags & JAR_CR_WIDE) && !(campaign.draft.flags & JAR_CR_PICKUPS))
                 CampaignNote("Choose at least one pickup category for the mixed pool.");
