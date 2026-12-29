@@ -189,7 +189,7 @@ static void JAR_ReleaseMonitor(int n, qboolean fire)
 
 typedef struct {
 	unsigned epoch;
-	qboolean authored, performer, ready, unarmed, noDelay;
+	qboolean authored, performer, ready, unarmed, noDelay, hardOnly;
 	float turf;
 	vec3_t home;
 	const char *cameraGroup;
@@ -655,6 +655,25 @@ static void waitingCeilingGuard(void)
 		}
 	}
 	memset(&jarCast[MAX_CLIENTS], 0, sizeof(jarCast[MAX_CLIENTS]));
+}
+
+static void restoredSpawnerDifficulty(void)
+{
+	static gentity_t spawner;
+	jarCWCast_t saved = {0};
+	jarCastMember_t *m = &jarCast[MAX_CLIENTS];
+	spawner.s.number = MAX_CLIENTS;
+	m->epoch = epochs[MAX_CLIENTS];
+	m->authored = m->hardOnly = qtrue;
+	JAR_CW_ReadCast(&spawner, &saved);
+	CHECK(saved.authored);
+	JAR_CW_WriteCast(&spawner, &saved);
+	CHECK(m->hardOnly);
+	// A new occupant must not inherit the last spawner's difficulty.
+	++epochs[MAX_CLIENTS];
+	JAR_CW_WriteCast(&spawner, &saved);
+	CHECK(m->authored && !m->hardOnly);
+	memset(m, 0, sizeof(*m));
 }
 
 static void campaignDifficulty(void)
@@ -1210,6 +1229,7 @@ static void interruptedSaberLock(void)
 int main(void)
 {
 	interruptedGrapple();
+	restoredSpawnerDifficulty();
 	campaignDifficulty();
 	int n, map[] = {1, 0}, duplicate[] = {1, 1};
 	unsigned char *bytes;

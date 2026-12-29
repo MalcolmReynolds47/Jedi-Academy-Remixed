@@ -1929,6 +1929,9 @@ NPC_Spawn
 
 void NPC_Spawn ( gentity_t *ent, gentity_t *other, gentity_t *activator )
 {
+	if (g_npcspskill.integer < 2 && JAR_CampaignActor(ent) && jarCast[ent->s.number].hardOnly)
+		return;
+
 	//delay before spawning NPC
 	if( ent->delay )
 	{

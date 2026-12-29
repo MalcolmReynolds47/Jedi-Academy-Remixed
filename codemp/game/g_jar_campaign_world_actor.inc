@@ -22,11 +22,15 @@ void JAR_CW_ReadCast(gentity_t *actor, jarCWCast_t *out)
 void JAR_CW_WriteCast(gentity_t *actor, const jarCWCast_t *saved)
 {
 	jarCastMember_t *m = &jarCast[actor->s.number];
-	const char *group = JAR_CampaignActor(actor) ? m->cameraGroup : NULL;
+	const qboolean authored = JAR_CampaignActor(actor);
+	const char *group = authored ? m->cameraGroup : NULL;
+	// The original map supplies this bit even for older checkpoints.
+	const qboolean hardOnly = authored && m->hardOnly;
 	memset(m, 0, sizeof(*m));
 	if (!saved->authored)
 		return;
 	m->authored = qtrue;
+	m->hardOnly = hardOnly;
 	m->epoch = JAR_MP_EntityEpoch(actor->s.number);
 	m->performer = saved->performer;
 	m->ready = saved->ready;

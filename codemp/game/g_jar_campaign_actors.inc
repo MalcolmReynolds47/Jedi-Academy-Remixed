@@ -12,7 +12,7 @@ extern qboolean WP_SaberParseParms(const char *name, saberInfo_t *saber);
 
 typedef struct {
 	unsigned epoch;
-	qboolean authored, performer, ready, unarmed, noDelay;
+	qboolean authored, performer, ready, unarmed, noDelay, hardOnly;
 	float turf;
 	vec3_t home;
 	const char *cameraGroup;
@@ -87,6 +87,12 @@ qboolean JAR_CampaignSpawnActor(gentity_t *spawner) {
 	member->epoch = JAR_MP_EntityEpoch(spawner->s.number);
 	member->authored = qtrue;
 	member->performer = !Q_stricmp(spawner->classname, "NPC_Player");
+	// Vjun III adds cultists to three late waves only on hard. Capture
+	// the BSP exclusions before SP_NPC_Cultist rolls a new saber style
+	// and replaces the flags. Keep the spawner and its checkpoint slot.
+	member->hardOnly = (spawner->spawnflags & (256 | 512)) == (256 | 512) &&
+		VALIDSTRING(spawner->targetname) && !Q_stricmp(spawner->classname, "NPC_Cultist") &&
+		!Q_stricmp(level.mapname, "maps/vjun3.bsp") && JAR_CW_MapOrdinal(spawner);
 	if (G_SpawnString("cameraGroup", "", &name) && VALIDSTRING(name)) member->cameraGroup = G_NewString(name);
 	if (G_SpawnInt("nodelay", "0", &flag) && flag) member->noDelay = qtrue;
 	if (!Q_stricmp(spawner->classname, "NPC_Monster_Sand_Creature"))
