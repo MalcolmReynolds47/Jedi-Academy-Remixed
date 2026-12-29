@@ -566,18 +566,28 @@ static inline qboolean JAR_JediQuickCounter(gentity_t *self, int enemyDistance)
 		JAR_JediFastGuard(self) && JAR_JediFreeToFightPlayer(self);
 }
 
-// A short parry can expire on the steering frame immediately before
-// the next AI decision, especially with subdivided movement. Use that
-// decision now. NPC_Think still advances the original deadline.
+// Use the last steering frame of a short parry for a scheduled
+// counter. NPC_Think still advances the original decision deadline.
 static inline qboolean JAR_JediParryExpires(gentity_t *self)
 {
 	const playerState_t *ps = &self->client->ps;
 	const int frame = level.time - level.previousTime;
-	return ps->saberMove >= LS_PARRY_UP && ps->saberMove <= LS_PARRY_LL &&
-		ps->weaponTime > 0 && ps->weaponTime <= frame &&
-		self->NPC->nextBStateThink > level.time && self->NPC->nextBStateThink - level.time <= frame &&
-		JAR_JediFastGuard(self) && JAR_JediFreeToFightPlayer(self) &&
-		JAR_JediFreeToAct(self, qtrue) && !JAR_CampaignWaiting();
+	if (ps->saberMove < LS_PARRY_UP || ps->saberMove > LS_PARRY_LL ||
+		ps->weaponTime <= 0 || ps->weaponTime > frame || self->NPC->nextBStateThink <= level.time)
+		return qfalse;
+
+	// A Reborn fencer can roll a 50 ms recovery on a 100 ms decision
+	// interval. Even the first steering frame may be its last chance
+	// when movement is subdivided. Leave longer scripted delays alone.
+	const int until = self->NPC->nextBStateThink - level.time;
+	if (JAR_JediFastGuard(self)) {
+		if (until > frame)
+			return qfalse;
+	} else if (self->client->NPC_class != CLASS_REBORN || self->NPC->rank != RANK_LT_JG ||
+		until > FRAMETIME - frame)
+		return qfalse;
+
+	return JAR_JediFreeToFightPlayer(self) && JAR_JediFreeToAct(self, qtrue) && !JAR_CampaignWaiting();
 }
 
 // PM_DropTimers first shortens the jump. PM_Weapon then raises the

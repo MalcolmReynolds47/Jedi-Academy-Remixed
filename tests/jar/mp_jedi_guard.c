@@ -1157,6 +1157,37 @@ static void shortParry(void)
 	client.ps.saberBlocked = BLOCKED_NONE;
 	client.NPC_class = CLASS_REBORN;
 	CHECK(!JAR_JediParryExpires(&actor));
+
+	// The junior lieutenant can draw a 50 ms parry while still on the
+	// 100 ms schedule. Do not change its ordinary guard or Speed rules.
+	brain.rank = RANK_LT_JG;
+	CHECK(!JAR_JediFastGuard(&actor));
+	for (int frame = 8; frame <= 66; ++frame) {
+		level.previousTime = level.time - frame;
+		brain.nextBStateThink = level.time + FRAMETIME - frame;
+		client.ps.weaponTime = frame + 1;
+		CHECK(!JAR_JediParryExpires(&actor));
+		client.ps.weaponTime = frame;
+		CHECK(JAR_JediParryExpires(&actor));
+		CHECK(brain.nextBStateThink == level.time + FRAMETIME - frame && client.ps.weaponTime == frame);
+		++brain.nextBStateThink;
+		CHECK(!JAR_JediParryExpires(&actor));
+	}
+	level.previousTime = level.time - 25;
+	brain.nextBStateThink = level.time + 50;
+	client.ps.weaponTime = 25;
+	CHECK(JAR_JediParryExpires(&actor));
+	pendingTask = TID_MOVE_NAV;
+	CHECK(!JAR_JediParryExpires(&actor));
+	pendingTask = -1;
+	campaign = qfalse;
+	CHECK(!JAR_JediParryExpires(&actor));
+	campaign = qtrue;
+	brain.rank = RANK_LT;
+	CHECK(!JAR_JediParryExpires(&actor));
+	level.previousTime = level.time - 16;
+	brain.nextBStateThink = level.time + 16;
+	client.ps.weaponTime = 16;
 	actor.NPC_type = "alora_dual";
 	CHECK(JAR_JediParryExpires(&actor));
 	scene = qtrue;
