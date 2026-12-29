@@ -368,6 +368,23 @@ static void returningSabers(gentity_t *self)
             }
         }
 
+        // The nearest point can be the hand. Motion down that lane
+        // is not lateral drift toward the Jedi standing beyond it.
+        for (int side = -1; side <= 1; side += 2) {
+            VectorSet(hilt->r.currentOrigin, side * 150, 204, 9);
+            VectorSet(hilt->pos1, side * 142, 22, 23);
+            VectorSet(hilt->s.pos.trDelta, -side * 26, -597, 46);
+            assert(JAR_JediReturnMisses(self, owner, hilt, 50));
+            self->client->ps.velocity[0] = side * 175;
+            assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+            self->client->ps.velocity[0] = 0;
+            ps->velocity[0] = -side * 175;
+            assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+            ps->velocity[0] = 0;
+            hilt->s.pos.trDelta[0] = -side * 360;
+            assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+        }
+        VectorSet(hilt->s.pos.trDelta, -800, 0, 0);
         VectorSet(hilt->r.currentOrigin, 100, 140, 0);
         VectorSet(hilt->pos1, -220, 140, 0);
         assert(JAR_JediReturnMisses(self, owner, hilt, 50));

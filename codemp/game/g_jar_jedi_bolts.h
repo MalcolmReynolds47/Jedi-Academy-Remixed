@@ -27,6 +27,19 @@ static inline qboolean JAR_JediLooseHilt(const gentity_t *self, const gentity_t 
 		JAR_CampaignActor(self) && JAR_MP_AutonomousNPC(self);
 }
 
+// A return is clear if neither the current heading nor the two
+// fighters can close the gap along this axis before the pass.
+static inline qboolean JAR_JediReturnClear(const gentity_t *self, const playerState_t *owner,
+	const gentity_t *hilt, vec3_t axis, float reach, float seconds)
+{
+	const float gap = VectorNormalize(axis);
+	if (gap <= reach) return qfalse;
+	const float drift = fmaxf(0.0f, -DotProduct(hilt->s.pos.trDelta, axis)) +
+		fmaxf(0.0f, -DotProduct(owner->velocity, axis)) +
+		fmaxf(0.0f, DotProduct(self->client->ps.velocity, axis));
+	return gap > reach + drift * seconds;
+}
+
 // Called for a verified in-flight saber in its owner's current slot.
 // Keep the missile defense separate from the outbound-only evasion roll.
 // A nonspinning player recall still has both radius and blade damage.
@@ -73,17 +86,19 @@ static inline qboolean JAR_JediReturnMisses(gentity_t *self, const gentity_t *ow
 	const float lengthSquared = VectorLengthSquared(hand);
 	if (lengthSquared <= 32 * 32) return qtrue; // Already in catch range.
 
-	// Find the closest point along the recall to the thrower's hand.
-	// Keep a guard if the present heading, moving hand or defender can
-	// close that gap before the pass. MP returns at 500 units/s or more.
-	const float t = fminf(1.0f, fmaxf(0.0f, -DotProduct(offset, hand) / lengthSquared));
+	// Test the closest point on the segment first. MP returns at
+	// 500 units/s or more.
+	const float seconds = (distance + reach) / 500.0f;
+	const float t = fmaxf(0.0f, -DotProduct(offset, hand) / lengthSquared);
+	VectorMA(offset, fminf(1.0f, t), hand, nearest);
+	if (JAR_JediReturnClear(self, ps, hilt, nearest, reach, seconds)) return qtrue;
+	if (t <= 1.0f) return qfalse;
+
+	// Beyond the hand, speed along the return can look like drift
+	// toward the Jedi. Check the perpendicular gap to the entire line
+	// as well. A moving hand or an old heading can still close it.
 	VectorMA(offset, t, hand, nearest);
-	const float gap = VectorNormalize(nearest);
-	if (gap <= reach) return qfalse;
-	const float drift = fmaxf(0.0f, -DotProduct(hilt->s.pos.trDelta, nearest)) +
-		fmaxf(0.0f, -DotProduct(ps->velocity, nearest)) +
-		fmaxf(0.0f, DotProduct(self->client->ps.velocity, nearest));
-	return gap > reach + drift * (distance + reach) / 500.0f;
+	return JAR_JediReturnClear(self, ps, hilt, nearest, reach, seconds);
 }
 
 // A retreat or rising jump lowers effective defense. Do not promote a
