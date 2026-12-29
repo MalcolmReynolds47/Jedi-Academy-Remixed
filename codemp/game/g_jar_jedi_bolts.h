@@ -37,7 +37,7 @@ static inline qboolean JAR_JediReturnMisses(gentity_t *self, const gentity_t *ow
 		hilt->s.weapon != WP_SABER || hilt->parent != owner || hilt->r.ownerNum != owner->s.number ||
 		owner->s.number < 0 || owner->s.number >= level.maxclients || owner->s.eType != ET_PLAYER ||
 		owner->NPC || (owner->r.svFlags & SVF_BOT) || owner->client->ps.m_iVehicleNum ||
-		!JAR_JediCampaignGuard(self) || !JAR_JediFreeToChoose(self) || JAR_MP_ActorControlled(owner))
+		!JAR_JediCampaignGuard(self) || !JAR_JediCanTrackMissile(self) || JAR_MP_ActorControlled(owner))
 		return qfalse;
 
 	const playerState_t *ps = &owner->client->ps;
@@ -127,7 +127,7 @@ static inline qboolean JAR_JediTrackBolt(gentity_t *self, gentity_t *shot,
 	if (!JAR_JediPartyBolt(self, shot)) return qfalse;
 	if (!best->checked) {
 		best->checked = qtrue;
-		best->eligible = JAR_JediCampaignGuard(self) && JAR_JediCanTrackBolt(self);
+		best->eligible = JAR_JediCampaignGuard(self) && JAR_JediCanTrackMissile(self);
 	}
 	if (!best->eligible) return qfalse;
 	if (shot->s.weapon == WP_DEMP2 || !(shot->clipmask & CONTENTS_LIGHTSABER))

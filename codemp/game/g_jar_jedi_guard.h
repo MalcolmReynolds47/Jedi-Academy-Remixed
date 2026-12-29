@@ -157,9 +157,9 @@ static inline jarJediTaunt_t JAR_JediIdleTaunt(gentity_t *self)
 	return style == SS_DUAL || style == SS_STAFF ? JAR_TAUNT_LIT : JAR_TAUNT_HOLSTER;
 }
 
-// The regular bolt scan can predict a shot before the NPC can move.
+// The regular missile scan can predict a threat before the NPC can move.
 // A released ambusher must already be free to guard a live opponent.
-static inline qboolean JAR_JediCanTrackBolt(gentity_t *self)
+static inline qboolean JAR_JediCanTrackMissile(gentity_t *self)
 {
 	return self->NPC->scriptFlags & SCF_IGNORE_ALERTS ?
 		JAR_JediCanGuardNow(self) : JAR_JediFreeToChoose(self);

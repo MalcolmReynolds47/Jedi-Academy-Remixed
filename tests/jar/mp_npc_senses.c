@@ -371,6 +371,26 @@ static void returningSabers(gentity_t *self)
         VectorSet(hilt->r.currentOrigin, 100, 140, 0);
         VectorSet(hilt->pos1, -220, 140, 0);
         assert(JAR_JediReturnMisses(self, owner, hilt, 50));
+        // A second player can recall a saber beside a landed Reborn.
+        // Keep real interceptions, including when that player is the target.
+        self->NPC->scriptFlags |= SCF_IGNORE_ALERTS;
+        self->spawnflags |= JSF_AMBUSH;
+        for (int focus = 0; focus < 2; ++focus) {
+            self->enemy = &g_entities[focus];
+            self->client->ps.pm_flags |= PMF_JAR_CEILING_DROP;
+            assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+            self->client->ps.pm_flags &= ~PMF_JAR_CEILING_DROP;
+            assert(JAR_JediReturnMisses(self, owner, hilt, 50));
+            hilt->pos1[1] = -180;
+            assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+            hilt->pos1[1] = 140;
+            assert(self->enemy == &g_entities[focus] && !JAR_JediFreeToChoose(self));
+        }
+        self->enemy = NULL;
+        assert(!JAR_JediReturnMisses(self, owner, hilt, 50));
+        self->spawnflags &= ~JSF_AMBUSH;
+        self->NPC->scriptFlags &= ~SCF_IGNORE_ALERTS;
+
         // Preserve a sampled blade close to the defender even if
         // the model's emitter is well outside the usual grip.
         saber->blade[0].storageTime = level.time;
