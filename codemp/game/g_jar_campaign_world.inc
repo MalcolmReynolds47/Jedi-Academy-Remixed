@@ -9,12 +9,14 @@
 #include "g_jar_scenes.h"
 #include "g_jar_campaign_world_private.h"
 #include "g_jar_campaign_actors.h"
+#include "g_jar_campaign_entities.h"
 #include "g_jar_script_jump.h"
 #include "g_jar_campaign_world_registry.inc"
 
 #define JAR_CW_MAGIC 0x5743414au /* JACW */
 
 enum { CW_SKIP, CW_MAP, CW_NPC, CW_ITEM, CW_AUX };
+enum { CW_KEEP = 1, CW_PROPOSED, CW_RETAIN_UNIT };
 typedef struct {
 	int slot, children, portals;
 	qboolean ordinary, triggered;
@@ -573,7 +575,7 @@ static int JAR_CW_PreparePlayers(jarCWPlan_t *plan, const int *map, int count)
 		plan->slots[i] = -1;
 		if (i < MAX_CLIENTS || (i < level.num_entities && g_entities[i].inuse &&
 			JAR_CW_Kind(&g_entities[i]) == CW_SKIP))
-			plan->reserved[i] = 1;
+			plan->reserved[i] = CW_KEEP;
 	}
 	for (i = 0; i < MAX_CLIENTS; ++i) {
 		int n = map ? (i < count ? map[i] : -1) :
@@ -643,7 +645,7 @@ static int JAR_CW_Match(jarCWPlan_t *plan, jarCWIndex_t *r, const jarCWHeader_t 
 	if (n >= 0) {
 		if (plan->reserved[n])
 			return 0;
-		plan->reserved[n] = 1;
+		plan->reserved[n] = CW_KEEP;
 		plan->slots[r->old] = n;
 		if (r->goal >= 0)
 			plan->slots[r->goal] = JAR_CW_Slot(g_entities[n].NPC->tempGoal);
@@ -659,7 +661,22 @@ static int JAR_CW_Match(jarCWPlan_t *plan, jarCWIndex_t *r, const jarCWHeader_t 
 static int JAR_CW_Propose(jarCWPlan_t *plan)
 {
 	const int end = ENTITYNUM_MAX_NORMAL - JAR_MP_ENTITY_RESERVE;
-	int i, n = MAX_CLIENTS;
+	int i, n = MAX_CLIENTS, spare = 0;
+	// Older MP spawners dropped some campaign floor units entirely. These
+	// static units stay in the world even when empty, so a saved record
+	// always wins. Never displace an entity required by the checkpoint.
+	for (i = MAX_CLIENTS; i < ENTITYNUM_WORLD; ++i) {
+		if (i < end && !plan->reserved[i]) ++spare;
+		if (plan->seen[i] && plan->slots[i] < 0) --spare;
+	}
+	for (i = MAX_CLIENTS; i < level.num_entities && spare > 0; ++i) {
+		if (!plan->reserved[i] && jarCWIdentity[i].ordinal &&
+			!plan->represented[jarCWIdentity[i].ordinal] && g_entities[i].inuse &&
+			g_entities[i].r.linked && JAR_CampaignFloorUnit(&g_entities[i])) {
+			plan->reserved[i] = CW_RETAIN_UNIT;
+			--spare;
+		}
+	}
 	for (i = MAX_CLIENTS; i < ENTITYNUM_WORLD; ++i) {
 		if (!plan->seen[i] || plan->slots[i] >= 0)
 			continue;
@@ -668,7 +685,7 @@ static int JAR_CW_Propose(jarCWPlan_t *plan)
 		if (n >= end)
 			return 0;
 		plan->slots[i] = n;
-		plan->reserved[n++] = 2;
+		plan->reserved[n++] = CW_PROPOSED;
 	}
 	return 1;
 }
@@ -746,7 +763,9 @@ static int JAR_CW_ClearFresh(jarCWPlan_t *plan)
 		m->children = plan->children[i];
 	}
 	for (i = MAX_CLIENTS; i < level.num_entities; ++i) {
-		if (plan->reserved[i] != 1 && JAR_CW_Kind(&g_entities[i]) != CW_SKIP) {
+		if (plan->reserved[i] == CW_RETAIN_UNIT) {
+			trap->UnlinkEntity((sharedEntity_t *)&g_entities[i]);
+		} else if (plan->reserved[i] != CW_KEEP && JAR_CW_Kind(&g_entities[i]) != CW_SKIP) {
 			JAR_CW_Discard(&g_entities[i]);
 			if (g_entities[i].inuse)
 				return 0;
@@ -906,6 +925,29 @@ static int JAR_CW_Apply(jarCWPlan_t *plan)
 		return 0;
 	if (!trap->JAR_ICARUSLoad(plan->script, plan->scriptSize, c->slots, MAX_GENTITIES, qfalse))
 		return 0;
+	// A returning player, NPC or mover may occupy the old gap. Leave it
+	// clear in that case, including on subsequent restores at this spot.
+	for (i = MAX_CLIENTS; i < level.num_entities; ++i) {
+		gentity_t *unit = &g_entities[i];
+		int hits[64], count, j;
+		vec3_t low, high;
+		if (plan->reserved[i] != CW_RETAIN_UNIT || !unit->inuse || !JAR_CampaignFloorUnit(unit)) continue;
+		// The base intentionally touches the BSP floor. Only test dynamic
+		// occupants. Large brush bounds alone do not imply contact.
+		VectorAdd(unit->r.currentOrigin, unit->r.mins, low);
+		VectorAdd(unit->r.currentOrigin, unit->r.maxs, high);
+		count = trap->EntitiesInBox(low, high, hits, ARRAY_LEN(hits));
+		for (j = 0; j < count; ++j) {
+			gentity_t *other = &g_entities[hits[j]];
+			if (other->client || ((other->r.contents & MASK_PLAYERSOLID) &&
+				trap->EntityContact(low, high, (sharedEntity_t *)other, qfalse)))
+				break;
+		}
+		if (j < count || count == ARRAY_LEN(hits))
+			JAR_CW_Discard(unit);
+		else
+			trap->LinkEntity((sharedEntity_t *)unit);
+	}
 	// Check occupancy and script ownership only after the entire world
 	// is back in place. Preflight and the on-disk generation stay intact.
 	for (i = 0; i < plan->count; ++i) {

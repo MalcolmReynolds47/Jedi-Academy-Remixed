@@ -77,3 +77,7 @@ static qboolean JAR_SpawnConverter(gentity_t *ent) {
 	trap->LinkEntity((sharedEntity_t *)ent);
 	return qtrue;
 }
+
+qboolean JAR_CampaignFloorUnit(const gentity_t *ent) {
+	return ent->use == JAR_ConverterUse && ent->count > 0;
+}

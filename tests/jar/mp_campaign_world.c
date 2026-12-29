@@ -330,6 +330,11 @@ static void ceilingTrace(trace_t *tr, const vec3_t start, const vec3_t mins, con
 	tr->startsolid = blockedCeiling;
 }
 
+qboolean JAR_CampaignFloorUnit(const gentity_t *e)
+{
+	return e->use == Use && (!strcmp(e->classname, "misc_shield_floor_unit") ||
+		!strcmp(e->classname, "misc_ammo_floor_unit"));
+}
 #include "game/g_jar_campaign_world.inc"
 #include "game/g_jar_campaign_balance.inc"
 
@@ -616,6 +621,21 @@ static void campaignDifficulty(void)
 }
 
 static gentity_t *door, *spawner, *wall, *pickup, *rail, *counter;
+static int unitOccupied, unitChecks;
+static int unitBox(const vec3_t low, const vec3_t high, int *list, int limit)
+{
+	CHECK(commandOrder == 2 && low[2] == 1024 && high[2] == 1056 && limit > 2);
+	++unitChecks;
+	list[0] = door->s.number;
+	list[1] = 1;
+	return unitOccupied ? 2 : 1;
+}
+static qboolean unitContact(const vec3_t low, const vec3_t high, const sharedEntity_t *other, int capsule)
+{
+	CHECK(other == (sharedEntity_t *)door);
+	return qfalse;
+}
+
 static gentity_t *mapEntity(char *name, char *model)
 {
 	gentity_t *e = G_TrySpawn();
@@ -684,6 +704,15 @@ static void baseMap(int time, int extra)
 	jarRail.movers[0].epoch = JAR_MP_EntityEpoch(rail->s.number);
 	jarRail.movers[0].track = &jarRail.tracks[0];
 	jarRail.ready = qtrue;
+	// The old MP filter discarded this shield before the checkpoint.
+	gentity_t *shield = mapEntity("misc_shield_floor_unit", NULL);
+	shield->use = Use;
+	shield->count = 75;
+	shield->r.currentOrigin[2] = 1024;
+	shield->r.maxs[2] = 32;
+	gentity_t *ammo = mapEntity("misc_ammo_floor_unit", NULL);
+	ammo->use = Use;
+	ammo->count = 75;
 	level.spawning = qfalse;
 	CHECK(!JAR_CW_MapOrdinal(spawner));
 }
@@ -704,7 +733,11 @@ static void changeWorld(void)
 {
 	gentity_t *actor, *key, *item, *vehicle, *seat;
 	jarCWCast_t cast = {0};
+	G_FreeEntity(findEntity("misc_shield_floor_unit", NULL));
+	findEntity("misc_ammo_floor_unit", NULL)->count = 0;
+	findEntity("misc_ammo_floor_unit", NULL)->s.frame = 1;
 	door->health = 45;
+	door->r.contents = CONTENTS_SOLID;
 	door->s.pos.trTime = level.time - 300;
 	door->s.pos.trType = TR_LINEAR_STOP;
 	door->s.pos.trDuration = 1000;
@@ -1052,8 +1085,11 @@ int main(void)
 	delayedAlora();
 	waitingCeilingGuard();
 	bg_itemlist[1].classname = "item_shield";
+	imports.EntitiesInBox = unitBox;
+	imports.EntityContact = unitContact;
 	interruptedSaberLock();
 	completedSaberLock();
+	unitChecks = 0;
 	baseMap(8000, 0);
 	changeWorld();
 	n = JAR_CW_Save(NULL, 0);
@@ -1090,9 +1126,16 @@ int main(void)
 	CHECK(door->health == 100 && wall->inuse && jarMonitors[1].camera == counter);
 	CHECK(JAR_CW_Restore(bytes, n, map, 2, qtrue));
 	verifyWorld(100);
+	gentity_t *shield = findEntity("misc_shield_floor_unit", NULL);
+	gentity_t *ammo = findEntity("misc_ammo_floor_unit", NULL);
+	CHECK(unitChecks == 1 && shield && shield->count == 75 && shield->r.linked);
+	CHECK(ammo && !ammo->count && ammo->s.frame == 1);
+	unitOccupied = 1;
 	baseMap(45000, 11);
 	CHECK(JAR_CW_Restore(bytes, n, map, 2, qtrue));
 	verifyWorld(45000);
+	CHECK(unitChecks == 2 && !findEntity("misc_shield_floor_unit", NULL));
+	CHECK(!findEntity("misc_ammo_floor_unit", NULL)->count);
 	free(bytes);
 	return 0;
 }
