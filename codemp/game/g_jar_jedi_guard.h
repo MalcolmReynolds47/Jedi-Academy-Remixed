@@ -436,6 +436,23 @@ static inline qboolean JAR_JediFreeToFightPlayer(gentity_t *self)
 	return foe->pm_type == PM_NORMAL && !foe->duelInProgress && foe->saberLockTime <= level.time;
 }
 
+static inline qboolean JAR_JediMatchSpeed(gentity_t *self, qboolean native)
+{
+	const gentity_t *enemy = self->enemy;
+	const playerState_t *ps = &self->client->ps;
+	const int speed = 1 << FP_SPEED;
+	if (!enemy || enemy->s.number < 0 || enemy->s.number >= MAX_CLIENTS || !enemy->client ||
+		!(enemy->client->ps.fd.forcePowersActive & speed) || (ps->fd.forcePowersActive & speed))
+		return qfalse;
+	if (native) return qtrue;
+
+	// SP gives shadowtroopers and dual Alora the same opportunity as
+	// Tavion, even on easy. Only answer the fighter we already face.
+	return JAR_JediFastGuard(self) && (ps->fd.forcePowersKnown & speed) &&
+		ps->fd.forcePowerLevel[FP_SPEED] > 0 && JAR_JediFreeToFightPlayer(self) &&
+		JAR_JediFreeToAct(self, qtrue) && !JAR_CampaignWaiting();
+}
+
 static inline float JAR_JediAttackOffset(gentity_t *self)
 {
 	// Both original games subtract angles from a world position here.

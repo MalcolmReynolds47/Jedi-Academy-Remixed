@@ -6316,32 +6316,35 @@ static void Jedi_Attack( void )
 
 	if ( NPCS.NPC->client->NPC_class != CLASS_BOBAFETT )
 	{
-		if ( NPCS.NPC->client->NPC_class == CLASS_TAVION
-			|| (g_npcspskill.integer && ( NPCS.NPC->client->NPC_class == CLASS_DESANN || NPCS.NPCInfo->rank >= Q_irand( RANK_CREWMAN, RANK_CAPTAIN ))))
-		{//Tavion will kick in force speed if the player does...
-			if ( NPCS.NPC->enemy
-				&& NPCS.NPC->enemy->s.number >= 0 && NPCS.NPC->enemy->s.number < MAX_CLIENTS
-				&& NPCS.NPC->enemy->client
-				&& (NPCS.NPC->enemy->client->ps.fd.forcePowersActive & (1<<FP_SPEED))
-				&& !(NPCS.NPC->client->ps.fd.forcePowersActive & (1<<FP_SPEED)) )
+		// Keep the original MP rank draw in the same place, even on
+		// frames without a player using Speed.
+		const int kind = NPCS.NPC->client->NPC_class;
+		const qboolean native = kind == CLASS_TAVION ||
+			(g_npcspskill.integer && (kind == CLASS_DESANN ||
+			 NPCS.NPCInfo->rank >= Q_irand(RANK_CREWMAN, RANK_CAPTAIN)));
+		if (JAR_JediMatchSpeed(NPCS.NPC, native))
+		{
+			int chance = 0;
+			switch ( g_npcspskill.integer )
 			{
-				int chance = 0;
-				switch ( g_npcspskill.integer )
-				{
-				case 0:
-					chance = 9;
-					break;
-				case 1:
-					chance = 3;
-					break;
-				case 2:
-					chance = 1;
-					break;
-				}
-				if ( !Q_irand( 0, chance ) )
-				{
-					ForceSpeed( NPCS.NPC, 0 );
-				}
+			case 0:
+				chance = 9;
+				break;
+			case 1:
+				chance = 3;
+				break;
+			case 2:
+				chance = 1;
+				break;
+			}
+			if ( !Q_irand( 0, chance ) )
+			{
+				const int power = NPCS.NPC->client->ps.fd.forcePower;
+				ForceSpeed( NPCS.NPC, 0 );
+				if (d_JediAI.integer >= 2 && JAR_CampaignActor(NPCS.NPC))
+					trap->Print("Jedi speed %d against %d at %d power %d active %d\n",
+						NPCS.NPC->s.number, NPCS.NPC->enemy->s.number, level.time, power,
+						(NPCS.NPC->client->ps.fd.forcePowersActive & (1 << FP_SPEED)) != 0);
 			}
 		}
 	}

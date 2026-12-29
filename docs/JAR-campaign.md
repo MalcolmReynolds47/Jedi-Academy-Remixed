@@ -236,7 +236,10 @@ away from a roll stab may dodge to the side if there is room to land.
 
 Watch for a quick return cut from a Reborn Master, a Shadowtrooper or
 Alora with two sabers. They can attack as they turn aside a nearby
-player's swing. Alora fights differently with one saber on Hoth.
+player's swing. If you use Force Speed, a Shadowtrooper or dual-saber
+Alora fighting you can match it, even on easy. Alora fights differently
+with one saber on Hoth.
+
 Repeated guards now restart the defensive motion on dual and staff
 fighters. The length of the pose alone won't tell you when it is safe
 to attack again.

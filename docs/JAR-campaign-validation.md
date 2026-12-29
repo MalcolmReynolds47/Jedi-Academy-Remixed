@@ -309,6 +309,7 @@ profiles, with results stored separately.
 | `test-campaign-party-ready.py` | Leave before or after confirming equipment, as host or fourth player. Use `--ordinary` for a control |
 | `test-campaign-party-sabers.py` | Four players, close cuts and throws near a teammate. Add `--friendly` for blade clashes and `--seeded` for custom rules |
 | `test-campaign-getup.py --rate 40 --seeded --equal --mirror` | Compare two diagonal recoveries with side and idle controls after one slam |
+| `test-campaign-jedi-speed.py` | Cast Force Speed as the teammate and then the current opponent. Compare both views of Alora with one and two sabers, a Shadowtrooper and Tavion |
 | `test-campaign-jedi-reflect.py --screen` | Place a fourth player on the return path. Use `--staggered` separately for two intervening players |
 | `test-mp-rendered-party.py --rate 40 --seeded` | Compare four rendered views of a Jedi fight, including saber reactions, player movement and local prediction |
 | `test-campaign-korriban.py --players 4 --sides dark --cold-resume --late-guest --remix 8822:73:1` | Save with all four players, start a new server with three, then restore the fourth player in the tomb |

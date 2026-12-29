@@ -969,6 +969,60 @@ static void parryCounter(void)
 	campaign = qtrue;
 }
 
+static void matchSpeed(void)
+{
+	approach(BOTH_STAND1, 0);
+	const int speed = 1 << FP_SPEED;
+	client.playerTeam = NPCTEAM_ENEMY;
+	client.enemyTeam = NPCTEAM_PLAYER;
+	client.ps.saberBlocked = BLOCKED_NONE;
+	client.ps.saberEntityNum = 300;
+	client.ps.fd.forcePowersKnown = speed;
+	client.ps.fd.forcePowerLevel[FP_SPEED] = FORCE_LEVEL_3;
+	brain.scriptFlags = SCF_LOOK_FOR_ENEMIES;
+	level.maxclients = 2;
+	waiting = qfalse;
+	for (int seat = 0; seat < 2; ++seat) {
+		guest.s.number = seat;
+		client.NPC_class = CLASS_SHADOWTROOPER;
+		actor.NPC_type = "ShadowTrooper";
+		guestClient.ps.fd.forcePowersActive = 1 << FP_SEE;
+		CHECK(!JAR_JediMatchSpeed(&actor, qfalse));
+		CHECK(!JAR_JediMatchSpeed(&actor, qtrue));
+		guestClient.ps.fd.forcePowersActive |= speed;
+		CHECK(JAR_JediMatchSpeed(&actor, qfalse));
+		client.NPC_class = CLASS_REBORN;
+		actor.NPC_type = "alora";
+		CHECK(!JAR_JediMatchSpeed(&actor, qfalse));
+		actor.NPC_type = "ALORA_DUAL";
+		CHECK(JAR_JediMatchSpeed(&actor, qfalse));
+		client.ps.fd.forcePowersActive = speed;
+		CHECK(!JAR_JediMatchSpeed(&actor, qfalse));
+		CHECK(!JAR_JediMatchSpeed(&actor, qtrue)); // A second cast would cancel it.
+		client.ps.fd.forcePowersActive = 0;
+	}
+#define EXCLUDE(field, value, normal) do { field = value; CHECK(!JAR_JediMatchSpeed(&actor, qfalse)); field = normal; } while (0)
+	EXCLUDE(client.ps.fd.forcePowersKnown, 0, speed);
+	EXCLUDE(client.ps.fd.forcePowerLevel[FP_SPEED], 0, FORCE_LEVEL_3);
+	EXCLUDE(guest.s.number, MAX_CLIENTS, 1);
+	EXCLUDE(guest.r.svFlags, SVF_BOT, 0);
+	EXCLUDE(inactive, &guest, NULL);
+	EXCLUDE(friendly, &guest, NULL);
+	EXCLUDE(guestClient.ps.pm_type, PM_SPECTATOR, PM_NORMAL);
+	EXCLUDE(brain.scriptFlags, SCF_LOCKED_ENEMY, SCF_LOOK_FOR_ENEMIES);
+	EXCLUDE(pendingTask, TID_ANIM_LOWER, -1);
+	EXCLUDE(runningScript, qtrue, qfalse);
+	EXCLUDE(scene, qtrue, qfalse);
+	EXCLUDE(waiting, qtrue, qfalse);
+	EXCLUDE(actor.enemy, NULL, &guest);
+#undef EXCLUDE
+	CHECK(JAR_JediMatchSpeed(&actor, qfalse));
+	campaign = qfalse;
+	CHECK(!JAR_JediMatchSpeed(&actor, qfalse));
+	CHECK(JAR_JediMatchSpeed(&actor, qtrue)); // Native MP rank or Tavion.
+	campaign = qtrue;
+}
+
 static void attackOffset(void)
 {
 	approach(BOTH_STAND1, 0);
@@ -1911,6 +1965,7 @@ int main(void)
 	idleTaunt();
 	tombTaunts();
 	parryCounter();
+	matchSpeed();
 	attackOffset();
 	openingDistance();
 	specialRanks();

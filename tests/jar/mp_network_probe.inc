@@ -72,6 +72,8 @@ static int NetworkProbe(){
  bool inspectLines = false;
  std::string saberFrame;
  bool inspectSabers = false;
+ std::string speedFrame;
+ bool inspectSpeed = false;
  bool inspectGaze = false;
  bool inspectMounts = false;
  bool inspectArsenal = false, inspectImpacts = false, includeDeaths = false;
@@ -241,6 +243,11 @@ static int NetworkProbe(){
             <<latestPlayer.legsAnim<<' '<<latestPlayer.torsoAnim<<' '<<latestPlayer.forceHandExtend;
    for(float component:latestPlayer.velocity)std::cout<<' '<<component;
    std::cout<<std::endl;
+  }else if(action=="speedstate"){
+   inspectSpeed = true;
+   std::cout<<"speedstate "<<snapshotTime<<' '<<latestPlayer.clientNum<<' '
+            <<int((latestPlayer.fd.forcePowersActive & (1<<FP_SPEED))!=0)<<' '
+            <<(speedFrame.empty()?"-":speedFrame)<<std::endl;
   }else if(action=="saberstate"){
    inspectSabers = true;
    std::cout<<"saberstate "<<snapshotTime<<' '<<latestPlayer.commandTime<<' '<<latestPlayer.clientNum<<' '
@@ -547,6 +554,7 @@ static int NetworkProbe(){
      latestProps.clear();
      arsenalFrame.clear();
      saberFrame.clear();
+     speedFrame.clear();
      lineFrame.clear();
      gazeFrame.clear();
      mountFrame.clear();
@@ -608,6 +616,7 @@ static int NetworkProbe(){
      teleports.fill(-1);
      if(inspectArsenal)arsenalFrame.clear();
      if(inspectSabers)saberFrame.clear();
+     if(inspectSpeed)speedFrame.clear();
      if(inspectLines)lineFrame.clear();
      if(inspectGaze)gazeFrame.clear();
      if(inspectMounts)mountFrame.clear();
@@ -618,6 +627,10 @@ static int NetworkProbe(){
       entityState_t current{};MSG_ReadDeltaEntity(&message,&baselines[index],&current,index);++count;last=index;
       if(index<MAX_CLIENTS)teleports[index]=(current.eFlags&EF_TELEPORT_BIT)!=0;
       const bool active=serverId&&!(flags&SNAPFLAG_NOT_ACTIVE);
+      if(inspectSpeed && active && (current.eType==ET_NPC || current.eType==ET_PLAYER)){
+       if(!speedFrame.empty())speedFrame+=';';
+       speedFrame+=std::to_string(index)+','+std::to_string((current.forcePowersActive & (1<<FP_SPEED))!=0);
+      }
       if(inspectSabers&&active){
        if(current.eType==ET_PLAYER||current.eType==ET_NPC){
         if(!saberFrame.empty())saberFrame+=';';
