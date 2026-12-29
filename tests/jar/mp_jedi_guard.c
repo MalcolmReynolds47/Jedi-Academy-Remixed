@@ -969,6 +969,72 @@ static void parryCounter(void)
 	campaign = qtrue;
 }
 
+static void attackOffset(void)
+{
+	approach(BOTH_STAND1, 0);
+	client.playerTeam = NPCTEAM_ENEMY;
+	client.enemyTeam = NPCTEAM_PLAYER;
+	client.NPC_class = CLASS_REBORN;
+	client.ps.saberBlocked = BLOCKED_NONE;
+	client.ps.saberEntityNum = 300;
+	brain.scriptFlags = SCF_LOOK_FOR_ENEMIES;
+	actor.spawnflags = JSF_AMBUSH;
+	level.maxclients = 2;
+	waiting = qfalse;
+	// Identical duels near opposite map corners. The teammate on
+	// the other side must have no influence on this step.
+	for (int seat = 0; seat < 2; ++seat) {
+		actor.enemy = &g_entities[seat];
+		*actor.enemy = guest;
+		actor.enemy->s.number = seat;
+		for (int shift = -2048; shift <= 2048; shift += 2048) {
+			VectorSet(actor.r.currentOrigin, shift, -shift, 384);
+			for (int yaw = 0; yaw < 360; yaw += 45) {
+				vec3_t forward, right, center;
+				actor.r.currentAngles[YAW] = yaw;
+				AngleVectors(actor.r.currentAngles, forward, right, NULL);
+				VectorMA(actor.r.currentOrigin, 48, forward, center);
+				for (int side = -12; side <= 12; side += 24) {
+					VectorMA(center, side, right, actor.enemy->r.currentOrigin);
+					VectorMA(center, -side, right, g_entities[1-seat].r.currentOrigin);
+					CHECK(fabsf(JAR_JediAttackOffset(&actor) - side) < 0.001f);
+				}
+			}
+		}
+		brain.scriptFlags |= SCF_IGNORE_ALERTS; // Released ambusher.
+	}
+	// Only change autonomous attacks against a live party member.
+	VectorClear(actor.r.currentAngles);
+	VectorSet(actor.r.currentOrigin, 40, 1000, 0);
+	VectorSet(actor.enemy->r.currentOrigin, 88, 988, 0);
+	CHECK(JAR_JediAttackOffset(&actor) == 12);
+#define ORIGINAL() CHECK(JAR_JediAttackOffset(&actor) == -988)
+	campaign = qfalse;
+	ORIGINAL();
+	campaign = qtrue;
+	actor.client->noclip = qtrue;
+	ORIGINAL();
+	actor.client->noclip = qfalse;
+	brain.scriptFlags |= SCF_LOCKED_ENEMY;
+	ORIGINAL();
+	brain.scriptFlags &= ~SCF_LOCKED_ENEMY;
+	inactive = actor.enemy;
+	ORIGINAL();
+	inactive = NULL;
+	actor.enemy->r.svFlags = SVF_BOT;
+	ORIGINAL();
+	actor.enemy->r.svFlags = 0;
+	waiting = qtrue;
+	ORIGINAL();
+	waiting = qfalse;
+	pendingTask = TID_MOVE_NAV;
+	ORIGINAL();
+	pendingTask = -1;
+#undef ORIGINAL
+	CHECK(JAR_JediAttackOffset(&actor) == 12);
+	memset(g_entities, 0, 2 * sizeof(*g_entities));
+}
+
 static void openingDistance(void)
 {
 	approach(BOTH_STAND1, 0);
@@ -1845,6 +1911,7 @@ int main(void)
 	idleTaunt();
 	tombTaunts();
 	parryCounter();
+	attackOffset();
 	openingDistance();
 	specialRanks();
 	evadeSpecial();

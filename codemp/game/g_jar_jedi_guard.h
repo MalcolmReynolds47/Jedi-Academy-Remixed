@@ -436,6 +436,20 @@ static inline qboolean JAR_JediFreeToFightPlayer(gentity_t *self)
 	return foe->pm_type == PM_NORMAL && !foe->duelInProgress && foe->saberLockTime <= level.time;
 }
 
+static inline float JAR_JediAttackOffset(gentity_t *self)
+{
+	// Both original games subtract angles from a world position here.
+	// In a free campaign duel measure from the Jedi, wherever the
+	// encounter takes place. Keep the old choice for scripted actors.
+	const qboolean duel = JAR_JediFreeToFightPlayer(self) &&
+		JAR_JediFreeToAct(self, qtrue) && !JAR_CampaignWaiting();
+	const float *from = duel ? self->r.currentOrigin : self->r.currentAngles;
+	vec3_t right, toEnemy;
+	AngleVectors(self->r.currentAngles, NULL, right, NULL);
+	VectorSubtract(self->enemy->r.currentOrigin, from, toEnemy);
+	return DotProduct(right, toEnemy);
+}
+
 // SP Jedi_AttackDecide lets the shadowtroopers and dual Alora attack
 // straight out of a parry or knockaway. In a party the blade we just
 // turned aside can belong to someone other than our current target.

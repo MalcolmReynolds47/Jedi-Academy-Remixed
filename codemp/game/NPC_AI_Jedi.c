@@ -4691,20 +4691,16 @@ static qboolean Jedi_AttackDecide( int enemy_dist )
 		{//not already strafing
 			if ( !Q_irand( 0, 3 ) )
 			{//25% chance of doing this
-				vec3_t  right, dir2enemy;
-
-				AngleVectors( NPCS.NPC->r.currentAngles, NULL, right, NULL );
-				VectorSubtract( NPCS.NPC->enemy->r.currentOrigin, NPCS.NPC->r.currentAngles, dir2enemy );
-				if ( DotProduct( right, dir2enemy ) > 0 )
-				{//he's to my right, strafe left
-					NPCS.ucmd.rightmove = -127;
-					VectorClear( NPCS.NPC->client->ps.moveDir );
-				}
-				else
-				{//he's to my left, strafe right
-					NPCS.ucmd.rightmove = 127;
-					VectorClear( NPCS.NPC->client->ps.moveDir );
-				}
+				gentity_t *self = NPCS.NPC;
+				const float side = JAR_JediAttackOffset(self);
+				// Strafe left when the opponent is on the right.
+				NPCS.ucmd.rightmove = side > 0 ? -127 : 127;
+				VectorClear(self->client->ps.moveDir);
+				if (d_JediAI.integer >= 3 && JAR_CampaignActor(self) && NPC_PlayerInPlay(self->enemy))
+					trap->Print("Jedi sidestep %d against %d at %d side %.3f cmd %d pos %.3f %.3f yaw %.3f target %.3f %.3f\n",
+						self->s.number, self->enemy->s.number, level.time, side, NPCS.ucmd.rightmove,
+						self->r.currentOrigin[0], self->r.currentOrigin[1], self->r.currentAngles[YAW],
+						self->enemy->r.currentOrigin[0], self->enemy->r.currentOrigin[1]);
 			}
 		}
 		return qtrue;
