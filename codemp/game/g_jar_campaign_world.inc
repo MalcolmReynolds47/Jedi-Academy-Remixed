@@ -9,6 +9,7 @@
 #include "g_jar_scenes.h"
 #include "g_jar_campaign_world_private.h"
 #include "g_jar_campaign_actors.h"
+#include "g_jar_script_jump.h"
 #include "g_jar_campaign_world_registry.inc"
 
 #define JAR_CW_MAGIC 0x5743414au /* JACW */
@@ -785,6 +786,18 @@ static int JAR_CW_Construct(jarCWPlan_t *plan)
 	return 1;
 }
 
+static void JAR_CW_ResumeAlora(gentity_t *actor)
+{
+	// Older post-landing checkpoints already consumed the jump state.
+	// Repair the orphaned marker only after restoring the script tasks.
+	if (actor->s.eType != ET_NPC || !actor->r.linked || !actor->NPC || !actor->client ||
+		actor->NPC->jumpState != JS_WAITING || actor->NPC->tempBehavior != BS_DEFAULT ||
+		actor->client->ps.groundEntityNum == ENTITYNUM_NONE || (actor->r.svFlags & SVF_ICARUS_FREEZE) ||
+		(actor->NPC->scriptFlags & SCF_LOCKED_ENEMY) || JAR_SceneTravelLocked() || !JAR_CampaignActor(actor))
+		return;
+	JAR_CompleteAloraLanding(actor, qtrue);
+}
+
 static void JAR_CW_ResumeAmbusher(gentity_t *actor)
 {
 	// Older saves can have a still-holstered, noclip Jedi on the floor.
@@ -854,8 +867,10 @@ static int JAR_CW_Apply(jarCWPlan_t *plan)
 	// is back in place. Preflight and the on-disk generation stay intact.
 	for (i = 0; i < plan->count; ++i) {
 		const jarCWIndex_t *r = &plan->records[i];
-		if (r->kind == CW_NPC)
+		if (r->kind == CW_NPC) {
 			JAR_CW_ResumeAmbusher(&g_entities[r->current]);
+			JAR_CW_ResumeAlora(&g_entities[r->current]);
+		}
 	}
 	return 1;
 }

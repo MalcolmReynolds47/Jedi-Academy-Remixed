@@ -307,6 +307,20 @@ void NPC_SetAnim(gentity_t *e, int type, int anim, int priority)
 	e->client->ps.torsoAnim = e->client->ps.legsAnim = anim;
 }
 static qboolean runningScene(int id) { return scriptedCeiling; }
+static qboolean travelLocked;
+qboolean JAR_SceneTravelLocked(void) { return travelLocked; }
+int TAG_GetOrigin2(const char *owner, const char *name, vec3_t origin)
+{
+	if (owner || Q_stricmp(name, "aloraChoiceNav1")) return 0;
+	VectorSet(origin, 64, 16, 32);
+	return 1;
+}
+static qboolean pendingTask(sharedEntity_t *ent, int id) { return ent->taskID[id] >= 0; }
+static void completeTask(sharedEntity_t *ent, int id)
+{
+	CHECK(id == TID_MOVE_NAV && ent->taskID[id] == 54);
+	ent->taskID[id] = -1;
+}
 static void ceilingTrace(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3_t maxs,
 	const vec3_t end, int pass, int mask, int capsule, int flags, int lod)
 {
@@ -318,6 +332,58 @@ static void ceilingTrace(trace_t *tr, const vec3_t start, const vec3_t mins, con
 
 #include "game/g_jar_campaign_world.inc"
 #include "game/g_jar_campaign_balance.inc"
+
+static void restoredAlora(void)
+{
+	static gentity_t actor, goal;
+	static gclient_t client;
+	static gNPC_t npc;
+	enum { CHASE, MARKER, CLEARED, NEW_GOAL, SCRIPT, SCENE, BUSY, JUMP, AIRBORNE, NO_ENEMY,
+		LOCKED, FROZEN, DIFFERENT_TAG, WRONG_MAP, WRONG_ACTOR, UNAFFILIATED };
+	level.maxclients = 2;
+	g_entities[0].s.number = 0;
+	g_entities[0].client = &players[0];
+	for (int mode = CHASE; mode <= UNAFFILIATED; ++mode) {
+		memset(&actor, 0, sizeof(actor));
+		memset(&npc, 0, sizeof(npc));
+		actor.client = &client;
+		actor.NPC = &npc;
+		actor.s.number = MAX_CLIENTS;
+		actor.s.eType = ET_NPC;
+		actor.inuse = actor.r.linked = qtrue;
+		client.ps.groundEntityNum = mode == AIRBORNE ? ENTITYNUM_NONE : ENTITYNUM_WORLD;
+		actor.enemy = mode == NO_ENEMY ? NULL : g_entities;
+		actor.targetname = mode == WRONG_ACTOR ? "npc_alorals3" : "npc_aloraChoice1";
+		npc.goalEntity = mode == MARKER ? &goal : mode == CLEARED ? NULL :
+			mode == NEW_GOAL ? &g_entities[1] : actor.enemy;
+		npc.tempGoal = &goal;
+		npc.aiFlags = NPCAI_MOVING;
+		npc.goalTime = 123;
+		goal.flags = FL_NAVGOAL;
+		VectorSet(goal.r.currentOrigin, 64, 16, mode == DIFFERENT_TAG ? 33 : 32);
+		actor.taskID[TID_MOVE_NAV] = 54;
+		actor.taskID[TID_CHAN_VOICE] = 55;
+		jarCast[MAX_CLIENTS].authored = mode != UNAFFILIATED;
+		jarCast[MAX_CLIENTS].epoch = epochs[MAX_CLIENTS];
+		Q_strncpyz(level.mapname, mode == WRONG_MAP ? "maps/vjun2.bsp" : "maps/taspir2.bsp", sizeof(level.mapname));
+		if (mode == JUMP) npc.jumpState = JS_JUMPING;
+		if (mode == BUSY) npc.tempBehavior = BS_CINEMATIC;
+		if (mode == FROZEN) actor.r.svFlags |= SVF_ICARUS_FREEZE;
+		if (mode == LOCKED) npc.scriptFlags |= SCF_LOCKED_ENEMY;
+		scriptedCeiling = mode == SCRIPT;
+		travelLocked = mode == SCENE;
+		gentity_t *before = npc.goalEntity;
+		JAR_CW_ResumeAlora(&actor);
+		CHECK(actor.taskID[TID_MOVE_NAV] == (mode <= CLEARED ? -1 : 54));
+		CHECK(actor.taskID[TID_CHAN_VOICE] == 55);
+		if (mode == MARKER) {
+			CHECK(!npc.goalEntity && !(npc.aiFlags & NPCAI_MOVING));
+		} else {
+			CHECK(npc.goalEntity == before && npc.goalTime == 123 && (npc.aiFlags & NPCAI_MOVING));
+		}
+	}
+	level.mapname[0] = 0;
+}
 
 static void waitingCeilingGuard(void)
 {
@@ -853,6 +919,9 @@ int main(void)
 	imports.JAR_ICARUSLoad = ScriptLoad;
 	imports.Trace = ceilingTrace;
 	imports.ICARUS_IsRunning = runningScene;
+	imports.ICARUS_TaskIDPending = pendingTask;
+	imports.ICARUS_TaskIDComplete = completeTask;
+	restoredAlora();
 	waitingCeilingGuard();
 	bg_itemlist[1].classname = "item_shield";
 	interruptedSaberLock();

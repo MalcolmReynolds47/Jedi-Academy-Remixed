@@ -27,6 +27,36 @@ static inline qboolean JAR_SafeScriptLanding(const gentity_t *actor)
 		(actor->NPC->scriptFlags & SCF_NO_FALLTODEATH);
 }
 
+// On Taspir the script assigns Alora her enemy before BS_JUMP can
+// finish its landing. Complete only that jump's marker. Other moves
+// (including Kyle's route through the Vjun core) continue on foot.
+static inline void JAR_CompleteAloraLanding(gentity_t *actor, qboolean restored)
+{
+	gNPC_t *ai = actor->NPC;
+	const gentity_t *goal = ai->tempGoal;
+	// A combat think can replace the destination with the player and
+	// later clear it. The jump task still refers to the original tag.
+	const qboolean opponent = actor->enemy &&
+		actor->enemy->s.number >= 0 && actor->enemy->s.number < level.maxclients;
+	vec3_t mark;
+	if (restored && !opponent)
+		return;
+	if (ai->behaviorState == BS_DEFAULT && goal &&
+		(goal == ai->goalEntity || (opponent && ai->goalEntity == actor->enemy) || (restored && !ai->goalEntity)) &&
+		(goal->flags & FL_NAVGOAL) &&
+		!Q_stricmp(level.mapname, "maps/taspir2.bsp") && VALIDSTRING(actor->targetname) &&
+		!Q_stricmp(actor->targetname, "npc_aloraChoice1") && !trap->ICARUS_IsRunning(actor->s.number) &&
+		trap->ICARUS_TaskIDPending((sharedEntity_t *)actor, TID_MOVE_NAV) &&
+		TAG_GetOrigin2(NULL, "aloraChoiceNav1", mark) && VectorCompare(goal->r.currentOrigin, mark)) {
+		if (goal == ai->goalEntity) {
+			ai->goalEntity = NULL;
+			ai->goalTime = level.time;
+			ai->aiFlags &= ~NPCAI_MOVING;
+		}
+		trap->ICARUS_TaskIDComplete((sharedEntity_t *)actor, TID_MOVE_NAV);
+	}
+}
+
 // NPC_BSJump normally handles this. If the script already handed the
 // actor to combat, release the temporary jump flags after its landing.
 static inline void JAR_FinishScriptJump(gentity_t *actor)
@@ -38,30 +68,7 @@ static inline void JAR_FinishScriptJump(gentity_t *actor)
 
 	actor->NPC->jumpState = JS_WAITING;
 	actor->flags &= ~FL_NO_KNOCKBACK;
-
-	// On Taspir the script assigns Alora her enemy before BS_JUMP can
-	// finish its landing. Complete only that jump's marker. Other moves
-	// (including Kyle's route through the Vjun core) continue on foot.
-	gNPC_t *ai = actor->NPC;
-	const gentity_t *goal = ai->tempGoal;
-	// A combat think can replace the destination with the player on
-	// the landing tick. The jump task still refers to the original tag.
-	const qboolean chasing = actor->enemy && ai->goalEntity == actor->enemy &&
-		actor->enemy->s.number >= 0 && actor->enemy->s.number < level.maxclients;
-	vec3_t mark;
-	if (ai->behaviorState == BS_DEFAULT && goal && (goal == ai->goalEntity || chasing) &&
-		(goal->flags & FL_NAVGOAL) &&
-		!Q_stricmp(level.mapname, "maps/taspir2.bsp") && VALIDSTRING(actor->targetname) &&
-		!Q_stricmp(actor->targetname, "npc_aloraChoice1") && !trap->ICARUS_IsRunning(actor->s.number) &&
-		trap->ICARUS_TaskIDPending((sharedEntity_t *)actor, TID_MOVE_NAV) &&
-		TAG_GetOrigin2(NULL, "aloraChoiceNav1", mark) && VectorCompare(goal->r.currentOrigin, mark)) {
-		if (!chasing) {
-			ai->goalEntity = NULL;
-			ai->goalTime = level.time;
-			ai->aiFlags &= ~NPCAI_MOVING;
-		}
-		trap->ICARUS_TaskIDComplete((sharedEntity_t *)actor, TID_MOVE_NAV);
-	}
+	JAR_CompleteAloraLanding(actor, qfalse);
 }
 
 #endif
