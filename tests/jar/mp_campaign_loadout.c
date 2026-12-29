@@ -733,6 +733,46 @@ static void StylesAndAppearance(void)
 	REQUIRE(!strcmp(Info_ValueForKey(info,"char_color_blue"),"99"));
 }
 
+static void RestoredBlade(void)
+{
+	// A guest can receive many snapshots before their first command.
+	// Check the stance immediately after restoring their blade selection.
+	static const struct { int base, single, holster, expected; } cases[] = {
+		{ SS_DUAL, SS_NONE, 1, SS_FAST },
+		{ SS_STAFF, SS_MEDIUM, 1, SS_MEDIUM },
+		{ SS_STAFF, SS_STRONG, 1, SS_STRONG },
+		{ SS_STAFF, SS_NONE, 1, SS_STAFF },
+		{ SS_STRONG, SS_NONE, 1, SS_STRONG },
+		{ SS_MEDIUM, SS_FAST, 1, SS_MEDIUM },
+		{ SS_DUAL, SS_NONE, 0, SS_DUAL },
+		{ SS_DUAL, SS_NONE, 2, SS_DUAL },
+		{ SS_STAFF, SS_MEDIUM, 0, SS_STAFF },
+		{ SS_STAFF, SS_MEDIUM, 2, SS_STAFF }
+	};
+	for (int i=0; i<ARRAY_LEN(cases); ++i) {
+		Init(JAR_CP_KOR1,2);
+		Join(0);
+		gclient_t *guest = &localClients[1];
+		guest->saber[0].model[0] = 'a';
+		if (cases[i].base == SS_DUAL)
+			guest->saber[1].model[0] = 'b';
+		if (cases[i].base == SS_STAFF)
+			guest->saber[0].saberFlags |= SFL_TWO_HANDED;
+		guest->saber[0].singleBladeStyle = cases[i].single;
+		JAR_LO_Begin(1);
+		jarLoadouts[1].character.saberStyle = cases[i].base;
+		JAR_LoadoutSpawn(&g_entities[1]);
+		const forcedata_t *fd = &guest->ps.fd;
+		REQUIRE(fd->saberAnimLevelBase == cases[i].base);
+		JAR_LoadoutRestoreHolster(&g_entities[1],cases[i].holster);
+		REQUIRE(guest->ps.saberHolstered == cases[i].holster);
+		REQUIRE(g_entities[1].s.saberHolstered == cases[i].holster);
+		REQUIRE(fd->saberAnimLevel == cases[i].expected && fd->saberDrawAnimLevel == cases[i].expected);
+		REQUIRE(fd->saberAnimLevelBase == cases[i].base && guest->sess.saberLevel == cases[i].base);
+		REQUIRE(!guest->saberCycleQueue && localClients[0].ps.saberHolstered == 2);
+	}
+}
+
 static void CurrentStance(void)
 {
 	Init(JAR_CP_T2_TRIP,1);
@@ -1099,6 +1139,7 @@ int main(void)
 	MountedInventory();
 	ReturningChoices();
 	StylesAndAppearance();
+	RestoredBlade();
 	CurrentStance();
 	OfflineAndScript();
 	CompletedTraining();

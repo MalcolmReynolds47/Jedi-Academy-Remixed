@@ -23,6 +23,7 @@ void JAR_LoadoutSaveChoices(jarCampaignSave_t *party, int destination);
 qboolean JAR_LoadoutKeepsWeapon(const gentity_t *ent);
 void JAR_LoadoutDowned(const gentity_t *ent);
 void JAR_LoadoutSpawn(gentity_t *ent);
+void JAR_LoadoutRestoreHolster(gentity_t *ent, int holster);
 void JAR_LoadoutUserinfo(int slot, char *userinfo);
 qboolean JAR_LoadoutManaged(int slot);
 qboolean JAR_LoadoutCommand(gentity_t *ent, const char *command);

@@ -588,7 +588,7 @@ static void ReturnPersonal(gentity_t *player) {
     if (!p->waiting) return;
     playerState_t *ps = &player->client->ps;
     ps->persistant[PERS_SCORE] = p->score;
-    ps->saberHolstered = player->s.saberHolstered = p->holster;
+    JAR_LoadoutRestoreHolster(player,p->holster);
     ps->fd.forcePower = p->force;
     p->waiting = qfalse;
 }

@@ -380,6 +380,21 @@ static void JAR_LO_Force(gclient_t *client, const jarCampaignCharacter_t *p)
 	client->sess.selectedFP = fd->forcePowerSelected;
 }
 
+void JAR_LoadoutRestoreHolster(gentity_t *ent, int holster)
+{
+	gclient_t *client = ent->client;
+	forcedata_t *fd = &client->ps.fd;
+	client->ps.saberHolstered = ent->s.saberHolstered = holster;
+	// Spawn selected the base stance for both blades. Match ClientThink
+	// before the first restored snapshot, even if guest input arrives late.
+	if (holster != 1)
+		return;
+	if (fd->saberAnimLevelBase == SS_DUAL)
+		fd->saberAnimLevel = fd->saberDrawAnimLevel = SS_FAST;
+	else if (fd->saberAnimLevelBase == SS_STAFF && client->saber[0].singleBladeStyle != SS_NONE)
+		fd->saberAnimLevel = fd->saberDrawAnimLevel = client->saber[0].singleBladeStyle;
+}
+
 int JAR_LoadoutNextStyle(gentity_t *ent, int current)
 {
 	const int slot = ent->s.number;
