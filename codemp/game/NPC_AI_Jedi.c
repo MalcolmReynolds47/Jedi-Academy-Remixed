@@ -4868,7 +4868,12 @@ static qboolean Jedi_Jump( vec3_t dest, int goalEntNum )
 			// As in SP, let navigation try another route. The last rejected
 			// arc can launch a campaign Jedi across an unsupported drop.
 			if (JAR_JediCampaignGuard(NPCS.NPC))
+			{
+				// Combat can try both the opponent and a blocked waypoint
+				// every think. Use SP's shortest retry interval after a miss.
+				TIMER_Set(NPCS.NPC, "jumpChaseDebounce", 1000);
 				return qfalse;
+			}
 			// Keep the original fallback for other MP actors.
 			VectorCopy( failCase, NPCS.NPC->client->ps.velocity );
 		}
