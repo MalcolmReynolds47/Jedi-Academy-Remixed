@@ -755,6 +755,47 @@ static qboolean NPC_YavinTreeCrossing( vec3_t dir, float *distance )
 	return qtrue;
 }
 
+#include "g_jar_bast_ascent.h"
+
+static qboolean NPC_BastAscent(gentity_t *actor, const vec3_t goal)
+{
+	gNPC_t *info = actor->NPC;
+	playerState_t *ps = &actor->client->ps;
+	const float *p = actor->r.currentOrigin;
+	vec3_t start, middle, end, dir;
+	if (p[2] < 5056 || p[2] > 5650 || info->controlledTime > level.time ||
+		JAR_MP_ActorControlled(actor) || actor->r.mIsRoffing || ps->m_iVehicleNum ||
+		!TAG_GetOrigin2(NULL, "nav_kyletop1", start) ||
+		!TAG_GetOrigin2(NULL, "nav_kyletop2", middle) ||
+		!TAG_GetOrigin2(NULL, "nav_kyletop3", end)) return qfalse;
+	const qboolean first = VectorCompare(goal, start);
+	const qboolean second = VectorCompare(goal, middle);
+	if (!first && !second && !VectorCompare(goal, end)) return qfalse;
+	if (info->jumpState == JS_JUMPING) return qtrue;
+	if (ps->groundEntityNum == ENTITYNUM_NONE || ps->gravity <= 0) return qfalse;
+
+	// ICARUS owns all three tasks. A restored second task can already
+	// be under the platform, so take it back to the first takeoff point.
+	if (fabsf(p[2]-start[2]) < 16 && (first || (second && DistanceSquared(p,start) > 48*48))) {
+		if (!JAR_BastRing(actor, start, dir)) return qtrue;
+		info->desiredYaw = vectoyaw(dir);
+		ps->speed = info->stats.runSpeed;
+		G_UcmdMoveForDir(actor, &NPCS.ucmd, dir);
+		return qtrue;
+	}
+	if (first || fabsf(p[2]-(second ? start[2] : middle[2])) >= 16)
+		return qfalse;
+	if (!JAR_BastFlight(actor, goal, second ? 5392 : 5608, dir))
+		return qtrue;
+	VectorCopy(dir, ps->velocity);
+	info->desiredYaw = vectoyaw(dir);
+	VectorClear(ps->moveDir);
+	NPCS.ucmd.forwardmove = NPCS.ucmd.rightmove = NPCS.ucmd.upmove = 0;
+	NPC_SetAnim(actor, SETANIM_BOTH, BOTH_JUMP1, SETANIM_FLAG_OVERRIDE);
+	info->jumpState = JS_JUMPING;
+	return qtrue;
+}
+
 // The generator cannot recover the authored targetjump from Kyle_Leap
 // to Kyle_Wayescape. It crosses a 320-unit rise through a small opening.
 // Leave the ICARUS move to kyle_core_goal pending until he walks off
@@ -768,8 +809,10 @@ static qboolean NPC_BastCoreJump(void)
 	if (!goal || goal != NPCS.NPCInfo->tempGoal || !(goal->flags & FL_NAVGOAL) ||
 		NPCS.NPCInfo->behaviorState != BS_CINEMATIC || !VALIDSTRING(actor->targetname) ||
 		Q_stricmp(actor->targetname, "npc_tempKyle") || Q_stricmp(level.mapname, "maps/vjun2.bsp") ||
-		!JAR_CampaignActor(actor) || !trap->ICARUS_TaskIDPending((sharedEntity_t *)actor, TID_MOVE_NAV) ||
-		!TAG_GetOrigin2(NULL, "kyle_core_goal", end) || !VectorCompare(end, goal->r.currentOrigin))
+		!JAR_CampaignActor(actor) || !trap->ICARUS_TaskIDPending((sharedEntity_t *)actor, TID_MOVE_NAV))
+		return qfalse;
+	if (NPC_BastAscent(actor, goal->r.currentOrigin)) return qtrue;
+	if (!TAG_GetOrigin2(NULL, "kyle_core_goal", end) || !VectorCompare(end, goal->r.currentOrigin))
 		return qfalse;
 
 	if (NPCS.NPCInfo->jumpState == JS_JUMPING) return qtrue;

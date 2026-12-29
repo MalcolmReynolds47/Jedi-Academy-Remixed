@@ -337,10 +337,87 @@ qboolean JAR_CampaignFloorUnit(const gentity_t *e)
 }
 #include "game/g_jar_campaign_world.inc"
 #include "game/g_jar_campaign_balance.inc"
+#include "game/g_jar_bast_ascent.h"
 
 qboolean NPC_PlayerInPlay(const gentity_t *ent)
 {
 	return ent && ent->s.number >= 0 && ent->s.number < level.maxclients && ent->inuse && ent->health > 0;
+}
+
+// A narrow ring, a shaft and two raised landings. Keep the collision
+// fixtures independent of the retail map and the navigation graph.
+static int ascentBlock, ascentSegments;
+static void ascentTrace(trace_t *tr, const vec3_t from, const vec3_t mins, const vec3_t maxs,
+	const vec3_t to, int pass, int mask, int capsule, int flags, int lod)
+{
+	CHECK(pass == MAX_CLIENTS && !capsule && !flags);
+	memset(tr, 0, sizeof(*tr));
+	tr->fraction = 1;
+	if (!mins) {
+		const float x = from[0]-512, y = from[1]-1024, radius = x*x+y*y;
+		CHECK(mask == CONTENTS_SOLID && !maxs);
+		if (radius < 300*300 || radius > 442*442) return;
+	} else if (from[0] == to[0] && from[1] == to[1]) {
+		CHECK(mask == MASK_NPCSOLID);
+		if (ascentBlock == 1) return;
+		VectorCopy(to, tr->endpos);
+		tr->endpos[2] += 16;
+	} else {
+		CHECK(mask & CONTENTS_BODY);
+		if (++ascentSegments == 9 && ascentBlock == 2) tr->fraction = .4f;
+		if (ascentBlock == 3 && from[1] > 878 && to[1] < 878 &&
+			from[0] + (to[0]-from[0])*(878-from[1])/(to[1]-from[1]) < 825)
+			tr->fraction = .5f;
+		return;
+	}
+	tr->fraction = .5f;
+	tr->entityNum = ENTITYNUM_WORLD;
+	tr->plane.normal[2] = 1;
+}
+
+static void upperGenerator(void)
+{
+	gentity_t actor = {0};
+	gclient_t client = {0};
+	vec3_t dir, mark = {648, 680, 5088};
+	actor.s.number = MAX_CLIENTS;
+	actor.client = &client;
+	actor.r.mins[2] = -24;
+	imports.Trace = ascentTrace;
+	VectorSet(actor.r.currentOrigin, 368, 1352, 5080);
+	CHECK(!JAR_BastLane(&actor, mark, dir));
+	for (int step = 0; step < 90 && DistanceSquared(actor.r.currentOrigin, mark) > 28*28; ++step) {
+		CHECK(JAR_BastRing(&actor, mark, dir));
+		CHECK(!dir[2] && fabsf(VectorLength(dir)-1) < .001f);
+		VectorMA(actor.r.currentOrigin, 20, dir, actor.r.currentOrigin);
+	}
+	CHECK(DistanceSquared(actor.r.currentOrigin, mark) <= 28*28);
+
+	// The inside of a support can block every long chord at once.
+	VectorSet(actor.r.currentOrigin, 801, 911, 5080);
+	ascentBlock = 3;
+	CHECK(JAR_BastRing(&actor, mark, dir) && dir[0] > .6f);
+	ascentBlock = 0;
+
+	VectorSet(actor.r.currentOrigin, 642, 676, 5080);
+	VectorSet(mark, 788, 936, 5276);
+	CHECK(!JAR_BastFlight(&actor, mark, 5392, dir));
+	client.ps.gravity = 800;
+	for (int blocked = 0; blocked < 3; ++blocked) {
+		ascentSegments = 0;
+		ascentBlock = blocked;
+		CHECK(JAR_BastFlight(&actor, mark, 5392, dir) == !blocked);
+		CHECK(ascentSegments == (blocked == 0 ? 20 : blocked == 1 ? 0 : 9));
+	}
+	ascentBlock = 0;
+	VectorSet(actor.r.currentOrigin, 787, 937, 5272);
+	VectorSet(mark, 940, 1156, 5532);
+	CHECK(JAR_BastFlight(&actor, mark, 5608, dir));
+	const float seconds = (mark[0]-actor.r.currentOrigin[0])/dir[0];
+	CHECK(seconds > 1 && seconds < 2 && dir[2] > 0);
+	CHECK(fabsf(actor.r.currentOrigin[1]+dir[1]*seconds-mark[1]) < .01f);
+	CHECK(fabsf(actor.r.currentOrigin[2]+dir[2]*seconds-400*seconds*seconds-5528) < .01f);
+	imports.Trace = ceilingTrace;
 }
 
 static void restoredAlora(void)
@@ -1081,6 +1158,7 @@ int main(void)
 	imports.ICARUS_IsRunning = runningScene;
 	imports.ICARUS_TaskIDPending = pendingTask;
 	imports.ICARUS_TaskIDComplete = completeTask;
+	upperGenerator();
 	restoredAlora();
 	delayedAlora();
 	waitingCeilingGuard();
