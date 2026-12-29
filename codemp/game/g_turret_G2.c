@@ -21,8 +21,23 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "g_local.h"
+#include "b_local.h"
+#include "g_jar_campaign.h"
 #include "ghoul2/G2.h"
 #include "qcommon/q_shared.h"
+
+// Only the SP campaign adapter routes misc_turret to this G2 spawner.
+// Native misc_turretG2 and Siege emplacements keep their own team rules.
+static qboolean JAR_CeilingGun(const gentity_t *gun)
+{
+	return VALIDSTRING(gun->classname) && !Q_stricmp(gun->classname, "misc_turret") && JAR_CampaignActive();
+}
+
+static qboolean JAR_TurretCanTarget(const gentity_t *gun, const gentity_t *target)
+{
+	return !JAR_CeilingGun(gun) || (NPC_PlayerInPlay(target) && target->client->ps.pm_type == PM_NORMAL &&
+		!(target->flags & FL_NOTARGET) && !JAR_SceneActive());
+}
 
 void G_SetEnemy( gentity_t *self, gentity_t *enemy );
 void finish_spawning_turretG2( gentity_t *base );
@@ -241,7 +256,7 @@ void TurretG2Pain( gentity_t *self, gentity_t *attacker, int damage )
 		self->attackDebounceTime = level.time + 2000 + Q_flrand(0.0f, 1.0f) * 500;
 		self->painDebounceTime = self->attackDebounceTime;
 	}
-	if ( !self->enemy )
+	if ( !self->enemy && JAR_TurretCanTarget(self, attacker) )
 	{//react to being hit
 		G_SetEnemy( self, attacker );
 	}
@@ -402,8 +417,9 @@ static void turretG2_fire ( gentity_t *ent, vec3_t start, vec3_t dir )
 		bolt->alliedTeam = ent->alliedTeam;
 		bolt->teamnodmg = ent->teamnodmg;
 		bolt->dflags = (DAMAGE_NO_KNOCKBACK|DAMAGE_HEAVY_WEAP_CLASS);		// Don't push them around, or else we are constantly re-aiming
-		bolt->splashDamage = ent->splashDamage;
-		bolt->splashRadius = ent->splashDamage;
+		// SP ceiling guns reserve their splash for the gun's destruction.
+		bolt->splashDamage = JAR_CeilingGun(ent) ? 0 : ent->splashDamage;
+		bolt->splashRadius = bolt->splashDamage;
 		bolt->methodOfDeath = MOD_TARGET_LASER;//MOD_ENERGY;
 		bolt->splashMethodOfDeath = MOD_TARGET_LASER;//MOD_ENERGY;
 		bolt->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
@@ -723,6 +739,8 @@ static qboolean turretG2_find_enemies( gentity_t *self )
 	{
 		trace_t	tr;
 		target = entity_list[i];
+		if (!JAR_TurretCanTarget(self, target))
+			continue;
 
 		if ( !target->client )
 		{
@@ -877,7 +895,7 @@ void turretG2_base_think( gentity_t *self )
 	if ( self->enemy )
 	{
 		if ( self->enemy->health < 0
-			|| !self->enemy->inuse )
+			|| !self->enemy->inuse || !JAR_TurretCanTarget(self, self->enemy) )
 		{
 			self->enemy = NULL;
 		}

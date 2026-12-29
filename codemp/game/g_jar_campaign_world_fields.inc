@@ -150,7 +150,7 @@ static void JAR_CW_Trajectory(jarCWContext_t *c, trajectory_t *t)
 
 static int JAR_CW_OptionalSlot(jarCWContext_t *c, int value);
 
-static int JAR_CW_EntityFields(jarCWContext_t *c, gentity_t *e, int type)
+static int JAR_CW_EntityFields(jarCWContext_t *c, gentity_t *e, int type, const gentity_t *turret)
 {
 	int i;
 	entityState_t *v = &e->s;
@@ -393,6 +393,11 @@ static int JAR_CW_EntityFields(jarCWContext_t *c, gentity_t *e, int type)
 	CW_FLOAT(e->epGravFactor);
 	CW_TIME(e->useDebounceTime);
 	if (c->apply) {
+		if (turret) {
+			JAR_CW_RestoreTurret(e, turret);
+			if (e->r.svFlags & SVF_NOCLIENT)
+				linked = qfalse;
+		}
 		if (linked)
 			trap->LinkEntity((sharedEntity_t *)e);
 		else

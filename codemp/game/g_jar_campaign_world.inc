@@ -270,6 +270,36 @@ static int JAR_CW_Callbacks(jarCWContext_t *c, gentity_t *entity)
 	return s->ok;
 }
 
+extern void bottom_die(gentity_t *, gentity_t *, gentity_t *, int, int);
+extern void turretG2_set_models(gentity_t *, qboolean);
+
+// Old ceiling turrets saved only the Hoth base. Its upper gun was a
+// transient entity. Keep the fresh single-piece gun, including its bolt,
+// bounds and callbacks, and carry over the surviving fraction of health.
+static void JAR_CW_RestoreTurret(gentity_t *e, const gentity_t *fresh)
+{
+	if (e->die == bottom_die) {
+		const int hp = e->think && e->use && e->takedamage ? e->health : 0;
+		*e = *fresh;
+		if (hp <= 0)
+			e->health = 0;
+		else if (hp < 3000)
+			e->health = (hp * fresh->health + 2999) / 3000;
+	}
+	// The fresh map still owns the animated model even for a saved wreck.
+	// Retire it silently, without replaying targets, damage or the explosion.
+	if (e->health <= 0) {
+		e->use = NULL;
+		e->die = NULL;
+		e->pain = NULL;
+		e->enemy = NULL;
+		e->takedamage = e->s.shouldtarget = qfalse;
+		e->s.weapon = e->s.loopSound = e->s.health = e->health = 0;
+		e->s.frame = 1;
+		turretG2_set_models(e, qtrue);
+	}
+}
+
 #include "g_jar_campaign_world_fields.inc"
 
 extern void NPC_Begin(gentity_t *entity);
@@ -399,6 +429,7 @@ static int JAR_CW_Header(jarCWContext_t *c, jarCWIndex_t *r, jarCWHeader_t *h, g
 static int JAR_CW_Record(jarCWContext_t *c, jarCWIndex_t *r, const jarCWHeader_t *h, gentity_t *e)
 {
 	gentity_t shadow = {0}, goal = {0};
+	const gentity_t *turret = NULL;
 	gclient_t client = {0};
 	gNPC_t npc = {0};
 	Vehicle_t vehicle = {0};
@@ -411,6 +442,10 @@ static int JAR_CW_Record(jarCWContext_t *c, jarCWIndex_t *r, const jarCWHeader_t
 		e->m_pVehicle = &vehicle;
 	} else if (c->apply) {
 		trap->UnlinkEntity((sharedEntity_t *)e);
+		if (r->kind == CW_MAP && e->s.modelGhoul2 && !Q_stricmp(h->classname, "misc_turret")) {
+			shadow = *e;
+			turret = &shadow;
+		}
 		e->classname = JAR_CW_Copy(h->classname, e->classname);
 		e->NPC_type = JAR_CW_Copy(h->npc, e->NPC_type);
 		e->spawnflags = h->spawnflags;
@@ -421,7 +456,7 @@ static int JAR_CW_Record(jarCWContext_t *c, jarCWIndex_t *r, const jarCWHeader_t
 		e->s.event = e->s.eventParm = e->eventTime = 0;
 		JAR_CW_WriteCast(e, &h->cast);
 	}
-	if (!JAR_CW_EntityFields(c, e, r->type) || !JAR_CW_Timers(&c->io, e, &c->timers, c->apply))
+	if (!JAR_CW_EntityFields(c, e, r->type, turret) || !JAR_CW_Timers(&c->io, e, &c->timers, c->apply))
 		return 0;
 	if (r->kind == CW_NPC) {
 		if (!e->client || !e->NPC || (h->vehicle && !e->m_pVehicle) ||

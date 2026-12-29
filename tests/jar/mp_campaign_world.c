@@ -161,7 +161,15 @@ const jarCWCallback_t JAR_CW_Callbacks_g_misc[] = {{0}};
 const jarCWCallback_t JAR_CW_Callbacks_g_items[] = {{0}};
 const jarCWCallback_t JAR_CW_Callbacks_g_weapon[] = {{0}};
 const jarCWCallback_t JAR_CW_Callbacks_g_ICARUScb[] = {{0}};
-const jarCWCallback_t JAR_CW_Callbacks_g_turret[] = {{0}};
+static int retiredTurrets;
+void bottom_die(gentity_t *e, gentity_t *inflictor, gentity_t *attacker, int dmg, int mod) { CHECK(0); }
+void turretG2_set_models(gentity_t *e, qboolean dying)
+{
+	CHECK(dying && e->s.modelGhoul2);
+	e->s.modelGhoul2 = 0;
+	++retiredTurrets;
+}
+const jarCWCallback_t JAR_CW_Callbacks_g_turret[] = {JAR_CW_BIND(1006, die, bottom_die), {0}};
 const jarCWCallback_t JAR_CW_Callbacks_g_turret_G2[] = {{0}};
 const jarCWCallback_t JAR_CW_Callbacks_NPC_spawn[] = {{0}};
 const jarCWCallback_t JAR_CW_Callbacks_NPC[] = {{0}};
@@ -1028,6 +1036,66 @@ static void interruptedGrapple(void)
 	CHECK(client.ps.weaponTime == 370);
 }
 
+static gentity_t *mapTurret(qboolean legacy, int health)
+{
+	level.spawning = qtrue;
+	gentity_t *e = mapEntity("misc_turret", NULL);
+	level.spawning = qfalse;
+	e->s.modelGhoul2 = !legacy;
+	e->r.mins[2] = legacy ? 0 : -30;
+	e->r.maxs[2] = legacy ? 128 : 0;
+	e->health = health;
+	e->damage = legacy ? 100 : 5;
+	e->takedamage = legacy || health > 0;
+	e->s.weapon = health > 0 ? WP_TURRET : WP_NONE;
+	e->die = legacy ? bottom_die : health > 0 ? Die : NULL;
+	e->think = Think;
+	e->use = health > 0 ? Use : NULL;
+	return e;
+}
+
+static void ceilingTurrets(void)
+{
+	int map[] = {1, 0};
+	baseMap(8000, 0);
+	changeWorld();
+	mapTurret(qtrue, 1500);
+	// Destroying the upper half only cleared think/use on the old base.
+	mapTurret(qtrue, 3000)->think = NULL;
+	mapTurret(qfalse, 37);
+	mapTurret(qfalse, 0);
+	mapTurret(qtrue, 3000);
+	const int n = JAR_CW_Save(NULL, 0);
+	CHECK(n > 0);
+	unsigned char *bytes = malloc(n);
+	CHECK(bytes && JAR_CW_Save(bytes, n) == n);
+	baseMap(100, 6);
+	gentity_t *turrets[4];
+	for (int i = 0; i < 4; ++i)
+		turrets[i] = mapTurret(qfalse, 100);
+	gentity_t *excluded = mapTurret(qfalse, 100);
+	excluded->r.svFlags = SVF_NOCLIENT;
+	excluded->r.linked = excluded->takedamage = qfalse;
+	excluded->think = NULL;
+	excluded->use = NULL;
+	CHECK(JAR_CW_Restore(bytes, n, map, 2, qfalse));
+	CHECK(!retiredTurrets && turrets[0]->health == 100 && !excluded->r.linked);
+	CHECK(JAR_CW_Restore(bytes, n, map, 2, qtrue));
+	free(bytes);
+	CHECK(turrets[0]->health == 50 && turrets[2]->health == 37);
+	for (int i = 0; i < 4; ++i) {
+		const gentity_t *e = turrets[i];
+		CHECK(e->inuse && e->r.linked && e->r.mins[2] == -30 && !e->r.maxs[2] && e->damage == 5);
+		if (i & 1) {
+			CHECK(!e->health && !e->takedamage && !e->s.modelGhoul2 && !e->s.weapon && !e->use && !e->die);
+		} else {
+			CHECK(e->takedamage && e->s.modelGhoul2 && e->s.weapon == WP_TURRET && e->use == Use && e->die == Die);
+		}
+	}
+	CHECK(!excluded->r.linked && !excluded->takedamage && !excluded->think && !excluded->use);
+	CHECK(retiredTurrets == 2 && !callbacks);
+}
+
 static void completedSaberLock(void)
 {
 	// The NPC won against player zero, then the party saved. On restore
@@ -1167,6 +1235,7 @@ int main(void)
 	imports.EntityContact = unitContact;
 	interruptedSaberLock();
 	completedSaberLock();
+	ceilingTurrets();
 	unitChecks = 0;
 	baseMap(8000, 0);
 	changeWorld();

@@ -132,6 +132,23 @@ qboolean JAR_CampaignSpawnEntity(gentity_t *ent) {
 	if (!level.spawning || !JAR_CampaignActive() || !ent || !VALIDSTRING(ent->classname)) return qfalse;
 	name = ent->classname;
 	if (JAR_SpawnConverter(ent)) return qtrue;
+	// Vjun's ceiling mounts share a classname with Siege's two-piece
+	// ground cannon. Keep the authored classname for checkpoint identity.
+	if (!Q_stricmp(name, "misc_turret") && !level.mBSPInstanceDepth &&
+		!Q_stricmp(level.mapname, "maps/vjun3.bsp") && !(ent->spawnflags & ~(256 | 512))) {
+		SP_misc_turretG2(ent);
+		// The upper pair is excluded on easy and medium. Keep an inert
+		// map slot so older checkpoints can still match all three mounts.
+		if (ent->spawnflags & (256 << Com_Clampi(0, 2, g_npcspskill.integer))) {
+			trap->UnlinkEntity((sharedEntity_t *)ent);
+			ent->r.svFlags |= SVF_NOCLIENT;
+			ent->r.contents = ent->nextthink = 0;
+			ent->takedamage = qfalse;
+			ent->think = NULL;
+			ent->use = NULL;
+		}
+		return qtrue;
+	}
 	if (!Q_stricmp(name, "NPC_Vehicle")) {
 		JAR_TripStartingSwoops(ent);
 		return qfalse; // The regular vehicle spawner still owns the map entity.
