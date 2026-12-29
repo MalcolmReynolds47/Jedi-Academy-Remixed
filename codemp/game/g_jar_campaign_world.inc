@@ -65,6 +65,14 @@ static qboolean jarCWEnabled, jarCWConstructing;
 static jarCWMap_t jarCWMap[MAX_GENTITIES];
 static jarCWIdentity_t jarCWIdentity[MAX_GENTITIES];
 
+// Only the restored choice duel can arm this retry. Neither the pointers
+// nor the allocation epochs belong in a checkpoint.
+static struct {
+	gentity_t *actor, *marker;
+	unsigned actorEpoch, markerEpoch;
+	int task;
+} jarCWLanding;
+
 qboolean JAR_CW_Recreating(void)
 {
 	return jarCWConstructing;
@@ -72,6 +80,7 @@ qboolean JAR_CW_Recreating(void)
 
 void JAR_CW_Init(void)
 {
+	jarCWLanding.actor = NULL;
 	jarCWCount = 0;
 	jarCWSignature = 2166136261u;
 	jarCWEnabled = JAR_CampaignActive();
@@ -786,16 +795,49 @@ static int JAR_CW_Construct(jarCWPlan_t *plan)
 	return 1;
 }
 
+static qboolean JAR_CW_AloraTask(gentity_t *actor)
+{
+	return actor->s.eType == ET_NPC && actor->r.linked && actor->health > 0 && actor->NPC && actor->client &&
+		actor->NPC->jumpState == JS_WAITING && actor->NPC->tempBehavior == BS_DEFAULT &&
+		!(actor->r.svFlags & SVF_ICARUS_FREEZE) && !(actor->NPC->scriptFlags & SCF_LOCKED_ENEMY) &&
+		!actor->NPC->defendEnt && JAR_CampaignActor(actor) && JAR_MP_AutonomousNPC(actor) &&
+		!JAR_SceneTravelLocked() && JAR_AloraLandingTask(actor, qtrue) && actor->NPC->tempGoal->inuse &&
+		!trap->ICARUS_TaskIDPending((sharedEntity_t *)actor, TID_BSTATE) &&
+		!trap->ICARUS_TaskIDPending((sharedEntity_t *)actor, TID_ANGLE_FACE);
+}
+
+static void JAR_CW_RetryAlora(void)
+{
+	gentity_t *actor = jarCWLanding.actor;
+	if (!actor)
+		return;
+	// A new order or a recycled slot ends the retry, even if a similar
+	// task later takes the same route. A live player chase is preserved.
+	if (JAR_MP_EntityEpoch(actor->s.number) != jarCWLanding.actorEpoch ||
+		actor->taskID[TID_MOVE_NAV] != jarCWLanding.task || !JAR_CW_AloraTask(actor) ||
+		actor->NPC->tempGoal != jarCWLanding.marker ||
+		JAR_MP_EntityEpoch(jarCWLanding.marker->s.number) != jarCWLanding.markerEpoch) {
+		jarCWLanding.actor = NULL;
+		return;
+	}
+	if (actor->client->ps.groundEntityNum == ENTITYNUM_NONE || !NPC_PlayerInPlay(actor->enemy))
+		return;
+	jarCWLanding.actor = NULL;
+	JAR_CompleteAloraLanding(actor);
+}
+
 static void JAR_CW_ResumeAlora(gentity_t *actor)
 {
-	// Older post-landing checkpoints already consumed the jump state.
-	// Repair the orphaned marker only after restoring the script tasks.
-	if (actor->s.eType != ET_NPC || !actor->r.linked || !actor->NPC || !actor->client ||
-		actor->NPC->jumpState != JS_WAITING || actor->NPC->tempBehavior != BS_DEFAULT ||
-		actor->client->ps.groundEntityNum == ENTITYNUM_NONE || (actor->r.svFlags & SVF_ICARUS_FREEZE) ||
-		(actor->NPC->scriptFlags & SCF_LOCKED_ENEMY) || JAR_SceneTravelLocked() || !JAR_CampaignActor(actor))
+	// Older saves already consumed the scripted jump. A subsequent
+	// combat jump or a missing party member can defer the handoff.
+	if (!JAR_CW_AloraTask(actor))
 		return;
-	JAR_CompleteAloraLanding(actor, qtrue);
+	jarCWLanding.actor = actor;
+	jarCWLanding.marker = actor->NPC->tempGoal;
+	jarCWLanding.actorEpoch = JAR_MP_EntityEpoch(actor->s.number);
+	jarCWLanding.markerEpoch = JAR_MP_EntityEpoch(jarCWLanding.marker->s.number);
+	jarCWLanding.task = actor->taskID[TID_MOVE_NAV];
+	JAR_CW_RetryAlora();
 }
 
 static void JAR_CW_ResumeAmbusher(gentity_t *actor)
@@ -844,6 +886,7 @@ static int JAR_CW_Apply(jarCWPlan_t *plan)
 {
 	jarCWContext_t *c = &plan->context;
 	int i;
+	jarCWLanding.actor = NULL;
 	if (!JAR_CW_ClearFresh(plan) || !JAR_CW_Construct(plan))
 		return 0;
 	c->apply = qtrue;

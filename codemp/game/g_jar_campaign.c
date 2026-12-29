@@ -1070,9 +1070,11 @@ qboolean JAR_CampaignConsole(const char *cmd) {
 }
 
 static void EncounterFrame(int players);
+static void JAR_CW_RetryAlora(void);
 
 void JAR_CampaignFrame(void) {
     if (!story.active || story.changing) return;
+    JAR_CW_RetryAlora();
     if (!JAR_CampaignLeader()) {
         for (int n=0; n<level.maxclients; ++n)
             if (Playing(n)) { AssignLead(n); break; }

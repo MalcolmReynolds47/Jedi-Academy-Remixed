@@ -333,6 +333,11 @@ static void ceilingTrace(trace_t *tr, const vec3_t start, const vec3_t mins, con
 #include "game/g_jar_campaign_world.inc"
 #include "game/g_jar_campaign_balance.inc"
 
+qboolean NPC_PlayerInPlay(const gentity_t *ent)
+{
+	return ent && ent->s.number >= 0 && ent->s.number < level.maxclients && ent->inuse && ent->health > 0;
+}
+
 static void restoredAlora(void)
 {
 	static gentity_t actor, goal;
@@ -341,15 +346,22 @@ static void restoredAlora(void)
 	enum { CHASE, MARKER, CLEARED, NEW_GOAL, SCRIPT, SCENE, BUSY, JUMP, AIRBORNE, NO_ENEMY,
 		LOCKED, FROZEN, DIFFERENT_TAG, WRONG_MAP, WRONG_ACTOR, UNAFFILIATED };
 	level.maxclients = 2;
-	g_entities[0].s.number = 0;
-	g_entities[0].client = &players[0];
+	for (int i = 0; i < level.maxclients; ++i) {
+		g_entities[i].s.number = i;
+		g_entities[i].client = &players[i];
+		g_entities[i].inuse = qtrue;
+		g_entities[i].health = 100;
+	}
 	for (int mode = CHASE; mode <= UNAFFILIATED; ++mode) {
+		JAR_CW_Init();
 		memset(&actor, 0, sizeof(actor));
 		memset(&npc, 0, sizeof(npc));
+		memset(actor.taskID, -1, sizeof(actor.taskID));
 		actor.client = &client;
 		actor.NPC = &npc;
 		actor.s.number = MAX_CLIENTS;
 		actor.s.eType = ET_NPC;
+		actor.health = 100;
 		actor.inuse = actor.r.linked = qtrue;
 		client.ps.groundEntityNum = mode == AIRBORNE ? ENTITYNUM_NONE : ENTITYNUM_WORLD;
 		actor.enemy = mode == NO_ENEMY ? NULL : g_entities;
@@ -359,6 +371,7 @@ static void restoredAlora(void)
 		npc.tempGoal = &goal;
 		npc.aiFlags = NPCAI_MOVING;
 		npc.goalTime = 123;
+		goal.inuse = qtrue;
 		goal.flags = FL_NAVGOAL;
 		VectorSet(goal.r.currentOrigin, 64, 16, mode == DIFFERENT_TAG ? 33 : 32);
 		actor.taskID[TID_MOVE_NAV] = 54;
@@ -382,6 +395,120 @@ static void restoredAlora(void)
 			CHECK(npc.goalEntity == before && npc.goalTime == 123 && (npc.aiFlags & NPCAI_MOVING));
 		}
 	}
+	level.mapname[0] = 0;
+}
+
+// An older checkpoint can be between combat jumps, without a current
+// player, or both. Neither condition alone permits completing the task.
+static void delayedAlora(void)
+{
+	static gclient_t client;
+	static gNPC_t npc;
+	gentity_t *actor = &g_entities[MAX_CLIENTS], *goal = actor + 1;
+	enum { AIR_ONLY, NO_TARGET, LAND_FIRST, TARGET_FIRST, DOWNED, REPLACED_TASK, REPLACED_GOAL,
+		NEW_DESTINATION, REUSED_ACTOR, REUSED_GOAL, MOVED_TAG, NEW_SCRIPT, NEW_SCENE,
+		NEW_LOCK, FROZEN, TRUE_JUMP, OTHER_MAP, OTHER_ACTOR, NO_NAV, DEAD, NEW_BEHAVIOR,
+		FACE_ORDER, DEFEND_ORDER, NPC_TARGET, MARKER_FREED, RESET, NO_RESTORE };
+	int recovered = 0;
+	for (int mode = AIR_ONLY; mode <= NO_RESTORE; ++mode) {
+		JAR_CW_Init();
+		memset(actor, 0, sizeof(*actor));
+		memset(goal, 0, sizeof(*goal));
+		memset(&npc, 0, sizeof(npc));
+		memset(&client, 0, sizeof(client));
+		memset(actor->taskID, -1, sizeof(actor->taskID));
+		level.maxclients = 2;
+		level.num_entities = MAX_CLIENTS + 3;
+		Q_strncpyz(level.mapname, "maps/taspir2.bsp", sizeof(level.mapname));
+		actor->s.number = MAX_CLIENTS;
+		actor->s.eType = ET_NPC;
+		actor->inuse = actor->r.linked = qtrue;
+		actor->client = &client;
+		actor->health = 100;
+		actor->NPC = &npc;
+		actor->targetname = "npc_aloraChoice1";
+		actor->taskID[TID_MOVE_NAV] = 54;
+		actor->taskID[TID_CHAN_VOICE] = 55;
+		jarCast[MAX_CLIENTS].authored = qtrue;
+		jarCast[MAX_CLIENTS].epoch = epochs[MAX_CLIENTS];
+		goal->inuse = qtrue;
+		goal->s.number = MAX_CLIENTS + 1;
+		goal->flags = FL_NAVGOAL;
+		VectorSet(goal->r.currentOrigin, 64, 16, 32);
+		npc.tempGoal = goal;
+		npc.aiFlags = NPCAI_MOVING;
+		npc.goalTime = 123;
+		client.ps.groundEntityNum = mode == NO_TARGET ? ENTITYNUM_WORLD : ENTITYNUM_NONE;
+		if (mode == AIR_ONLY) actor->enemy = npc.goalEntity = g_entities;
+		if (mode != NO_RESTORE) JAR_CW_ResumeAlora(actor);
+		CHECK(actor->taskID[TID_MOVE_NAV] == 54);
+		if (mode == LAND_FIRST) client.ps.groundEntityNum = ENTITYNUM_WORLD;
+		if (mode == TARGET_FIRST) actor->enemy = &g_entities[1];
+		if (mode == DOWNED) {
+			client.ps.groundEntityNum = ENTITYNUM_WORLD;
+			actor->enemy = g_entities;
+			g_entities[0].health = 0;
+		}
+		if (mode == REPLACED_TASK) actor->taskID[TID_MOVE_NAV] = 56;
+		if (mode == REPLACED_GOAL) {
+			goal[1] = *goal;
+			goal[1].s.number++;
+			npc.tempGoal = goal + 1;
+		}
+		if (mode == NEW_DESTINATION) npc.goalEntity = goal + 1;
+		if (mode == REUSED_ACTOR) jarCast[MAX_CLIENTS].epoch = ++epochs[MAX_CLIENTS];
+		if (mode == REUSED_GOAL) ++epochs[MAX_CLIENTS + 1];
+		if (mode == MOVED_TAG) ++goal->r.currentOrigin[2];
+		if (mode == NEW_SCRIPT) scriptedCeiling = qtrue;
+		if (mode == NEW_SCENE) travelLocked = qtrue;
+		if (mode == NEW_LOCK) npc.scriptFlags = SCF_LOCKED_ENEMY;
+		if (mode == FROZEN) actor->r.svFlags |= SVF_ICARUS_FREEZE;
+		if (mode == TRUE_JUMP) npc.behaviorState = BS_JUMP;
+		if (mode == OTHER_MAP) Q_strncpyz(level.mapname, "maps/vjun2.bsp", sizeof(level.mapname));
+		if (mode == OTHER_ACTOR) actor->targetname = "npc_tempKyle";
+		if (mode == NO_NAV) goal->flags = 0;
+		if (mode == DEAD) actor->health = 0;
+		if (mode == NEW_BEHAVIOR) actor->taskID[TID_BSTATE] = 56;
+		if (mode == FACE_ORDER) actor->taskID[TID_ANGLE_FACE] = 56;
+		if (mode == DEFEND_ORDER) npc.defendEnt = g_entities;
+		if (mode == NPC_TARGET) actor->enemy = goal;
+		if (mode == MARKER_FREED) goal->inuse = qfalse;
+		if (mode == RESET) JAR_CW_Init();
+		JAR_CW_RetryAlora();
+		CHECK(actor->taskID[TID_MOVE_NAV] == (mode == REPLACED_TASK ? 56 : 54));
+
+		// Returning to the same apparent state cannot rearm a cancelled retry.
+		travelLocked = scriptedCeiling = qfalse;
+		Q_strncpyz(level.mapname, "maps/taspir2.bsp", sizeof(level.mapname));
+		actor->targetname = "npc_aloraChoice1";
+		actor->health = 100;
+		actor->r.svFlags = 0;
+		g_entities[0].health = 100;
+		goal->inuse = qtrue;
+		npc.defendEnt = NULL;
+		actor->taskID[TID_BSTATE] = actor->taskID[TID_ANGLE_FACE] = -1;
+		actor->taskID[TID_MOVE_NAV] = 54;
+		npc.scriptFlags = 0;
+		npc.behaviorState = BS_DEFAULT;
+		npc.tempGoal = goal;
+		goal->flags = FL_NAVGOAL;
+		goal->r.currentOrigin[2] = 32;
+		client.ps.groundEntityNum = ENTITYNUM_WORLD;
+		actor->enemy = &g_entities[mode & 1];
+		npc.goalEntity = mode == NO_TARGET ? NULL : actor->enemy;
+		JAR_CW_RetryAlora();
+		if (mode <= DOWNED) {
+			if (actor->taskID[TID_MOVE_NAV] == -1) ++recovered;
+			else fprintf(stderr, "Missed restored landing case %d\n", mode);
+		} else CHECK(actor->taskID[TID_MOVE_NAV] == 54);
+		CHECK(actor->taskID[TID_CHAN_VOICE] == 55);
+		CHECK(npc.goalEntity == (mode == NO_TARGET ? NULL : actor->enemy));
+		CHECK(npc.goalTime == 123 && (npc.aiFlags & NPCAI_MOVING));
+		actor->taskID[TID_MOVE_NAV] = 54;
+		JAR_CW_RetryAlora();
+		CHECK(actor->taskID[TID_MOVE_NAV] == 54);
+	}
+	CHECK(recovered == 5);
 	level.mapname[0] = 0;
 }
 
@@ -922,6 +1049,7 @@ int main(void)
 	imports.ICARUS_TaskIDPending = pendingTask;
 	imports.ICARUS_TaskIDComplete = completeTask;
 	restoredAlora();
+	delayedAlora();
 	waitingCeilingGuard();
 	bg_itemlist[1].classname = "item_shield";
 	interruptedSaberLock();
