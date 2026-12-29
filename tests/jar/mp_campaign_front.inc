@@ -355,6 +355,29 @@ static void CampaignTestLive(menuDef_t *pause, jarCampaignMenu_t row) {
     CampaignTestRun("jarCampaignRule","ammo");
     CampaignTestRun("jarCampaignTab","viewRules");
     CampaignTestRun("jarCampaignRule","brightness");
+    // A scheduled checkpoint temporarily clears the host edit bit without
+    // changing the serial or accepted target. Keep the draft local.
+    menuDef_t *editor = focused;
+    Set("ui_jarRemixPrivate","0");
+    Set("ui_jarRemixSeed","73");
+    Set("ui_jarCampaignActions","24");
+    CampaignTestRun("jarCampaignReview","");
+    assert(campaign.confirm == CAMP_CONFIRM_RULES);
+    Set("ui_jarRemixEdit","0");
+    CampaignTestRun("jarCampaignConfirmRules","");
+    assert(focused == editor && !campaign.confirm && commands == before);
+    assert(!MissionTestVisible("restartRules") && !MissionTestVisible("confirmRules"));
+    assert(Menu_FindItemByName(focused,"liveApply")->disabled);
+    assert(strstr(Menu_FindItemByName(focused,"campNote")->text,"busy"));
+    CampaignTestRun("jarCampaignLive","");
+    CampaignTestRun("jarCampaignReview","");
+    assert(commands == before && !campaign.request && !campaign.confirm && focused == editor);
+    Set("ui_jarRemixEdit","1");
+    UI_JAR_Refresh();
+    assert(focused == editor && campaign.draft.flags == 8194 && !campaign.confirm);
+    assert(campaign.draft.seed == 73 && !Menu_FindItemByName(focused,"liveApply")->disabled);
+    assert(MissionTestVisible("restartRules") && !MissionTestVisible("confirmRules"));
+    Set("ui_jarCampaignActions","0");
     Set("ui_jarRemixSeed","2147483648");
     CampaignTestRun("jarCampaignLive","");
     assert(commands == before && !campaign.request && strstr(campaign.status,"Enter a seed"));
@@ -400,8 +423,37 @@ static void CampaignTestLive(menuDef_t *pause, jarCampaignMenu_t row) {
     assert(!strcmp(Menu_FindItemByName(focused,"draftState")->text,"PENDING"));
     CampaignTestRun("jarCampaignBack","");
     assert(focused == pause);
+    // A real loss of authority, changed rules or a new mission invalidates
+    // the draft even if it happens while waiting on a save.
+    for (int i=0; i<8; ++i) {
+        MissionTestRow(&row);
+        Set("ui_jarCampaignRetry","");
+        Set("ui_jarCampaignActions","24");
+        Set("ui_jarRemixPrivate","0");
+        Set("ui_jarRemixTarget","8194:16777217:0");
+        Set("ui_jarRemixEdit","1");
+        CampaignTestRun("jarCampaignOptions","");
+        assert(focused == editor);
+        Set("ui_jarRemixEdit","0");
+        UI_JAR_Refresh();
+        assert(focused == editor && Menu_FindItemByName(editor,"liveApply")->disabled);
+        jarCampaignMenu_t changed = row;
+        if (i==0) ++changed.serial;
+        if (i==1) changed.host = 0;
+        MissionTestRow(&changed);
+        if (i==2) Set("ui_jarRemixTarget","8194:73:0");
+        if (i==3) Set("ui_jarRemixTarget","");
+        if (i==4) Set("ui_jarCampaignActions","28");
+        if (i==5) Set("ui_jarCampaignRetry","2");
+        if (i==6) Set("ui_jarRemixPrivate","1");
+        if (i==7) Set("ui_jarRemixEdit","");
+        CampaignTestRun("jarCampaignLive","");
+        assert(focused == pause && !campaign.request && commands == before+1);
+    }
     row.host = 0;
     MissionTestRow(&row);
+    Set("ui_jarCampaignActions","0");
+    Set("ui_jarRemixPrivate","0");
     Set("ui_jarRemixEdit","0");
     CampaignTestRun("jarCampaignOptions","");
     assert(focused == pause && !MissionTestVisible("editRules"));

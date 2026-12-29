@@ -226,11 +226,25 @@ static qboolean CampaignCurrentRules(jarCampaignRandom_t *current) {
     return (CampaignLive() || (!*edit && CampaignCanRestart())) && CampaignRules(&generated,current);
 }
 
-static qboolean CampaignRestartCurrent(void) {
+static qboolean CampaignRestartCurrent(qboolean *busy) {
     jarCampaignMenu_t row;
-    jarCampaignRandom_t current;
-    return CampaignAuthority(&row) && row.serial == campaign.serial &&
-           CampaignCurrentRules(&current) && campaign.live == CampaignLive() &&
+    jarCampaignRandom_t generated, current;
+    if (!CampaignAuthority(&row) || row.serial != campaign.serial) return qfalse;
+    if (campaign.live && !CampaignLive()) {
+        // A checkpoint can briefly clear permission on the same mission.
+        // Keep an existing host draft only while its original target matches.
+        char edit[8], solo[4], target[40], retry[8];
+        Value("ui_jarRemixEdit",edit,sizeof(edit));
+        Value("ui_jarRemixPrivate",solo,sizeof(solo));
+        Value("ui_jarRemixTarget",target,sizeof(target));
+        Value("ui_jarCampaignRetry",retry,sizeof(retry));
+        const int actions = CampaignAllowed();
+        *busy = !strcmp(edit,"0") && !strcmp(solo,"0") && *target && !*retry &&
+                !(actions & JAR_CM_SUBSTITUTE) && !JAR_CM_BetweenMissions(&row.progress,row.pending,actions) &&
+                CampaignRules(&generated,&current) && JAR_CR_Same(&current,&campaign.current);
+        return *busy;
+    }
+    return CampaignCurrentRules(&current) && campaign.live == CampaignLive() &&
            JAR_CR_Same(&current,&campaign.current);
 }
 
@@ -548,7 +562,7 @@ static qboolean CampaignReadSeed(int *value) {
     return strlen(seed)<=10 && JAR_CR_Number(seed,value);
 }
 
-static void CampaignRuleLabels(menuDef_t *m) {
+static void CampaignRuleLabels(menuDef_t *m, qboolean busy) {
     static char tabs[ARRAY_LEN(campaignRuleTabs)][32], off[32], on[32];
     const qboolean restart = campaign.mode == CAMP_RESTART;
     const qboolean review = restart && campaign.confirm == CAMP_CONFIRM_RULES;
@@ -577,14 +591,17 @@ static void CampaignRuleLabels(menuDef_t *m) {
                   mask == JAR_CR_MOVEMENT ? "LIVE   /   PLAYER MOVEMENT" : "NEXT MAP   /   WORLD + SOUND",.75f);
     VisibleControl(m,"disableRules",restart && !review && campaign.draft.flags);
     VisibleControl(m,"confirmRules",review);
-    VisibleControl(m,"restartRules",live && !review && CampaignCanRestart() && !campaign.request);
+    VisibleControl(m,"restartRules",live && !review && !busy && CampaignCanRestart() && !campaign.request);
     VisibleControl(m,"liveApply",live && !review);
     VisibleControl(m,"apply",!live || review);
     CampaignLabel(m,"apply",!restart ? "Enable and return" : review ? "Cancel review" : "Review restart",.72f);
-    CampaignLabel(m,"liveApply",campaign.request ? "Applying..." :
+    CampaignLabel(m,"liveApply",busy ? "Server busy" : campaign.request ? "Applying..." :
                   campaign.acknowledged ? "Applied" : "Apply changes",.78f);
     itemDef_t *apply = Menu_FindItemByName(m,"liveApply");
-    if (apply) Color(campaign.acknowledged ? jarAccent : jarEdge,apply->window.borderColor);
+    if (apply) {
+        apply->disabled = busy;
+        Color(busy ? jarMuted : campaign.acknowledged ? jarAccent : jarEdge,apply->window.borderColor);
+    }
     const char *group = campaignRuleTabs[campaign.rulesPage].label;
     for (int i=0; i<ARRAY_LEN(campaignRuleTabs); ++i) {
         itemDef_t *tab = Menu_FindItemByName(m,campaignRuleTabs[i].id);
@@ -999,14 +1016,15 @@ static void CampaignRefresh(menuDef_t *m) {
     const qboolean slots = !Q_stricmp(page,"jarMPCampaignSlots");
     const qboolean control = !Q_stricmp(page,"jarMPCampaignControl");
     const qboolean restartRules = !Q_stricmp(page,"jarMPCampaignRemix") && campaign.mode == CAMP_RESTART;
+    qboolean busy = qfalse;
     if (restartRules) {
-        if (!CampaignAwaitRules() && !CampaignRestartCurrent()) {
+        if (!CampaignAwaitRules() && !CampaignRestartCurrent(&busy)) {
             CampaignCancel();
             Open(Active() ? "jarMPPause" : "main");
             return;
         }
         if (campaign.confirm == CAMP_CONFIRM_RULES &&
-            (!CampaignCanRestart() || strcmp(CampaignDraftKey(),campaign.confirmKey)))
+            (busy || !CampaignCanRestart() || strcmp(CampaignDraftKey(),campaign.confirmKey)))
             CampaignCancel();
     } else if (control || (slots && (campaign.mode == CAMP_SAVE || campaign.mode == CAMP_LOAD))) {
         if (!CampaignAuthority(&row) || row.serial != campaign.serial) {
@@ -1029,7 +1047,7 @@ static void CampaignRefresh(menuDef_t *m) {
     const qboolean blocked = slots && campaign.mode == CAMP_SAVE && (retry || CampaignPlayerDown());
     if (blocked && campaign.confirm==2) CampaignCancel();
     if (!Q_stricmp(page,"jarMPCampaignRemix")) {
-        CampaignRuleLabels(m);
+        CampaignRuleLabels(m,busy);
     } else if (control) {
         const int actions = CampaignAllowed();
         VisibleControl(m,"skip",(actions & 1) != 0);
@@ -1133,6 +1151,7 @@ static void CampaignRefresh(menuDef_t *m) {
         VisibleControl(m,"manager",qtrue);
     }
     const char *note = blocked && campaign.ready ? (retry ? retry : campaignRevive) : campaign.status;
+    if (busy) note = "Server busy. Keep editing here or go back to discard changes.";
     if (!*note && slots) note = campaign.slotNote;
     if (!*note && !Q_stricmp(page,"jarMPCampaignRemix")) note = CampaignRuleHelp(HelpTarget(m));
     if (!*note && restartRules && !campaign.draft.flags && campaign.live)
@@ -1157,10 +1176,16 @@ static qboolean CampaignActions(const char *name, char **args) {
     const char *arg;
     // A role, serial or server setting can change between paint and click.
     if (restartRules && CampaignAwaitRules() && Q_stricmp(name,"jarCampaignBack")) return qtrue;
-    if (restartRules && !campaign.request && !CampaignRestartCurrent()) {
+    qboolean busy = qfalse;
+    if (restartRules && !campaign.request && !CampaignRestartCurrent(&busy)) {
         CampaignCancel();
         Open(Active() ? "jarMPPause" : "main");
         return qtrue;
+    }
+    if (busy) {
+        if (campaign.confirm == CAMP_CONFIRM_RULES) CampaignCancel();
+        if (!Q_stricmp(name,"jarCampaignLive") || !Q_stricmp(name,"jarCampaignReview") ||
+            !Q_stricmp(name,"jarCampaignConfirmRules")) return qtrue;
     }
     if (!Q_stricmp(name,"jarCampaign")) {
         CampaignHome();

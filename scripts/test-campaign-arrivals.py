@@ -430,6 +430,20 @@ def apply_rules(lab, players, profile, report, args):
     hw.cvar('ui_jarRemixSeed','73')
     tap(hw,0x0d)
     host.screenshot('live-draft')
+    # Exercise the actual server busy/ready pair while the editor stays
+    # open. A save records the accepted rules, never an unsent draft.
+    start = len(host.text())
+    assert not seals(4)
+    host.do('cmd jar_campaign_save 4')
+    until(lambda: server('Campaign checkpoint saved 4,'), 'Draft-time checkpoint did not commit')
+    until(lambda: re.search(fr'jar_rules {serial} 0 0:0:0 0:0:0 .*?jar_rules {serial} 1 0:0:0 0:0:0 ',
+                            host.text()[start:], re.S), 'Host did not receive the checkpoint edit transition')
+    check_rules('', '0:0:0')
+    hw.cvar('ui_jarRemixSeed','73')
+    hw.cvar('ui_jarCampaignSlot4', f"{level} {report['completed']} 2")
+    before_apply = seals(4)
+    assert before_apply
+    host.screenshot('live-draft-after-save')
     hw.click(520,455)
     hw.cvar('ui_jarRemixResult', f'{serial} 1')
     check_rules('',target)
@@ -489,7 +503,8 @@ def apply_rules(lab, players, profile, report, args):
     gameplay(players, level, map_id, trial, args, restart='promoted')
     check_rules(target,target)
     assert seals(3) == manual
-    results.update(promoted=True, manual_unchanged=True)
+    assert seals(4) == before_apply
+    results.update(promoted=True, manual_unchanged=True, draft_preserved=True)
 
 
 def gameplay(players, level, map_id, report, args, restart=None):
